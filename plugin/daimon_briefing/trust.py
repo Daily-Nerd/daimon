@@ -673,8 +673,9 @@ def row_content_keys(row: dict) -> set[str]:
     The one reader of the registry's `prose` column, so the deleter
     below and the privacy auditor cannot drift apart about what counts
     as plaintext on this surface."""
-    return {normalize.content_key(value) for value in surfaces.prose_values(
-        surfaces.bucket_ledger(_LEDGER).prose, row)}
+    return {key for value in surfaces.prose_values(
+        surfaces.bucket_ledger(_LEDGER).prose, row)
+        for key in normalize.content_keys(value)}
 
 
 _FORGOTTEN_SHOWN = "(value forgotten)"
@@ -703,7 +704,7 @@ def _unredacted(row: dict, content_key: str) -> bool:
         value = row.get(field)
         for one in (value if isinstance(value, list) else [value]):
             if (isinstance(one, str) and one.strip() and one != marker
-                    and (whole or normalize.content_key(one) == content_key)):
+                    and (whole or content_key in normalize.content_keys(one))):
                 return True
     return False
 
@@ -754,7 +755,7 @@ def redact_content_key(content_key: str, *, project_dir=None,
 
         def swap(value):
             if (isinstance(value, str) and value.strip() and value != marker
-                    and (whole or normalize.content_key(value) == content_key)):
+                    and (whole or content_key in normalize.content_keys(value))):
                 return marker
             return value
 

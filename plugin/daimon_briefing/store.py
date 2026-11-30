@@ -3992,7 +3992,7 @@ def scrub_event_fields(content_hash: str, project_dir=None) -> int:
         for field in event_prose:
             value = row.get(field)
             if (isinstance(value, str) and value
-                    and normalize.content_key(value) == content_hash):
+                    and content_hash in normalize.content_keys(value)):
                 row[field] = (_class_preserving_marker(value, marker)
                               if field == "status" else marker)
                 changed = True

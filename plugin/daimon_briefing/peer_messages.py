@@ -339,7 +339,7 @@ def admit(content_type: str, body: bytes,
         return Hold(err.reason, epoch, digest)
     # The record is deleted as a whole, as `requests.forget_content_key`
     # deletes one: a forgotten value anywhere in it forgets all its prose.
-    if any(normalize.content_key(text) in local_forgotten
+    if any(normalize.is_forgotten(text, local_forgotten)
            for text in message.prose.values()):
         return Custody(MappingProxyType({
             "outcome": "forgotten", "content_type": content_type,

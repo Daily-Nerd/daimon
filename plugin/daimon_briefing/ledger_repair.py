@@ -47,7 +47,7 @@ def _spellings(value: str) -> tuple[str, ...]:
 def matched_keys(text: str, keys) -> set[str]:
     """The members of `keys` a quarantined line carries: the canonical key of
     the whole line, or of any JSON string literal inside it."""
-    return set(keys) & ({normalize.content_key(text)}
+    return set(keys) & (normalize.content_keys(text)
                         | normalize.literal_content_keys(text))
 
 

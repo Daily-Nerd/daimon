@@ -254,7 +254,7 @@ def _emit_supersede_candidates(pairs, events: dict, project,
                       # target ("supersede-candidate:") — the wiring stamps
                       # ids before binding, but a caller that skips that
                       # step must not corrupt the event log
-        if forgotten and normalize.content_key(old_text or "") in forgotten:
+        if forgotten and normalize.is_forgotten(old_text or "", forgotten):
             continue  # #419: tombstoned VALUE — its text must never reach
                       # the append-only audit trail
         prior = events.get(old_id)
@@ -292,7 +292,7 @@ def _forgotten_item_ids(forgotten: set, *checkpoints) -> set:
             continue  # no prev on a project's first serialize
         for item in serializer.iter_items(cp):
             if (item.get("id")
-                    and normalize.content_key(item.get("text") or "") in forgotten):
+                    and normalize.is_forgotten(item.get("text") or "", forgotten)):
                 out.add(item["id"])
     return out
 

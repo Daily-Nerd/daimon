@@ -143,7 +143,7 @@ def siblings(project, content_key: str, item_id: str = "") -> tuple:
     any scrub, because afterwards there is nothing left to find."""
     ids = {str(item_id or "")}
     for _path, _section, _key, item in store.items_for_project(project):
-        if normalize.content_key(item.get("text") or "") == content_key:
+        if content_key in normalize.content_keys(item.get("text") or ""):
             ids.add(str(item.get("id") or ""))
     ids.discard("")
     return tuple(sorted(ids))
@@ -209,8 +209,7 @@ def splice_checkpoint(target: Target) -> jsonl.Reached:
             doomed = [i for i in lst
                       if isinstance(i, dict)
                       and (i.get("id") == target.item_id
-                           or normalize.content_key(i.get("text") or "")
-                           == target.content_key)]
+                           or target.content_key in normalize.content_keys(i.get("text") or ""))]
             removed.extend(str(i.get("id") or "") for i in doomed)
             lst[:] = [i for i in lst if i not in doomed]
     # rotate=False: rotation copies the CURRENT latest into prev-1 before
@@ -301,7 +300,7 @@ def holds_prose(row, content_key: str, ledger: str) -> bool:
     deleter reports only a count."""
     return any(
         isinstance(row.get(field), str) and row[field]
-        and normalize.content_key(row[field]) == content_key
+        and content_key in normalize.content_keys(row[field])
         for field in surfaces.scalar_prose_fields(ledger))
 
 
