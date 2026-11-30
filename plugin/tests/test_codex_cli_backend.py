@@ -174,6 +174,11 @@ def test_an_explicit_codex_command_gets_the_flag_after_exec(clean):
         "/opt/bin/codex", "exec", "--ephemeral", "--", "p"]
 
 
+def test_an_empty_command_names_no_preset():
+    assert llm._preset_of([]) is None
+    assert llm._preset_argv([]) == []
+
+
 def test_codex_without_the_exec_subcommand_is_returned_as_written(clean):
     argv = ["codex", "login", "status"]
     assert llm._preset_argv(argv) == argv
