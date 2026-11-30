@@ -35,28 +35,24 @@ import json
 import re
 import unicodedata
 
-# Invisible / zero-width / formatting characters: no visible content, but each
-# defeats a byte hash. Stripped as a class BEFORE the whitespace collapse and
-# casefold. Expressed as ranges so a whole block is covered, never a partial
-# patch (issue #403's central complaint about prior art).
-_INVISIBLE = (
-    "­"                  # SOFT HYPHEN
-    "͏"                  # COMBINING GRAPHEME JOINER
-    "᠋-᠍"           # MONGOLIAN FREE VARIATION SELECTOR ONE..THREE
-    "​-‏"           # ZERO WIDTH SPACE .. RIGHT-TO-LEFT MARK
-    "⁠-⁤"           # WORD JOINER .. INVISIBLE PLUS
-    "⁦-⁩"           # bidi isolates (LRI/RLI/FSI/PDI)
-    "︀-️"           # VARIATION SELECTOR-1..16
-    "﻿"                  # ZERO WIDTH NO-BREAK SPACE / BOM
-    "￼�"            # OBJECT REPLACEMENT / REPLACEMENT CHARACTER
-    "\U000e0000-\U000e007f"   # TAG block (language tag + tag chars + cancel)
-)
+from . import unsafe_text
+
+# #1434: what the key folds away is what the display hides, read from the ONE
+# list (`unsafe_text`), so the key and the display cannot drift apart. A
+# reader sees a record through `display.one_line`; a forget names the text the
+# reader saw, so `content_key(one_line(s)) == content_key(s)` must hold for
+# every s. The key may fold MORE than the display (ZWJ, ZWNJ, the two
+# presentation selectors and the two placeholders show, but a forget of the
+# same words must still reach them: over-matching is the fail-safe direction
+# for a deletion), never less.
+_FOLD_ONLY = "\u200c\u200d\ufe0e\ufe0f\ufffc\ufffd"
+_INVISIBLE = unsafe_text.FORMAT + _FOLD_ONLY
 _INVISIBLE_RE = re.compile("[" + _INVISIBLE + "]+")
 
-# Control (C0/C1 + DEL) and any whitespace run -> a single space. \s covers
-# Unicode whitespace; the explicit control ranges add the C0/C1 + DEL that \s
-# omits. One substitution per run — linear.
-_WS_RE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
+# The same two steps `display.one_line` takes first: every whitespace run
+# becomes one space, then every character in `unsafe_text` goes. Order matters:
+# a carriage return must never join two words.
+_WS_RE = re.compile(r"\s+")
 
 # A small Latin/Cyrillic/Greek confusables skeleton: look-alike letters that
 # render (near-)identically fold onto one Latin representative. Applied AFTER
@@ -102,8 +98,14 @@ _MAX_KEY_INPUT = 4096
 _KEY_HEX_LEN = 16
 
 
+def _text(text) -> str:
+    if not isinstance(text, str):
+        text = "" if text is None else str(text)
+    return text
+
+
 def compat_fold(text) -> str:
-    """NFKC + invisible strip, and NOTHING that changes case (#660).
+    """NFKC + hidden-character strip, and NOTHING that changes case (#660).
 
     Split out of `canonical_text` for scanners whose patterns are anchored on
     uppercase ASCII: `redact.py` classes like aws-key and jwt stop matching if
@@ -112,22 +114,31 @@ def compat_fold(text) -> str:
     such pattern, so a scanner must fold BEFORE it looks, then decide for
     itself whether to keep the folded text.
 
-    Pure, stdlib-only, total, idempotent."""
-    if not isinstance(text, str):
-        text = "" if text is None else str(text)
-    text = unicodedata.normalize("NFKC", text)
-    return _INVISIBLE_RE.sub("", text)
+    The strip runs on both sides of the NFKC (#1434): a hidden character
+    between a letter and a combining mark must not change how the two
+    compose. Pure, stdlib-only, total, idempotent."""
+    text = _INVISIBLE_RE.sub("", _text(text))
+    return _INVISIBLE_RE.sub("", unicodedata.normalize("NFKC", text))
 
 
 def canonical_text(text) -> str:
     """Fold `text` to a comparison-stable canonical form. Pure, stdlib-only,
     total — never raises for any input; a non-str is coerced first. Idempotent:
-    canonical_text of its own output is a fixed point."""
-    text = compat_fold(text)
+    canonical_text of its own output is a fixed point.
+
+    It starts with what the display does (#1434: `display.one_line`), so a
+    text and the line a reader sees of it fold to the same form."""
+    text = _WS_RE.sub(" ", _text(text))
+    text = compat_fold(unsafe_text.UNSAFE_RE.sub("", text))
     text = _WS_RE.sub(" ", text).strip()
     text = text.casefold()
     text = text.translate(_CONFUSABLE_TABLE)
     return text
+
+
+def _digest(canon: str) -> str:
+    canon = canon[:_MAX_KEY_INPUT]
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()[:_KEY_HEX_LEN]
 
 
 def content_key(text) -> str:
@@ -135,8 +146,58 @@ def content_key(text) -> str:
     length-bounded (`_MAX_KEY_INPUT`) before hashing and the digest truncated
     to `_KEY_HEX_LEN` hex chars — a prefix collision over-blocks, the fail-safe
     direction for a deletion guarantee."""
-    canon = canonical_text(text)[:_MAX_KEY_INPUT]
-    return hashlib.sha256(canon.encode("utf-8")).hexdigest()[:_KEY_HEX_LEN]
+    return _digest(canonical_text(text))
+
+
+# ---- tombstones written before #1434 ------------------------------------
+#
+# The forget ledger keeps a HASH of the value, never the value (removal means
+# the text leaves the audit trail too). A tombstone written before #1434 for a
+# value holding a character the old key folded differently (a control, a bidi
+# override, an interlinear mark, ...) holds the OLD key, and no text survives
+# to hash again. So the old key stays a way to ask, forever: `content_keys`
+# is every key a stored text may be known by, and every question of the form
+# "is this text forgotten" asks it. A key that is WRITTEN (a new tombstone, a
+# handle) is always `content_key`.
+
+_LEGACY_INVISIBLE_RE = re.compile(
+    "[\u00ad\u034f\u180b-\u180d\u200b-\u200f\u2060-\u2064\u2066-\u2069"
+    "\ufe00-\ufe0f\ufeff\ufffc\ufffd\U000e0000-\U000e007f]+")
+_LEGACY_WS_RE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
+
+# A text with none of these folds identically under the old and the new key
+# (the two differ only in how a hidden character is handled), so the legacy
+# key is computed only when one is present.
+_ANY_HIDDEN_RE = re.compile(
+    "[" + unsafe_text.CONTROLS + _INVISIBLE + "\u00ad\u034f\u180b-\u180d"
+    "\u200b-\u200f\u2060-\u2064\u2066-\u2069\ufeff]")
+
+
+def legacy_content_key(text) -> str:
+    """The key `content_key` returned before #1434. Frozen: only ever used to
+    recognise a tombstone written before the change."""
+    text = unicodedata.normalize("NFKC", _text(text))
+    text = _LEGACY_INVISIBLE_RE.sub("", text)
+    text = _LEGACY_WS_RE.sub(" ", text).strip().casefold()
+    return _digest(text.translate(_CONFUSABLE_TABLE))
+
+
+def content_keys(text) -> frozenset:
+    """Every key `text` may be tombstoned under: `content_key(text)`, plus the
+    pre-#1434 key when the text holds a character the two keys fold
+    differently. Use it to ASK (is this text forgotten, does this row hold the
+    value a forget names); use `content_key` to WRITE."""
+    text = _text(text)
+    key = content_key(text)
+    if _ANY_HIDDEN_RE.search(unicodedata.normalize("NFKC", text)) or \
+            _ANY_HIDDEN_RE.search(text):
+        return frozenset((key, legacy_content_key(text)))
+    return frozenset((key,))
+
+
+def is_forgotten(text, keys) -> bool:
+    """Whether any key `text` may be known by is in `keys`."""
+    return not keys.isdisjoint(content_keys(text))
 
 
 _STRING_LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
@@ -156,5 +217,5 @@ def literal_content_keys(text: str) -> set[str]:
             value = json.loads('"' + match.group(1) + '"')
         except ValueError:
             value = match.group(1)
-        keys.add(content_key(value))
+        keys |= content_keys(value)
     return keys
