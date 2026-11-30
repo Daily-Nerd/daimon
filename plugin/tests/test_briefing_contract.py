@@ -73,9 +73,9 @@ def test_the_parser_applies_the_documented_algorithm():
     got = api.parse_briefing(raw)
     assert got.header == "While you were away"
     assert got.standing_rulings == ("§ a ruling",)
-    assert got.items == ("- [tag] item one", "* item two")
-    assert got.warnings == ("⚠ a warning", "VERIFY BEFORE TRUSTING (x)",
-                            "- ⚠ an item that warns")
+    assert got.items == ("- [tag] item one", "* item two",
+                         "- ⚠ an item that warns")
+    assert got.warnings == ("⚠ a warning", "VERIFY BEFORE TRUSTING (x)")
     assert got.raw == raw
 
 
@@ -98,8 +98,9 @@ def test_the_parser_is_built_from_the_shared_marks():
     assert api.parse_briefing(f"h\n{marks.RULING_MARK} r\n").standing_rulings
     for mark in marks.ITEM_MARKS:
         assert api.parse_briefing(f"h\n{mark} i\n").items == (f"{mark} i",)
-    for phrase in marks.WARNING_MARKERS:
-        assert api.parse_briefing(f"h\nx {phrase} y\n").warnings
+    for phrase in (marks.WARNING_MARK, marks.VERIFY_PHRASE):
+        assert api.parse_briefing(f"h\n{phrase} y\n").warnings
+        assert not api.parse_briefing(f"h\nx {phrase} y\n").warnings
 
 
 # ---- real output ----
@@ -326,7 +327,7 @@ def test_the_format_is_defined_in_one_place():
     assert marks.RULING_MARK == "§"
     assert marks.ITEM_MARKS == ("-", "*")
     assert marks.WARNING_MARK == "⚠"
-    assert marks.WARNING_MARKERS == ("⚠", "VERIFY BEFORE TRUSTING")
+    assert marks.VERIFY_PHRASE == "VERIFY BEFORE TRUSTING"
     assert briefing.GREETING is marks.GREETING
     assert briefing._line({"text": "x", "trust": "inferred"}).startswith(
         marks.ITEM_MARKS[0] + " ")

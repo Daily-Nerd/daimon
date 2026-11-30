@@ -179,8 +179,9 @@ def test_a_project_with_no_checkout_shows_no_drift(
 
 # ---- parse_briefing: format 5 ---------------------------------------------
 
-def test_the_format_version_is_five():
-    assert marks.FORMAT_VERSION == 5 == api.BRIEFING_FORMAT
+def test_drift_is_a_format_5_field_still_read_at_the_current_version():
+    assert marks.FORMAT_VERSION >= 5
+    assert api.BRIEFING_FORMAT == marks.FORMAT_VERSION
 
 
 def test_the_drift_block_is_a_typed_field_and_never_an_item(
