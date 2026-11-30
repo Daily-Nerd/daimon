@@ -26,6 +26,19 @@ goes in by `--transcript`, because nothing in its file names the project. An
 it neither way; Hermes, which has no page here, sits on that side with Gemini
 CLI.
 
+## Serialize backend per host
+
+A host that runs its own model CLI can have the serialize call run on that CLI
+by naming a backend in `DAIMON_LLM_BACKEND`. Not every host has one.
+
+| Host | Named backend | Notes |
+|---|---|---|
+| Claude Code | `claude-cli` | Zero-config preset. |
+| Codex | `codex-cli` | Reports a rejected credential as a distinct cause; see [Codex](./codex.md#serialize-on-the-codex-cli). |
+| Kimi Code | none | Unsupported. Use `DAIMON_LLM_COMMAND` for a CLI of your choice. |
+| Gemini CLI | none | Unsupported. Use `DAIMON_LLM_COMMAND`. |
+| Windsurf (Cascade) | none | Unsupported. Use `DAIMON_LLM_COMMAND`. |
+
 ## What every briefing carries
 
 Whatever route delivers it, a briefing carries the same furniture around the

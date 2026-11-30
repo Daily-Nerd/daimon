@@ -144,7 +144,7 @@ def test_the_api_exports_the_serialize_liveness_contract():
         assert name in api.__all__
     assert api.SerializeRow._fields == (
         "session_id", "project_slug", "state", "reason", "heartbeat_age",
-        "spawn_age", "retried")
+        "spawn_age", "retried", "cause")
     assert api.Serializes._fields == ("rows", "notes")
     # Pin by inclusion for a host: a state may be added, never removed.
     assert {"starting", "running", "repairing", "succeeded", "skipped",

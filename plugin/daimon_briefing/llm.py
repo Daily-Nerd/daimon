@@ -13,9 +13,10 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from . import config, redact
@@ -73,6 +74,17 @@ def _run_command(argv, stdin_text, timeout, env, cwd):
 
 class ChatError(RuntimeError):
     """A chat call failed after retries. Callers catch this to give up gracefully."""
+
+
+class ChatAuthError(ChatError):
+    """The command backend's model call failed because its credential was
+    rejected (#1440). A ChatError subclass so every `except ChatError` caller
+    keeps working, distinguishable because an auth failure is a fact about the
+    credential and not about the call: it must never be handed to a rescue
+    command (that would run the transcript on a DIFFERENT credential) and a
+    parse retry cannot help it. Raised only when the program's preset
+    classifier recognises the failure; anything it does not recognise stays a
+    plain ChatError."""
 
 
 class DeadlineExhausted(ChatError):
@@ -537,7 +549,7 @@ def capture_cost() -> dict:
 def resolve_backend() -> dict:
     """The single source of truth for which backend serves a chat() call.
 
-    {"backend": "litellm"|"command"|"claude-cli",
+    {"backend": "litellm"|"command"|<a preset name from PRESETS>,
      "source": "explicit"|"auto-key"|"auto-command"|"auto-none"}
 
     chat() calls this instead of re-deriving the "auto" cascade inline —
@@ -547,7 +559,7 @@ def resolve_backend() -> dict:
 
     Mirrors chat()'s dispatch exactly:
     - config.llm_backend() returns an explicit value ("litellm", "command",
-      "claude-cli") -> that backend, source "explicit".
+      or a preset name) -> that backend, source "explicit".
     - "auto" + config.llm_api_key() truthy -> "litellm", source "auto-key".
     - "auto" + no key + _resolve_command() resolves -> "command", source
       "auto-command".
@@ -580,11 +592,11 @@ def rescue_posture() -> str:
     conjure one.
 
     Five states, checked in this order (order matters):
-    - "none": the resolved backend is "command" or "claude-cli" — both
-      dispatch through _chat_command, which has no fallback branch at all.
+    - "none": the resolved backend is a command backend ("command" or a
+      preset, see is_command_backend) — all dispatch through _chat_command, which has no fallback branch at all.
       Checked FIRST because a command backend needs no credentials, so the
       no-backend test below must not claim it. An unknown backend string
-      (config.llm_backend() is free text) is NOT "command" or "claude-cli",
+      (config.llm_backend() is free text) is NOT a command backend,
       so it falls through to the litellm-family checks below — mirroring
       chat()'s own dispatch, which treats any other string as the litellm
       branch. Same rule, same edge case, same answer: no crash, no sixth
@@ -616,7 +628,7 @@ def rescue_posture() -> str:
     # fallback. The doctor names the missing binary (configure.status()).
     if fallback is not None and _missing_binary(fallback[0]):
         fallback = None
-    if resolved["backend"] in ("command", "claude-cli"):
+    if is_command_backend(resolved["backend"]):
         # #475: a command primary DOES have a rescue direction now, but only
         # when one is configured. Absent a fallback this must still read
         # "none" — #479 shipped that honesty and a chain of unverified CLIs
@@ -716,9 +728,14 @@ def chat(messages, model=None, temperature=None, timeout=None, retries=3, deadli
     configured rescue command (DAIMON_LLM_COMMAND_FALLBACK) on ChatError when
     fallback is enabled and one resolves — one hop, never a chain (#475)."""
     backend = resolve_backend()["backend"]
-    if backend in ("command", "claude-cli"):
+    if is_command_backend(backend):
         try:
             return _chat_command(messages, deadline)
+        except ChatAuthError:
+            # #1440: a rejected credential is never handed to a rescue command,
+            # which would run the transcript on another credential. Raised as
+            # is; the serializer turns it into the distinct cause.
+            raise
         except ChatError as e:
             return _rescue(messages, deadline, e, "command backend failed")
     try:
@@ -779,6 +796,72 @@ def extract_json(text):
     raise json.JSONDecodeError("no JSON object/array found in response", t, 0)
 
 
+# ---- the command-backend preset table (#1440) -------------------------------
+#
+# ONE owner of what a NAMED command backend is. `name` is the value of
+# DAIMON_LLM_BACKEND that selects it (never PATH presence, #546), `program` is
+# the CLI it runs, and the row owns the facts that are about the PROGRAM and
+# nothing else: how it runs without saving state, how its help says so, and
+# how it reports a rejected credential. Every "is this a command backend",
+# "does this program persist a session" and "was this a rejected credential"
+# question is answered here, so a new host CLI is one row and no other file.
+
+_HELP_PROBE_TIMEOUT = 15
+
+
+def _help_text(exe, args):
+    """`<exe> <args>` output. The one probe, going through _run_command like
+    every other child; raises on exec failure or timeout."""
+    rc, out, err = _run_command([exe, *args], None, _HELP_PROBE_TIMEOUT,
+                                None, None)
+    if rc != 0:
+        raise RuntimeError(f"`{exe} {' '.join(args)}` exited {rc}")
+    return out + err
+
+
+def _claude_help_text(exe):
+    """`claude --help`. A seam per program: tests replace it by name."""
+    return _help_text(exe, CLAUDE_CLI.help_args)
+
+
+def _codex_help_text(exe):
+    """`codex exec --help`: --ephemeral is an option of `exec`, so that is the
+    help that lists it."""
+    return _help_text(exe, CODEX_CLI.help_args)
+
+
+# resolved executable -> (state, detail); state is "supported", "unsupported"
+# (the help listed no such flag) or "unverified" (the probe itself failed).
+# One cache per preset: the answer is a property of the installed binary,
+# learned once per process and never retried per call (#1261).
+_claude_flag_cache: dict = {}
+_codex_flag_cache: dict = {}
+
+
+@dataclass(frozen=True)
+class CommandPreset:
+    name: str            # the DAIMON_LLM_BACKEND value that selects it
+    program: str         # argv[0] basename it runs; what the rules key on
+    command: str         # the command as written (the no-save flag is added later)
+    output: str          # output spec (see _extract_output)
+    input: str           # input spec (see _apply_input_spec)
+    host: str            # what saves a session, for the doctor's wording
+    no_save_flag: str    # the option that keeps a call out of the host's session store
+    no_save_after: str | None  # argv word the flag goes right after; None = the program word
+    help_args: tuple     # args that print the help which lists the flag
+    help_text: Callable  # exe -> help text that lists the flag (late-bound probe seam)
+    flag_cache: dict
+    # Patterns matched against the part of the failed call's stderr that
+    # carries the CLI's own verdict, meaning "the credential was rejected".
+    # Empty = this program has no classifier yet, so every failure is an
+    # ordinary one.
+    auth_patterns: tuple = field(default_factory=tuple)
+    # stderr -> the text the patterns run on. Each program mixes its verdict
+    # with other output in its own way, so the row owns the extraction. The
+    # default is the whole text.
+    verdict_text: Callable = lambda err: err
+
+
 # #1077: the child still loads the user's plugins under DAIMON_DISABLE=1,
 # including daimon's own MCP server. That launcher sees DAIMON_DISABLE and
 # exits 0 before starting the server, the right call for the child, but
@@ -788,80 +871,162 @@ def extract_json(text):
 # only turns text into JSON and never needs an MCP tool, so
 # --strict-mcp-config with no --mcp-config makes the child load none, and it
 # never touches the shared cache.
-_CLAUDE_PRESET = ("claude -p --model haiku --output-format json --strict-mcp-config", "json:result")
+#
+# #1261: the call runs in a throwaway cwd, and Claude Code saves each call as a
+# session under ~/.claude/projects/<temp-slug>/. The call is daimon's
+# implementation detail, not a user session, so the row asks the host not to
+# persist it. A Claude Code older than the flag exits on an unknown option, so
+# the flag is added only when `claude --help` lists it.
+CLAUDE_CLI = CommandPreset(
+    name="claude-cli", program="claude",
+    command="claude -p --model haiku --output-format json --strict-mcp-config",
+    output="json:result", input="stdin", host="Claude Code",
+    no_save_flag="--no-session-persistence", no_save_after=None,
+    help_args=("--help",),
+    help_text=lambda exe: _claude_help_text(exe),
+    flag_cache=_claude_flag_cache,
+)
 
-# #1261: the preset runs every call in a throwaway cwd, and Claude Code saves
-# each call as a session under ~/.claude/projects/<temp-slug>/. The call is
-# daimon's implementation detail, not a user session, so the preset asks the
-# host not to persist it. A Claude Code older than the flag exits on an unknown
-# option, so the flag is added only when `claude --help` lists it. That is read
-# once per process per resolved executable (the answer is a property of the
-# installed binary), never retried per call.
-_NO_SESSION_FLAG = "--no-session-persistence"
-_HELP_PROBE_TIMEOUT = 15
-# resolved claude path -> (state, detail); state is "supported", "unsupported"
-# (the help listed no such flag) or "unverified" (the probe itself failed).
-_claude_flag_cache: dict = {}
+# #1440: the Codex CLI on its own runtime and credential. The call:
+#   exec                      non-interactive; the prompt is stdin (`-`)
+#   --ephemeral               (added by _preset_argv) no rollout file under
+#                             CODEX_HOME/sessions, which the Codex sweep would
+#                             read back as a user session and serialize again
+#   --ignore-user-config      no config.toml (notify program, MCP servers);
+#                             auth still resolves from CODEX_HOME
+#   --ignore-rules            no execpolicy .rules
+#   --skip-git-repo-check     the cwd is a throwaway temp dir
+#   -s read-only              the call needs no tool, so the narrowest sandbox
+#   -c project_doc_max_bytes=0  no AGENTS.md project docs
+# No model is pinned: the Codex default stands. The host env (CODEX_HOME, HOME,
+# any refresh-endpoint override) reaches the child unchanged and daimon adds
+# nothing that writes or refreshes credentials.
+#
+# Failure classification, from a capture against Codex 0.171.0. Codex stderr
+# mixes two kinds of line: tracing lines from background tasks (timestamp
+# first: models refresh, MCP connector workers, token refresh) and the CLI's
+# own verdict lines, which start with "ERROR: " at column 0. Background lines
+# can say 401 or 451 in a call that dies of something else, so only verdict
+# lines are classified; "ERROR: Reconnecting... N/5" is retry noise, not one.
+# The verdicts captured: "unexpected status 401 Unauthorized" (not logged in),
+# "workspace routing discovery unauthorized (401)" (broken token, refresh
+# blocked) and "refresh token was revoked ... sign in again" (revoked).
+# UNVERIFIED, so deliberately absent: the wording for an expired or reused
+# refresh token was never captured. Such a message classifies as an ordinary
+# failure until it is.
+_CODEX_AUTH_PATTERNS = tuple(re.compile(p, re.IGNORECASE) for p in (
+    r"\b401\b",
+    r"refresh token was revoked",
+    r"sign in again",
+))
 
 
-def _claude_help_text(exe):
-    """`claude --help` output for `exe`. The one probe seam, going through
-    _run_command like every other child; raises on exec failure or timeout."""
-    rc, out, err = _run_command([exe, "--help"], None, _HELP_PROBE_TIMEOUT,
-                                None, None)
-    if rc != 0:
-        raise RuntimeError(f"`{exe} --help` exited {rc}")
-    return out + err
+def _codex_verdict_text(err):
+    """The CLI's own verdict lines of a Codex stderr: column-0 `ERROR: `
+    lines, minus the `Reconnecting...` retry noise."""
+    return "\n".join(
+        line for line in (err or "").splitlines()
+        if line.startswith("ERROR: ")
+        and not line.startswith("ERROR: Reconnecting..."))
+
+
+CODEX_CLI = CommandPreset(
+    name="codex-cli", program="codex",
+    command=("codex exec --ignore-user-config --ignore-rules "
+             "--skip-git-repo-check -s read-only -c project_doc_max_bytes=0 -"),
+    output="text", input="stdin", host="Codex",
+    no_save_flag="--ephemeral", no_save_after="exec",
+    help_args=("exec", "--help"),
+    help_text=lambda exe: _codex_help_text(exe),
+    flag_cache=_codex_flag_cache,
+    auth_patterns=_CODEX_AUTH_PATTERNS,
+    verdict_text=_codex_verdict_text,
+)
+
+PRESETS = (CLAUDE_CLI, CODEX_CLI)
+
+# Kept for the doctor's and the tests' read of the claude row.
+_CLAUDE_PRESET = (CLAUDE_CLI.command, CLAUDE_CLI.output)
+
+
+def backend_names() -> tuple:
+    """Every value DAIMON_LLM_BACKEND takes, from the table."""
+    return ("litellm", "command", *(p.name for p in PRESETS))
+
+
+def preset_named(name):
+    """The preset a DAIMON_LLM_BACKEND value names, or None."""
+    return next((p for p in PRESETS if p.name == name), None)
+
+
+def is_command_backend(name) -> bool:
+    """The one answer to "does this backend run a command": `command` (an
+    operator-written string) or any preset in the table."""
+    return name == "command" or preset_named(name) is not None
+
+
+def _preset_of(argv):
+    """The preset whose program `argv` runs, or None."""
+    if not argv:
+        return None
+    base = os.path.basename(argv[0])
+    return next((p for p in PRESETS if p.program == base), None)
+
+
+def _session_flag(preset, exe):
+    """(state, detail) for whether the program at `exe` takes the preset's
+    no-save flag. An unverified probe (exec failure, timeout, bad exit) leaves
+    the flag off, so the call still runs as before; the state stays visible for
+    the doctor instead of being swallowed."""
+    cache = preset.flag_cache
+    if exe not in cache:
+        try:
+            text = preset.help_text(exe)
+        except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+            cache[exe] = ("unverified", f"{type(exc).__name__}: {exc}")
+        else:
+            cache[exe] = (("supported", "") if preset.no_save_flag in text
+                          else ("unsupported", ""))
+    return cache[exe]
 
 
 def claude_session_flag(exe):
-    """(state, detail) for whether the claude at `exe` takes
-    --no-session-persistence. An unverified probe (exec failure, timeout, bad
-    exit) leaves the flag off, so the call still runs as before; the state
-    stays visible for the doctor instead of being swallowed."""
-    if exe not in _claude_flag_cache:
-        try:
-            text = _claude_help_text(exe)
-        except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
-            _claude_flag_cache[exe] = ("unverified", f"{type(exc).__name__}: {exc}")
-        else:
-            _claude_flag_cache[exe] = (
-                ("supported", "") if _NO_SESSION_FLAG in text
-                else ("unsupported", ""))
-    return _claude_flag_cache[exe]
+    """(state, detail) for the claude at `exe` (see _session_flag)."""
+    return _session_flag(CLAUDE_CLI, exe)
 
 
-def _is_claude(argv) -> bool:
-    return bool(argv) and os.path.basename(argv[0]) == "claude"
-
-
-def _claude_exe(argv) -> str:
+def _exe_of(argv) -> str:
     """The executable the argv will actually run: the same lookup exec does."""
     return shutil.which(argv[0]) or argv[0]
 
 
-def _claude_argv(argv):
-    """#1360: THE owner of how daimon runs claude without saving a session.
+def _preset_argv(argv):
+    """#1360: THE owner of how daimon runs a preset program without saving a
+    session.
 
     Whether a model call is saved is a fact about the program, not about which
-    setting named it, so the rule applies to every argv whose program is
-    `claude` (preset, DAIMON_LLM_COMMAND, the fallback). The flag is added only
-    when the capability probe says "supported" and the argv lacks it; any other
-    program, and every other probe state, returns the argv as written.
+    setting named it, so the rule applies to every argv whose program is a
+    preset's (the preset, DAIMON_LLM_COMMAND, the fallback). The flag is added
+    only when the capability probe says "supported" and the argv lacks it; any
+    other program, and every other probe state, returns the argv as written.
 
-    The flag goes right after the program word. Its position then depends on
-    nothing after it: not an operator's `--` terminator (an option placed
+    The flag goes right after the word the row names: the program word, or for
+    Codex the `exec` subcommand that owns the option. Its position then depends
+    on nothing after it: not an operator's `--` terminator (an option placed
     after `--` would become the prompt), not the input mode's trailing prompt
     or file flag, not any argument the operator adds later."""
-    if not _is_claude(argv) or _NO_SESSION_FLAG in argv:
+    preset = _preset_of(argv)
+    if preset is None or preset.no_save_flag in argv:
         return argv
-    if claude_session_flag(_claude_exe(argv))[0] == "supported":
-        return [argv[0], _NO_SESSION_FLAG, *argv[1:]]
+    if preset.no_save_after is None:
+        at = 1
+    elif preset.no_save_after in argv[1:]:
+        at = argv.index(preset.no_save_after, 1) + 1
+    else:
+        return argv  # not the subcommand that owns the option
+    if _session_flag(preset, _exe_of(argv))[0] == "supported":
+        return [*argv[:at], preset.no_save_flag, *argv[at:]]
     return argv
-
-
-# A `claude` used as a command inside a shell string (`sh -c "claude -p"`).
-_SHELL_CLAUDE = re.compile(r"(?:^|[\s;&|(])(?:\S*/)?claude(?=\s|$)")
 
 
 def _split_command(command_str):
@@ -874,47 +1039,79 @@ def _split_command(command_str):
         return None
 
 
-def claude_flag_unapplied(command_str) -> bool:
-    """#1360: True when claude is run by a program daimon cannot classify
-    (`env claude`, `npx claude`, `timeout 60 claude`, `sh -c "claude ..."`), so
-    the no-save flag was NOT applied. Detection feeds a notice only: daimon
-    never rewrites a command it did not recognise as claude, because a wrong
-    guess would hand an unknown option to someone else's program and fail every
-    model call. A command already carrying the flag, or whose program is
-    claude, is not reported."""
+def unapplied_preset(command_str):
+    """#1360: the preset whose program the command runs through a program
+    daimon cannot classify (`env claude`, `npx codex`, `timeout 60 claude`,
+    `sh -c "claude ..."`), so the no-save flag was NOT applied; None otherwise.
+    Detection feeds a notice only: daimon never rewrites a command it did not
+    recognise, because a wrong guess would hand an unknown option to someone
+    else's program and fail every model call. A command already carrying the
+    flag, or whose program is the preset's, is not reported."""
     argv = _split_command(command_str)
-    if not argv or _is_claude(argv) or any(_NO_SESSION_FLAG in a for a in argv):
-        return False
-    for word in argv[1:]:
-        if any(c.isspace() for c in word):
-            if _SHELL_CLAUDE.search(word):
-                return True
-        elif os.path.basename(word) == "claude":
-            return True
-    return False
+    if not argv or _preset_of(argv) is not None:
+        return None
+    for preset in PRESETS:
+        if any(preset.no_save_flag in a for a in argv):
+            continue
+        shell = re.compile(rf"(?:^|[\s;&|(])(?:\S*/)?{re.escape(preset.program)}"
+                           r"(?=\s|$)")
+        for word in argv[1:]:
+            if any(c.isspace() for c in word):
+                if shell.search(word):
+                    return preset
+            elif os.path.basename(word) == preset.program:
+                return preset
+    return None
+
+
+def claude_flag_unapplied(command_str) -> bool:
+    return unapplied_preset(command_str) is CLAUDE_CLI
 
 
 def effective_command(command_str) -> str:
     """`command_str` as it will really run (the doctor's view): the same
-    _claude_argv the exec path applies, so the two cannot disagree. A string
+    _preset_argv the exec path applies, so the two cannot disagree. A string
     shlex cannot split is returned unchanged."""
     argv = _split_command(command_str)
     if argv is None:
         return command_str
-    out = _claude_argv(argv)
+    out = _preset_argv(argv)
     return command_str if out is argv else shlex.join(out)
 
 
-def claude_command_flag_state(command_str):
-    """(state, detail) of the no-save flag for `command_str`, or None when its
-    program is not claude. A command that already carries the flag is
+def command_session_info(command_str):
+    """(preset, (state, detail)) of the no-save flag for `command_str`, or None
+    when its program is no preset's. A command that already carries the flag is
     "supported" without a probe."""
     argv = _split_command(command_str)
-    if argv is None or not _is_claude(argv):
+    preset = _preset_of(argv) if argv else None
+    if preset is None:
         return None
-    if _NO_SESSION_FLAG in argv:
-        return ("supported", "")
-    return claude_session_flag(_claude_exe(argv))
+    if preset.no_save_flag in argv:
+        return preset, ("supported", "")
+    return preset, _session_flag(preset, _exe_of(argv))
+
+
+def claude_command_flag_state(command_str):
+    """(state, detail) of the no-save flag for a claude `command_str`, or None
+    when its program is not claude."""
+    info = command_session_info(command_str)
+    return info[1] if info and info[0] is CLAUDE_CLI else None
+
+
+def classify_failure(argv, err):
+    """The credential-rejected cause of a failed call of `argv`, or None.
+
+    Keyed by the PROGRAM that ran (the same lookup the no-save rule uses), so a
+    preset, an explicit DAIMON_LLM_COMMAND and a rescue are classified alike.
+    Unknown text is an ordinary failure, never auth."""
+    preset = _preset_of(argv)
+    if preset is None or not preset.auth_patterns:
+        return None
+    verdict = preset.verdict_text(err or "")
+    if any(p.search(verdict) for p in preset.auth_patterns):
+        return "auth"
+    return None
 
 
 def _flatten_messages(messages):
@@ -953,10 +1150,10 @@ def _resolve_command():
     """Resolve the command backend (command_str, output_spec, input_spec) or
     None.
 
-    Order: explicit DAIMON_LLM_COMMAND, else the claude-cli preset ONLY when
-    the operator asked for that backend by name, else None. The preset always
-    stays on stdin — `claude -p` reads the prompt from stdin, so the input
-    axis (#58) only matters for explicit commands.
+    Order: explicit DAIMON_LLM_COMMAND, else a preset from the table ONLY when
+    the operator asked for that backend by name, else None. A preset always
+    stays on stdin, so the input axis (#58) only matters for explicit
+    commands.
 
     #546: the preset used to resolve on PATH presence alone, which handed the
     full transcript to whichever `claude` happened to be first on PATH with no
@@ -965,9 +1162,9 @@ def _resolve_command():
     (DAIMON_LLM_COMMAND_OUTPUT) both require explicit configuration, while the
     identity of the process RECEIVING the transcript did not.
 
-    DAIMON_LLM_BACKEND=claude-cli is a named, deliberate choice, so it keeps
-    the zero-config preset — that backend has no other implementation, and the
-    consent is the naming. `auto` and the litellm rescue are not choices at
+    DAIMON_LLM_BACKEND=claude-cli (or codex-cli, #1440) is a named, deliberate
+    choice, so it keeps the zero-config preset — that backend has no other
+    implementation, and the consent is the naming. `auto` and the litellm rescue are not choices at
     all (PATH picked, not the operator), so they now require naming a
     command."""
     cmd = config.llm_command()
@@ -975,10 +1172,10 @@ def _resolve_command():
         return _Resolved((cmd, (config.llm_command_output() or "text"),
                           config.llm_command_input()),
                          "DAIMON_LLM_COMMAND_INPUT", "command")
-    exe = shutil.which("claude") if config.llm_backend().strip() == "claude-cli" else None
-    if exe:
-        return _Resolved((effective_command(_CLAUDE_PRESET[0]), _CLAUDE_PRESET[1], "stdin"), "DAIMON_LLM_COMMAND_INPUT",
-                         "claude-cli")
+    preset = preset_named(config.llm_backend().strip())
+    if preset is not None and shutil.which(preset.program):
+        return _Resolved((effective_command(preset.command), preset.output,
+                          preset.input), "DAIMON_LLM_COMMAND_INPUT", preset.name)
     return None
 
 
@@ -1002,7 +1199,7 @@ def _resolve_fallback_command():
                           (config.llm_command_fallback_output() or "text"),
                           config.llm_command_fallback_input()),
                          "DAIMON_LLM_COMMAND_FALLBACK_INPUT", "fallback")
-    if resolve_backend()["backend"] not in ("command", "claude-cli"):
+    if not is_command_backend(resolve_backend()["backend"]):
         primary = _resolve_command()
         if primary is None:
             return None
@@ -1068,7 +1265,7 @@ def input_limits() -> list:
         return _ARG_MAX_BYTES if spec == "arg" else None
 
     out = []
-    if resolve_backend()["backend"] in ("command", "claude-cli"):
+    if is_command_backend(resolve_backend()["backend"]):
         cmd = _resolve_command()
         if cmd is not None:
             out.append({"role": "primary", "command": cmd[0],
@@ -1254,11 +1451,11 @@ def _chat_command(messages, deadline, resolved=None):
     if not resolved:
         raise ChatError(
             "No command backend: set DAIMON_LLM_COMMAND to the CLI that should "
-            "receive the transcript, or set DAIMON_LLM_BACKEND=claude-cli to use "
-            "the zero-config claude preset. Since #546 a claude on PATH is no "
-            "longer adopted implicitly.")
+            "receive the transcript, or set DAIMON_LLM_BACKEND to a named preset "
+            f"({', '.join(p.name for p in PRESETS)}). Since #546 a CLI on PATH "
+            "is no longer adopted implicitly.")
     command, output_spec, input_spec = resolved
-    argv = _claude_argv(shlex.split(command))
+    argv = _preset_argv(shlex.split(command))
     prompt_text = _flatten_messages(messages)
     timeout = config.timeout_seconds()
     if deadline is not None:
@@ -1285,6 +1482,12 @@ def _chat_command(messages, deadline, resolved=None):
             hint = _log_backend_stderr(
                 argv[0], err, f"command backend exit {rc} (argv0: {argv[0]})",
                 out=out)
+            if classify_failure(argv, err) == "auth":
+                # #1440: the program's own classifier says its credential was
+                # rejected. Same message and same log as any other exit, plus
+                # the type that keeps it away from a rescue and a parse retry.
+                raise ChatAuthError(
+                    f"command backend exited {rc}: credential rejected ({hint})")
             raise ChatError(f"command backend exited {rc} ({hint})")
         try:
             text, payload = _extract_output(out, output_spec)

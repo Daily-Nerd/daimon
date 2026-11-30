@@ -1412,7 +1412,8 @@ def llm_temperature() -> float:
 
 def llm_backend() -> str:
     """Which LLM transport: 'auto' (default — litellm if credentials exist,
-    else a command CLI if one resolves), 'litellm', 'command', or 'claude-cli'."""
+    else a command CLI if one resolves), 'litellm', 'command', or a named preset
+    (llm.PRESETS: 'claude-cli', 'codex-cli')."""
     return (_get("DAIMON_LLM_BACKEND") or "auto").strip()
 
 

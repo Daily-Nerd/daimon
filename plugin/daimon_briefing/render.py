@@ -11,7 +11,7 @@ import re
 import sys
 from contextlib import contextmanager
 
-from . import (briefing, config, display, marks, redact)
+from . import (briefing, config, display, llm, marks, redact)
 from .amendments import found_label as _amend_found_label
 
 _TRUTHY = ("1", "true", "yes", "on")
@@ -608,16 +608,17 @@ def render_teammates(teammates) -> None:
 def _explain(st: dict) -> str:
     """One-line human explanation of a configure.status() snapshot."""
     rb = st["resolved_backend"]
-    if rb in ("command", "claude-cli"):
+    if llm.is_command_backend(rb):
         if st["ready"]:
             src = st["command_source"]
-            if src == "claude-cli":
+            preset = llm.preset_named(src)
+            if preset is not None:
                 # #546: name the binary PATH resolved. "zero-config" is a
-                # feature, but the operator should be able to see WHICH claude
+                # feature, but the operator should be able to see WHICH CLI
                 # is about to receive the transcript without running `which`.
                 path = st.get("command_path")
                 where = f" from PATH: {path}" if path else ""
-                return f"backend: {rb} (claude CLI{where}, zero-config)"
+                return f"backend: {rb} ({preset.program} CLI{where}, zero-config)"
             base = f"backend: {rb} ({st['command']})"
             # #58: only note the input spec when it's not the stdin default —
             # keeps the common case's one-liner unchanged.
@@ -674,32 +675,39 @@ def _fallback_binary_warning(st: dict) -> str | None:
             f"({st.get('fallback_command')}) cannot run; fix {knob}")
 
 
+_CLAUDE_FACTS = {"program": "claude", "flag": "--no-session-persistence",
+                 "host": "Claude Code", "probe": "claude --help"}
+
+
 def _session_persistence_warning(st: dict, key: str = "session_persistence",
                                  role: str = "") -> str | None:
-    """#1261/#1360: a claude command (preset, explicit or rescue) keeps its
-    calls out of Claude Code's session store only when this claude takes
-    --no-session-persistence. Say so when it does not, or when the probe that
-    decides it could not run. `role` names the rescue when it is the subject."""
+    """#1261/#1360: a preset program's command (preset, explicit or rescue)
+    keeps its calls out of the host's session store only when that program
+    takes its no-save flag. Say so when it does not, or when the probe that
+    decides it could not run. `role` names the rescue when it is the subject.
+    The program, flag and host come from the status snapshot (llm's table)."""
     state = st.get(key)
     if not state or state[0] == "supported":
         return None
+    by = st.get(key + "_by") or _CLAUDE_FACTS
     which = f"{role} " if role else ""
     if state[0] == "unsupported":
-        return (f"⚠ this {which}claude has no --no-session-persistence: each "
-                f"daimon model call is saved as a Claude Code session; "
-                f"update claude")
-    return (f"⚠ could not read `claude --help` ({state[1]}): daimon {which}model "
-            f"calls may be saved as Claude Code sessions")
+        return (f"⚠ this {which}{by['program']} has no {by['flag']}: each "
+                f"daimon model call is saved as a {by['host']} session; "
+                f"update {by['program']}")
+    return (f"⚠ could not read `{by['probe']}` ({state[1]}): daimon {which}model "
+            f"calls may be saved as {by['host']} sessions")
 
 
 def _flag_unapplied_warning(st: dict, key: str, role: str) -> str | None:
-    """#1360: claude behind a wrapper is not recognised, so daimon did not add
-    --no-session-persistence; the operator has to."""
+    """#1360: a preset program behind a wrapper is not recognised, so daimon
+    did not add its no-save flag; the operator has to."""
     if not st.get(key):
         return None
-    return (f"⚠ the {role} command runs claude through another program: "
-            f"--no-session-persistence was not applied, so its model calls may "
-            f"be saved as Claude Code sessions; add it to the command yourself")
+    by = st.get(key + "_by") or _CLAUDE_FACTS
+    return (f"⚠ the {role} command runs {by['program']} through another program: "
+            f"{by['flag']} was not applied, so its model calls may "
+            f"be saved as {by['host']} sessions; add it to the command yourself")
 
 
 def _prompt_limit_warnings(st: dict) -> list:

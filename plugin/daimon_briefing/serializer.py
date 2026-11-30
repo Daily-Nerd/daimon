@@ -109,7 +109,13 @@ class SerializeError(Exception):
 
     `served_models` (#1255) is the sorted distinct models the run's backends
     named before it failed, set once by serialize_strict's scope; empty when
-    none answered, which a too-short skip never reaches."""
+    none answered, which a too-short skip never reaches.
+
+    `cause` (#1440) is the stable code of WHY, when the failure has one a host
+    can act on; None for every failure that does not. The result line, the
+    ledger fold and `SerializeRow.cause` all carry it from here."""
+
+    cause: str | None = None
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
@@ -149,6 +155,13 @@ class UnreadableTranscript(SerializeError):
 
 class LLMCallError(SerializeError):
     pass
+
+
+class LLMAuthError(LLMCallError):
+    """The backend's credential was rejected (#1440). Never parse-retried and
+    never handed to a rescue: neither can fix a credential."""
+
+    cause = "auth"
 
 
 class PromptTooLargeError(LLMCallError):
@@ -2156,6 +2169,8 @@ def _call_and_parse(chat, system, user_content, deadline, what: str,
                             "retrying with cache-buster", what, attempt, attempts)
                 continue
             raise LLMCallError(f"LLM call failed on {what}: {type(exc).__name__}: {exc}") from exc
+        except llm.ChatAuthError as exc:
+            raise LLMAuthError(f"LLM call failed on {what}: {type(exc).__name__}: {exc}") from exc
         except Exception as exc:
             raise LLMCallError(f"LLM call failed on {what}: {type(exc).__name__}: {exc}") from exc
 

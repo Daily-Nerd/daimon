@@ -243,6 +243,16 @@ _SPAWN_RE = re.compile(
 # success/error lines printed by _cmd_serialize above.
 _RESULT_OK_RE = re.compile(r"^wrote checkpoint: .+ \(took (\d+)s\)")
 _RESULT_ERR_RE = re.compile(r"^error: .*?(?: after (\d+)s)?$")
+# #1440: a failure with a cause a host can act on says so right after the
+# `error: ` prefix, as `[cause=auth] `. cause_prefix builds it and
+# _CAUSE_RE reads it, so the grammar has one writer and one reader. Anything
+# after the prefix is the text every existing reader already sees.
+_CAUSE_RE = re.compile(r"^error: \[cause=([a-z-]+)\] ")
+
+
+def cause_prefix(cause) -> str:
+    """The result-line token for a failure `cause` ("" for none)."""
+    return f"[cause={cause}] " if cause else ""
 
 
 def _format_age(seconds) -> str:
@@ -447,6 +457,7 @@ def _session_ledger(text: str, now: float) -> dict:
             "spawned": False, "spawn_ts": None, "spawn_age": None,
             "project": None, "result_kind": None, "result_line": None,
             "transcript": None, "retried": False, "reason": None,
+            "cause": None,
         })
 
     for line in text.splitlines():
@@ -462,6 +473,7 @@ def _session_ledger(text: str, now: float) -> dict:
             # made a running heal retry inherit the failure it was fixing.
             e["result_kind"] = None
             e["result_line"] = None
+            e["cause"] = None
             try:
                 ts = datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%SZ")
                 e["spawn_ts"] = ts.replace(tzinfo=timezone.utc).timestamp()
@@ -478,12 +490,14 @@ def _session_ledger(text: str, now: float) -> dict:
             e["result_kind"] = "success"
             e["result_line"] = line
             e["transcript"] = None
+            e["cause"] = None
             continue
         m = _LEDGER_SKIP_RE.match(line)
         if m:
             e = _entry(_session_key(m.group(1)))
             e["result_kind"] = "skipped"
             e["result_line"] = line
+            e["cause"] = None
             continue
         if _RESULT_ERR_RE.match(line):
             tm = _HEAL_TRANSCRIPT_RE.search(line)
@@ -495,6 +509,8 @@ def _session_ledger(text: str, now: float) -> dict:
             e["result_kind"] = "error"
             e["result_line"] = line
             e["transcript"] = tm.group(1)
+            cm = _CAUSE_RE.match(line)
+            e["cause"] = cm.group(1) if cm else None
     return sessions
 
 

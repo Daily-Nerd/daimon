@@ -129,6 +129,57 @@ rollout presente en ambas raíces cuenta una sola vez.
 recorre una corrida entera; la [guía de importación](../guides/import-past-sessions.md)
 enumera los rechazos.
 
+## Serializar en la CLI de Codex
+
+Daimon serializa con el backend de modelo que hayas configurado. Un host que
+corre Codex y quiere que la llamada de serialización use su propio runtime y su
+propia credencial de Codex nombra el backend:
+
+```sh
+export DAIMON_LLM_BACKEND=codex-cli
+```
+
+Solo el nombre lo elige. Un `codex` que casualmente esté en el `PATH` nunca se
+adopta, y que los hooks de Codex definan `DAIMON_CAPTURE_HOST=codex` tampoco lo
+implica.
+
+La llamada es `codex exec` con el prompt por stdin, en un directorio de trabajo
+descartable y con sandbox de solo lectura. No guarda sesión (`--ephemeral`, que
+se agrega solo cuando `codex exec --help` lo lista, así la llamada nunca deja un
+archivo rollout que el barrido de Codex vuelva a serializar), no carga tu
+`config.toml`, ni las reglas de execpolicy, ni los docs del proyecto, y lee la
+respuesta final de stdout. No se fija ningún modelo: responde el predeterminado
+de Codex. Para este backend no se registra conteo de tokens.
+
+El entorno que pasa tu host llega al hijo sin cambios: `CODEX_HOME`, `HOME` y
+cualquier override del endpoint de refresco. Daimon agrega solo `DAIMON_DISABLE=1`
+y nunca escribe ni refresca una credencial. Mantener la credencial al día, y
+evitar que el hijo la refresque, queda del lado del host.
+
+Una captura sobre Codex 0.171.0 mostró que la llamada no escribe un archivo de
+rollout y no modifica `auth.json`. Codex sí escribe sus propios archivos de
+trabajo en `CODEX_HOME` en cada ejecución: logs y bases SQLite de estado, y un
+caché de modelos, además de cachés de plugins y skills y un id de instalación en
+la primera ejecución. Un host que necesite el home intacto más allá de la
+credencial debería apuntar el `CODEX_HOME` de la llamada de serialize a un home
+que el host prepare.
+
+### Qué puede leer un host cuando la credencial es rechazada
+
+Una llamada al modelo que falla es una serialización fallida común, con una
+sola diferencia: cuando la salida de Codex dice que la credencial fue rechazada,
+la falla lleva la causa `auth`.
+
+- La línea de resultado en `serialize.log` dice `error: [cause=auth] ...`.
+- `api.serializes` devuelve la fila con `state` `failed` y un campo final
+  `cause` en `auth`. Es `None` para cualquier otra falla y cualquier otro estado.
+- El código de salida sigue siendo `1`.
+- La llamada no se reintenta sobre su salida y nunca se le pasa a un comando de
+  rescate, que correría tu transcripción con otra credencial.
+
+Cuando el host arregló la credencial, `daimon heal` reintenta la sesión. Un
+mensaje que daimon no reconoce se lee como una falla común, sin causa.
+
 ## MCP
 
 `daimon hooks install codex` también registra el [servidor MCP](../reference/mcp)

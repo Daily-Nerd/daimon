@@ -51,7 +51,8 @@ def _ledger_failure(session_id, exc, elapsed, transcript_path=None):
             project = config.resolve_project_root(config.project_dir())
         except Exception:
             project = None
-        reason = " ".join(str(exc).split()) or type(exc).__name__
+        reason = (ledger.cause_prefix(getattr(exc, "cause", None))
+                  + (" ".join(str(exc).split()) or type(exc).__name__))
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         log_dir = config.log_dir()
         log_dir.mkdir(parents=True, exist_ok=True)

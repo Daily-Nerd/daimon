@@ -105,7 +105,7 @@ def _configure_flag_updates(args) -> dict:
             updates["DAIMON_LLM_COMMAND_INPUT"] = args.input
         applies = ("--command", "--output", "--input")
     else:
-        # claude-cli: just pin the backend, no credentials needed.
+        # A preset (llm.PRESETS): just pin the backend, no credentials needed.
         applies = ()
     # #749(c): a flag belonging to another backend was dropped without a word,
     # so `--backend command --model x` looked like it configured a model.
@@ -119,7 +119,8 @@ def _configure_flag_updates(args) -> dict:
 def _ask_backend_updates() -> dict:
     """Interactive backend Q&A -> env updates. Question order and wording are
     a stable contract with the tests' answer iterators — extend at the END."""
-    backend = _cli._prompt("backend [litellm/command/claude-cli]: ").strip() or "litellm"
+    backend = _cli._prompt(
+        f"backend [{'/'.join(llm.backend_names())}]: ").strip() or "litellm"
     updates = {"DAIMON_LLM_BACKEND": backend}
     if backend == "litellm":
         base_url = _cli._prompt("base_url (blank for default): ").strip()
@@ -145,7 +146,7 @@ def _ask_backend_updates() -> dict:
         ).strip()
         if input_spec:
             updates["DAIMON_LLM_COMMAND_INPUT"] = input_spec
-    # claude-cli: nothing more to ask.
+    # A preset: nothing more to ask.
     return updates
 
 
@@ -262,7 +263,7 @@ def _cmd_configure(args) -> int:
         # fell through every branch below untouched.
         names = ", ".join(name for name, _ in _configure_write_flags(args))
         print(f"error: value flags ({names}) require --backend "
-              "{litellm,command,claude-cli}", file=sys.stderr)
+              f"{{{','.join(llm.backend_names())}}}", file=sys.stderr)
         return 2
     for name, _ in wizard_flags:
         # Consumed only by the --init wizard; anywhere else it would drop
@@ -290,7 +291,7 @@ def _cmd_configure(args) -> int:
         return 0  # nothing to do
     if not sys.stdin.isatty():
         # Non-interactive and not ready: guide, never block.
-        render.render_configure_lines(["not ready — re-run with --backend {litellm,command,claude-cli} "
+        render.render_configure_lines([f"not ready — re-run with --backend {{{','.join(llm.backend_names())}}} "
                                        "and the matching value flags, or run interactively in a terminal."])
         return 0
 
@@ -308,7 +309,7 @@ def register(sub, fmt) -> None:
         help="detect the resolved LLM backend and fill gaps in ~/.daimon/env",
     )
     p_cfg.add_argument(
-        "--backend", choices=("litellm", "command", "claude-cli"),
+        "--backend", choices=llm.backend_names(),
         help="non-interactive: pin this backend and write the value flags below",
     )
     p_cfg.add_argument("--api-key", help="litellm: DAIMON_LLM_API_KEY")

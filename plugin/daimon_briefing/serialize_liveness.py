@@ -45,6 +45,11 @@ class SerializeRow(NamedTuple):
     heartbeat_age: float | None
     spawn_age: int | None
     retried: bool
+    # #1440: why a `failed` row failed, when the failure has a cause a host can
+    # act on ("auth": the backend's credential was rejected); None for every
+    # other row and every other failure. Trailing and defaulted, so positional
+    # consumers keep working.
+    cause: str | None = None
 
 
 class Serializes(NamedTuple):
@@ -119,9 +124,9 @@ def serialize_rows_core(text, now, *, slug=None, sessions=None, since=None,
         project = project_of(key, hb, entry)
         held = None
 
-        def make(state, reason):
+        def make(state, reason, cause=None):
             return SerializeRow(key, project, state, reason, hb_age,
-                                spawn_age, retried)
+                                spawn_age, retried, cause)
 
         if fresh:
             return make("repairing" if retried else "running", "heartbeat"), held
@@ -136,7 +141,7 @@ def serialize_rows_core(text, now, *, slug=None, sessions=None, since=None,
                 cls = got["class"] if got else "unrecoverable"
                 if cls == "admission-refused":
                     return make("held", "admission-refused"), got
-                return make("failed", cls), held
+                return make("failed", cls, entry["cause"]), held
             if entry["spawned"] and spawn_age is not None:
                 if spawn_age <= ceiling:
                     return make("repairing" if retried else "starting",

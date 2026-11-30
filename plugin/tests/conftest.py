@@ -107,6 +107,10 @@ def _claude_help_probe_stub(monkeypatch):
     llm._claude_flag_cache.clear()
     monkeypatch.setattr(llm, "_claude_help_text",
                         lambda exe: "  --no-session-persistence  Disable\n")
+    # #1440: the codex preset reads `codex exec --help` the same way.
+    llm._codex_flag_cache.clear()
+    monkeypatch.setattr(llm, "_codex_help_text",
+                        lambda exe: "      --ephemeral\n          Run without persisting\n")
 
 
 @pytest.fixture(autouse=True)
