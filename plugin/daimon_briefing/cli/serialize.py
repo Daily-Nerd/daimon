@@ -42,7 +42,7 @@ from ..surfaces import Writer
 
 
 def _error_line(text: str, path: Path, session: str | None = None,
-                elapsed: int | None = None) -> str:
+                elapsed: int | None = None, cause: str | None = None) -> str:
     """The one builder of an error result line (#1317):
     `error: <text>[ (session: <id>)] (transcript: <path>)[ after Ns]`.
 
@@ -60,19 +60,19 @@ def _error_line(text: str, path: Path, session: str | None = None,
     named = (session or "").strip()
     group = f" (session: {named})" if named else ""
     tail = f" after {elapsed}s" if elapsed is not None else ""
-    return f"error: {text}{group} (transcript: {path}){tail}"
+    return f"error: {ledger.cause_prefix(cause)}{text}{group} (transcript: {path}){tail}"
 
 
 def _preflight_error(path: Path, session: str | None = None) -> str | None:
     """Credential pre-flight, mirroring llm.chat's routing (#52): an API key
     and model are required only when the resolved transport is llm-bound.
-    The command / claude-cli backends need neither — pre-flight used to demand
+    The command backends (is_command_backend) need neither — pre-flight used to demand
     them anyway, so a command-backend user could never serialize (and the
     zero-config claude path only worked when a stray gateway key happened to
     be in env). Error lines carry the transcript suffix (#49) so the ledger
     attributes the failure to its session and heal can retry once fixed."""
     backend = config.llm_backend()
-    if backend in ("command", "claude-cli"):
+    if llm.is_command_backend(backend):
         return None
     if backend == "auto" and llm._resolve_command() is not None:
         return None  # llm.chat will route to the command CLI, key-free
@@ -287,7 +287,7 @@ def _run_serialize(transcript_path: Path, project: str | None,
             return 0
         except serializer.SerializeError as exc:
             elapsed = int(time.monotonic() - start)
-            msg = _error_line(str(exc), path, session, elapsed)
+            msg = _error_line(str(exc), path, session, elapsed, exc.cause)
             _print_error(msg)
             _append_serialize_log(msg)
             return 1

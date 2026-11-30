@@ -25,12 +25,33 @@ def resolved_backend() -> str:
     return llm.resolve_backend()["backend"]
 
 
+def _program_facts(preset) -> dict | None:
+    """What the doctor needs to word a no-save notice for `preset`'s program."""
+    if preset is None:
+        return None
+    return {"program": preset.program, "flag": preset.no_save_flag,
+            "host": preset.host,
+            "probe": " ".join((preset.program, *preset.help_args))}
+
+
+def _session_facts(command_str) -> tuple:
+    """((state, detail) | None, program facts | None) of the no-save flag for
+    a command, from llm's table; (None, None) when its program is no preset's."""
+    info = llm.command_session_info(command_str) if command_str else None
+    return (info[1], _program_facts(info[0])) if info else (None, None)
+
+
 def status() -> dict:
     """Detection snapshot for the doctor view. No LLM call."""
     rb = resolved_backend()
     cmd = llm._resolve_command()  # (command_str, output_spec, input_spec) | None
     fb = llm._resolve_fallback_command()  # #475 rescue, same triple shape
-    if rb in ("command", "claude-cli"):
+    named = llm.preset_named(llm._label_of(cmd)) if cmd else None
+    persistence, persistence_by = _session_facts(cmd[0] if cmd else None)
+    fb_persistence, fb_persistence_by = _session_facts(fb[0] if fb else None)
+    unapplied = llm.unapplied_preset(cmd[0]) if cmd else None
+    fb_unapplied = llm.unapplied_preset(fb[0]) if fb else None
+    if llm.is_command_backend(rb):
         ready = cmd is not None
     else:  # litellm needs BOTH key and model (matches the serialize pre-flight)
         ready = bool(config.llm_api_key() and config.llm_model())
@@ -45,14 +66,14 @@ def status() -> dict:
         "input": cmd[2] if cmd else None,  # #58: DAIMON_LLM_COMMAND_INPUT
         "command_source": (
             "explicit" if config.llm_command()
-            else ("claude-cli" if cmd else None)
+            else (named.name if named else None)
         ),
         # #546: when the preset resolved, the operator named the BACKEND but
         # not the binary — PATH chose that. Naming the resolved path is what
         # turns "zero-config" from opaque into auditable.
         "command_path": (
-            shutil.which("claude")
-            if (cmd and not config.llm_command()) else None
+            shutil.which(named.program)
+            if (named and not config.llm_command()) else None
         ),
         # #475: the rescue is a second binary now. The doctor showed only the
         # primary, so a misconfigured fallback was invisible on the one
@@ -63,16 +84,18 @@ def status() -> dict:
         # session store: "supported" | "unsupported" | "unverified" | None
         # (the command's program is not claude). Primary and rescue, preset or
         # explicit: llm owns the rule, this only reports it.
-        "session_persistence": (
-            llm.claude_command_flag_state(cmd[0]) if cmd else None
-        ),
-        "fallback_session_persistence": (
-            llm.claude_command_flag_state(fb[0]) if fb else None
-        ),
+        "session_persistence": persistence,
+        "fallback_session_persistence": fb_persistence,
+        # #1440: which program those states are about, so the doctor words the
+        # notice for it (claude, codex) from the table and not from a literal.
+        "session_persistence_by": persistence_by,
+        "fallback_session_persistence_by": fb_persistence_by,
         # #1360: claude run through a wrapper (env, npx, sh -c ...) is not
         # recognised, so the flag was not applied; the doctor says so.
-        "flag_unapplied": bool(cmd and llm.claude_flag_unapplied(cmd[0])),
-        "fallback_flag_unapplied": bool(fb and llm.claude_flag_unapplied(fb[0])),
+        "flag_unapplied": unapplied is not None,
+        "fallback_flag_unapplied": fb_unapplied is not None,
+        "flag_unapplied_by": _program_facts(unapplied),
+        "fallback_flag_unapplied_by": _program_facts(fb_unapplied),
         "fallback_input": fb[2] if fb else None,
         # #747: a binary that RESOLVES but does not exist read as working
         # everywhere (field case: DAIMON_LLM_COMMAND_FALLBACK=1). Name it here
