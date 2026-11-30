@@ -144,6 +144,13 @@ The environment your host passes reaches the child unchanged: `CODEX_HOME`,
 and never writes or refreshes a credential. Keeping the credential current, and
 keeping the child from refreshing it, stays with the host.
 
+A capture on Codex 0.171.0 showed that the call writes no rollout file and does
+not change `auth.json`. Codex does write its own working files into `CODEX_HOME`
+on every run: logs and state SQLite databases, and a models cache, plus plugin
+and skill caches and an installation id on the first run. A host that needs the
+home untouched beyond the credential should point the serialize call's
+`CODEX_HOME` at a home the host prepares.
+
 ### What a host can read when the credential is rejected
 
 A failed model call is an ordinary failed serialize, with one addition: when the

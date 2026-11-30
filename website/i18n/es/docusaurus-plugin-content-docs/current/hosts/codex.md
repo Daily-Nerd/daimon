@@ -156,6 +156,14 @@ cualquier override del endpoint de refresco. Daimon agrega solo `DAIMON_DISABLE=
 y nunca escribe ni refresca una credencial. Mantener la credencial al día, y
 evitar que el hijo la refresque, queda del lado del host.
 
+Una captura sobre Codex 0.171.0 mostró que la llamada no escribe un archivo de
+rollout y no modifica `auth.json`. Codex sí escribe sus propios archivos de
+trabajo en `CODEX_HOME` en cada ejecución: logs y bases SQLite de estado, y un
+caché de modelos, además de cachés de plugins y skills y un id de instalación en
+la primera ejecución. Un host que necesite el home intacto más allá de la
+credencial debería apuntar el `CODEX_HOME` de la llamada de serialize a un home
+que el host prepare.
+
 ### Qué puede leer un host cuando la credencial es rechazada
 
 Una llamada al modelo que falla es una serialización fallida común, con una
