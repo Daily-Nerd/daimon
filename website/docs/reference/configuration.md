@@ -298,7 +298,7 @@ endpoint is down.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `DAIMON_LLM_BACKEND` | `auto` | Transport: `auto` (litellm if credentials exist, else a named command CLI if one resolves), `litellm`, `command`, or `claude-cli`. `claude-cli` is the zero-config option: it runs a `claude` found on PATH with a built-in preset and needs nothing else set. `command` requires `DAIMON_LLM_COMMAND`. |
+| `DAIMON_LLM_BACKEND` | `auto` | Transport: `auto` (litellm if credentials exist, else a named command CLI if one resolves), `litellm`, `command`, `claude-cli` or `codex-cli`. `claude-cli` is the zero-config option: it runs a `claude` found on PATH with a built-in preset and needs nothing else set. `codex-cli` does the same for a `codex` on PATH, on the Codex runtime and credential of the calling host; see [Codex](../hosts/codex.md#serialize-on-the-codex-cli). `command` requires `DAIMON_LLM_COMMAND`. |
 | `DAIMON_LLM_BASE_URL` | `http://localhost:4000` | OpenAI-compatible endpoint URL (trailing slash trimmed). Falls back to `LITELLM_BASE_URL`. |
 | `DAIMON_LLM_API_KEY` | unset | API key for the endpoint. **Required for the `litellm` backend.** Falls back to `LITELLM_API_KEY`. |
 | `DAIMON_LLM_MODEL` | unset | Model name to send. **Required for the `litellm` backend.** Falls back to `LITELLM_MODEL`. |
@@ -318,7 +318,7 @@ endpoint is down.
 
 :::note[Which process receives your transcript]
 
-A `claude` binary merely present on PATH is **not** adopted automatically. Serializing sends the full session transcript to whichever CLI is configured, so that CLI has to be named: either `DAIMON_LLM_COMMAND`, or `DAIMON_LLM_BACKEND=claude-cli` to opt into the built-in preset.
+A `claude` binary merely present on PATH is **not** adopted automatically. Serializing sends the full session transcript to whichever CLI is configured, so that CLI has to be named: either `DAIMON_LLM_COMMAND`, or `DAIMON_LLM_BACKEND=claude-cli` (or `codex-cli` for a `codex`) to opt into the built-in preset.
 
 Previously an unset `DAIMON_LLM_COMMAND` plus a `claude` anywhere on PATH was enough for `auto` installs and for the litellm rescue path. If you relied on that, set one of the two variables above. `daimon configure` names the resolved binary and its path so you can see exactly which one is in use.
 

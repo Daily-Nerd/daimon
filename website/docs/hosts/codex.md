@@ -118,6 +118,49 @@ present in both roots counts once.
 walks through a run; the [import guide](../guides/import-past-sessions.md) lists
 the refusals.
 
+## Serialize on the Codex CLI
+
+Daimon serializes through whichever model backend you configured. A host that
+runs Codex and wants the serialize call to run on its own Codex runtime and
+credential names the backend:
+
+```sh
+export DAIMON_LLM_BACKEND=codex-cli
+```
+
+Only the name picks it. A `codex` that happens to be on `PATH` is never adopted,
+and the Codex hooks setting `DAIMON_CAPTURE_HOST=codex` does not imply it.
+
+The call is `codex exec` with the prompt on stdin, run in a throwaway working
+directory with a read-only sandbox. It does not save a session (`--ephemeral`,
+added only when `codex exec --help` lists it, so the call never leaves a
+rollout file for the Codex sweep to serialize again), does not load your
+`config.toml`, execpolicy rules or project docs, and reads the final answer from
+stdout. No model is pinned: the Codex default answers. A token count is not
+recorded for this backend.
+
+The environment your host passes reaches the child unchanged: `CODEX_HOME`,
+`HOME`, and any refresh-endpoint override. Daimon adds only `DAIMON_DISABLE=1`
+and never writes or refreshes a credential. Keeping the credential current, and
+keeping the child from refreshing it, stays with the host.
+
+### What a host can read when the credential is rejected
+
+A failed model call is an ordinary failed serialize, with one addition: when the
+Codex output says the credential was rejected, the failure carries the cause
+`auth`.
+
+- The result line in `serialize.log` reads `error: [cause=auth] ...`.
+- `api.serializes` returns the row with `state` `failed` and a trailing `cause`
+  field set to `auth`. It is `None` for every other failure and every other
+  state.
+- The exit code stays `1`.
+- The call is not retried on its output and is never handed to a rescue command,
+  which would run your transcript on a different credential.
+
+Once the host has fixed the credential, `daimon heal` retries the session. A
+message daimon does not recognise reads as an ordinary failure with no cause.
+
 ## MCP
 
 `daimon hooks install codex` also registers the read-only

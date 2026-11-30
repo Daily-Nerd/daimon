@@ -26,6 +26,20 @@ proyecto. Uno marcado «no soportada» no tiene una raíz de transcripciones que
 daimon registre, así que la importación no llega por ninguna vía; Hermes, que
 no tiene página acá, está de ese lado junto con Gemini CLI.
 
+## Backend de serialización por host
+
+Un host que corre su propia CLI de modelo puede hacer que la llamada de
+serialización use esa CLI nombrando un backend en `DAIMON_LLM_BACKEND`. No todos
+los hosts tienen uno.
+
+| Host | Backend nombrado | Notas |
+|---|---|---|
+| Claude Code | `claude-cli` | Preset sin configuración. |
+| Codex | `codex-cli` | Informa una credencial rechazada como causa propia; ver [Codex](./codex.md#serializar-en-la-cli-de-codex). |
+| Kimi Code | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND` con la CLI que prefieras. |
+| Gemini CLI | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND`. |
+| Windsurf (Cascade) | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND`. |
+
 ## Qué lleva todo briefing
 
 Por la vía que llegue, un briefing lleva lo mismo alrededor del cuerpo: el
