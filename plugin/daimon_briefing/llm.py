@@ -851,10 +851,15 @@ class CommandPreset:
     help_args: tuple     # args that print the help which lists the flag
     help_text: Callable  # exe -> help text that lists the flag (late-bound probe seam)
     flag_cache: dict
-    # Patterns matched against the failed call's stderr that mean "the
-    # credential was rejected". Empty = this program has no classifier yet, so
-    # every failure is an ordinary one.
+    # Patterns matched against the part of the failed call's stderr that
+    # carries the CLI's own verdict, meaning "the credential was rejected".
+    # Empty = this program has no classifier yet, so every failure is an
+    # ordinary one.
     auth_patterns: tuple = field(default_factory=tuple)
+    # stderr -> the text the patterns run on. Each program mixes its verdict
+    # with other output in its own way, so the row owns the extraction. The
+    # default is the whole text.
+    verdict_text: Callable = lambda err: err
 
 
 # #1077: the child still loads the user's plugins under DAIMON_DISABLE=1,
@@ -897,16 +902,33 @@ CLAUDE_CLI = CommandPreset(
 # any refresh-endpoint override) reaches the child unchanged and daimon adds
 # nothing that writes or refreshes credentials.
 #
-# TODO(root-cause): replace these with text captured from a throwaway Codex
-# home before merge (#1440). They are PROVISIONAL, written from the shape of
-# an OAuth failure and NOT from a captured Codex message; an unknown message
-# classifies as an ordinary failure, never as auth.
+# Failure classification, from a capture against Codex 0.171.0. Codex stderr
+# mixes two kinds of line: tracing lines from background tasks (timestamp
+# first: models refresh, MCP connector workers, token refresh) and the CLI's
+# own verdict lines, which start with "ERROR: " at column 0. Background lines
+# can say 401 or 451 in a call that dies of something else, so only verdict
+# lines are classified; "ERROR: Reconnecting... N/5" is retry noise, not one.
+# The verdicts captured: "unexpected status 401 Unauthorized" (not logged in),
+# "workspace routing discovery unauthorized (401)" (broken token, refresh
+# blocked) and "refresh token was revoked ... sign in again" (revoked).
+# UNVERIFIED, so deliberately absent: the wording for an expired or reused
+# refresh token was never captured. Such a message classifies as an ordinary
+# failure until it is.
 _CODEX_AUTH_PATTERNS = tuple(re.compile(p, re.IGNORECASE) for p in (
-    r"\b401\b.*\bunauthorized\b",
-    r"refresh token .*(expired|revoked|reused|invalid)",
-    r"(log|sign) ?in again",
-    r"not logged in",
+    r"\b401\b",
+    r"refresh token was revoked",
+    r"sign in again",
 ))
+
+
+def _codex_verdict_text(err):
+    """The CLI's own verdict lines of a Codex stderr: column-0 `ERROR: `
+    lines, minus the `Reconnecting...` retry noise."""
+    return "\n".join(
+        line for line in (err or "").splitlines()
+        if line.startswith("ERROR: ")
+        and not line.startswith("ERROR: Reconnecting..."))
+
 
 CODEX_CLI = CommandPreset(
     name="codex-cli", program="codex",
@@ -918,6 +940,7 @@ CODEX_CLI = CommandPreset(
     help_text=lambda exe: _codex_help_text(exe),
     flag_cache=_codex_flag_cache,
     auth_patterns=_CODEX_AUTH_PATTERNS,
+    verdict_text=_codex_verdict_text,
 )
 
 PRESETS = (CLAUDE_CLI, CODEX_CLI)
@@ -1083,7 +1106,10 @@ def classify_failure(argv, err):
     preset, an explicit DAIMON_LLM_COMMAND and a rescue are classified alike.
     Unknown text is an ordinary failure, never auth."""
     preset = _preset_of(argv)
-    if preset is not None and any(p.search(err or "") for p in preset.auth_patterns):
+    if preset is None or not preset.auth_patterns:
+        return None
+    verdict = preset.verdict_text(err or "")
+    if any(p.search(verdict) for p in preset.auth_patterns):
         return "auth"
     return None
 

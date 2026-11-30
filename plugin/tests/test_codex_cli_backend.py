@@ -21,13 +21,78 @@ from daimon_briefing import (cli, configure, hooks, ledger, llm, render,
 from daimon_briefing.cli import configure_cmd
 from daimon_briefing.cli import serialize as cli_serialize
 
-# The rejected-credential text the classifier is driven with. Recorded text,
-# not Codex's: the real message is captured from a throwaway Codex home before
-# merge (#1440) and replaces this one string. Swapping the pattern in
-# llm._CODEX_AUTH_PATTERNS then changes no other line of this file.
-RECORDED_AUTH_FAILURE = (
-    "ERROR: unexpected status 401 Unauthorized: Your refresh token has "
-    "expired. Please log in again.")
+# Captured from Codex 0.171.0 (#1440): the three ways a call fails on a bad
+# credential, with cf-ray, request ids and session ids scrubbed and the line
+# structure kept. Tracing lines (timestamp first) come from background tasks;
+# the CLI's own verdict lines start with "ERROR: " at column 0.
+_HEADER = (
+    "OpenAI Codex v0.171.0\n--------\nworkdir: /tmp/work\nmodel: m\n"
+    "provider: openai\napproval: never\nsandbox: read-only\n"
+    "session id: SESSION-ID\n--------\nuser\nReply with exactly the word OK.\n")
+
+NOT_LOGGED_IN = (
+    _HEADER
+    + "2026-11-30T22:01:45.151761Z ERROR codex_api::endpoint::responses_websocket: "
+      "failed to connect to Responses WebSocket stage=Unknown\n"
+    + "ERROR: Reconnecting... 2/5\n"
+    + "warning: Falling back from WebSockets to HTTPS transport. unexpected status "
+      "401 Unauthorized: Missing bearer or basic authentication in header, url: "
+      "wss://api.openai.com/v1/responses, cf-ray: CF-RAY\n"
+    + "ERROR: Reconnecting... 1/5\nERROR: Reconnecting... 5/5\n"
+    + "ERROR: unexpected status 401 Unauthorized: Missing bearer or basic "
+      "authentication in header, url: https://api.openai.com/v1/responses, "
+      "cf-ray: CF-RAY, request id: REQ-ID\n"
+    + "ERROR: unexpected status 401 Unauthorized: Missing bearer or basic "
+      "authentication in header, url: https://api.openai.com/v1/responses, "
+      "cf-ray: CF-RAY, request id: REQ-ID\n")
+
+REFRESH_BLOCKED = (
+    "2026-11-30T22:02:01.220525Z ERROR codex_login::auth::manager: Failed to "
+    "refresh token: error sending request for url (http://127.0.0.1:9/oauth/token)\n"
+    + _HEADER
+    + "2026-11-30T22:02:01.535195Z ERROR rmcp::transport::worker: worker quit with "
+      "fatal: Transport channel closed, when UnexpectedServerResponse(\"HTTP 451: "
+      "{\\\"message\\\":\\\"no_biscuit_no_service\\\"}\")\n"
+    + "2026-11-30T22:02:01.550251Z ERROR codex_models_manager::manager: failed to "
+      "refresh available models: unexpected status 401 Unauthorized: "
+      "{\"detail\":\"Could not parse your authentication token. Please try "
+      "signing in again.\"}, url: https://chatgpt.com/backend-api/codex/models"
+      "?client_version=0.171.0, cf-ray: CF-RAY, request id: REQ-ID\n"
+    + "ERROR: Reconnecting... 2/5\n"
+    + "warning: Falling back from WebSockets to HTTPS transport. workspace routing "
+      "discovery unauthorized (401)\n"
+    + "ERROR: Reconnecting... 1/5\n"
+    + "ERROR: workspace routing discovery unauthorized (401)\n"
+    + "ERROR: workspace routing discovery unauthorized (401)\n")
+
+REFRESH_REVOKED = (
+    "2026-11-30T22:02:28.516766Z ERROR codex_models_manager::manager: failed to "
+    "refresh available models: unexpected status 401 Unauthorized: Encountered "
+    "invalidated oauth token for user, failing request, url: "
+    "https://chatgpt.com/backend-api/codex/models?client_version=0.171.0, "
+    "cf-ray: CF-RAY, request id: REQ-ID, auth error: 401, auth error code: "
+    "token_revoked\n"
+    + _HEADER
+    + "2026-11-30T22:02:29.064946Z ERROR codex_login::auth::manager: Failed to "
+      "refresh token status=401 Unauthorized\n"
+    + "ERROR: Your access token could not be refreshed because your refresh token "
+      "was revoked. Please log out and sign in again.\n"
+    + "ERROR: Your access token could not be refreshed because your refresh token "
+      "was revoked. Please log out and sign in again.\n")
+
+CAPTURED_AUTH_FAILURES = (NOT_LOGGED_IN, REFRESH_BLOCKED, REFRESH_REVOKED)
+RECORDED_AUTH_FAILURE = NOT_LOGGED_IN  # the end-to-end tests' stderr
+
+# Background tracing lines say 401 while the call dies of something else: the
+# verdict line, not the log, decides.
+BACKGROUND_401_OTHER_VERDICT = (
+    _HEADER
+    + "2026-11-30T22:02:01.550251Z ERROR codex_models_manager::manager: failed to "
+      "refresh available models: unexpected status 401 Unauthorized: x\n"
+    + "2026-11-30T22:02:01.664875Z ERROR rmcp::transport::worker: worker quit with "
+      "fatal: UnexpectedServerResponse(\"HTTP 401: x\")\n"
+    + "ERROR: Reconnecting... 3/5\n"
+    + "ERROR: stream disconnected before completion\n")
 UNRELATED_FAILURE = "error: unknown option '--frobnicate'"
 
 SID = "s1"
@@ -252,6 +317,22 @@ def test_the_final_message_on_stdout_yields_a_checkpoint(stand_in, body):
 
 
 # ---- the credential-rejected cause --------------------------------------------
+
+@pytest.mark.parametrize("captured", CAPTURED_AUTH_FAILURES,
+                         ids=["not_logged_in", "refresh_blocked", "refresh_revoked"])
+def test_each_captured_rejection_classifies_auth(captured):
+    assert llm.classify_failure(["codex", "exec"], captured) == "auth"
+
+
+def test_a_401_in_background_log_lines_is_not_the_verdict():
+    assert llm.classify_failure(
+        ["codex", "exec"], BACKGROUND_401_OTHER_VERDICT) is None
+
+
+def test_reconnect_noise_alone_is_not_a_verdict():
+    assert llm.classify_failure(
+        ["codex", "exec"], "ERROR: Reconnecting... 401/5\n") is None
+
 
 def test_the_classifier_reads_the_recorded_message_by_program():
     assert llm.classify_failure(["codex", "exec"], RECORDED_AUTH_FAILURE) == "auth"
