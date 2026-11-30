@@ -162,7 +162,11 @@ mark but are never in `items`: the block opens at its title and ends at the
 first line that is not a drift line (the withheld trailer follows it with no
 blank line). It is printed only for the project this process runs in (a path
 of another project, a named bucket or a fallback body shows none) and only
-when that path is a git checkout. `BRIEFING_FORMAT` is an integer that
+when that path is a git checkout. Format 6 reads a line's kind from its first
+characters only: a warning opens with the warning mark (after any indent) or
+is the verify title, an item opens with an item mark and a ruling with the
+ruling mark, whatever their text holds, so a degraded verbatim item
+(`[⚠ unverified (verbatim)]`) is an item. `BRIEFING_FORMAT` is an integer that
 changes only when what `parse_briefing` extracts changes; it is never printed
 into a briefing.
 
@@ -189,7 +193,7 @@ from .serialize_liveness import (LIVE_STATES, SERIALIZE_STATES, SerializeRow,
                                  Serializes, serialize_rows, serializes)
 from .marks import FORMAT_VERSION as BRIEFING_FORMAT
 from . import marks as _marks
-from .marks import ITEM_MARKS, RULING_MARK, WARNING_MARKERS
+from .marks import ITEM_MARKS, RULING_MARK
 from .pending import queue
 from .requests import inbox, inbox_listing, join, listing
 from .store import location_slug as project_slug
@@ -392,9 +396,10 @@ class _Block:
 def parse_briefing(text: str) -> Briefing:
     """Split `daimon brief` text into header, standing rulings, items,
     warnings, the baton and, from format 4, the request furniture. Tolerant:
-    a line of none of those kinds is dropped, never an error. The warning
-    markers are checked first for every line, so a note above the greeting
-    never becomes the header.
+    a line of none of those kinds is dropped, never an error. A line's kind is
+    its first characters (`marks.is_warning`, the ruling mark, an item mark),
+    never text inside it, and warnings are tested first so a note above the
+    greeting never becomes the header.
 
     Block state is by header, never by mark: `→` is both the baton's line
     mark and the request card mark, and `✓` both an owed card and an
@@ -487,7 +492,7 @@ def parse_briefing(text: str) -> Briefing:
         if quarantined is None and (m := _QUARANTINED.match(stripped)):
             quarantined = int(m.group(1))
             continue
-        if any(marker in stripped for marker in WARNING_MARKERS):
+        if _marks.is_warning(stripped):
             warnings.append(stripped)
             continue
         if stripped.startswith(RULING_MARK):

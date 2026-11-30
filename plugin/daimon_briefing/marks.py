@@ -12,7 +12,7 @@ it, and neither may drift from the other.
 # as `api.BRIEFING_FORMAT` and never printed into one. Bump it with ANY change
 # to the constants below or to the parser's rules; `test_render_briefing`
 # hashes the constants and fails on a change that did not bump it.
-FORMAT_VERSION = 5
+FORMAT_VERSION = 6
 
 # The first line of every briefing, and what a parser takes as its header
 # once the warnings above it are set aside.
@@ -30,14 +30,15 @@ RULING_MARK = "§"
 # An item line starts with one of these (`briefing._line` writes the first).
 ITEM_MARKS = ("-", "*")
 
-# A line that carries this anywhere is a warning, not a header, ruling or item.
+# A line that STARTS with this (after any indent) is a warning. Position is the
+# signal: a line's kind is decided by its leading characters, never by text
+# inside it, so an item or a ruling that quotes the mark stays an item or a
+# ruling.
 WARNING_MARK = "⚠"
 
 # The phrase that heads the block of items describing state that may have
-# changed outside the session; a line holding it is a warning too.
+# changed outside the session; a line that opens with it is a warning too.
 VERIFY_PHRASE = "VERIFY BEFORE TRUSTING"
-
-WARNING_MARKERS = (WARNING_MARK, VERIFY_PHRASE)
 
 # The baton block (#523) leads a briefing: a title line, then one line per
 # line of the baton, each behind the line mark, then a blank line. The title
@@ -104,6 +105,15 @@ DRIFT_UNANCHORED = "malformed anchor"
 def warning(text: str) -> str:
     """`text` as a warning line: the warning mark in front, once."""
     return text if text.startswith(WARNING_MARK) else f"{WARNING_MARK} {text}"
+
+
+def is_warning(line: str) -> bool:
+    """Whether `line` is a warning: after its indent it starts with the
+    warning mark or is the verify block's title. Every warning the briefing
+    writes has that shape (a note, a card's or an item's `  ⚠` follow-up, the
+    verify title), and an item or ruling line opens with its own mark, so the
+    first characters alone decide the kind."""
+    return line.lstrip().startswith((WARNING_MARK, VERIFY_PHRASE))
 
 
 def handoff_title(tier, ts: str) -> str:

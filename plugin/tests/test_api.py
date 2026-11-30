@@ -89,7 +89,7 @@ def test_only_the_briefing_parser_is_defined_in_the_module():
     assert sorted(defined) == sorted(OWNED)
     public = {n for n in vars(api) if not n.startswith("_")}
     assert public - set(EXPECTED) <= {"dataclass", "field", "ITEM_MARKS",
-                                      "RULING_MARK", "WARNING_MARKERS"}
+                                      "RULING_MARK"}
     assert set(EXPECTED) <= public
 
 
