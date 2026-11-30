@@ -18,6 +18,8 @@ Sound normalization, not the partial patch prior art commonly ships:
   4. casefold().
   5. Fold a small Latin/Cyrillic/Greek confusables skeleton so a letter and its
      look-alike twin key the same value.
+  6. Compose (NFC), once, last (#1438): steps 1-5 work on decomposed text so a
+     fold never splits a letter from its mark.
 
 stdlib only (`unicodedata`, `re`, `hashlib`) — no new dependency, ADR-clean.
 Every regex obeys the house bounded-quantifier rule (scar 0022): the capture
@@ -121,19 +123,39 @@ def compat_fold(text) -> str:
     return _INVISIBLE_RE.sub("", unicodedata.normalize("NFKC", text))
 
 
+def _decomposed(text: str) -> str:
+    """NFKD with the hidden characters stripped on both sides: every letter
+    and its marks as separate code points, in canonical order. Unlike NFKC
+    this never composes, so a later step that rewrites a letter (casefold, the
+    confusable fold) cannot leave it next to a mark it should have joined."""
+    text = _INVISIBLE_RE.sub("", text)
+    return _INVISIBLE_RE.sub("", unicodedata.normalize("NFKD", text))
+
+
 def canonical_text(text) -> str:
     """Fold `text` to a comparison-stable canonical form. Pure, stdlib-only,
-    total — never raises for any input; a non-str is coerced first. Idempotent:
-    canonical_text of its own output is a fixed point.
+    total — never raises for any input; a non-str is coerced first.
 
     It starts with what the display does (#1434: `display.one_line`), so a
-    text and the line a reader sees of it fold to the same form."""
+    text and the line a reader sees of it fold to the same form.
+
+    #1438: a fixed point, `canonical_text(canonical_text(s)) == canonical_text(s)`
+    for every s, by construction. Every rewrite (casefold, the confusable fold)
+    runs on DECOMPOSED text, where a letter and its marks are separate code
+    points, so a rewrite can never leave a letter apart from the mark it
+    composes with (Greek capital alpha + U+0308 and Latin A-diaeresis fold to
+    the same text). Composition happens ONCE, last (NFC). A second call
+    decomposes that output back to the very text the last rewrite produced,
+    and the rewrites are idempotent on their own output, so nothing moves.
+    Casefold runs between two decompositions, Unicode's own recipe for
+    caseless matching, because a case fold can introduce compatibility
+    characters."""
     text = _WS_RE.sub(" ", _text(text))
-    text = compat_fold(unsafe_text.UNSAFE_RE.sub("", text))
+    text = _decomposed(unsafe_text.UNSAFE_RE.sub("", text))
     text = _WS_RE.sub(" ", text).strip()
-    text = text.casefold()
+    text = _decomposed(text.casefold())
     text = text.translate(_CONFUSABLE_TABLE)
-    return text
+    return unicodedata.normalize("NFC", text)
 
 
 def _digest(canon: str) -> str:
@@ -165,13 +187,6 @@ _LEGACY_INVISIBLE_RE = re.compile(
     "\ufe00-\ufe0f\ufeff\ufffc\ufffd\U000e0000-\U000e007f]+")
 _LEGACY_WS_RE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
 
-# A text with none of these folds identically under the old and the new key
-# (the two differ only in how a hidden character is handled), so the legacy
-# key is computed only when one is present.
-_ANY_HIDDEN_RE = re.compile(
-    "[" + unsafe_text.CONTROLS + _INVISIBLE + "\u00ad\u034f\u180b-\u180d"
-    "\u200b-\u200f\u2060-\u2064\u2066-\u2069\ufeff]")
-
 
 def legacy_content_key(text) -> str:
     """The key `content_key` returned before #1434. Frozen: only ever used to
@@ -183,16 +198,17 @@ def legacy_content_key(text) -> str:
 
 
 def content_keys(text) -> frozenset:
-    """Every key `text` may be tombstoned under: `content_key(text)`, plus the
-    pre-#1434 key when the text holds a character the two keys fold
-    differently. Use it to ASK (is this text forgotten, does this row hold the
-    value a forget names); use `content_key` to WRITE."""
-    text = _text(text)
-    key = content_key(text)
-    if _ANY_HIDDEN_RE.search(unicodedata.normalize("NFKC", text)) or \
-            _ANY_HIDDEN_RE.search(text):
-        return frozenset((key, legacy_content_key(text)))
-    return frozenset((key,))
+    """Every key `text` may be tombstoned under: `content_key(text)` and the
+    pre-#1434 key (`legacy_content_key`), the one key generation released
+    installs wrote. Use it to ASK (is this text forgotten, does this row hold
+    the value a forget names); use `content_key` to WRITE.
+
+    Both keys, always (#1438): the two differ for a text with a hidden
+    character AND for a text a fold used to split from its mark, and a
+    shortcut that guessed which texts differ would be a second list to keep in
+    step with the folds. A text the two keys fold alike has one key (the set
+    dedups). The extra hash is the cost; it is measured in the #1438 PR."""
+    return frozenset((content_key(text), legacy_content_key(text)))
 
 
 def is_forgotten(text, keys) -> bool:
