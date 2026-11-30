@@ -45,7 +45,7 @@ def _tombstoned_rows(rows: list, prose: tuple, keys: set,
     return sum(
         1 for row in rows
         if any((ledger_repair.holds_forgotten_key(v, keys) if fragments
-                else normalize.content_key(v) in keys)
+                else normalize.is_forgotten(v, keys))
                for v in surfaces.prose_values(prose, row)))
 
 

@@ -76,7 +76,7 @@ def _hashes(item: dict) -> set[str]:
     for field in _FIELDS:
         value = item.get(field)
         if isinstance(value, str) and value.strip():
-            out.add(normalize.content_key(value))
+            out |= normalize.content_keys(value)
     # links[].target copies another item's whole text until bind_links
     # resolves it to an id (#599 class finding) — a plaintext carrier.
     links = item.get("links")
@@ -85,7 +85,7 @@ def _hashes(item: dict) -> set[str]:
             if isinstance(link, dict):
                 target = link.get("target")
                 if isinstance(target, str) and target.strip():
-                    out.add(normalize.content_key(target))
+                    out |= normalize.content_keys(target)
     return out
 
 
@@ -478,8 +478,7 @@ def audit_project(project_dir=None) -> dict:
             value = evt.get(field)
             if not (isinstance(value, str) and value.strip()):
                 continue
-            h = normalize.content_key(value)
-            if h in keys:
+            for h in sorted(normalize.content_keys(value) & keys):
                 result["findings"].append({
                     "path": str(events),
                     "item_id": evt.get("item_ref"),

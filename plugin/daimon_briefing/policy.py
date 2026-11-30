@@ -131,7 +131,7 @@ def scrub_forgotten_payload(checkpoint: dict,
         kept = []
         for item in lst:
             if (isinstance(item, dict)
-                    and normalize.content_key(item.get("text") or "") in forgotten_keys):
+                    and normalize.is_forgotten(item.get("text") or "", forgotten_keys)):
                 dropped.append(item)
             else:
                 if (isinstance(item, dict)
@@ -150,7 +150,7 @@ def scrub_forgotten_payload(checkpoint: dict,
     if isinstance(wc, dict):
         topic = wc.get("active_topic")
         if isinstance(topic, dict):
-            if normalize.content_key(topic.get("text") or "") in forgotten_keys:
+            if normalize.is_forgotten(topic.get("text") or "", forgotten_keys):
                 del wc["active_topic"]
                 dropped.append(topic)
                 changed = True
@@ -179,7 +179,7 @@ def scrub_forgotten_fields(item: dict, forgotten_keys: set) -> bool:
     for field in ("quote", "scene"):
         value = item.get(field)
         if (isinstance(value, str) and value
-                and normalize.content_key(value) in forgotten_keys):
+                and normalize.is_forgotten(value, forgotten_keys)):
             del item[field]
             changed = True
             if field == "quote":
@@ -199,7 +199,7 @@ def scrub_forgotten_fields(item: dict, forgotten_keys: set) -> bool:
             if not (isinstance(link, dict)
                     and isinstance(link.get("target"), str)
                     and link["target"]
-                    and normalize.content_key(link["target"]) in forgotten_keys)]
+                    and normalize.is_forgotten(link["target"], forgotten_keys))]
         if len(kept_links) != len(links):
             changed = True
             if kept_links:
@@ -331,7 +331,7 @@ def drop_matching_items(checkpoint: dict, keys: set) -> list:
         kept = []
         for item in lst:
             if (isinstance(item, dict)
-                    and normalize.content_key(item.get("text") or "") in keys):
+                    and normalize.is_forgotten(item.get("text") or "", keys)):
                 dropped.append(item)
             else:
                 kept.append(item)

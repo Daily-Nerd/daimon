@@ -770,8 +770,9 @@ def row_content_keys(row: dict) -> set[str]:
     and `privacy.audit_project` cannot drift apart about what counts as
     plaintext on this surface.
     """
-    return {normalize.content_key(value) for value in surfaces.prose_values(
-        surfaces.bucket_ledger(_LEDGER).prose, row)}
+    return {key for value in surfaces.prose_values(
+        surfaces.bucket_ledger(_LEDGER).prose, row)
+        for key in normalize.content_keys(value)}
 
 
 def active_rulings_reached(keys, *, item_ids=(), project_dir=None) -> list[str]:
@@ -1068,8 +1069,8 @@ def _fold_row(out: dict, row: dict) -> None:
         # is fully inert, refused before the bump.
         if (proposed_verdict
                 and str(row.get("verdict_key") or "")
-                and str(row.get("verdict_key"))
-                != normalize.content_key(proposed_verdict)):
+                and str(row.get("verdict_key")) not in
+                normalize.content_keys(proposed_verdict)):
             return
         proposed_check = (proposal.get("check")
                           if isinstance(proposal.get("check"), dict) else None)
@@ -1101,8 +1102,8 @@ def _fold_row(out: dict, row: dict) -> None:
         # pre-bump gates, so a rejected activation moves nothing rendered.
         if (event == "ratified"
                 and str(row.get("verdict_key") or "")
-                and str(row.get("verdict_key"))
-                != normalize.content_key(current.get("verdict") or "")):
+                and str(row.get("verdict_key")) not in
+                normalize.content_keys(current.get("verdict") or "")):
             return
         # #943: check binding: a ratify row carrying check_sha256 activates
         # only the body it displayed; a mismatch is inert, the same rule
@@ -1797,11 +1798,11 @@ def _guard_open_proposals(refutation_id: str, event: str,
     # window), so it must not hand back a proposal slot. Best-effort mirror:
     # the record's verdict may have moved again since the row, but the
     # reachable lever is the fresh-mismatch case this catches.
-    current_key = None
+    current_keys: frozenset = frozenset()
     current_check_sha = None
     record = get(refutation_id, project_dir=project_dir)
     if record is not None:
-        current_key = normalize.content_key(record.get("verdict") or "")
+        current_keys = normalize.content_keys(record.get("verdict") or "")
         current_check_sha = str(
             (record.get("check") or {}).get("sha256") or "")
     verdicts = [r for r in rows
@@ -1809,7 +1810,7 @@ def _guard_open_proposals(refutation_id: str, event: str,
                 and r.get("event") in ("ratified", "overturned", "revised")
                 and not (r.get("event") == "ratified"
                          and str(r.get("verdict_key") or "")
-                         and str(r.get("verdict_key")) != current_key)
+                         and str(r.get("verdict_key")) not in current_keys)
                 # #943: check binding is inert in the fold when it doesn't
                 # match the current check; it must not reset the proposal cap.
                 and not (r.get("event") == "ratified"

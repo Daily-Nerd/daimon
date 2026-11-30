@@ -189,7 +189,7 @@ def _commit_telemetry(recall_telemetry, sample) -> None:
         forgotten = view.forgotten_keys()
         kwargs["query_terms"] = [
             t for t in kwargs.get("query_terms") or ()
-            if normalize.content_key(str(t)) not in forgotten]
+            if not normalize.is_forgotten(str(t), forgotten)]
     except Exception:  # noqa: BLE001 - keep the terms, see the docstring
         pass
     recall_telemetry.record(sample.rows, **kwargs)

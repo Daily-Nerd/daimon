@@ -116,9 +116,8 @@ def test_line_tree_flattens_every_string_except_declared_multiline_keys():
 
 
 def test_the_hash_fold_strips_nothing_the_display_set_keeps():
-    # the forget-key fold and the display set are separate on purpose in
-    # this change; what the fold strips, the display must also remove,
-    # except what text legitimately needs.
+    # what the fold strips, the display must also remove, except what text
+    # legitimately needs (the key may fold more than the display, never less).
     keep = set(KEPT) | {"\u200c", "\u200d", "\ufe0e", "\ufe0f"}
     for cp in range(0x110000):
         if 0xD800 <= cp <= 0xDFFF:
@@ -128,13 +127,14 @@ def test_the_hash_fold_strips_nothing_the_display_set_keeps():
             assert _removed(cp), hex(cp)
 
 
-def test_the_forget_key_of_an_override_is_unchanged_by_the_display_policy():
-    # #1399 changes what is SHOWN. The key a tombstone holds is a separate,
-    # deliberate change (a re-key): pin today's behaviour so it cannot move
-    # as a side effect.
-    assert normalize.content_key("ad\u202emin") != normalize.content_key("admin")
+def test_the_forget_key_folds_what_the_display_hides():
+    # #1434 closed the gap this test used to document: a record holding a
+    # bidi override prints as "admin", so a forget of "admin" must key the
+    # same. The key a tombstone held before the change is still recognised
+    # (normalize.content_keys), see test_forget_key_display.py.
+    assert normalize.content_key("ad\u202emin") == normalize.content_key("admin")
     assert normalize.content_key("ad\u200bmin") == normalize.content_key("admin")
-    assert normalize.content_key("ad\u202emin") == "44cfb7234f83cbfa"
+    assert normalize.legacy_content_key("ad\u202emin") == "44cfb7234f83cbfa"
     assert normalize.content_key("admin") == "8c6976e5b5410415"
 
 

@@ -1070,6 +1070,12 @@ def _entry(item) -> dict:
     return {}
 
 
+def _known_keys(text: str) -> list[str]:
+    """Every key `text` may be held under, the current one first."""
+    key = normalize.content_key(text)
+    return [key] + sorted(normalize.content_keys(text) - {key})
+
+
 def _value_keys(entry: dict) -> list[str]:
     keys = []
     for name in schema.VALUE_FIELDS:
@@ -1078,7 +1084,9 @@ def _value_keys(entry: dict) -> list[str]:
             continue
         text = str(value).strip()
         if text:
-            keys.append(normalize.content_key(text))
+            # The key written today first, then any key a stored tombstone or
+            # quarantine may still hold for the same text (#1434).
+            keys.extend(_known_keys(text))
     return keys
 
 
@@ -1156,15 +1164,18 @@ def prose_verdict(text, snap: Snapshot, *,
         return Withheld(None, "prose", "closed", None, "")
     if not stripped:
         return None
-    key = normalize.content_key(stripped)
-    if key in snap.forgotten:
-        return Withheld(None, "prose", "forgotten", None, key)
-    if key in snap.quarantined_keys:
-        # Membership by key, whatever the kind; the id is the reader's own
-        # record's when it holds the pair, and None for a teammate's.
-        own = next((qid for (_kind, value_key), qid
-                    in snap.quarantine_ids.items() if value_key == key), None)
-        return Withheld(None, "prose", "quarantine", own, key)
+    keys = _known_keys(stripped)
+    for key in keys:
+        if key in snap.forgotten:
+            return Withheld(None, "prose", "forgotten", None, key)
+    for key in keys:
+        if key in snap.quarantined_keys:
+            # Membership by key, whatever the kind; the id is the reader's own
+            # record's when it holds the pair, and None for a teammate's.
+            own = next((qid for (_kind, value_key), qid
+                        in snap.quarantine_ids.items() if value_key == key),
+                       None)
+            return Withheld(None, "prose", "quarantine", own, key)
     return None
 
 

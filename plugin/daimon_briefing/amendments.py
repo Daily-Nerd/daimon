@@ -586,8 +586,9 @@ def row_content_keys(row: dict) -> set[str]:
     The one reader of the registry's `prose` column, so the deleter below and
     `privacy.audit_project` cannot drift apart about what counts as
     plaintext on this surface."""
-    return {normalize.content_key(value) for value in surfaces.prose_values(
-        surfaces.bucket_ledger(_LEDGER).prose, row)}
+    return {key for value in surfaces.prose_values(
+        surfaces.bucket_ledger(_LEDGER).prose, row)
+        for key in normalize.content_keys(value)}
 
 
 def _rewrite_without(doomed: set[str], project_dir=None) -> list[str]:
