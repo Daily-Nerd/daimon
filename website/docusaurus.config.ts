@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
@@ -14,9 +16,22 @@ const taglines: Record<string, string> = {
 };
 const locale = process.env.DOCUSAURUS_CURRENT_LOCALE ?? 'en';
 
+// The released version has one owner: release-please writes it to the manifest
+// on every release. Read it here so the landing page never carries a copy.
+// Fail the build rather than ship a page with a made-up version.
+function readReleasedVersion(): string {
+  const manifest = join(__dirname, '..', '.release-please-manifest.json');
+  const version: unknown = JSON.parse(readFileSync(manifest, 'utf8'))['.'];
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error(`${manifest}: key "." is not a x.y.z version: ${String(version)}`);
+  }
+  return version;
+}
+
 const config: Config = {
   title: 'daimon',
   tagline: taglines[locale] ?? taglines.en,
+  customFields: {daimonVersion: readReleasedVersion()},
   favicon: 'img/favicon.ico',
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future

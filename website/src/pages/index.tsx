@@ -14,8 +14,6 @@ const HOSTS = [
   {id: 'windsurf', label: 'Windsurf'},
 ];
 
-const PYPI_VERSION = '0.28.0';
-
 const ICON = {
   viewBox: '0 0 24 24',
   width: 20,
@@ -157,6 +155,7 @@ function InstallBlock(): ReactNode {
 
 export default function Home(): ReactNode {
   const {siteConfig} = useDocusaurusContext();
+  const daimonVersion = siteConfig.customFields?.daimonVersion as string;
   return (
     <Layout description={siteConfig.tagline}>
       <header className="dmHero">
@@ -374,7 +373,7 @@ export default function Home(): ReactNode {
                 <a href="https://pypi.org/project/daimon-briefing/">
                   {translate(
                     {id: 'landing.close.pypi', message: 'v{version} on PyPI'},
-                    {version: PYPI_VERSION},
+                    {version: daimonVersion},
                   )}
                 </a>
               </li>

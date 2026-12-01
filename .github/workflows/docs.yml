@@ -3,9 +3,9 @@ name: Docs
 on:
   push:
     branches: [main]
-    paths: ['website/**']
+    paths: ['website/**', '.release-please-manifest.json']
   pull_request:
-    paths: ['website/**']
+    paths: ['website/**', '.release-please-manifest.json']
   workflow_dispatch:
 
 permissions:
