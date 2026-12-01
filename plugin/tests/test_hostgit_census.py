@@ -50,6 +50,8 @@ _HOOK_SITES: dict[tuple[str, str, str], str] = {
     ("_daimon_hook_lib.py", "spawn_team_sync", "subprocess.Popen"): _CLI,
     ("checks_runtime.py", "_run", "subprocess.Popen"):
         "runs an armed check body with `sh`, in the ruling's own cwd",
+    ("checks_runtime.py", "_kill_tree_windows", "subprocess.run"):
+        "taskkill fallback that ends a timed-out check's process tree",
     ("daimon-action-recall.py", "main", "subprocess.run"): _CLI,
     ("daimon-codex-user-prompt-submit.py", "_deliver", "subprocess.run"): _CLI,
     ("daimon-codex-user-prompt-submit.py", "main", "subprocess.run"): _CLI,
@@ -70,6 +72,9 @@ _HOOK_ONLY_SITES: dict[tuple[str, str, str], str] = {
 ALLOWLIST: dict[tuple[str, str, str], str] = {
     ("daimon_briefing/checks_runtime.py", "_run", "subprocess.Popen"):
         "runs an armed check body with `sh`, in the ruling's own cwd",
+    ("daimon_briefing/checks_runtime.py", "_kill_tree_windows",
+     "subprocess.run"):
+        "taskkill fallback that ends a timed-out check's process tree",
     ("daimon_briefing/configure.py", "status", "shutil.which"):
         "reports whether the `claude` CLI is on PATH",
     ("daimon_briefing/heal.py", "launch", "subprocess.Popen"):
