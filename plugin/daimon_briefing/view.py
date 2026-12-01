@@ -88,6 +88,7 @@ class Snapshot:
     forgotten_incomplete: frozenset = frozenset()
     index_closed: bool = False
     quarantine_items: Mapping = field(default_factory=dict)
+    opened_rows: tuple = ()
 
     @classmethod
     def empty(cls) -> "Snapshot":
@@ -269,7 +270,7 @@ class Found:
     field: schema.ItemField
     occurrences: tuple
     meta: store.Meta | None = None
-    source: Literal["pointer", "session", "index"] = "pointer"
+    source: Literal["pointer", "session", "index", "pending"] = "pointer"
     notes: tuple = ()
     at: tuple | None = dataclasses.field(default=None, compare=False)
 
@@ -716,6 +717,8 @@ def snapshot(project) -> Snapshot:
                         frozenset())
     return Snapshot(
         forgotten=forgotten,
+        opened_rows=tuple(r for r in rows if isinstance(r, dict)
+                          and r.get("kind") == store.OPENED_KIND),
         quarantined=frozenset(quarantine_ids) | foreign,
         quarantine_ids=_frozen(quarantine_ids),
         quarantine_items=_frozen(quarantine_items),
@@ -1314,6 +1317,43 @@ def imported(opened: Opened) -> Imported | None:
     return Imported(others + 1, raw.get("created"), live_seen)
 
 
+def pending_loops(project, raw, *, rows=None, resolutions=None) -> list:
+    """The loops opened since the checkpoint body `raw` was written
+    (`store.pending_opens`), as items. Pending-ness is computed from the row's
+    `order` against the body's `created`, never stored. `rows` and
+    `resolutions` are the caller's own read of the ledger (the snapshot's),
+    read here when not given. A project with no body yet counts every live
+    row as pending: its first write absorbs them, and until then forget must
+    still reach them."""
+    if rows is None:
+        rows = store.jsonl_rows(store._events_path(store._resolved(project)))
+    if resolutions is None:
+        resolutions = store.fold_resolutions(rows)
+    return store.pending_opens(
+        rows, resolutions=resolutions,
+        since_ns=store.created_ns((raw or {}).get("created")) or 0)
+
+
+def with_pending(project, raw, *, rows=None, resolutions=None):
+    """`raw`, a project's latest checkpoint body, with its pending loops
+    appended to its open questions. The checkpoint chain owns loop existence;
+    an `opened` row owns a loop only until the next write absorbs it. A body
+    that already holds the loop (by id, or by its exact text) is left as it
+    is. No body, no merge: there is nothing to append to."""
+    if not isinstance(raw, dict):
+        return raw
+    pending = pending_loops(project, raw, rows=rows, resolutions=resolutions)
+    if not pending:
+        return raw
+    questions = (raw.setdefault("working_context", {})
+                 .setdefault("open_questions", []))
+    held_ids = {i.get("id") for i in questions if isinstance(i, dict)}
+    held_text = {i.get("text") for i in questions if isinstance(i, dict)}
+    questions.extend(i for i in pending
+                     if i["id"] not in held_ids and i["text"] not in held_text)
+    return raw
+
+
 def open(project, *, live: bool,  # noqa: A001 — the projection's name
          route: store.Route = store.Route.OWN) -> Opened:
     """The project's latest checkpoint through the view. `live` is required:
@@ -1327,7 +1367,11 @@ def open(project, *, live: bool,  # noqa: A001 — the projection's name
     snap = snapshot(project)
     got = store.read_latest_result(project_dir=project, route=route,
                                    admit=store.Admit.ANY)
-    return _opened(got.checkpoint, snap, live, route, got.fell_back)
+    body = got.checkpoint
+    if not got.fell_back:
+        body = with_pending(project, body, rows=snap.opened_rows,
+                            resolutions=snap.resolutions)
+    return _opened(body, snap, live, route, got.fell_back)
 
 
 @dataclass(frozen=True)
@@ -1821,6 +1865,21 @@ def lookup_many(project, ids, *, snap: Snapshot | None = None,
                     hit, occurrences=tuple(sorted(
                         (*hit.occurrences, *extra),
                         key=lambda o: -_epoch(o[1]))))
+    # tier 1b: a loop opened and not yet written into any checkpoint is in no
+    # pointer and in no index row; the view is the one place that knows it.
+    waiting = [i for i in wanted if i not in out and i.startswith("o-")]
+    if waiting:
+        fld = _field_for_open_questions()
+        for item in pending_loops(project, window[0].opened.checkpoint
+                                  if window else None):
+            if item["id"] not in waiting:
+                continue
+            verdict = classify(fld, item, snap)
+            out[item["id"]] = (
+                _lookup_withheld(verdict, item["id"])
+                if isinstance(verdict, Withheld) else
+                Found(item, fld, (("pending", item.get("first_seen")),),
+                      None, "pending"))
     unresolved = [i for i in wanted if i not in out]
     todo = [i for i in unresolved if i in located]
     opened = {}
@@ -2026,8 +2085,8 @@ def match(project, query: str, *, how: str = "terms") -> Match:
         raise ValueError(f"unknown match mode: {how!r}")
     slug = store.project_bucket(project)
     snap = judge(slug).snap
-    raw = store.read_latest_body(project_dir=project, route=store.Route.OWN,
-                                 admit=store.Admit.ANY)
+    raw = with_pending(project, store.read_latest_body(
+        project_dir=project, route=store.Route.OWN, admit=store.Admit.ANY))
     if not isinstance(raw, dict):
         return Match((), 0, None, snap.closed)
     if how == "substring":
@@ -2074,6 +2133,10 @@ def match(project, query: str, *, how: str = "terms") -> Match:
 
 
 _FIELD_BY_PATH = {(f.section, f.key): f for f in schema.ITEM_FIELDS}
+
+
+def _field_for_open_questions() -> schema.ItemField:
+    return _FIELD_BY_PATH[("working_context", "open_questions")]
 
 
 def label(project, row, snap: Snapshot) -> display.Candidate:

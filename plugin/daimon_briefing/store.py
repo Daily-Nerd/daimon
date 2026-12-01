@@ -3796,7 +3796,7 @@ def project_standing(project_dir=None) -> dict:
 
 def _event_row(item_ref: str, status: str, note: str = "",
                kind: str = "resolution", *, source: str,
-               item_text: str = "") -> dict:
+               item_text: str = "", extra: dict | None = None) -> dict:
     """The one builder of an events row, so every writer of the ledger admits
     its row the same way. The scrub runs through policy.admit_row (#431): the
     same redaction as before (status is free-form by design, readers
@@ -3813,6 +3813,12 @@ def _event_row(item_ref: str, status: str, note: str = "",
         del evt["note"]
     if not evt["item_text"]:
         del evt["item_text"]
+    # Optional extra fields (an `opened` row's loop_id, parent, session and
+    # order). Ids and stamps, never prose: the prose fields above are the only
+    # ones admitted through redaction. They never displace a base field.
+    for name, value in (extra or {}).items():
+        if value not in (None, "") and name not in evt:
+            evt[name] = value
     return evt
 
 
@@ -3820,7 +3826,7 @@ def write_event(item_ref: str, status: str, note: str = "",
                 kind: str = "resolution", project_dir=None,
                 item_text: str = "", allow_disabled: bool = False,
                 tombstone: bool = False, *, source: str,
-                writer: Writer) -> str:
+                writer: Writer, extra: dict | None = None) -> str:
     """One appended JSON line per lifecycle fact (#102). Append-only: the
     file is never rewritten — resolution is a derivation at read, so the
     audit trail must stay byte-stable. The ONE exception is
@@ -3852,7 +3858,7 @@ def write_event(item_ref: str, status: str, note: str = "",
     `ts` is only second resolution."""
     ids = _append_rows(
         [{"item_ref": item_ref, "status": status, "note": note, "kind": kind,
-          "source": source, "item_text": item_text}],
+          "source": source, "item_text": item_text, "extra": extra}],
         project_dir=project_dir, allow_disabled=allow_disabled,
         tombstone=tombstone, writer=writer)
     return ids[0] if ids else ""
@@ -3862,11 +3868,11 @@ def append_event(item_ref: str, status: str, note: str = "",
                  kind: str = "resolution", project_dir=None,
                  item_text: str = "", allow_disabled: bool = False,
                  tombstone: bool = False, *, source: str,
-                 writer: Writer) -> bool:
+                 writer: Writer, extra: dict | None = None) -> bool:
     """`write_event`, answering only whether the row landed."""
     return bool(write_event(
         item_ref, status, note, kind, project_dir, item_text, allow_disabled,
-        tombstone, source=source, writer=writer))
+        tombstone, source=source, writer=writer, extra=extra))
 
 
 def append_events(specs, project_dir=None, allow_disabled: bool = False,
@@ -4110,6 +4116,107 @@ def is_lifecycle_kind(evt) -> bool:
         return False
     kind = evt.get("kind")
     return kind is None or (isinstance(kind, str) and kind in LIFECYCLE_KINDS)
+
+
+# ---- the opened row: one loop opened mid-session ----
+
+# The one lifecycle act that had no row: OPENING a loop. The checkpoint chain
+# stays the single owner of loop existence; an `opened` row exists to bridge
+# the gap until the next checkpoint write absorbs it. Its ref is namespaced
+# (scar 0025: an older daimon folds kind-blind, so a bare item id would hide
+# or revive that item there) and the fold above never reads the kind.
+OPENED_KIND = "opened"
+OPENED_REF_PREFIX = "opened:"
+
+
+def jsonl_rows(path) -> list:
+    """The parsed rows of an events ledger path, `[]` for none."""
+    return [] if path is None else jsonl.read(path).rows
+
+
+def opened_ref(loop_id: str) -> str:
+    return OPENED_REF_PREFIX + loop_id
+
+
+def order_ns(row) -> int:
+    """The one recency key of a ledger row: its nanosecond `order`, else its
+    `ts` second widened to nanoseconds (rows from before `order`), else 0.
+    Never the rendered second alone: two rows of one second must still order
+    (#1319, #1321)."""
+    if not isinstance(row, dict):
+        return 0
+    try:
+        order = int(row.get("order") or 0)
+    except (TypeError, ValueError):
+        order = 0
+    if order > 0:
+        return order
+    epoch = _created_epoch(row.get("ts"))
+    return int(epoch * 1_000_000_000) if epoch is not None else 0
+
+
+def created_ns(created) -> int | None:
+    """The FLOOR of a checkpoint's `created` second, in nanoseconds: the
+    checkpoint chain has no finer key, so a window anchored on it is
+    INCLUSIVE and a same-second row is never skipped (a row read twice is
+    harmless: absorption and the view both dedupe on the loop id)."""
+    epoch = _created_epoch(created)
+    return None if epoch is None else int(epoch) * 1_000_000_000
+
+
+def pending_opens(rows, *, since_ns: int = 0, upto_ns: int | None = None,
+                  resolutions: dict | None = None) -> list[dict]:
+    """The loops opened by an `opened` row and not yet owned by the checkpoint
+    chain, as checkpoint items, oldest first.
+
+    Pending-ness is DERIVED, never stored: a row is pending while its `order`
+    is at or after `since_ns` (the floor of the latest checkpoint's `created`)
+    and, for a writer absorbing it, before `upto_ns` (exclusive: the end of
+    the checkpoint's own `created` second). A loop a later lifecycle row
+    closed, or a forget tombstoned, is not pending (`resolutions` defaults to
+    the fold of `rows`). Deduped by loop id, the earliest row wins."""
+    rows = list(rows)
+    folded = fold_resolutions(rows) if resolutions is None else resolutions
+    found: dict[str, tuple[int, dict]] = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("kind") != OPENED_KIND:
+            continue
+        loop_id = row.get("loop_id")
+        text = row.get("item_text")
+        if (not isinstance(loop_id, str) or not loop_id
+                or row.get("item_ref") != opened_ref(loop_id)
+                or not isinstance(text, str) or not text.strip()):
+            continue
+        order = order_ns(row)
+        if order < since_ns or (upto_ns is not None and order >= upto_ns):
+            continue
+        if is_resolved(folded.get(loop_id)):
+            continue
+        if loop_id not in found or order < found[loop_id][0]:
+            found[loop_id] = (order, row)
+    items = []
+    for order, row in sorted(found.values(), key=lambda pair: pair[0]):
+        item = {"text": row["item_text"], "id": row["loop_id"],
+                "trust": "inferred"}
+        if row.get("ts"):
+            item["first_seen"] = row["ts"]
+        if row.get("session"):
+            item["origin_session"] = row["session"]
+        items.append(item)
+    return items
+
+
+def opened_parents(rows) -> dict[str, str]:
+    """`{loop_id: parent}` over every `opened` row that names one: a fact of
+    the opening act, immutable, read by id so it survives absorption and
+    rewording."""
+    out: dict[str, str] = {}
+    for row in rows:
+        if (isinstance(row, dict) and row.get("kind") == OPENED_KIND
+                and isinstance(row.get("loop_id"), str)
+                and isinstance(row.get("parent"), str) and row["parent"]):
+            out.setdefault(row["loop_id"], row["parent"])
+    return out
 
 
 def _fold(rows, *, keys: bool) -> dict:

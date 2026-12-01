@@ -38,6 +38,7 @@ ledger
 ledger repair
 log
 loops
+loops add
 mcp
 mcp serve
 projects
@@ -408,10 +409,20 @@ project directory (default: DAIMON_PROJECT_DIR, then cwd) Examples: daimon rever
 live daimon reverify o-3f8a2c # rejects an unconfirmed supersede candidate: no evidence needed
 
 === loops ===
-usage: daimon loops [-h] [--project PROJECT] [--stale] options: -h, --help show this help message
-and exit --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd) --stale list
-only the carried items past the staleness budget, the set the briefing may drop Examples: daimon
-loops daimon loops --stale daimon loops --project .
+usage: daimon loops [-h] [--project PROJECT] [--stale] <action> ... positional arguments: <action>
+add open one loop now, mid-session: it shows in the next brief and `daimon loops` before any
+serialize and joins the checkpoint at the next write options: -h, --help show this help message and
+exit --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd) --stale list only
+the carried items past the staleness budget, the set the briefing may drop Examples: daimon loops
+daimon loops --stale daimon loops --project .
+
+=== loops add ===
+usage: daimon loops add [-h] [--session SESSION] [--by {agent}] [--json] [--project PROJECT] text
+positional arguments: text the work still owed: one line, up to 500 characters options: -h, --help
+show this help message and exit --session SESSION the opening session's id (optional) --by {agent}
+write the row at the agent tier even at a terminal --json machine-readable output --project PROJECT
+project directory (default: DAIMON_PROJECT_DIR, then cwd) Examples: daimon loops add "wire the retry
+into the uploader" --by agent daimon loops add "..." --json
 
 === decide ===
 usage: daimon decide [-h] [--project PROJECT] [--all-projects] options: -h, --help show this help

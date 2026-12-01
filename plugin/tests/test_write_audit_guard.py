@@ -983,6 +983,12 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         # (e.g. it starts writing) trips this guard immediately.
         run(["loops"], 0)
 
+    def r_loops_add():
+        # Opening a loop mid-session appends ONE `opened` row; append_event's
+        # policy.admit_row is the frame, as for the baton.
+        run(["loops", "add", "wire the retry into the uploader", "--by",
+             "agent"], 0)
+
     def r_decide():
         # #766: pure read — the human's queue, composed over ledgers that
         # already exist. Driven here for the same reason as `loops`, and for
@@ -1176,6 +1182,7 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         ("log",): r_log,
         ("handoff",): r_handoff,
         ("loops",): r_loops,
+        ("loops", "add"): r_loops_add,
         ("decide",): r_decide,
         ("recall-inject",): r_recall_inject,
         ("action-recall",): r_action_recall,

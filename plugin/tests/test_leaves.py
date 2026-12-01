@@ -9,7 +9,7 @@ from tests import _leaves
 
 def test_the_iterator_yields_every_leaf_once():
     leaves = list(_leaves.iter_commands(cli.build_parser()))
-    assert len(leaves) == len(set(leaves)) == 97
+    assert len(leaves) == len(set(leaves)) == 98
     assert ("serialize",) in leaves and ("hooks", "install") in leaves
 
 
@@ -17,6 +17,11 @@ def test_a_group_with_subcommands_is_never_a_leaf():
     leaves = set(_leaves.iter_commands(cli.build_parser()))
     for group in (("refute",), ("ruling",), ("hooks",), ("mcp",), ("team",)):
         assert group not in leaves
+
+
+def test_a_group_whose_subcommands_are_optional_is_a_leaf_too():
+    leaves = set(_leaves.iter_commands(cli.build_parser()))
+    assert ("loops",) in leaves and ("loops", "add") in leaves
 
 
 def test_the_write_guard_uses_the_shared_iterator():
