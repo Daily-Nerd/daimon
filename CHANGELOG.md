@@ -5,6 +5,37 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.77.0](https://github.com/Daily-Nerd/daimon/compare/v0.76.0...v0.77.0) (2026-12-01)
+
+
+### Features
+
+* **llm:** run serialize on the Codex CLI as a named backend ([d1ef710](https://github.com/Daily-Nerd/daimon/commit/d1ef71065770aa4c511bc2e2d4cb962860ff3aa0)), closes [#1440](https://github.com/Daily-Nerd/daimon/issues/1440)
+
+
+### Bug Fixes
+
+* **briefing:** decide a briefing line's kind by its position, not by text inside it ([7891cf6](https://github.com/Daily-Nerd/daimon/commit/7891cf69fd20821ae851add460235637bf375627))
+* **briefing:** print each ruling and the baton title on one physical line ([0f178a8](https://github.com/Daily-Nerd/daimon/commit/0f178a89658cab72fd8283ba739be44c6f91d42c)), closes [#1431](https://github.com/Daily-Nerd/daimon/issues/1431)
+* **checks:** a timed-out check ends the whole process tree on Windows ([3028b77](https://github.com/Daily-Nerd/daimon/commit/3028b777343c483a1e62efbc4862ad5703e2f87e))
+* **checks:** keep the Windows-only ctypes call type-clean off Windows ([397f18e](https://github.com/Daily-Nerd/daimon/commit/397f18ec9901b380ccc50b6abc933f19777921b7))
+* **cli:** print a stored item's text on one line in every card and listing ([415fad1](https://github.com/Daily-Nerd/daimon/commit/415fad16c9e56f8f83af30d35644685c2b4958f9)), closes [#1431](https://github.com/Daily-Nerd/daimon/issues/1431)
+* **display:** one list of characters that never display, one_line owns lines and characters ([8748cc5](https://github.com/Daily-Nerd/daimon/commit/8748cc5465c745216acca4bbf27fa962160bff02))
+* **forget:** ask every forgotten-value check with all the keys a text may hold ([b417a50](https://github.com/Daily-Nerd/daimon/commit/b417a50851d6a30a0a998e06c699da3fdab3b85b))
+* **forget:** fold every character the display hides into the forget key ([c027bc3](https://github.com/Daily-Nerd/daimon/commit/c027bc3e6c0543ede485ca6bbc7204eb1409ec66))
+* **forget:** make canonical_text a fixed point so look-alike text keeps one key ([22cb2b2](https://github.com/Daily-Nerd/daimon/commit/22cb2b28f61d7cb86bda6ef2d6cc5d3695432ca7))
+* **hostgit:** say the sidecar ownership check is skipped where there is no uid ([9b747e4](https://github.com/Daily-Nerd/daimon/commit/9b747e4cd788f45ca0476ca2a35594f4fc9458bb))
+* **llm:** classify codex auth failures on the CLI's own verdict lines ([7832781](https://github.com/Daily-Nerd/daimon/commit/783278130c06a87b501043ad4a54c7c612ab7968))
+* **recall:** hand every reader of a hit one clean line ([fa4d0c3](https://github.com/Daily-Nerd/daimon/commit/fa4d0c3fb11e4f0772fa3f849010210d1f20c0cd))
+* **view:** flatten opened checkpoint copies, put item text on one line at render ([df65b8f](https://github.com/Daily-Nerd/daimon/commit/df65b8f8f7df23470e8efb3d18e3e22ddeff291f)), closes [#1431](https://github.com/Daily-Nerd/daimon/issues/1431)
+* **website:** read the landing page version from the release manifest ([fe92c51](https://github.com/Daily-Nerd/daimon/commit/fe92c511ed5c28a158770b377a26efc1abee97d7))
+
+
+### Documentation
+
+* how a host sets up the codex-cli serialize backend and what it can read ([649995d](https://github.com/Daily-Nerd/daimon/commit/649995d8387e57b99287dbd69b600dcc4dd21229)), closes [#1440](https://github.com/Daily-Nerd/daimon/issues/1440)
+* what the codex-cli serialize call writes into CODEX_HOME ([197b405](https://github.com/Daily-Nerd/daimon/commit/197b4050c16419c969036cf194923b305d3668da))
+
 ## [0.76.0](https://github.com/Daily-Nerd/daimon/compare/v0.75.0...v0.76.0) (2026-11-27)
 
 
