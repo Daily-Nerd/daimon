@@ -3450,6 +3450,14 @@ def _is_owed(record: dict, project_dir=None) -> bool:
     return record["state"] in _RECIPIENT_OWED and not record["suppressed"]
 
 
+def owes(request_id: str, project_dir=None) -> bool:
+    """Whether this project accepted `request_id` and has not closed it with
+    `done`: the one question a parent link asks of a request, answered by the
+    same fold the OWED panel reads."""
+    record = join(project_dir).by_id.get(request_id)
+    return record is not None and record["state"] in _RECIPIENT_OWED
+
+
 def owed_renderable(project_dir=None) -> dict:
     """#885: the recipient-side OWED panel data: {"rows": [...],
     "overflow": N} — asks this project accepted and has not closed with

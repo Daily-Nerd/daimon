@@ -157,6 +157,21 @@ def _truncate_agent_claim(evidence: str | None) -> str:
 # derived from ItemField.briefable beside SECTION_ORDER below.
 
 
+# What a parent link may name: a request or a loop id. The only shape a
+# stamped `_parent` can have, so nothing free-form rides into a briefing line.
+_PARENT_ID_SHAPE = re.compile(r"[qo]-[0-9a-f]{6,40}")
+
+
+def _parent_suffix(item) -> str:
+    """` (step of <id>)`, plain text BEFORE the handle and never bracketed: a
+    sibling host reads the LAST bracketed id of a line as the item's own, so a
+    bracketed parent would be taken for it."""
+    parent = item.get("_parent")
+    if isinstance(parent, str) and _PARENT_ID_SHAPE.fullmatch(parent):
+        return f" (step of {parent})"
+    return ""
+
+
 def _handle_suffix(item, briefable: bool) -> str:
     """The compact ` [id]` handle appended to a briefable item's rendered
     line — the read side of the #480 write path: an agent (or a human via
@@ -226,6 +241,8 @@ def _line(item, degraded: bool = False, briefable: bool = False,
         base += " [✓ world-checked]"
     if quote:
         base += f': "{quote}"'
+    if briefable:
+        base += _parent_suffix(item)
     base += _handle_suffix(item, briefable)
     if was_label is not None:
         base += f" (was {was_label}, carried {stale_days:.0f}d)"
@@ -458,12 +475,19 @@ def _machine_stamps(checkpoint: dict, snap) -> tuple:
                 candidate_refs[ref] = new_id
     agent_claim_refs = capture._pending_agent_candidates(resolutions)
     amend_refs = snap.amendments
-    if not candidate_refs and not agent_claim_refs and not amend_refs:
+    # The link an opened loop was born with (`loops add --parent`), read off
+    # its row by loop id and shape-gated here as every machine claim is: only
+    # a request or loop id earns a stamp.
+    parent_refs = {loop: parent for loop, parent in store.opened_parents(
+        snap.opened_rows).items() if _PARENT_ID_SHAPE.fullmatch(parent)}
+    if (not candidate_refs and not agent_claim_refs and not amend_refs
+            and not parent_refs):
         return checkpoint, []
 
     to_stamp = []  # [(section, key, index, event, new_id)]
     to_stamp_claim = []  # [(section, key, index, evidence)]
     to_stamp_amend = []  # [(section, key, index, payloads)]
+    to_stamp_parent = []  # [(section, key, index, parent id)]
     for section, key in schema.ITEM_LISTS:
         items = (checkpoint.get(section) or {}).get(key)
         if not isinstance(items, list):
@@ -474,6 +498,9 @@ def _machine_stamps(checkpoint: dict, snap) -> tuple:
             item_id = item.get("id")
             if not item_id:
                 continue
+            if item_id in parent_refs:
+                to_stamp_parent.append((section, key, idx,
+                                        parent_refs[item_id]))
             if item_id in candidate_refs:
                 to_stamp.append((section, key, idx, resolutions[item_id],
                                  candidate_refs[item_id]))
@@ -505,7 +532,8 @@ def _machine_stamps(checkpoint: dict, snap) -> tuple:
                      {"rows": payloads,
                       "overflow": overflow if isinstance(overflow, int)
                       else 0}))
-    if not to_stamp and not to_stamp_claim and not to_stamp_amend:
+    if (not to_stamp and not to_stamp_claim and not to_stamp_amend
+            and not to_stamp_parent):
         return checkpoint, []
 
     out = copy.deepcopy(checkpoint)
@@ -518,6 +546,8 @@ def _machine_stamps(checkpoint: dict, snap) -> tuple:
         out[section][key][idx]["_agent_claim"] = evidence
     for section, key, idx, payload in to_stamp_amend:
         out[section][key][idx]["_amend"] = payload
+    for section, key, idx, parent in to_stamp_parent:
+        out[section][key][idx]["_parent"] = parent
     return out, candidates
 
 

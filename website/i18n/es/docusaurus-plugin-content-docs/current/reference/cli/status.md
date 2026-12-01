@@ -91,12 +91,13 @@ daimon loops --project .
 open one loop now, mid-session: it shows in the next brief and `daimon loops` before any serialize and joins the checkpoint at the next write
 
 ```text
-daimon loops add text [--session SESSION] [--by agent] [--json] [--project PROJECT]
+daimon loops add text [--parent PARENT] [--session SESSION] [--by agent] [--json] [--project PROJECT]
 ```
 
 | argumento | valor | por defecto | descripción |
 | --- | --- | --- | --- |
 | `text` |  |  | the work still owed: one line, up to 500 characters |
+| `--parent` | `PARENT` |  | what this step belongs to: a request id (q-...) this project accepted and still owes, or a live loop id (o-...) |
 | `--session` | `SESSION` |  | the opening session's id (optional) |
 | `--by` | `agent` |  | write the row at the agent tier even at a terminal |
 | `--json` |  |  | machine-readable output |

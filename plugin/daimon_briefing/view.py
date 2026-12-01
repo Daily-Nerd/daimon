@@ -1354,6 +1354,23 @@ def with_pending(project, raw, *, rows=None, resolutions=None):
     return raw
 
 
+def open_children(project, parent: str) -> list:
+    """The live loops opened as a step of `parent` (a request or a loop id),
+    pending or already in a checkpoint, as items. Live is what the reader may
+    see and a resolution has not closed: the same filter the briefing runs.
+    The link is read off the `opened` rows by loop id, so it survives
+    absorption and rewording."""
+    snap = snapshot(project)
+    ids = {loop for loop, owner in store.opened_parents(
+        snap.opened_rows).items() if owner == parent}
+    if not ids:
+        return []
+    body = open(project, live=True).checkpoint
+    questions = ((body or {}).get("working_context") or {}).get(
+        "open_questions") or []
+    return [i for i in questions if isinstance(i, dict) and i.get("id") in ids]
+
+
 def open(project, *, live: bool,  # noqa: A001 — the projection's name
          route: store.Route = store.Route.OWN) -> Opened:
     """The project's latest checkpoint through the view. `live` is required:

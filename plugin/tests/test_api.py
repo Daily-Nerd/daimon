@@ -22,7 +22,7 @@ REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marke
              "HANDOFF_MAX_BYTES", "HandoffTooLong", "HandoffUnprintable",
              "HandoffNotRecorded", "write_handoff", "open_loop",
              "LoopTextRefused", "LoopClosed", "LoopCapReached",
-             "LoopNotRecorded")
+             "LoopNotRecorded", "LoopParentRefused")
 OWNED = ("Handoff", "PanelCard", "Panel", "DecisionCount", "Withheld",
          "Drift", "DriftItem", "Briefing", "parse_briefing")
 EXPECTED = REEXPORTS + OWNED
@@ -65,6 +65,7 @@ def test_every_name_is_the_source_object():
     assert api.LoopClosed is loops.LoopClosed
     assert api.LoopCapReached is loops.LoopCapReached
     assert api.LoopNotRecorded is loops.LoopNotRecorded
+    assert api.LoopParentRefused is loops.LoopParentRefused
     assert api.serializes is serialize_liveness.serializes
     assert api.serialize_rows is serialize_liveness.serialize_rows
     assert api.SerializeRow is serialize_liveness.SerializeRow

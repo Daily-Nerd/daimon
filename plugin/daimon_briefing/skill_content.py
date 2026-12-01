@@ -255,6 +255,7 @@ Owed work you find mid-session and will not finish now: `daimon loops add
 "<one line>" --by agent` opens it at once and prints its id. `daimon loops`
 and the next briefing show it before any serialize and the session-end
 checkpoint keeps it; close it with the `resolve <id> --by agent` form above.
+`--parent <q-id or o-id>` files it as a step of an owed request or a live loop.
 
 Work also moves stores `resolve` cannot close, and an unclosed store rides
 into the next briefing as work. An item that advanced but did not close

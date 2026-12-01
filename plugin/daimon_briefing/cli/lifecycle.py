@@ -210,9 +210,13 @@ def _cmd_resolve(args) -> int:
         print("event not written (daimon disabled or project unknown)")
         return 1
     _cli._note_usage("resolve:agent" if by_agent else "resolve")
+    children = view.open_children(project, item_id)
     if args.json:
-        print(json.dumps({"item_id": item_id, "status": effective_status,
-                          "event_id": event_id}, ensure_ascii=False))
+        out = {"item_id": item_id, "status": effective_status,
+               "event_id": event_id}
+        if children:
+            out["open_children"] = loops.children_json(children)
+        print(json.dumps(out, ensure_ascii=False))
         return 0
     if by_agent:
         render.render_lifecycle_lines(
@@ -221,6 +225,8 @@ def _cmd_resolve(args) -> int:
     else:
         render.render_lifecycle_lines([f"resolved {shown} [{args.status}]"])
     render.render_lifecycle_lines([f"  event: {event_id}"])
+    if children:
+        render.render_lifecycle_lines(loops.children_warning(item_id, children))
     return 0
 
 def _unreached_line(u) -> str:
@@ -1213,15 +1219,18 @@ def _cmd_loops_add(args) -> int:
     project = _cli._resolve_project(args.project)
     source = _observe.event_source(agent=getattr(args, "by", None) == "agent")
     try:
-        opened = loops.open_loop(project, args.text, session=args.session,
-                                 source=source)
-    except (loops.LoopTextRefused, loops.LoopClosed, loops.LoopCapReached,
-            loops.LoopNotRecorded, config.ProjectWriteRefused) as exc:
+        opened = loops.open_loop(project, args.text, parent=args.parent,
+                                 session=args.session, source=source)
+    except (loops.LoopTextRefused, loops.LoopParentRefused, loops.LoopClosed,
+            loops.LoopCapReached, loops.LoopNotRecorded,
+            config.ProjectWriteRefused) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     if getattr(args, "json", False):
-        print(json.dumps({"loop_id": opened.loop_id,
-                          "already_open": opened.already_open}))
+        out = {"loop_id": opened.loop_id, "already_open": opened.already_open}
+        if opened.parent:
+            out["parent"] = opened.parent
+        print(json.dumps(out))
     else:
         render.render_lifecycle_lines(
             [f"{opened.loop_id} already open" if opened.already_open
@@ -1619,6 +1628,9 @@ def register(sub, fmt) -> None:
                "uploader\" --by agent\n  daimon loops add \"...\" --json\n")
     p_loops_add.add_argument(
         "text", help="the work still owed: one line, up to 500 characters")
+    p_loops_add.add_argument(
+        "--parent", help="what this step belongs to: a request id (q-...) "
+        "this project accepted and still owes, or a live loop id (o-...)")
     p_loops_add.add_argument(
         "--session", help="the opening session's id (optional)")
     p_loops_add.add_argument(
