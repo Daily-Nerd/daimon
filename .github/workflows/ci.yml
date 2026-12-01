@@ -138,7 +138,8 @@ jobs:
       - name: lock contract tests
         run: >-
           uv run --extra dev --extra pretty pytest -q
-          --cov=daimon_briefing --cov-report=xml
+          --cov=daimon_briefing --cov-report=xml --cov-report=term-missing
+          -rA
           tests/test_lock_contract.py
           tests/test_dir_lock_identity.py
           "tests/test_checks_runtime.py::test_the_kill_ends_a_grandchild_whose_parent_already_exited"
