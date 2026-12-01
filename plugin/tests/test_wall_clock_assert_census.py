@@ -47,11 +47,13 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         "0.3s budget against a 3s bound",
     ("test_pre_action_hook.py",
      "test_three_slow_checks_still_decide_inside_the_host_budget"):
-        "real time: the host kills a hook at 10s and is fail-open, so the "
+        "real time: the host kills a hook at its row's install_timeout and is "
+        "fail-open, so the "
         "aggregate check budget must be honored by real 4s subprocesses",
     ("test_pre_action_hook.py",
      "test_two_hanging_checks_still_decide_inside_the_host_budget"):
-        "real time: the host kills a hook at 10s and is fail-open, so the "
+        "real time: the host kills a hook at its row's install_timeout and is "
+        "fail-open, so the "
         "aggregate check budget must be honored by real hanging subprocesses",
     ("test_redact_leak_gaps.py", "test_no_backtracking_on_adversarial_inputs"):
         "uncountable: `re` exposes no step counter, and the documented "

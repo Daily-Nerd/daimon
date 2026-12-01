@@ -534,6 +534,12 @@ SLOW_VIOLATION = "#!/bin/sh\nsleep 4\necho 'slow and wrong' >&2\nexit 1\n"
 HANGS = "#!/bin/sh\nsleep 30\n"
 
 
+def _host_timeout():
+    """The row's own hook timeout: the one number the host enforces and the
+    one the action deadline is derived from."""
+    return _core().PROFILES["claude-code"].install_timeout
+
+
 def _elapsed(script, payload, tmp_path):
     started = time.monotonic()
     proc = _run(script, payload, tmp_path)
@@ -541,8 +547,9 @@ def _elapsed(script, payload, tmp_path):
 
 
 def test_three_slow_checks_still_decide_inside_the_host_budget(tmp_path):
-    """The host timeout is 10 s and it is fail-open: a hook that reaches it
-    does not block, the action proceeds, and no row is written. Three checks
+    """The host timeout is the row's `install_timeout` and it is fail-open:
+    a hook that reaches it does not block, the action proceeds, and no row
+    is written. Three checks
     at 4 s each is 12 s when the budget is per check, which is silence
     byte-identical to a clean allow."""
     for name in ("a", "b", "c"):
@@ -551,7 +558,8 @@ def test_three_slow_checks_still_decide_inside_the_host_budget(tmp_path):
     seconds, proc = _elapsed(CLAUDE_HOOK, _payload(MATCH, tmp_path), tmp_path)
     data = json.loads(_assert_host_contract(proc))
     assert data["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert seconds < 9.0, f"{seconds:.2f}s leaves the host no room"
+    assert seconds < _host_timeout(), (
+        f"{seconds:.2f}s reaches the host timeout")
     assert len(_log_rows()) == 3
 
 
@@ -564,7 +572,8 @@ def test_two_hanging_checks_still_decide_inside_the_host_budget(tmp_path):
     seconds, proc = _elapsed(CLAUDE_HOOK, _payload(MATCH, tmp_path), tmp_path)
     data = json.loads(_assert_host_contract(proc))
     assert data["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert seconds < 9.0, f"{seconds:.2f}s leaves the host no room"
+    assert seconds < _host_timeout(), (
+        f"{seconds:.2f}s reaches the host timeout")
     rows = _log_rows()
     assert len(rows) == 2
     assert {r["outcome"] for r in rows} == {"unresolved"}
