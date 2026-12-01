@@ -18,34 +18,15 @@ budget test below — this one is what a real brief actually costs when every
 scan it triggers runs together, not the sum of the isolated numbers.
 """
 import time
+from collections import Counter
 
-from daimon_briefing import pending, refutations, requests, store, view
+from daimon_briefing import (jsonl, pending, refutations, requests, store,
+                             view)
 from daimon_briefing.surfaces import Writer
 
 RECIPIENT = "/p/scan-cost-recipient"
 N_BUCKETS = 50          # "a realistic multi-bucket store" per the PR brief
 N_ADDRESSED = 8         # buckets that actually address RECIPIENT
-
-# Why the combined test above asserts no time: the budget it used to hold
-# (150ms) tripped on a CI runner while the same branch costs ~83ms locally,
-# because the queue now judges each addressing sender's bucket (the
-# cross-bucket privacy fix). Wall-clock cannot tell that from a regression,
-# so it pins the shape instead (judge calls, bucket listings), as
-# tests/test_why_cost.py did in #1132 PR 11a. The reasoning below is the
-# original budget's, kept for the isolated tests that still use one.
-#
-# Budget reasoning: measured on this machine at ~35-45ms for 50 buckets (8
-# addressed) — see the printed line this test emits; dominated by the 50
-# individual file reads (`_bucket_slugs` + one `events()` read per matching
-# bucket), not by CPU work. `daimon brief` already pays several ledger reads
-# per section (withhold, corroboration, worldcheck, staleness) in the same
-# call, each bounded by project size rather than fleet size — this is the
-# first one that scales with the NUMBER OF PROJECTS on the machine, which is
-# exactly why it gets its own stated budget instead of riding along
-# unmeasured. 150ms is roughly 3.5x the observed cost: enough headroom for a
-# slower disk or CI runner that a healthy run never trips it, tight enough
-# that a regression (e.g. an accidental full-fold-and-refold per bucket
-# instead of one read) would still fail it.
 
 
 def _seed(n_buckets=N_BUCKETS, n_addressed=N_ADDRESSED):
@@ -78,6 +59,21 @@ def _d3_shaped_stub_scan(rows) -> None:
     ships the real one."""
     for _row in rows[:3]:
         store.list_buckets()
+
+
+def _count_ledger_reads(monkeypatch):
+    """`jsonl.read` per file name, the one reader every ledger goes through
+    (the same seam tests/test_view_judge.py counts). What a scan costs is how
+    many ledger files it opens, which is the same on every machine."""
+    reads = Counter()
+    real = jsonl.read
+
+    def counting(path, *a, **k):
+        reads[path.name] += 1
+        return real(path, *a, **k)
+
+    monkeypatch.setattr(jsonl, "read", counting)
+    return reads
 
 
 def test_combined_brief_cost_has_the_algorithmic_shape_we_pin(
@@ -153,37 +149,35 @@ def test_combined_brief_cost_has_the_algorithmic_shape_we_pin(
 # time to seat the `seq` a foreign record has no local index for — one extra
 # read per addressed bucket, not per fleet bucket.
 #
-# Budget reasoning: measured on this machine at ~3-4ms over the same
-# 50-bucket/8-addressed fleet (`_seed()`) — see the printed line this test
-# emits. Cheaper than the panel measurement above (~35-45ms) for a real
-# reason, not a fluke: `decide` is a pure reader (#8 of the fix that added
-# this test — see `pending.py`'s "WHY IT WRITES NOTHING"), so it never pays
-# `stamp_surfaced`'s per-row write, and it skips the PR-3-shaped stub scan
-# the panel test folds in. What it DOES pay is the same fleet walk
-# (`_bucket_slugs` + one `events()` read per bucket) plus one extra
-# `events()` read per ADDRESSED bucket for the append-order `seq` — bounded
-# by N_ADDRESSED (8), not N_BUCKETS (50). 150ms keeps the panel's budget
-# rather than tightening to the observed number: a slower disk or CI runner
-# should not trip this on a healthy run, while a regression (e.g. re-reading
-# every bucket, not just the addressed ones, for `seq`) still would.
-_DECIDE_BUDGET_MS = 150.0
+#
+# Pinned by COUNTING ledger reads, not by the clock. The request lane pays the
+# fleet walk once per bucket (N_BUCKETS reads of requests.jsonl) plus the one
+# extra read per ADDRESSED bucket for the `seq`: N_BUCKETS + N_ADDRESSED. A
+# regression that re-read every bucket for `seq` would read 2 x N_BUCKETS. The
+# 150ms budget this used to assert tripped on loaded CI runners against bytes
+# that had not changed.
+_DECIDE_REQUEST_READS = N_BUCKETS + N_ADDRESSED
 
 
-def test_decide_queue_time_cost_stays_within_budget(tmp_checkpoint_dir,
-                                                     capsys):
+def test_decide_queue_reads_each_request_ledger_once_plus_the_addressed_seq(
+        tmp_checkpoint_dir, capsys, monkeypatch):
     _seed()
+    reads = _count_ledger_reads(monkeypatch)
     start = time.perf_counter()
     result = pending.queue(project_dir=RECIPIENT)
     elapsed_ms = (time.perf_counter() - start) * 1000
 
     assert result["rows"], "measurement is void if nothing was addressed here"
     with capsys.disabled():
-        print(f"\n#766 decide request-lane scan cost: {elapsed_ms:.2f}ms "
-             f"over {N_BUCKETS} buckets ({N_ADDRESSED} addressed) — "
-             f"budget {_DECIDE_BUDGET_MS}ms")
-    assert elapsed_ms <= _DECIDE_BUDGET_MS, (
-        f"pending.queue cost {elapsed_ms:.2f}ms exceeds the "
-        f"{_DECIDE_BUDGET_MS}ms budget over {N_BUCKETS} buckets")
+        print(f"\n#766 decide request-lane scan: {dict(reads)} over "
+              f"{N_BUCKETS} buckets ({N_ADDRESSED} addressed), "
+              f"{elapsed_ms:.2f}ms (timing is not asserted)")
+    assert reads["requests.jsonl"] == _DECIDE_REQUEST_READS, (
+        f"pending.queue read requests.jsonl {reads['requests.jsonl']} times; "
+        f"one per bucket plus one per addressed bucket is "
+        f"{_DECIDE_REQUEST_READS}")
+    # nothing else grows faster than the fleet
+    assert all(n <= 2 * N_BUCKETS + N_ADDRESSED for n in reads.values()), reads
 
 
 # #766 slice 3: `pending.foreign_counts` reads every bucket's requests ledger
@@ -191,37 +185,34 @@ def test_decide_queue_time_cost_stays_within_budget(tmp_checkpoint_dir,
 # one direct read of refutations.jsonl and amendments.jsonl per foreign
 # bucket — deliberately NOT `pending.queue(project_dir=foreign_slug)` called
 # once per foreign project, which would each pay `recipient_join`'s own
-# fleet scan and turn the whole thing O(N^2) (91.4ms measured that way over
-# 25 buckets against this same 150ms budget, and it only gets worse as the
+# fleet scan and turn the whole thing O(N^2) (and it only gets worse as the
 # fleet grows).
 #
-# Budget reasoning: measured on this machine at ~4-6ms for 50 buckets — see
-# the printed line this test emits; cheaper than the panel/decide numbers
-# above because most of the fleet has neither a requests, refutations, nor
-# amendments ledger for this test's foreign buckets, so each per-lane read
-# is a single `exists()`-and-return-empty rather than a parse. Same fleet as
-# the two measurements above (`_seed()`, 50 buckets), so 150ms keeps them
-# comparable rather than inventing a new number tuned to look good — tight
-# enough that a regression (e.g. a per-foreign-project `queue()` call
-# reintroducing the O(N^2) shape this function exists to avoid) would still
-# fail it well before the budget is reached.
-_FOREIGN_BUDGET_MS = 150.0
-
-
-def test_foreign_counts_time_cost_stays_within_budget(tmp_checkpoint_dir,
-                                                       capsys):
+#
+# Pinned by COUNTING ledger reads, not by the clock: the fleet-wide pass reads
+# each bucket's requests.jsonl exactly once (N_BUCKETS) and each bucket's
+# amendments ledger once. The O(N^2) shape this function exists to avoid, a
+# `queue()` per foreign project, would read requests.jsonl about N_BUCKETS^2
+# times. The 150ms budget this used to assert is a coin flip on a shared CI
+# runner.
+def test_foreign_counts_reads_each_bucket_ledger_once(tmp_checkpoint_dir,
+                                                       capsys, monkeypatch):
     _seed()
+    reads = _count_ledger_reads(monkeypatch)
     start = time.perf_counter()
     result = pending.foreign_counts(project_dir=RECIPIENT)
     elapsed_ms = (time.perf_counter() - start) * 1000
 
     assert result, "measurement is void if nothing waits elsewhere"
     with capsys.disabled():
-        print(f"\n#766 slice 3 foreign-counts scan cost: {elapsed_ms:.2f}ms "
-             f"over {N_BUCKETS} buckets — budget {_FOREIGN_BUDGET_MS}ms")
-    assert elapsed_ms <= _FOREIGN_BUDGET_MS, (
-        f"pending.foreign_counts cost {elapsed_ms:.2f}ms exceeds the "
-        f"{_FOREIGN_BUDGET_MS}ms budget over {N_BUCKETS} buckets")
+        print(f"\n#766 slice 3 foreign-counts scan: {dict(reads)} over "
+              f"{N_BUCKETS} buckets, {elapsed_ms:.2f}ms "
+              f"(timing is not asserted)")
+    assert reads["requests.jsonl"] == N_BUCKETS, (
+        f"foreign_counts read requests.jsonl {reads['requests.jsonl']} times "
+        f"over {N_BUCKETS} buckets; one fleet pass is exactly {N_BUCKETS}")
+    assert reads["amendments.jsonl"] <= N_BUCKETS
+    assert all(n <= 2 * N_BUCKETS + 2 for n in reads.values()), reads
 
 
 # ---- #961 slice 4 review round 2 (H3): foreign_counts at 25 recipients x --
@@ -236,9 +227,9 @@ def test_foreign_counts_time_cost_stays_within_budget(tmp_checkpoint_dir,
 # O(n^2) in EACH ruling ledger's own row count; on a fleet with several
 # recipients each carrying a deep, much-revised ruling this multiplies by
 # the recipient count too. Measured at 425ms across 25 recipients x 200
-# rows each against a 150ms budget before the fix — this is that exact
+# rows each before the fix — this is that exact
 # shape, pinned so a regression back to the quadratic resolver fails this
-# well before the budget, not only the isolated single-ledger test above.
+# not only the isolated single-ledger test above.
 
 _N_POLICY_RECIPIENTS = 25
 _POLICY_ROWS_PER_RECIPIENT = 199  # + the founding row each = 200 total
@@ -254,10 +245,10 @@ _POLICY_ROWS_PER_RECIPIENT = 199  # + the founding row each = 200 total
 # steps per ledger, 502,500 across the fleet plus the tally's 5,000 — a gap
 # no runner speed can blur. A THIRD pass would trip this too, and should:
 # every linear read of a ruling ledger has to be accounted for here by name.
-# The wall clock stays only as a loose sanity ceiling: the first cut of this
-# test asserted 150ms and tripped on CI at 159ms and 280ms (55-80ms locally).
+# The first cut of this test asserted 150ms and tripped on CI at 159ms and
+# 280ms (55-80ms locally); a later sanity ceiling was a clock assert too, so
+# the time is only printed now.
 _POLICY_FOLD_PASSES = 2
-_POLICY_FOREIGN_CEILING_MS = 1500.0
 
 
 def _seed_policy_recipients(n=_N_POLICY_RECIPIENTS,
@@ -322,13 +313,10 @@ def test_foreign_counts_at_deep_ruling_ledgers_folds_each_row_once(
               f"{_N_POLICY_RECIPIENTS} recipients x "
               f"{_POLICY_ROWS_PER_RECIPIENT + 1} rows each (linear = "
               f"{_POLICY_FOLD_PASSES} x {rows_total}, quadratic adds "
-              f"{quadratic}), {elapsed_ms:.2f}ms")
+              f"{quadratic}), {elapsed_ms:.2f}ms (timing is not asserted)")
     assert steps["n"] == _POLICY_FOLD_PASSES * rows_total, (
         f"foreign_counts applied _fold_row {steps['n']} times over "
         f"{rows_total} ledger rows; {_POLICY_FOLD_PASSES} passes (the policy "
         f"history and the candidate tally) is the linear bound, and "
         f"{quadratic} is what the prefix re-fold this test guards against "
         f"would add")
-    assert elapsed_ms <= _POLICY_FOREIGN_CEILING_MS, (
-        f"pending.foreign_counts cost {elapsed_ms:.2f}ms exceeds the "
-        f"{_POLICY_FOREIGN_CEILING_MS}ms sanity ceiling")

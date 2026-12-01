@@ -198,18 +198,30 @@ def test_peek_judges_through_the_same_id_rule(tmp_checkpoint_dir):
                      ).visible_items == 1
 
 
-def test_a_warm_judge_of_three_buckets_is_fast(tmp_checkpoint_dir):
+def test_a_warm_judge_of_three_buckets_reads_no_ledger(tmp_checkpoint_dir,
+                                                       monkeypatch):
+    """What makes a warm judge cheap is that it opens nothing: a hit costs a
+    handful of `stat`s and no ledger read, however many times it is asked.
+    Pinned by counting `jsonl.read` and the verdict builder over 20 rounds,
+    not by a 5ms clock bound (which a loaded CI runner can miss while the
+    code is unchanged)."""
     slugs = [_write(f"/p/j-fast-{i}", [{"text": f"item {i}",
                                         "id": f"d-aaaa0{i}"}])
              for i in range(3)]
     for slug in slugs:
         view.judge(slug)
-    start = time.perf_counter()
+    reads = _Reads(monkeypatch)
+    built = []
+    real_read_judge = view._read_judge
+    monkeypatch.setattr(
+        view, "_read_judge",
+        lambda *a, **k: built.append(a[0]) or real_read_judge(*a, **k))
     for _ in range(20):
         for slug in slugs:
             view.judge(slug)
-    per_round = (time.perf_counter() - start) / 20
-    assert per_round < 0.005, per_round
+    assert reads.names == [], (
+        f"a warm judge opened {len(reads.names)} ledgers over 60 calls")
+    assert built == [], f"a warm judge rebuilt the verdict of {built}"
 
 
 def test_the_forgotten_stamp_follows_a_foreign_tombstone(tmp_checkpoint_dir,

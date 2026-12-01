@@ -1,17 +1,27 @@
 import json
-import os
-import time
+from collections import Counter
+from pathlib import Path
+
 from tests.ui.scope import scoped
 from tests.ui.conftest import make_checkpoint
 
 BENCH_ID = "o-beeecc0beeecc0"
 
 
-def test_flat_scan_cost_60_sessions_with_cross_project_noise(tmp_path):
+def test_flat_scan_cost_60_sessions_with_cross_project_noise(tmp_path,
+                                                             monkeypatch):
     """Spec o-7b14d1fb03e7: measure the flat-scan cost of item_biography.
     Real deployment shape: the shared flat dir holds many projects' files
     (162 today, only 3 ours) and project_history parses every one to filter
-    by slug — so noise files dominate wall time and MUST be in the fixture."""
+    by slug — so noise files dominate the cost and MUST be in the fixture.
+
+    The cost is pinned by what the scan READS, not by the clock: a wall-clock
+    budget tuned to one machine failed on loaded CI runners (203 to 385ms
+    against a 200ms bar) while the bytes did not change. Every flat file is
+    parsed once to filter by project (listing), and a target session once more
+    to open it, so a noise file is read at most once and a target at most
+    twice. A scan that re-listed per session would read each file once per
+    target session instead. Timing is printed, never asserted."""
     d = tmp_path / "checkpoints"
     d.mkdir()
     slug = "-tmp-proj"
@@ -38,20 +48,28 @@ def test_flat_scan_cost_60_sessions_with_cross_project_noise(tmp_path):
         cp["project_slug"] = f"-other-{i % 10}"
         (d / f"noise-{i:04d}.json").write_text(json.dumps(cp))
 
-    t0 = time.perf_counter()
+    reads = Counter()
+    real_read_text = Path.read_text
+
+    def counting(self, *a, **k):
+        if self.suffix == ".json" and self.parent == d:
+            reads[self.name] += 1
+        return real_read_text(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", counting)
     got = scoped(d).item_biography(slug, BENCH_ID)
-    elapsed_ms = (time.perf_counter() - t0) * 1000
 
     assert got["ok"] is True
     assert len(got["trust_anatomy"]["chain"]) == 60
-    print(f"\nflat-scan cost: {elapsed_ms:.1f}ms "
-          f"(160 files, 60 target sessions, 100 cross-project noise)")
-    # 200ms is the local bar (this runs in about 7ms on a laptop). The hosted
-    # CI runners measured 203 to 325ms on four consecutive runs of the same
-    # bytes while the local number did not move, so a shared runner gets a
-    # looser bar: this test guards against a regression in the scan's SHAPE
-    # (an order of magnitude, not a percentage), and a wall-clock budget
-    # tuned to one machine is a coin flip on another. GitHub Actions sets CI.
-    budget_ms = 1000 if os.environ.get("CI") else 200
-    assert elapsed_ms < budget_ms, (
-        f"flat scan took {elapsed_ms:.1f}ms, budget {budget_ms}ms")
+    noise = {n: c for n, c in reads.items() if n.startswith("noise-")}
+    target = {n: c for n, c in reads.items() if n.startswith("sess-")}
+    assert len(noise) == 100 and len(target) == 60, (
+        "measurement is void unless the scan saw every fixture file")
+    print(f"\nflat-scan cost: {sum(reads.values())} file reads over 160 files "
+          f"(60 target sessions, 100 cross-project noise)")
+    assert max(noise.values()) == 1, (
+        f"{sum(c > 1 for c in noise.values())} cross-project files were "
+        f"parsed more than once")
+    assert max(target.values()) <= 2, (
+        f"{sum(c > 2 for c in target.values())} session files were read "
+        f"more than twice (list, then open)")
