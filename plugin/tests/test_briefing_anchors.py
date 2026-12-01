@@ -123,6 +123,20 @@ def test_an_older_decision_naming_the_topic_survives_the_decision_cap(
     assert decs[0]["id"] in _kept(sel, "decisions")
 
 
+def test_a_stale_carried_decision_is_not_promoted_for_the_cap(monkeypatch):
+    monkeypatch.setenv("DAIMON_MAX_BRIEFING_DECISIONS", "4")
+    native = [_item(0x600 + i, f"native decision {i}.", first_seen=_iso(1))
+              for i in range(3)]
+    stale = _item(0x700, "Merged PR #206 long ago.", importance=2,
+                  carried_from="S-prev", _stale_carried_days=16.0)
+    fresh = _item(0x701, "Unrelated carried decision.", importance=9,
+                  carried_from="S-prev")
+    b = _b([], active="PR #206 waits", section="open_loops",
+           decisions=native + [stale, fresh])
+    kept = _kept(_sel(b, None), "decisions")
+    assert fresh["id"] in kept and stale["id"] not in kept
+
+
 def test_a_stale_carried_item_is_not_promoted_by_naming_the_topic():
     stale = _item(0xde520, "Review and merge PR #206.", importance=10,
                   external_state=True, carried_from="S-prev",

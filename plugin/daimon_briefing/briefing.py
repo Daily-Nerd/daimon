@@ -2956,13 +2956,13 @@ def _split_decisions(decisions, cap, now, anchors=frozenset()):
     protected = native[len(native) - floor_n:] if floor_n else []
     older = native[:len(native) - len(protected)]
     by_claim = sorted(reversed(older),
-                      key=lambda e: not focus.names(e[1], anchors))
+                      key=lambda e: not _is_anchored(e[1], anchors))
     kept_native = sorted(protected + by_claim[:cap - len(protected)])
     room = cap - len(kept_native)
     kept_carried = []
     if room > 0:
         ranked = sorted(carried, key=lambda e: (
-            focus.names(e[1], anchors), scoring.effective_weight(
+            _is_anchored(e[1], anchors), scoring.effective_weight(
                 e[1], "recent_decision", now)), reverse=True)
         kept_carried = ranked[:room]
     kept = kept_native + kept_carried
