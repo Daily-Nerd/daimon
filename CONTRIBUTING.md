@@ -70,3 +70,17 @@ button included. To verify a merge commit that already landed, run
 Dependabot PRs (branch `dependabot/*`) are exempt from the title check: the bot
 owns the title and rewrites it on every rebase, and its `ci` type has no
 changelog section, so the merge body cannot add a duplicate line.
+
+## Issues
+
+An open issue has to change state within 60 days: a comment, a label change
+or a linked PR all count. A weekly check (`.github/workflows/stale-issues.yml`,
+`scripts/stale_issues.py`) fails while any open issue is older than that and
+lists them. It only reads; nothing is closed for you.
+
+To park an issue, close it as "not planned" with a comment that says why.
+Reopening it brings it back. An open issue means someone is working on it or
+will be soon.
+
+A change shipped in slices uses `Refs #N` on every slice but the last. The
+last slice PR uses `Closes #N`, so the issue closes when the work does.

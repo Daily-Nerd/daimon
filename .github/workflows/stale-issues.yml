@@ -1,0 +1,27 @@
+name: Stale issues
+
+# A failing run is the signal: an open issue has gone 60 days without a
+# change (#1447). Read only: nothing is closed, labeled or commented.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  issues: read
+
+jobs:
+  stale:
+    name: open issues changed within 60 days
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: List stale issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: uv run --no-project python scripts/stale_issues.py
