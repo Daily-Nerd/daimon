@@ -162,23 +162,20 @@ jobs:
           flags: windows
           fail_ci_if_error: false
 
-  scar-lint:
-    name: scar lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-
-      # Dogfood: the repo's own scar graph must always parse and lint clean.
-      # A malformed scar silently never fires — this gate makes that class
-      # of rot unmergeable.
-      #
-      # PINNED (#774): unpinned, `uvx` resolves the newest release at run
-      # time, so this gate's DEFINITION could change with no commit here — a
-      # new check lands as a red build on whoever opens the next PR, about
-      # rot their change did not introduce. Bump this deliberately, in its
-      # own PR, where new findings are the subject rather than a surprise.
-      - name: scar lint
-        run: uvx --from scar-cli==0.25.0 scar lint
+  # Dogfood: the repo's own scar graph must always parse and lint clean.
+  # A malformed scar silently never fires; this gate makes that class of rot
+  # unmergeable.
+  #
+  # One reusable workflow instead of a copied recipe (copies drift: pins
+  # differ, flags go missing). PINNED (#774): the ref and scar-version are the
+  # pin and move together, in their own PR, so new findings are the subject
+  # rather than a surprise. scar-review-queue.yml uses the same pair.
+  # sweep: every armed violation pattern over the whole tree (0 hits at
+  # 0.35.0), so a scar that starts matching code fails here.
+  scar:
+    permissions:
+      contents: read
+    uses: Daily-Nerd/Scar/.github/workflows/scar.yml@c7216fee0924b28f7bf7eccda76a403f2e60141e # v0.35.0
+    with:
+      scar-version: 0.35.0
+      sweep: true
