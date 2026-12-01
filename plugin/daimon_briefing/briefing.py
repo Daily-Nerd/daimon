@@ -26,8 +26,8 @@ from typing import Any, NamedTuple
 # don't apply here). checks_runtime is the #943 stdlib-only runtime module —
 # it imports nothing from this package, so it carries no cycle risk either
 # (#1093: the manifest-derived enforce lines read it directly).
-from . import (anchor, capture, checks_host, checks_runtime, clock, config, display, hostgit,
-               identity, ledger,
+from . import (anchor, capture, checks_host, checks_runtime, clock, config, display, focus,
+               hostgit, identity, ledger,
                llm, marks, pending, receipts, refutations, requests, schema,
                scoring, serializer, store)
 # Imported as constants, not as the module.
@@ -391,12 +391,12 @@ def build(checkpoint, now=None) -> dict | None:
 
 # #14 shape gate for a supersede-candidate's new-id payload: kind initial +
 # hex slice (+ optional collision counter), same shape store._stamp_item_ids
-# emits and carry._ID_SHAPE recognizes — duplicated rather than imported
-# because carry's copy is unbounded ({6,}) and this one fullmatches
-# attacker-adjacent event text, where bounded quantifiers are the rule.
+# emits and carry._ID_SHAPE recognizes. Bounded, unlike carry's ({6,}),
+# because it fullmatches attacker-adjacent event text.
 # Also gates the fuzzy pool (#145): a resolution ref of this shape belongs
 # to a stamped item, whose suppression is exact-id-only.
-_CANDIDATE_ID_SHAPE = re.compile(r"[a-z]-[0-9a-f]{6,40}(-\d+)?")
+# The pattern itself lives in `focus`, which also finds ids in the baton.
+_CANDIDATE_ID_SHAPE = focus.ITEM_ID_SHAPE
 
 
 def injection_read_route(project) -> "store.Route":
@@ -2371,7 +2371,7 @@ def render_plain(b: dict, degraded: bool = False,
                  furniture: Furniture = Furniture(), *,
                  max_bytes: int | None = None,
                  loops_pointer: bool = True, notes=(),
-                 reserved: int = 0) -> str:
+                 reserved: int = 0, handoff=None) -> str:
     """The deterministic briefing text: a thin wrapper over `select` and
     `render_selection` (#1128), kept so its many call sites keep working.
 
@@ -2391,7 +2391,8 @@ def render_plain(b: dict, degraded: bool = False,
     the body are counted."""
     budget = effective_budget(max_bytes)
     sel = select(b, budget, degraded=degraded, furniture=furniture,
-                 loops_pointer=loops_pointer, notes=notes, reserved=reserved)
+                 loops_pointer=loops_pointer, notes=notes, reserved=reserved,
+                 handoff=baton_note(handoff))
     text = render_selection(sel)
     _log_render_size(text, budget)
     return text
@@ -2458,6 +2459,12 @@ def handoff_lines(handoff) -> tuple[str, list[str]]:
     lines = [ln.strip() for ln in display.printable(
         str(handoff["note"])).splitlines() if ln.strip()]
     return title, lines
+
+
+def baton_note(handoff) -> str:
+    """The text of the baton as `select` reads it for what the session
+    names, "" when there is none."""
+    return str(handoff.get("note") or "") if isinstance(handoff, dict) else ""
 
 
 def handoff_block(handoff) -> str:
@@ -2797,6 +2804,13 @@ def _stale_days_of(item):
     return None
 
 
+def _is_anchored(item, anchors) -> bool:
+    """An item that names what the session names and is not stale carried:
+    a stale item keeps the 7-day rule, so the reader's own words never lift
+    an unverified claim past it."""
+    return _stale_days_of(item) is None and focus.names(item, anchors)
+
+
 def _item_age_days(item, now) -> float:
     """Age for the drop key's tie-break only. A stamped stale age wins; else
     first_seen; no parseable stamp (or a future one) is age 0, never an
@@ -2833,8 +2847,12 @@ class Selection:
                  overage, now, reserved=0,
                  teammate_blocks=(), teammate_header="", kept_teammates=(),
                  collapsed=False, loops_pointer=True, full_quotes=False,
-                 notes=(), imported=False, import_age_days=None):
+                 notes=(), imported=False, import_age_days=None,
+                 anchors=frozenset()):
         self.kept = kept
+        # What the baton and the active topic name (`focus.of`): the items
+        # that name one of these were ranked ahead of the flagged tier.
+        self.anchors = anchors
         self.notes = tuple(notes)
         # #1236: the body is imported history, and how old its newest
         # session is; the active topic label says so on both renders.
@@ -2919,22 +2937,33 @@ def _collapse_panel(block, pointer) -> list[str]:
             f"  ({len(block.cards)} cut for budget, see: {pointer})"]
 
 
-def _split_decisions(decisions, cap, now):
+def _split_decisions(decisions, cap, now, anchors=frozenset()):
     """Apply the decision cap (the per-section limit that used to live in
     build): this session's own decisions first (the chronological tail), the
-    room left to carried ones by #78 weight. Returns (kept_entries,
-    capped_entries), each a list of (index, item). cap == 0 is unbounded."""
+    room left to carried ones by #78 weight. A decision that names what the
+    session names (`anchors`, see `focus`) is taken before the rest of its
+    class: after the newest `_decision_floor` natives, which stay protected,
+    anchored natives fill the room newest first, then the other natives; the
+    room left to carried ones goes to the anchored ones first. With no
+    anchors this is the plain tail. Returns (kept_entries, capped_entries),
+    each a list of (index, item). cap == 0 is unbounded."""
     entries = list(enumerate(decisions))
     native = [(i, d) for i, d in entries if not _is_carried(d)]
     carried = [(i, d) for i, d in entries if _is_carried(d)]
     if not cap or len(decisions) <= cap:
         return native + carried, []
-    kept_native = native[-cap:]
+    floor_n = _decision_floor(cap)
+    protected = native[len(native) - floor_n:] if floor_n else []
+    older = native[:len(native) - len(protected)]
+    by_claim = sorted(reversed(older),
+                      key=lambda e: not _is_anchored(e[1], anchors))
+    kept_native = sorted(protected + by_claim[:cap - len(protected)])
     room = cap - len(kept_native)
     kept_carried = []
     if room > 0:
-        ranked = sorted(carried, key=lambda e: scoring.effective_weight(
-            e[1], "recent_decision", now), reverse=True)
+        ranked = sorted(carried, key=lambda e: (
+            _is_anchored(e[1], anchors), scoring.effective_weight(
+                e[1], "recent_decision", now)), reverse=True)
         kept_carried = ranked[:room]
     kept = kept_native + kept_carried
     kept_idx = {i for i, _ in kept}
@@ -2946,7 +2975,7 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
            furniture: Furniture = Furniture(), reserved: int = 0,
            teammate_blocks=(), teammate_header: str = "",
            loops_pointer: bool = True, full_quotes: bool = False,
-           notes=()) -> Selection:
+           notes=(), handoff: str = "") -> Selection:
     """#1128: decide what the briefing shows. Pure: a function of the
     annotated items in `b`, the byte `budget` (None = unbounded: the decision
     cap still applies, nothing else is dropped) and `now`.
@@ -2959,6 +2988,10 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
     active topic, the `min(3, cap)` newest native decisions, and the
     per-section count lines. Everything else is a candidate. Candidates drop
     lowest key first, whole items only, in one global order:
+      0. items that name what the session names last (`handoff`, the baton's
+         text, and the active topic: PR numbers, ids, paths, see `focus`),
+         unless stale carried: the reader's own words outrank a flag, and the
+         7-day trust rule outranks the reader's words;
       1. action-flagged items last (they ask something of the reader);
       2. stale carried before everything else;
       3. background sections (beliefs, uncertainties) before actionable ones;
@@ -2988,6 +3021,9 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
             else time.time()
     cap = config.max_briefing_decisions()
     stale_days = config.stale_days()
+    active = b.get("active_topic")
+    active = active if isinstance(active, dict) else None
+    anchors = focus.of(handoff, active.get("text") if active else None)
     dropped: dict[str, list] = {s: [] for s in _ITEM_SECTIONS}
     reasons: dict[str, list] = {s: [] for s in _ITEM_SECTIONS}
     totals = {}
@@ -2997,7 +3033,7 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
         totals[s] = len(raw)
         entries[s] = list(enumerate(raw))
     kept_entries, capped_entries = _split_decisions(
-        [it for _, it in entries["decisions"]], cap, now)
+        [it for _, it in entries["decisions"]], cap, now, anchors)
     for _, d in capped_entries:
         dropped["decisions"].append(d)
         reasons["decisions"].append("cap")
@@ -3020,7 +3056,8 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
         pcts = _rank_pcts([it for _, it in pool], s, now)
         for (idx, it), pct in zip(pool, pcts):
             ordinal = idx if s == "decisions" else -idx
-            key = (1 if _is_flagged(it) else 0,
+            key = (1 if _is_anchored(it, anchors) else 0,
+                   1 if _is_flagged(it) else 0,
                    0 if _stale_days_of(it) is not None else 1,
                    0 if s in _BACKGROUND else 1,
                    0 if _is_carried(it) else 1,
@@ -3034,12 +3071,10 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
     floor_teammates = min(_TEAMMATE_FLOOR, len(blocks))
     for ti in range(floor_teammates, len(blocks)):
         # Background class, lightest of all: later (older) teammates first.
-        cands.append(((0, 1, 0, 1, -1.0, -1, 0.0, -ti, len(SECTION_ORDER)),
+        cands.append(((0, 0, 1, 0, 1, -1.0, -1, 0.0, -ti, len(SECTION_ORDER)),
                       "teammates", ti, None))
     cands.sort(key=lambda c: c[0])
 
-    active = b.get("active_topic")
-    active = active if isinstance(active, dict) else None
     line_cache: dict = {}
     panel_blocks = list(furniture.panels)
 
@@ -3082,7 +3117,8 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
                         loops_pointer=loops_pointer, full_quotes=full_quotes,
                         notes=notes,
                         imported=bool(b.get("imported")),
-                        import_age_days=b.get("import_age_days"))
+                        import_age_days=b.get("import_age_days"),
+                        anchors=anchors)
         sel._lines = line_cache  # the search below re-renders many times
         return sel
 
@@ -3330,7 +3366,8 @@ def skeleton_blocks(snap, notes, furniture: Furniture) -> list[list[str]]:
 def render_body(b: dict, checkpoint: dict, furniture: Furniture, *,
                 degraded: bool, notes=(), loops_pointer: bool = True,
                 reserved: int = 0, snap=None, teammate_blocks=(),
-                teammate_header: str = "", llm: bool = False) -> Body:
+                teammate_header: str = "", llm: bool = False,
+                handoff=None) -> Body:
     """The body of a briefing that has one. LLM rendering is the ENTRY's
     choice (`llm`, from DAIMON_LLM_BRIEFING at the entries that offer it: the
     CLI and the Hermes hook; the machine paths never do), post-validated for
@@ -3349,7 +3386,7 @@ def render_body(b: dict, checkpoint: dict, furniture: Furniture, *,
         sel = select(b, effective_budget(), degraded=degraded,
                      reserved=reserved, furniture=furniture,
                      loops_pointer=loops_pointer, full_quotes=True,
-                     notes=notes)
+                     notes=notes, handoff=baton_note(handoff))
         kept_checkpoint = _kept_checkpoint(sel)
         rendered = _render_llm(kept_checkpoint)
         if rendered:
@@ -3374,7 +3411,8 @@ def render_body(b: dict, checkpoint: dict, furniture: Furniture, *,
     sel = select(b, effective_budget(), degraded=degraded, reserved=reserved,
                  furniture=furniture, loops_pointer=loops_pointer,
                  notes=notes, teammate_blocks=teammate_blocks,
-                 teammate_header=teammate_header)
+                 teammate_header=teammate_header,
+                 handoff=baton_note(handoff))
     text = render_selection(sel)
     _log_render_size(text, sel.budget)
     return Body(text, sel.printed(), teammates_text(sel))
@@ -3451,7 +3489,8 @@ def compose(annotated: Annotated, *, orientation: Orientation = Orientation(),
                        degraded=receipt_degraded(checkpoint), notes=notes,
                        loops_pointer=loops_pointer, reserved=reserved,
                        snap=snap, teammate_blocks=teammate_blocks,
-                       teammate_header=teammate_header, llm=llm)
+                       teammate_header=teammate_header, llm=llm,
+                       handoff=annotated.handoff)
     return Composed(lead + baton + version + body.text + "\n" + drift
                     + body.teammates + trailer_text, body.printed)
 
@@ -3484,7 +3523,7 @@ def render(checkpoint: dict, project_dir=None, loops_pointer: bool = True,
                        degraded=receipt_degraded(checkpoint), notes=notes,
                        loops_pointer=loops_pointer,
                        reserved=_byte_len(baton), snap=snap,
-                       llm=config.llm_briefing())
+                       llm=config.llm_briefing(), handoff=handoff)
     return baton + body.text
 
 
