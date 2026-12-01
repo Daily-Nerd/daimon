@@ -377,10 +377,10 @@ def test_the_plugin_registers_the_hook_on_shell_actions_only():
     assert hook["type"] == "command"
     assert hook["command"] == \
         'python3 "${CLAUDE_PLUGIN_ROOT}"/hook/daimon-pre-action.py'
-    # Ten against a runner budget of five: the runner has to decide before
-    # the host gives up, because a hook that reaches the host timeout does
-    # not block and the action proceeds.
-    assert hook["timeout"] == 10
+    # The row's own hook timeout: the runner has to decide before the host
+    # gives up, because a hook that reaches it does not block and the action
+    # proceeds.
+    assert hook["timeout"] == _core().PROFILES["claude-code"].install_timeout
     # No statusMessage. The other three fire once a session; this one fires
     # before every shell action, and a spinner on each would be noise.
     assert "statusMessage" not in hook
@@ -418,7 +418,9 @@ def test_the_manual_claude_code_manager_registers_the_same_event():
     entry = hooks["PreToolUse"]
     assert entry["script"] == "daimon-pre-action.py"
     assert entry["entry"]["matcher"] == "Bash"
-    assert entry["entry"]["hooks"][0]["timeout"] == 10
+    # Standalone, so it cannot import the row; the test holds it to the row.
+    assert entry["entry"]["hooks"][0]["timeout"] == \
+        _core().PROFILES["claude-code"].install_timeout
 
 
 @pytest.mark.parametrize("rel", ["hook/codex-hooks.py",
@@ -431,7 +433,8 @@ def test_both_codex_manifests_register_the_pre_action_hook(rel):
     entry = hooks["daimon-codex-pre-action.py"]
     assert entry["event"] == "PreToolUse"
     assert entry["entry"]["matcher"] == "Bash|shell"
-    assert entry["entry"]["hooks"][0]["timeout"] == 10
+    assert entry["entry"]["hooks"][0]["timeout"] == \
+        _core().PROFILES["codex"].install_timeout
     assert "daimon-codex-pre-action.py" in \
         entry["entry"]["hooks"][0]["command"]
 
