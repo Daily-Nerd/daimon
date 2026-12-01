@@ -12,6 +12,7 @@ instead of every test in this file.
 """
 
 import ast
+import ctypes
 import importlib.util
 import os
 import subprocess
@@ -1956,3 +1957,139 @@ def test_a_modelled_name_followed_by_a_flag_is_read_as_that_program(tmp_path):
     got = _resolve("echo gh pr create --body-file /missing", tmp_path)
     assert isinstance(got, rt.Unresolved)
     assert got.cause == "file-missing"
+
+
+# ---- the Windows decision logic, on every platform --------------------------
+# The Win32 calls themselves only run on Windows (the lock-windows job covers
+# the happy path with a real job object). What can go WRONG there never
+# happens on a healthy box, so the branch decisions are driven through the two
+# seams the runtime owns: `_WINDOWS` and `_kernel32`.
+
+class _Kernel32:
+    def __init__(self, job=7, handle=9, assign=True, terminate=True):
+        self.job, self.handle = job, handle
+        self.assign, self.terminate = assign, terminate
+        self.closed = []
+
+    def CreateJobObjectW(self, *_a):
+        return self.job
+
+    def OpenProcess(self, *_a):
+        return self.handle
+
+    def AssignProcessToJobObject(self, *_a):
+        return self.assign
+
+    def TerminateJobObject(self, *_a):
+        return self.terminate
+
+    def CloseHandle(self, h):
+        self.closed.append(h)
+
+
+class _Proc:
+    pid = 4242
+
+    def __init__(self, kill_raises=False):
+        self.killed = False
+        self._raises = kill_raises
+
+    def kill(self):
+        self.killed = True
+        if self._raises:
+            raise OSError("gone")
+
+
+def _as_windows(monkeypatch, k32):
+    monkeypatch.setattr(rt, "_WINDOWS", True)
+    monkeypatch.setattr(rt, "_kernel32", lambda: k32)
+    # ctypes only defines get_last_error on Windows.
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
+
+
+def test_windows_spawn_adds_no_session_flag(monkeypatch):
+    monkeypatch.setattr(rt, "_WINDOWS", True)
+    assert rt._spawn_kwargs() == {}
+
+
+def test_adopting_a_check_returns_the_job_and_closes_the_process_handle(
+        monkeypatch):
+    k32 = _Kernel32()
+    _as_windows(monkeypatch, k32)
+    assert rt._job_adopt(_Proc()) == 7
+    assert k32.closed == [9]  # the job stays open for the kill
+
+
+@pytest.mark.parametrize("k32, closed", [
+    (_Kernel32(job=0), []),
+    (_Kernel32(handle=0), [7]),
+    (_Kernel32(assign=False), [9, 7]),
+])
+def test_a_job_that_cannot_be_made_or_joined_adopts_nothing(
+        monkeypatch, k32, closed):
+    _as_windows(monkeypatch, k32)
+    assert rt._job_adopt(_Proc()) is None
+    assert k32.closed == closed  # nothing leaks
+
+
+def test_a_missing_win32_api_adopts_nothing(monkeypatch):
+    def boom():
+        raise OSError("no kernel32")
+    monkeypatch.setattr(rt, "_WINDOWS", True)
+    monkeypatch.setattr(rt, "_kernel32", boom)
+    assert rt._job_adopt(_Proc()) is None
+
+
+def test_releasing_closes_the_job_and_none_is_a_no_op(monkeypatch):
+    k32 = _Kernel32()
+    monkeypatch.setattr(rt, "_kernel32", lambda: k32)
+    rt._job_release(None)
+    rt._job_release(7)
+    assert k32.closed == [7]
+
+
+def test_terminating_the_job_is_the_whole_kill(monkeypatch):
+    _as_windows(monkeypatch, _Kernel32())
+    proc = _Proc()
+    assert rt._kill_group(proc, 7) == ""
+    assert not proc.killed
+
+
+def _taskkill(monkeypatch, result):
+    def run(argv, **_kw):
+        assert argv[:3] == ["taskkill", "/T", "/F"]
+        if isinstance(result, Exception):
+            raise result
+        return subprocess.CompletedProcess(argv, result)
+    monkeypatch.setattr(rt.subprocess, "run", run)
+
+
+def test_a_failed_job_terminate_falls_back_to_taskkill_and_says_so(
+        monkeypatch):
+    _as_windows(monkeypatch, _Kernel32(terminate=False))
+    _taskkill(monkeypatch, 0)
+    proc = _Proc()
+    why = rt._kill_group(proc, 7)
+    assert "TerminateJobObject failed (error 5)" in why
+    assert why.endswith("ended by taskkill")
+    assert not proc.killed
+
+
+def test_no_job_and_a_failing_taskkill_ends_with_proc_kill_and_reports_both(
+        monkeypatch):
+    _as_windows(monkeypatch, _Kernel32())
+    _taskkill(monkeypatch, 128)
+    proc = _Proc()
+    why = rt._kill_group(proc, None)
+    assert "could not be placed in a job object" in why
+    assert "taskkill exited 128" in why
+    assert proc.killed
+
+
+def test_a_taskkill_that_cannot_run_still_ends_the_direct_child(monkeypatch):
+    _as_windows(monkeypatch, _Kernel32())
+    _taskkill(monkeypatch, subprocess.TimeoutExpired("taskkill", 10))
+    proc = _Proc(kill_raises=True)  # already gone: swallowed, not raised
+    why = rt._kill_group(proc, None)
+    assert "taskkill failed (TimeoutExpired)" in why
+    assert proc.killed

@@ -138,6 +138,7 @@ jobs:
       - name: lock contract tests
         run: >-
           uv run --extra dev --extra pretty pytest -q
+          --cov=daimon_briefing --cov-report=xml
           tests/test_lock_contract.py
           tests/test_dir_lock_identity.py
           "tests/test_checks_runtime.py::test_the_kill_ends_a_grandchild_whose_parent_already_exited"
@@ -147,6 +148,18 @@ jobs:
           "tests/test_identity_windows_semantics.py::test_hostgit_declarations_stay_case_sensitive_on_posix"
           "tests/test_identity_windows_semantics.py::test_layer_containment_is_case_blind_on_windows"
           "tests/test_identity_windows_semantics.py::test_a_ruling_is_armed_from_a_directory_in_another_case_on_windows"
+
+      # The Windows-only lines (job object, taskkill) never run on the ubuntu
+      # job that uploads the main report; Codecov merges uploads per commit.
+      - name: Upload coverage to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: Daily-Nerd/daimon
+          files: ./plugin/coverage.xml
+          flags: windows
+          fail_ci_if_error: false
 
   scar-lint:
     name: scar lint
