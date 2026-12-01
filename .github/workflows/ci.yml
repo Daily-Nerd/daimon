@@ -115,6 +115,7 @@ jobs:
           ! grep "ReadResult" mypy-out.txt | grep -v "^daimon_briefing/store.py"
 
   lock-windows:
+    # #1428: also the check runner's process-tree kill (job object).
     # #1401: the lock primitive is chosen once in jsonl (fcntl on POSIX,
     # msvcrt on Windows). This runs ONLY the lock contract and the hostgit
     # path comparison on the real thing; the rest of the suite is not yet
@@ -139,6 +140,7 @@ jobs:
           uv run --extra dev --extra pretty pytest -q
           tests/test_lock_contract.py
           tests/test_dir_lock_identity.py
+          "tests/test_checks_runtime.py::test_the_kill_ends_a_grandchild_whose_parent_already_exited"
           "tests/test_identity_windows_semantics.py::test_hostgit_below_is_separator_bounded_and_case_blind_on_windows"
           "tests/test_identity_windows_semantics.py::test_hostgit_below_stays_case_sensitive_on_posix"
           "tests/test_identity_windows_semantics.py::test_hostgit_declarations_are_found_in_any_casing_on_windows"

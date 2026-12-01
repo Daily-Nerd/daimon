@@ -14,6 +14,9 @@ instead of every test in this file.
 import ast
 import importlib.util
 import os
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -888,6 +891,87 @@ def test_the_budget_kills_the_whole_process_group(tmp_path):
     got = rt.run(body, subject, cwd=str(tmp_path), timeout=0.5)
     assert got.cause == "check-timeout"
     assert not marker.exists()
+    rt.discard(subject)
+
+
+# A parent that starts a heartbeat grandchild and then EXITS: the grandchild's
+# parent is gone, which is the case a parent-pid walk (taskkill /T) misses and
+# only the process group (POSIX) or the job object (Windows) contains. Liveness
+# is a file that keeps growing, because os.kill(pid, 0) is not a probe on
+# Windows (it terminates).
+_PARENT = """
+import subprocess, sys
+child = (
+    "import time,sys\\n"
+    "while True:\\n"
+    "    open(sys.argv[1], 'a').write('x')\\n"
+    "    time.sleep(0.05)\\n"
+)
+subprocess.Popen([sys.executable, "-c", child, sys.argv[1]])
+"""
+
+
+def _size_settles(path, quiet=0.6, deadline=10.0):
+    """True once the heartbeat file has stopped growing for `quiet` seconds."""
+    end = time.monotonic() + deadline
+    last, since = -1, time.monotonic()
+    while time.monotonic() < end:
+        size = path.stat().st_size
+        if size != last:
+            last, since = size, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_the_kill_ends_a_grandchild_whose_parent_already_exited(tmp_path):
+    """Runs on POSIX and, through the lock-windows job, on Windows: no sh and
+    no shell syntax, only the runtime's own spawn / adopt / kill trio. Before
+    the job object, Windows fell back to proc.kill() and the heartbeat kept
+    growing forever."""
+    beat = tmp_path / "beat"
+    beat.write_text("")
+    script = tmp_path / "parent.py"
+    script.write_text(_PARENT)
+    proc = subprocess.Popen([sys.executable, str(script), str(beat)],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, **rt._spawn_kwargs())
+    job = rt._job_adopt(proc)
+    try:
+        end = time.monotonic() + 10
+        while beat.stat().st_size == 0 and time.monotonic() < end:
+            time.sleep(0.05)
+        assert beat.stat().st_size > 0, "the grandchild never started"
+        proc.wait(timeout=10)  # the parent is gone; the grandchild is not
+        assert rt._kill_group(proc, job) == ""
+        assert _size_settles(beat), "the grandchild survived the kill"
+    finally:
+        rt._job_release(job)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the group kill is the POSIX path")
+def test_a_failed_group_kill_is_reported_not_swallowed(tmp_path, monkeypatch):
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"],
+                            **rt._spawn_kwargs())
+    def deny(*_a):
+        raise PermissionError(1, "denied")
+    monkeypatch.setattr(rt.os, "killpg", deny)
+    try:
+        why = rt._kill_group(proc)
+        assert "process group could not be killed" in why and "denied" in why
+        proc.wait(timeout=10)  # the direct child still went
+    finally:
+        proc.kill()
+
+
+def test_the_timeout_outcome_carries_a_tree_kill_failure(tmp_path, monkeypatch):
+    subject = _subject(tmp_path)
+    monkeypatch.setattr(rt, "_kill_group",
+                        lambda proc, job=None: (proc.kill(), "boom")[1])
+    got = rt.run(_body(tmp_path, "sleep 30\n"), subject, cwd=str(tmp_path),
+                 timeout=0.5)
+    assert got.cause == "check-timeout" and "boom" in got.reason
     rt.discard(subject)
 
 

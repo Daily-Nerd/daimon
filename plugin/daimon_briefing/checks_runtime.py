@@ -760,19 +760,114 @@ def body_path(entry, base=None) -> Path:
     return (Path(base) if base is not None else checks_dir()) / body_name(entry)
 
 
-def _kill_group(proc) -> None:
-    """start_new_session put the check in its own process group, so a body
-    that backgrounded something is killed WITH it. Killing only the direct
-    child leaves a grandchild holding the pipe, and the read that follows
-    blocks past the host's hook timeout, which is fail-open: the action
-    proceeds and nothing says why."""
+# The process-tree choice, made ONCE and here. POSIX: the check is its own
+# session, so one killpg ends everything it started. Windows has neither
+# start_new_session nor killpg, so the tree is a Job Object: every process the
+# body starts joins the job its parent is in, including a grandchild whose
+# parent already exited, which a parent-pid walk (taskkill /T) cannot reach.
+_WINDOWS = os.name == "nt"
+
+
+def _spawn_kwargs() -> dict:
+    return {} if _WINDOWS else {"start_new_session": True}
+
+
+def _kernel32():
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    k32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    return k32
+
+
+def _job_adopt(proc):
+    """Windows: put the just-started check into a new Job Object and return
+    its handle, or None when that failed (the kill then falls back to
+    taskkill and says so). Residual risk, stated rather than hidden: the child
+    is assigned after Popen returns, so a process the body forks in the
+    microseconds before AssignProcessToJobObject escapes the job. sh has to
+    load and parse the body first, so this is not reachable in practice; a
+    CREATE_SUSPENDED start closes it but needs the undocumented
+    NtResumeProcess, and a resume that fails would hang every check."""
+    if not _WINDOWS:
+        return None
     try:
-        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-    except (OSError, AttributeError, ProcessLookupError):
+        k32 = _kernel32()
+        job = k32.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        # PROCESS_SET_QUOTA | PROCESS_TERMINATE: all the assignment needs.
+        handle = k32.OpenProcess(0x0100 | 0x0001, False, proc.pid)
+        ok = bool(handle) and bool(k32.AssignProcessToJobObject(job, handle))
+        if handle:
+            k32.CloseHandle(handle)
+        if not ok:
+            k32.CloseHandle(job)
+            return None
+        return job
+    except (OSError, AttributeError):
+        return None
+
+
+def _job_release(job) -> None:
+    if job:
+        _kernel32().CloseHandle(job)
+
+
+def _kill_group(proc, job=None) -> str:
+    """End the check AND everything it started; return "" or why part of that
+    failed. Killing only the direct child leaves a grandchild holding the
+    pipe, and the read that follows blocks past the host's hook timeout, which
+    is fail-open: the action proceeds and nothing says why. The caller puts a
+    non-empty return in the outcome reason, so a failed tree kill is visible."""
+    if _WINDOWS:
+        return _kill_tree_windows(proc, job)
+    try:
+        # start_new_session made the check its own group leader, so the group
+        # id IS the pid. Not getpgid(pid): that fails once the leader has been
+        # reaped, while a backgrounded grandchild keeps the group alive.
+        os.killpg(proc.pid, signal.SIGKILL)
+        return ""
+    except OSError as exc:
         try:
             proc.kill()
         except OSError:
             pass
+        if isinstance(exc, ProcessLookupError):
+            return ""  # the group is already gone: nothing left to report
+        return f"its process group could not be killed ({exc})"
+
+
+def _kill_tree_windows(proc, job) -> str:
+    if job:
+        import ctypes
+        if _kernel32().TerminateJobObject(job, 1):
+            return ""
+        problem = f"TerminateJobObject failed (error {ctypes.get_last_error()})"
+    else:
+        problem = "the check could not be placed in a job object"
+    # Fallback: walk the parent-pid tree. Misses a grandchild whose parent
+    # already exited, which is why the job is the primary path.
+    try:
+        done = subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+            capture_output=True, timeout=10, check=False)
+        if done.returncode == 0:
+            return f"{problem}; ended by taskkill"
+        problem += f"; taskkill exited {done.returncode}"
+    except (OSError, subprocess.SubprocessError) as exc:
+        problem += f"; taskkill failed ({type(exc).__name__})"
+    try:
+        proc.kill()
+    except OSError:
+        pass
+    return problem
 
 
 def _first_line(text) -> str:
@@ -846,8 +941,8 @@ def _run(entry_or_body, subject, cwd, timeout, started) -> Outcome:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            start_new_session=True,
             text=True,
+            **_spawn_kwargs(),
         )
     except FileNotFoundError:
         return out("unresolved", "runtime-missing",
@@ -856,16 +951,21 @@ def _run(entry_or_body, subject, cwd, timeout, started) -> Outcome:
         return out("unresolved", "check-crashed",
                    f"the check could not be started: {exc.strerror or exc}")
 
+    job = _job_adopt(proc)
     try:
         _, err = proc.communicate(timeout=budget)
     except subprocess.TimeoutExpired:
-        _kill_group(proc)
+        failure = _kill_group(proc, job)
         try:
             proc.communicate(timeout=1)
         except Exception:  # noqa: BLE001 — the outcome is already decided
             pass
-        return out("unresolved", "check-timeout",
-                   f"the check did not finish within {budget:g}s")
+        reason = f"the check did not finish within {budget:g}s"
+        if failure:
+            reason += f" ({failure})"
+        return out("unresolved", "check-timeout", reason)
+    finally:
+        _job_release(job)
 
     code = proc.returncode
     reason = _first_line(err)
