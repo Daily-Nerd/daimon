@@ -48,7 +48,7 @@ jobs:
         # fails loudly instead of silently touching a real ~/.daimon.
         run: |
           mkdir -p "$RUNNER_TEMP/fake-home"
-          HOME="$RUNNER_TEMP/fake-home" uv run --extra dev --extra pretty pytest -q --cov=daimon_briefing --cov=daimon_ui --cov-report=xml --junitxml=junit.xml
+          HOME="$RUNNER_TEMP/fake-home" uv run --extra dev --extra pretty pytest -q --cov --cov-report=xml --junitxml=junit.xml
 
       - name: Upload test results to Codecov
         if: ${{ matrix.python-version == '3.13' && !cancelled() }}
@@ -138,7 +138,7 @@ jobs:
       - name: lock contract tests
         run: >-
           uv run --extra dev --extra pretty pytest -q
-          --cov=daimon_briefing --cov-report=xml --cov-report=term-missing
+          --cov --cov-report=xml --cov-report=term-missing
           -rA
           tests/test_lock_contract.py
           tests/test_dir_lock_identity.py
