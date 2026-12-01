@@ -849,7 +849,9 @@ def _kill_tree_windows(proc, job) -> str:
         import ctypes
         if _kernel32().TerminateJobObject(job, 1):
             return ""
-        problem = f"TerminateJobObject failed (error {ctypes.get_last_error()})"
+        # getattr: ctypes only defines get_last_error on Windows.
+        code = getattr(ctypes, "get_last_error")()
+        problem = f"TerminateJobObject failed (error {code})"
     else:
         problem = "the check could not be placed in a job object"
     # Fallback: walk the parent-pid tree. Misses a grandchild whose parent
