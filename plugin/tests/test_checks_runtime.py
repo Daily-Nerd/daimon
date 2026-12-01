@@ -12,8 +12,12 @@ instead of every test in this file.
 """
 
 import ast
+import ctypes
 import importlib.util
 import os
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -888,6 +892,87 @@ def test_the_budget_kills_the_whole_process_group(tmp_path):
     got = rt.run(body, subject, cwd=str(tmp_path), timeout=0.5)
     assert got.cause == "check-timeout"
     assert not marker.exists()
+    rt.discard(subject)
+
+
+# A parent that starts a heartbeat grandchild and then EXITS: the grandchild's
+# parent is gone, which is the case a parent-pid walk (taskkill /T) misses and
+# only the process group (POSIX) or the job object (Windows) contains. Liveness
+# is a file that keeps growing, because os.kill(pid, 0) is not a probe on
+# Windows (it terminates).
+_PARENT = """
+import subprocess, sys
+child = (
+    "import time,sys\\n"
+    "while True:\\n"
+    "    open(sys.argv[1], 'a').write('x')\\n"
+    "    time.sleep(0.05)\\n"
+)
+subprocess.Popen([sys.executable, "-c", child, sys.argv[1]])
+"""
+
+
+def _size_settles(path, quiet=0.6, deadline=10.0):
+    """True once the heartbeat file has stopped growing for `quiet` seconds."""
+    end = time.monotonic() + deadline
+    last, since = -1, time.monotonic()
+    while time.monotonic() < end:
+        size = path.stat().st_size
+        if size != last:
+            last, since = size, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_the_kill_ends_a_grandchild_whose_parent_already_exited(tmp_path):
+    """Runs on POSIX and, through the lock-windows job, on Windows: no sh and
+    no shell syntax, only the runtime's own spawn / adopt / kill trio. Before
+    the job object, Windows fell back to proc.kill() and the heartbeat kept
+    growing forever."""
+    beat = tmp_path / "beat"
+    beat.write_text("")
+    script = tmp_path / "parent.py"
+    script.write_text(_PARENT)
+    proc = subprocess.Popen([sys.executable, str(script), str(beat)],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, **rt._spawn_kwargs())
+    job = rt._job_adopt(proc)
+    try:
+        end = time.monotonic() + 10
+        while beat.stat().st_size == 0 and time.monotonic() < end:
+            time.sleep(0.05)
+        assert beat.stat().st_size > 0, "the grandchild never started"
+        proc.wait(timeout=10)  # the parent is gone; the grandchild is not
+        assert rt._kill_group(proc, job) == ""
+        assert _size_settles(beat), "the grandchild survived the kill"
+    finally:
+        rt._job_release(job)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the group kill is the POSIX path")
+def test_a_failed_group_kill_is_reported_not_swallowed(tmp_path, monkeypatch):
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"],
+                            **rt._spawn_kwargs())
+    def deny(*_a):
+        raise PermissionError(1, "denied")
+    monkeypatch.setattr(rt.os, "killpg", deny)
+    try:
+        why = rt._kill_group(proc)
+        assert "process group could not be killed" in why and "denied" in why
+        proc.wait(timeout=10)  # the direct child still went
+    finally:
+        proc.kill()
+
+
+def test_the_timeout_outcome_carries_a_tree_kill_failure(tmp_path, monkeypatch):
+    subject = _subject(tmp_path)
+    monkeypatch.setattr(rt, "_kill_group",
+                        lambda proc, job=None: (proc.kill(), "boom")[1])
+    got = rt.run(_body(tmp_path, "sleep 30\n"), subject, cwd=str(tmp_path),
+                 timeout=0.5)
+    assert got.cause == "check-timeout" and "boom" in got.reason
     rt.discard(subject)
 
 
@@ -1894,3 +1979,139 @@ def test_a_modelled_name_followed_by_a_flag_is_read_as_that_program(tmp_path):
     got = _resolve("echo gh pr create --body-file /missing", tmp_path)
     assert isinstance(got, rt.Unresolved)
     assert got.cause == "file-missing"
+
+
+# ---- the Windows decision logic, on every platform --------------------------
+# The Win32 calls themselves only run on Windows (the lock-windows job covers
+# the happy path with a real job object). What can go WRONG there never
+# happens on a healthy box, so the branch decisions are driven through the two
+# seams the runtime owns: `_WINDOWS` and `_kernel32`.
+
+class _Kernel32:
+    def __init__(self, job=7, handle=9, assign=True, terminate=True):
+        self.job, self.handle = job, handle
+        self.assign, self.terminate = assign, terminate
+        self.closed = []
+
+    def CreateJobObjectW(self, *_a):
+        return self.job
+
+    def OpenProcess(self, *_a):
+        return self.handle
+
+    def AssignProcessToJobObject(self, *_a):
+        return self.assign
+
+    def TerminateJobObject(self, *_a):
+        return self.terminate
+
+    def CloseHandle(self, h):
+        self.closed.append(h)
+
+
+class _Proc:
+    pid = 4242
+
+    def __init__(self, kill_raises=False):
+        self.killed = False
+        self._raises = kill_raises
+
+    def kill(self):
+        self.killed = True
+        if self._raises:
+            raise OSError("gone")
+
+
+def _as_windows(monkeypatch, k32):
+    monkeypatch.setattr(rt, "_WINDOWS", True)
+    monkeypatch.setattr(rt, "_kernel32", lambda: k32)
+    # ctypes only defines get_last_error on Windows.
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
+
+
+def test_windows_spawn_adds_no_session_flag(monkeypatch):
+    monkeypatch.setattr(rt, "_WINDOWS", True)
+    assert rt._spawn_kwargs() == {}
+
+
+def test_adopting_a_check_returns_the_job_and_closes_the_process_handle(
+        monkeypatch):
+    k32 = _Kernel32()
+    _as_windows(monkeypatch, k32)
+    assert rt._job_adopt(_Proc()) == 7
+    assert k32.closed == [9]  # the job stays open for the kill
+
+
+@pytest.mark.parametrize("k32, closed", [
+    (_Kernel32(job=0), []),
+    (_Kernel32(handle=0), [7]),
+    (_Kernel32(assign=False), [9, 7]),
+])
+def test_a_job_that_cannot_be_made_or_joined_adopts_nothing(
+        monkeypatch, k32, closed):
+    _as_windows(monkeypatch, k32)
+    assert rt._job_adopt(_Proc()) is None
+    assert k32.closed == closed  # nothing leaks
+
+
+def test_a_missing_win32_api_adopts_nothing(monkeypatch):
+    def boom():
+        raise OSError("no kernel32")
+    monkeypatch.setattr(rt, "_WINDOWS", True)
+    monkeypatch.setattr(rt, "_kernel32", boom)
+    assert rt._job_adopt(_Proc()) is None
+
+
+def test_releasing_closes_the_job_and_none_is_a_no_op(monkeypatch):
+    k32 = _Kernel32()
+    monkeypatch.setattr(rt, "_kernel32", lambda: k32)
+    rt._job_release(None)
+    rt._job_release(7)
+    assert k32.closed == [7]
+
+
+def test_terminating_the_job_is_the_whole_kill(monkeypatch):
+    _as_windows(monkeypatch, _Kernel32())
+    proc = _Proc()
+    assert rt._kill_group(proc, 7) == ""
+    assert not proc.killed
+
+
+def _taskkill(monkeypatch, result):
+    def run(argv, **_kw):
+        assert argv[:3] == ["taskkill", "/T", "/F"]
+        if isinstance(result, Exception):
+            raise result
+        return subprocess.CompletedProcess(argv, result)
+    monkeypatch.setattr(rt.subprocess, "run", run)
+
+
+def test_a_failed_job_terminate_falls_back_to_taskkill_and_says_so(
+        monkeypatch):
+    _as_windows(monkeypatch, _Kernel32(terminate=False))
+    _taskkill(monkeypatch, 0)
+    proc = _Proc()
+    why = rt._kill_group(proc, 7)
+    assert "TerminateJobObject failed (error 5)" in why
+    assert why.endswith("ended by taskkill")
+    assert not proc.killed
+
+
+def test_no_job_and_a_failing_taskkill_ends_with_proc_kill_and_reports_both(
+        monkeypatch):
+    _as_windows(monkeypatch, _Kernel32())
+    _taskkill(monkeypatch, 128)
+    proc = _Proc()
+    why = rt._kill_group(proc, None)
+    assert "could not be placed in a job object" in why
+    assert "taskkill exited 128" in why
+    assert proc.killed
+
+
+def test_a_taskkill_that_cannot_run_still_ends_the_direct_child(monkeypatch):
+    _as_windows(monkeypatch, _Kernel32())
+    _taskkill(monkeypatch, subprocess.TimeoutExpired("taskkill", 10))
+    proc = _Proc(kill_raises=True)  # already gone: swallowed, not raised
+    why = rt._kill_group(proc, None)
+    assert "taskkill failed (TimeoutExpired)" in why
+    assert proc.killed

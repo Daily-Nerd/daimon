@@ -1224,19 +1224,32 @@ def _dir_problem(label: str, path) -> str | None:
     return None
 
 
+# Where there is no uid (Windows) ownership cannot be compared, and a ruled-out
+# check is not a clean one: say so instead of reporting nothing. It is a
+# warning, never a refusal: nothing is known to be wrong, and a refusal would
+# make SEALED teams unusable there.
+UNCHECKED = ("ownership and permissions of the team sidecar are not checked "
+             "on this platform")
+
+
+def _unchecked_platform() -> bool:
+    return not hasattr(os, "getuid")
+
+
 def sidecar_problem(path) -> str | None:
     """Why `path` is not a trustworthy team sidecar, or None when it is: a real
     directory whose `.git` is a real directory, both owned by the current user
-    and neither writable by group or others. POSIX ownership only: where there
-    is no uid (Windows) the check has nothing to say."""
-    if not hasattr(os, "getuid"):
-        return None
+    and neither writable by group or others. Where there is no uid (Windows)
+    that cannot be checked and UNCHECKED is returned, so `daimon team status`
+    shows it. Only a real defect makes a guard refuse: see `is_sidecar`."""
+    if _unchecked_platform():
+        return UNCHECKED
     return (_dir_problem("sidecar", path)
             or _dir_problem("sidecar .git", os.path.join(path, ".git")))
 
 
 def is_sidecar(path) -> bool:
-    return sidecar_problem(path) is None
+    return sidecar_problem(path) in (None, UNCHECKED)
 
 
 def _refuse_or_warn(path, problem: str, *, sealed: bool, argv):
@@ -1252,8 +1265,18 @@ def _refuse_or_warn(path, problem: str, *, sealed: bool, argv):
     return None
 
 
+def _warn_unchecked(path) -> None:
+    key = (str(path), UNCHECKED)
+    if key not in _warned:
+        _warned.add(key)
+        log.warning("hostgit: %s (%s)", UNCHECKED, path)
+
+
 def _guard_sidecar(path, *, sealed: bool, argv=()):
     problem = sidecar_problem(path)
+    if problem == UNCHECKED:
+        _warn_unchecked(path)
+        return None
     if problem is None:
         return None
     return _refuse_or_warn(path, problem, sealed=sealed, argv=list(argv))
@@ -1262,7 +1285,8 @@ def _guard_sidecar(path, *, sealed: bool, argv=()):
 def _guard_clone(dest, *, sealed: bool, argv=()):
     """A clone's destination does not exist yet, so the directory it lands in
     is what gets checked."""
-    if not hasattr(os, "getuid"):
+    if _unchecked_platform():
+        _warn_unchecked(dest)
         return None
     problem = _dir_problem("team directory", os.path.dirname(os.fspath(dest)))
     if problem is None:

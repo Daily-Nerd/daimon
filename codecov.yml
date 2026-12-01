@@ -1,7 +1,7 @@
 # Codecov components (#192): per-subsystem coverage visibility.
 #
 # Components are pure report filtering (https://docs.codecov.com/docs/components):
-# they slice the existing single upload (--cov=daimon_briefing) by path, so this
+# they slice the existing single upload (--cov, source set in plugin/pyproject.toml) by path, so this
 # file changes no uploads and adds no CI jobs. Phase 1 deliberately defines NO
 # per-component status gates — the repo-wide codecov/patch check remains the only
 # blocking signal; tighten per-component targets once baselines are visible.

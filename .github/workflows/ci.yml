@@ -48,7 +48,7 @@ jobs:
         # fails loudly instead of silently touching a real ~/.daimon.
         run: |
           mkdir -p "$RUNNER_TEMP/fake-home"
-          HOME="$RUNNER_TEMP/fake-home" uv run --extra dev --extra pretty pytest -q --cov=daimon_briefing --cov=daimon_ui --cov-report=xml --junitxml=junit.xml
+          HOME="$RUNNER_TEMP/fake-home" uv run --extra dev --extra pretty pytest -q --cov --cov-report=xml --junitxml=junit.xml
 
       - name: Upload test results to Codecov
         if: ${{ matrix.python-version == '3.13' && !cancelled() }}
@@ -115,6 +115,7 @@ jobs:
           ! grep "ReadResult" mypy-out.txt | grep -v "^daimon_briefing/store.py"
 
   lock-windows:
+    # #1428: also the check runner's process-tree kill (job object).
     # #1401: the lock primitive is chosen once in jsonl (fcntl on POSIX,
     # msvcrt on Windows). This runs ONLY the lock contract and the hostgit
     # path comparison on the real thing; the rest of the suite is not yet
@@ -137,14 +138,29 @@ jobs:
       - name: lock contract tests
         run: >-
           uv run --extra dev --extra pretty pytest -q
+          --cov --cov-report=xml --cov-report=term-missing
+          -rA
           tests/test_lock_contract.py
           tests/test_dir_lock_identity.py
+          "tests/test_checks_runtime.py::test_the_kill_ends_a_grandchild_whose_parent_already_exited"
           "tests/test_identity_windows_semantics.py::test_hostgit_below_is_separator_bounded_and_case_blind_on_windows"
           "tests/test_identity_windows_semantics.py::test_hostgit_below_stays_case_sensitive_on_posix"
           "tests/test_identity_windows_semantics.py::test_hostgit_declarations_are_found_in_any_casing_on_windows"
           "tests/test_identity_windows_semantics.py::test_hostgit_declarations_stay_case_sensitive_on_posix"
           "tests/test_identity_windows_semantics.py::test_layer_containment_is_case_blind_on_windows"
           "tests/test_identity_windows_semantics.py::test_a_ruling_is_armed_from_a_directory_in_another_case_on_windows"
+
+      # The Windows-only lines (job object, taskkill) never run on the ubuntu
+      # job that uploads the main report; Codecov merges uploads per commit.
+      - name: Upload coverage to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: Daily-Nerd/daimon
+          files: ./plugin/coverage.xml
+          flags: windows
+          fail_ci_if_error: false
 
   scar-lint:
     name: scar lint

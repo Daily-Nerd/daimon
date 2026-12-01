@@ -96,9 +96,16 @@ ignore_missing_imports = true
 # here again. A module with type errors does not ship, it gets fixed.
 
 [tool.coverage.run]
-source = ["daimon_briefing", "daimon_ui"]
+# source is the project root, not the package dirs, so coverage.xml paths come
+# out as "daimon_briefing/x.py". With source = ["daimon_briefing"] they are a
+# bare "x.py", which Codecov cannot place when the tree holds mirrors of it
+# (hook/ and _hooks/ copies) and it silently drops the file: checks_runtime,
+# checks_host, redact, session_transcript and serialize_log_window were never
+# reported. Run pytest with a bare --cov so this config is what applies.
+source = ["."]
+relative_files = true
 # _hooks/ ships byte-identical mirrors of files whose canonical sources are
 # tested (drift-guarded by test_hooks_install.py), and the adapter scripts
 # execute only as subprocesses under the host's Python — in-process line
 # coverage can never see them, so counting them only distorts the total.
-omit = ["daimon_briefing/_hooks/*"]
+omit = ["daimon_briefing/_hooks/*", "tests/*", ".venv/*"]
