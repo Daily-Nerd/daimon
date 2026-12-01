@@ -74,7 +74,7 @@ from collections import namedtuple
 from pathlib import Path
 from typing import NamedTuple
 
-from . import config, hostgit, receipts, serializer, store
+from . import config, focus, hostgit, receipts, serializer, store
 
 # Aggregate wall-clock budget for ALL probes together (sub-second by
 # contract). Probes run in parallel, so this bounds the render delay, not a
@@ -229,14 +229,10 @@ def _claim_key(cls, claim):
 # `via_gh` probes are spawned by hostgit (the only module that runs gh).
 Probe = namedtuple("Probe", "argv stdin parse via_gh", defaults=(False,))
 
-# Repo-LOCAL ref: "#N" optionally preceded by an explicit "PR"/"pull
-# request"/"issue" kind word. The lookbehind rejects any word char (or
-# '/', '#', '-') butting up against the '#', so cross-repo refs like
-# "gemini-cli#14715" or "owner/repo#12" NEVER match — `gh` here would answer
-# for the wrong repository. Bounded quantifiers throughout: this fullmatches
-# nothing, but it does scan checkpoint text, which is attacker-adjacent.
-_REF_RE = re.compile(
-    r"(?i)(?:\b(?P<kind>pr|pull request|issue)\s+)?(?<![\w/#-])#(?P<num>\d{1,6})\b")
+# `_REF_RE` (a repo-local "#N") and `_PATH_RE` (a repo-relative source path)
+# live in `focus`, which also reads them to find what a session names; the
+# claim checks below keep their own vocabulary.
+_REF_RE = focus.REF_RE
 
 # The state vocabulary that makes a ref an actual STATE CLAIM (issue #365's
 # list). Bare "#48 slice 1" has no state word -> no claim -> nothing to check.
@@ -286,23 +282,7 @@ def claim_of(text):
     return Claim(num=ref.group("num"), kind=kind, expected=expected)
 
 
-# A repo-relative source path. Segments are [\w-] ONLY, so the single literal
-# dot before the extension is the only ambiguous split point in the whole
-# pattern — no overlapping prefix class, no quadratic backtracking (scar 22).
-# The extension is a WHITELIST rather than \w{1,8}: prose abbreviations
-# ("e.g.", "i.e.") are word.word shaped and would otherwise read as files.
-_PATH_EXT = ("tsx|jsx|toml|yaml|json|html|java|lock|yml|txt|cfg|ini|sql|css|"
-             "md|py|js|ts|go|rs|sh|rb|c|h")
-
-# The lookbehind rejects any '/', '~', '.' or word char butting up against the
-# first segment, which is what keeps ABSOLUTE paths (/etc/x.toml), HOME paths
-# (~/.config/x.json), URLs (https://host/docs/x.md) and parent traversal
-# (../other/x.py) from ever matching: every candidate start inside them is
-# preceded by one of those characters. Probing them would answer about a tree
-# that is not this project — the same refusal as slice 1's cross-repo refs.
-_PATH_RE = re.compile(
-    r"(?<![\w/~.-])(?P<path>(?:[\w-]{1,40}/){0,6}[\w-]{1,40}"
-    r"\.(?:" + _PATH_EXT + r"))\b")
+_PATH_RE = focus.PATH_RE
 
 _PATH_STATE_RE = re.compile(
     r"(?i)\b(lives in|implemented in|added|created|exists"

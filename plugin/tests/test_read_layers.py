@@ -81,6 +81,7 @@ LAYER: dict[str, str] = {
     "daimon_briefing/receipts.py": "read",  # verifies and reports provenance receipts of checkpoints
     "daimon_briefing/refutation_guard.py": "read",  # `refute guard` and `refute search`: match a query over the refutation rows a reader may see
     "daimon_briefing/render.py": "read",  # every human and rich renderer
+    "daimon_briefing/focus.py": "read",  # what the baton and the topic name; regexes over text, no reads
     "daimon_briefing/worldcheck.py": "read",  # spot-checks checkpoint claims against the world
     "daimon_briefing/api.py": "view",  # re-exports of the read side
     "daimon_briefing/effects.py": "view",  # effects record of a read

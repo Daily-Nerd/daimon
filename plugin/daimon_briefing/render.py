@@ -242,7 +242,8 @@ def render_brief(annotated, teammates=None, trailer=None,
         body = briefing.render_body(
             b, checkpoint, furniture,
             degraded=briefing.receipt_degraded(checkpoint), notes=notes,
-            loops_pointer=loops_pointer, snap=annotated.snapshot, llm=True)
+            loops_pointer=loops_pointer, snap=annotated.snapshot, llm=True,
+            handoff=annotated.handoff)
         print(body.text)
         _print_drift(annotated.drift)
         _print_teammates(teammates)
@@ -255,7 +256,8 @@ def render_brief(annotated, teammates=None, trailer=None,
                 furniture.lines("request"), furniture.lines("verdict"),
                 furniture.lines("owed"), furniture.count_line(),
                 loops_pointer, notes,
-                overdue_lines=furniture.lines("overdue"))
+                overdue_lines=furniture.lines("overdue"),
+                handoff=annotated.handoff)
     _print_drift(annotated.drift)
     _print_teammates(teammates)
     _print_trailer(trailer)
@@ -294,7 +296,7 @@ def _rich_brief(b: dict, degraded: bool = False, rulings=(),
                 request_lines=(), verdict_lines=(), owed_lines=(),
                 decision_count: str | None = None,
                 loops_pointer: bool = True, notes=(),
-                overdue_lines=()) -> None:
+                overdue_lines=(), handoff=None) -> None:
     from rich.console import Console
     from rich.panel import Panel
     from rich.text import Text
@@ -357,7 +359,8 @@ def _rich_brief(b: dict, degraded: bool = False, rulings=(),
     # budget (a TTY is never captured or spilled), so it gets the same
     # section order, the same decision cap and the same notes.
     sel = briefing.select(b, None, degraded=degraded,
-                          loops_pointer=loops_pointer)
+                          loops_pointer=loops_pointer,
+                          handoff=briefing.baton_note(handoff))
     section_style = {k: (t, s) for k, t, s in _SECTIONS}
     for key in briefing.SECTION_ORDER:
         if key == "active_topic":
