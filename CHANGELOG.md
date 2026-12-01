@@ -5,6 +5,15 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.77.1](https://github.com/Daily-Nerd/daimon/compare/v0.77.0...v0.77.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **briefing:** a stale carried decision is not lifted past the cap by naming the topic ([e8f9344](https://github.com/Daily-Nerd/daimon/commit/e8f934413c15c0f730243dae3aac9cc9130517fa))
+* **briefing:** keep what the baton and the active topic name above the flagged tier ([5c0d088](https://github.com/Daily-Nerd/daimon/commit/5c0d08842d0543aa80bd1ee7456fc48283797c2d))
+* **checks:** derive the action deadline from the host row's hook timeout ([33fa4d8](https://github.com/Daily-Nerd/daimon/commit/33fa4d80b5bdf2243411dd47128cbccbde094061)), closes [#1446](https://github.com/Daily-Nerd/daimon/issues/1446)
+
 ## [0.77.0](https://github.com/Daily-Nerd/daimon/compare/v0.76.0...v0.77.0) (2026-12-01)
 
 
