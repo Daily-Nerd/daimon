@@ -315,7 +315,6 @@ def test_serialize_chunked_runs_chunks_concurrently(monkeypatch):
     # Gateway calls are ~minutes each and generation-bound; sequential chunking
     # makes long-session serialize unusable. Chunks are independent -> concurrent.
     import threading
-    import time as _time
 
     monkeypatch.setenv("DAIMON_CHUNK_LINES", "6")
     monkeypatch.setenv("DAIMON_CHUNK_OVERLAP", "1")
@@ -328,22 +327,28 @@ def test_serialize_chunked_runs_chunks_concurrently(monkeypatch):
     n_chunks = len(serializer.chunk_transcript(rendered, 6, 1))
     assert n_chunks >= 3
 
+    # Concurrency is proven by a rendezvous, not a stopwatch: every chunk call
+    # waits at a barrier that only opens once ALL n_chunks of them are in
+    # flight at the same moment. A sequential fan-out can never fill it (the
+    # first call waits alone and the barrier breaks), a concurrent one always
+    # does, on any machine at any load. The timeout is a ceiling for the
+    # failing case only; a passing run never waits on it.
     lock = threading.Lock()
     calls = []
+    barrier = threading.Barrier(n_chunks)
 
-    def slow_chat(chat_messages, **kwargs):
+    def rendezvous_chat(chat_messages, **kwargs):
         with lock:
             calls.append(chat_messages)
-        _time.sleep(0.25)
+            is_chunk_call = len(calls) <= n_chunks
+        if is_chunk_call:
+            barrier.wait(timeout=10)
         return _valid_checkpoint_json("S1")
 
-    t0 = _time.monotonic()
-    ckpt = serializer.serialize_strict("S1", messages, chat=slow_chat)
-    elapsed = _time.monotonic() - t0
+    ckpt = serializer.serialize_strict("S1", messages, chat=rendezvous_chat)
     assert ckpt is not None
+    assert not barrier.broken, "the chunk calls were never in flight together"
     assert len(calls) == n_chunks + 1
-    # sequential would be (n_chunks + 1) * 0.25; concurrent ~= 2 * 0.25
-    assert elapsed < (n_chunks + 1) * 0.25 - 0.1
 
 
 def test_serialize_chunked_partials_keep_chunk_order(monkeypatch):

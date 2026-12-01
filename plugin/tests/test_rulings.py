@@ -2245,11 +2245,15 @@ def test_request_policy_history_and_order_share_one_clock(tmp_checkpoint_dir):
 
 
 _POLICY_ROWS = 199  # + the founding `ruled` row itself = 200 total rows
-_POLICY_BUDGET_MS = 150.0
 
 
-def test_request_policy_history_time_cost_stays_within_budget(
-        tmp_checkpoint_dir, capsys):
+def test_request_policy_history_folds_each_ledger_row_once(
+        tmp_checkpoint_dir, monkeypatch, capsys):
+    """Pinned by COUNTING fold steps, not by the clock. The resolver applies
+    `_fold_row` exactly once per ledger row: n = 200 steps. The quadratic
+    build re-folded every prefix, n(n+1)/2 = 20,100 steps, a gap no runner
+    speed can blur. The wall-clock budget this test used to hold (150ms)
+    measured 453ms on a loaded CI runner against the same bytes."""
     import time as _time
     ruling_id = _rule(channel="cli-tty", ratified=True, request_policy=_policy())
     for i in range(_POLICY_ROWS):
@@ -2258,19 +2262,30 @@ def test_request_policy_history_time_cost_stays_within_budget(
             ruling_id, channel="signed", evidence=["issue:961"],
             request_policy=_policy(sender=sender), ratified=True,
             project_dir=PROJECT)
-    assert len(refutations.events(project_dir=PROJECT)) == _POLICY_ROWS + 1
+    rows = _POLICY_ROWS + 1
+    assert len(refutations.events(project_dir=PROJECT)) == rows
+
+    real_fold_row = refutations._fold_row
+    steps = {"n": 0}
+
+    def counting_fold_row(out, row):
+        steps["n"] += 1
+        return real_fold_row(out, row)
+
+    monkeypatch.setattr(refutations, "_fold_row", counting_fold_row)
     start = _time.perf_counter()
     out = refutations.request_policy_history(project_dir=PROJECT)
     elapsed_ms = (_time.perf_counter() - start) * 1000
 
     assert out, "measurement is void if the ledger granted nothing"
     with capsys.disabled():
-        print(f"\n#961 slice 4 review round 2 (H3) request_policy_history "
-             f"scan cost: {elapsed_ms:.2f}ms over {_POLICY_ROWS + 1} rows "
-             f"— budget {_POLICY_BUDGET_MS}ms")
-    assert elapsed_ms <= _POLICY_BUDGET_MS, (
-        f"request_policy_history cost {elapsed_ms:.2f}ms exceeds the "
-        f"{_POLICY_BUDGET_MS}ms budget over {_POLICY_ROWS + 1} rows")
+        print(f"\n#961 slice 4 review round 2 (H3) request_policy_history: "
+              f"{steps['n']} fold steps over {rows} rows (quadratic would be "
+              f"{rows * (rows + 1) // 2}), {elapsed_ms:.2f}ms "
+              f"(timing is not asserted)")
+    assert steps["n"] == rows, (
+        f"request_policy_history applied _fold_row {steps['n']} times over "
+        f"{rows} ledger rows; one running pass is exactly {rows}")
 
 
 # ---- codecov round: the defensive branches of the policy resolvers ----

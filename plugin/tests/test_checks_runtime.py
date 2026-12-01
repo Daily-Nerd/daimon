@@ -1687,19 +1687,41 @@ def test_a_large_heredoc_body_is_not_what_the_cap_counts(tmp_path):
     rt.discard(got)
 
 
-def test_a_megabyte_of_inline_argument_returns_well_inside_the_budget(
-        tmp_path):
+def test_a_megabyte_of_inline_argument_is_never_handed_to_the_lexer(
+        tmp_path, monkeypatch):
     """Measured before the cap existed: 5.3s at 512 KiB and 21s at 1 MiB on
     the author's machine, against a 10s host hook timeout that is fail-open.
     A hook that outlives it does not block and the action proceeds with no
-    record, so the resolver has to decline long before then."""
-    import time as _time
+    record, so the resolver has to decline long before then. The cost was
+    the lexer, and shlex is superlinear in one argument's length, so the
+    work that matters is how much text reaches it: none. Pinned by counting
+    lexers built, not by a stopwatch (a 0.5s bound fails on a loaded runner
+    for the same bytes)."""
+    lexed = []
+    real_shlex = rt.shlex.shlex
+    monkeypatch.setattr(
+        rt.shlex, "shlex",
+        lambda text, *a, **k: lexed.append(len(text)) or real_shlex(text, *a, **k))
     command = "gh pr create --title " + "A" * (1024 * 1024)
-    started = _time.monotonic()
     got = _resolve(command, tmp_path)
-    elapsed = _time.monotonic() - started
     assert isinstance(got, rt.Unresolved)
-    assert elapsed < 0.5, f"resolve took {elapsed:.2f}s on a 1 MiB command"
+    assert lexed == [], f"the lexer was given {lexed} characters of an oversize command"
+
+
+def test_a_command_at_the_cap_does_reach_the_lexer(tmp_path, monkeypatch):
+    """The counting seam above is only worth anything if it sees the lexer
+    when there is one: the same resolver at the cap lexes exactly once."""
+    lexed = []
+    real_shlex = rt.shlex.shlex
+    monkeypatch.setattr(
+        rt.shlex, "shlex",
+        lambda text, *a, **k: lexed.append(len(text)) or real_shlex(text, *a, **k))
+    command = "gh pr create --title " + "A" * (
+        rt.MAX_COMMAND_BYTES - len("gh pr create --title "))
+    got = _resolve(command, tmp_path)
+    assert isinstance(got, rt.Subject), getattr(got, "cause", "")
+    rt.discard(got)
+    assert len(lexed) == 1
 
 
 # ---- #1358: a file flag belongs to the program that defines it ------------
