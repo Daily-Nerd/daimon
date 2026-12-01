@@ -239,3 +239,29 @@ def test_clone_checks_the_directory_it_clones_into(tmp_path, caplog):
     assert any("writable" in r.getMessage() for r in caplog.records)
     refused = hostgit._guard_clone(team / "x", sealed=True)
     assert refused.returncode == 125
+
+
+def _no_uid(monkeypatch):
+    monkeypatch.delattr(hostgit.os, "getuid", raising=False)
+    hostgit._warned.clear()
+
+
+def test_a_platform_without_uid_says_it_does_not_check(tmp_path, monkeypatch):
+    sidecar = _fresh(tmp_path)
+    _no_uid(monkeypatch)
+    assert hostgit.sidecar_problem(sidecar) == hostgit.UNCHECKED
+    assert "not checked" in hostgit.UNCHECKED
+    assert hostgit.is_sidecar(sidecar) is True  # a warning, not a defect
+
+
+def test_unchecked_warns_once_and_never_refuses_even_sealed(
+        tmp_path, monkeypatch, caplog):
+    sidecar = _fresh(tmp_path)
+    _no_uid(monkeypatch)
+    with caplog.at_level("WARNING", logger=hostgit.__name__):
+        assert hostgit._guard_sidecar(sidecar, sealed=True) is None
+        assert hostgit._guard_sidecar(sidecar, sealed=True) is None
+        assert hostgit._guard_clone(sidecar / "x", sealed=True) is None
+    lines = [r.getMessage() for r in caplog.records]
+    assert len(lines) == 2  # once per path: the sidecar, then the clone dest
+    assert all(hostgit.UNCHECKED in line for line in lines)
