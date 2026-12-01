@@ -377,10 +377,10 @@ def test_the_plugin_registers_the_hook_on_shell_actions_only():
     assert hook["type"] == "command"
     assert hook["command"] == \
         'python3 "${CLAUDE_PLUGIN_ROOT}"/hook/daimon-pre-action.py'
-    # Ten against a runner budget of five: the runner has to decide before
-    # the host gives up, because a hook that reaches the host timeout does
-    # not block and the action proceeds.
-    assert hook["timeout"] == 10
+    # The row's own hook timeout: the runner has to decide before the host
+    # gives up, because a hook that reaches it does not block and the action
+    # proceeds.
+    assert hook["timeout"] == _core().PROFILES["claude-code"].install_timeout
     # No statusMessage. The other three fire once a session; this one fires
     # before every shell action, and a spinner on each would be noise.
     assert "statusMessage" not in hook
@@ -418,7 +418,9 @@ def test_the_manual_claude_code_manager_registers_the_same_event():
     entry = hooks["PreToolUse"]
     assert entry["script"] == "daimon-pre-action.py"
     assert entry["entry"]["matcher"] == "Bash"
-    assert entry["entry"]["hooks"][0]["timeout"] == 10
+    # Standalone, so it cannot import the row; the test holds it to the row.
+    assert entry["entry"]["hooks"][0]["timeout"] == \
+        _core().PROFILES["claude-code"].install_timeout
 
 
 @pytest.mark.parametrize("rel", ["hook/codex-hooks.py",
@@ -431,7 +433,8 @@ def test_both_codex_manifests_register_the_pre_action_hook(rel):
     entry = hooks["daimon-codex-pre-action.py"]
     assert entry["event"] == "PreToolUse"
     assert entry["entry"]["matcher"] == "Bash|shell"
-    assert entry["entry"]["hooks"][0]["timeout"] == 10
+    assert entry["entry"]["hooks"][0]["timeout"] == \
+        _core().PROFILES["codex"].install_timeout
     assert "daimon-codex-pre-action.py" in \
         entry["entry"]["hooks"][0]["command"]
 
@@ -534,6 +537,12 @@ SLOW_VIOLATION = "#!/bin/sh\nsleep 4\necho 'slow and wrong' >&2\nexit 1\n"
 HANGS = "#!/bin/sh\nsleep 30\n"
 
 
+def _host_timeout():
+    """The row's own hook timeout: the one number the host enforces and the
+    one the action deadline is derived from."""
+    return _core().PROFILES["claude-code"].install_timeout
+
+
 def _elapsed(script, payload, tmp_path):
     started = time.monotonic()
     proc = _run(script, payload, tmp_path)
@@ -541,8 +550,9 @@ def _elapsed(script, payload, tmp_path):
 
 
 def test_three_slow_checks_still_decide_inside_the_host_budget(tmp_path):
-    """The host timeout is 10 s and it is fail-open: a hook that reaches it
-    does not block, the action proceeds, and no row is written. Three checks
+    """The host timeout is the row's `install_timeout` and it is fail-open:
+    a hook that reaches it does not block, the action proceeds, and no row
+    is written. Three checks
     at 4 s each is 12 s when the budget is per check, which is silence
     byte-identical to a clean allow."""
     for name in ("a", "b", "c"):
@@ -551,7 +561,8 @@ def test_three_slow_checks_still_decide_inside_the_host_budget(tmp_path):
     seconds, proc = _elapsed(CLAUDE_HOOK, _payload(MATCH, tmp_path), tmp_path)
     data = json.loads(_assert_host_contract(proc))
     assert data["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert seconds < 9.0, f"{seconds:.2f}s leaves the host no room"
+    assert seconds < _host_timeout(), (
+        f"{seconds:.2f}s reaches the host timeout")
     assert len(_log_rows()) == 3
 
 
@@ -564,7 +575,8 @@ def test_two_hanging_checks_still_decide_inside_the_host_budget(tmp_path):
     seconds, proc = _elapsed(CLAUDE_HOOK, _payload(MATCH, tmp_path), tmp_path)
     data = json.loads(_assert_host_contract(proc))
     assert data["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert seconds < 9.0, f"{seconds:.2f}s leaves the host no room"
+    assert seconds < _host_timeout(), (
+        f"{seconds:.2f}s reaches the host timeout")
     rows = _log_rows()
     assert len(rows) == 2
     assert {r["outcome"] for r in rows} == {"unresolved"}

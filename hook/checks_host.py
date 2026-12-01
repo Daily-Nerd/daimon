@@ -319,17 +319,31 @@ def encode(profile, decision, text) -> Emission:
 
 # ---- the pipeline (spec sections 3.1, 3.4 and 5) -------------------------
 
-# One deadline for the whole action, in seconds, against a host hook timeout
-# of ten. The two seconds left over pay for the manifest read, the resolve,
-# and the kill-and-drain after a check that had to be stopped.
+# One deadline for the whole action, derived from the row that is deciding:
+# the host's hook timeout (`Profile.install_timeout`, which is also what the
+# registration writes) minus this reserve, in seconds. The reserve pays for
+# the manifest read, the resolve, and the kill-and-drain after a check that
+# had to be stopped.
 #
-# `DAIMON_CHECK_TIMEOUT` still caps ONE check; this caps their sum. Without
-# it the budget was per check, so two checks that both reached the runner's
-# own timeout took past ten seconds, and a hook that reaches the HOST's
-# timeout does not block: the action proceeds, nothing is emitted, and
+# `DAIMON_CHECK_TIMEOUT` still caps ONE check; the deadline caps their sum.
+# Without it the budget was per check, so two checks that both reached the
+# runner's own timeout took past ten seconds, and a hook that reaches the
+# HOST's timeout does not block: the action proceeds, nothing is emitted, and
 # nothing is logged. That silence is byte-identical to a clean allow, which
 # is the one outcome this whole slice exists to make impossible.
-ACTION_BUDGET = 8.0
+#
+# It is read off the row, never kept beside it, so lowering a row's timeout
+# lowers its deadline in the same edit. A row at or under the reserve has no
+# positive budget; the tests walk every row, and a row that slipped through
+# starves its checks as `check-timeout` (a deny under `enforce`), which is
+# loud, where raising at import would fail open in silence (scar 0072).
+ACTION_RESERVE = 2.0
+
+
+def action_budget(profile) -> float:
+    """Seconds the whole action's checks may take on this host."""
+    return profile.install_timeout - ACTION_RESERVE
+
 
 # Where a host names the tool it is about to run. Both hosts that filter by
 # tool name spell it this way. A host that spells it differently declares an
@@ -559,7 +573,7 @@ def _decide(profile, payload, manifest, timeout, now, rows) -> Decision:
 
     per_check = (float(timeout) if isinstance(timeout, (int, float))
                  and timeout > 0 else rt.check_timeout())
-    deadline = time.monotonic() + ACTION_BUDGET
+    deadline = time.monotonic() + action_budget(profile)
 
     # Once, for every matching check. The subject cannot change between two
     # entries of the same action, and reading every file argument again would

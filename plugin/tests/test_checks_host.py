@@ -951,14 +951,41 @@ def test_the_kill_switch_silences_the_missing_runtime_message_too(
 # ---- one budget for the whole action --------------------------------------
 
 
-def test_the_action_budget_leaves_the_host_room_to_receive_the_decision():
-    """Eight seconds against a host timeout of ten. The two that are left pay
-    for the manifest read, the resolve, and the kill-and-drain after a check
-    that had to be stopped. A hook that reaches the HOST's timeout does not
-    block: the action proceeds, and nothing is written and nothing is
-    logged."""
-    assert ch.ACTION_BUDGET == 8.0
-    assert ch.ACTION_BUDGET < ch.PROFILES[CC].install_timeout
+def test_every_host_row_leaves_a_positive_budget_inside_its_own_timeout():
+    """The action's deadline is derived from the row that is deciding, so a
+    row whose hook timeout is no larger than the reserve would starve every
+    check on that host. Walking every row is the gate: a shipped row that
+    breaks it fails here instead of at someone's shell."""
+    for name, profile in ch.PROFILES.items():
+        budget = ch.action_budget(profile)
+        assert 0 < budget < profile.install_timeout, name
+
+
+def test_the_action_deadline_follows_the_deciding_rows_hook_timeout(
+        tmp_path, monkeypatch):
+    """A host timeout is fail-open: the action proceeds and nothing is
+    logged. So the deadline cannot be a number kept next to the row; it is
+    read off the row. Same checks, same command, only the row's hook timeout
+    differs: the short row starves them as `check-timeout`, the real row runs
+    them."""
+    _arm(tmp_path, body=CLEAN, intent="enforce", subject="a",
+         scope="publishing")
+    _arm(tmp_path, body=CLEAN, intent="enforce", subject="b",
+         scope="publishing")
+    spawned = []
+    real = ch.runtime().run
+    monkeypatch.setattr(ch.runtime(), "run",
+                        lambda *a, **k: (spawned.append(k["timeout"]),
+                                         real(*a, **k))[1])
+    short = ch.PROFILES[CC]._replace(install_timeout=1)
+    d = ch.decide(short, _payload(MATCH, tmp_path))
+    assert spawned == []
+    assert {r["cause"] for r in d.rows} == {"check-timeout"}
+
+    d = ch.decide(ch.PROFILES[CC], _payload(MATCH, tmp_path))
+    assert len(spawned) == 2
+    assert all(t <= ch.action_budget(ch.PROFILES[CC]) for t in spawned)
+    assert {r["outcome"] for r in d.rows} == {"clean"}
 
 
 def test_a_check_with_no_budget_left_never_spawns_and_is_unresolved(
@@ -969,11 +996,11 @@ def test_a_check_with_no_budget_left_never_spawns_and_is_unresolved(
     because time ran out is exactly the fail-open the budget exists to
     prevent."""
     _arm(tmp_path, body=CLEAN, intent="enforce")
-    monkeypatch.setattr(ch, "ACTION_BUDGET", 0.0)
+    spent = ch.PROFILES[CC]._replace(install_timeout=1)
     spawned = []
     monkeypatch.setattr(ch.runtime(), "run",
                         lambda *a, **k: spawned.append(a))
-    d = ch.decide(ch.PROFILES[CC], _payload(MATCH, tmp_path))
+    d = ch.decide(spent, _payload(MATCH, tmp_path))
     assert spawned == []
     assert d.rows[0]["outcome"] == "unresolved"
     assert d.rows[0]["cause"] == "check-timeout"
@@ -1000,8 +1027,9 @@ def test_each_check_gets_the_lesser_of_its_own_cap_and_what_is_left(
     assert seen == [0.6, 0.6], seen  # the per-check cap is the smaller one
 
     seen.clear()
-    monkeypatch.setattr(ch, "ACTION_BUDGET", 0.4)
-    ch.decide(ch.PROFILES[CC], _payload(MATCH, tmp_path))
+    tight = ch.PROFILES[CC]._replace(
+        install_timeout=ch.ACTION_RESERVE + 0.4)
+    ch.decide(tight, _payload(MATCH, tmp_path))
     assert seen and all(t <= 0.4 for t in seen), seen
 
 
@@ -1013,8 +1041,8 @@ def test_every_matching_check_gets_a_row_even_the_ones_that_got_no_time(
     for name in ("a", "b", "c"):
         _arm(tmp_path, body=CLEAN, intent="warn", subject=name,
              scope="publishing")
-    monkeypatch.setattr(ch, "ACTION_BUDGET", 0.0)
-    d = ch.decide(ch.PROFILES[CC], _payload(MATCH, tmp_path))
+    spent = ch.PROFILES[CC]._replace(install_timeout=1)
+    d = ch.decide(spent, _payload(MATCH, tmp_path))
     assert len(d.rows) == 3
     assert {r["cause"] for r in d.rows} == {"check-timeout"}
 
