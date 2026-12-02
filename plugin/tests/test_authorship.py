@@ -273,3 +273,14 @@ def test_agent_evidence_role_follows_authorship(by, role, neutral):
     assert serializer.verify_agent_evidence(
         "SYNTH evidence sentence here", msgs) == (True, role)
     assert ("⚠" not in amendments.found_label(role)) is neutral
+
+
+def test_a_person_row_holding_a_daimon_echo_still_cannot_witness_it():
+    # An inline host span inside a person row (Kimi folds hook parts into the
+    # prompt) stays stripped from the verification views: authorship decides
+    # the channel, the #440 strip still decides what counts as a witness.
+    text = "ok go ahead\nDAIMON BRIEFING SYNTH echoed claim about the cache"
+    msgs = [_msg("user", text, "person", "m1")]
+    (view,) = serializer.stripped_message_views(msgs)
+    assert "echoed claim" not in view[2]
+    assert view[1] == "user"

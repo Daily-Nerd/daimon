@@ -39,6 +39,29 @@ by naming a backend in `DAIMON_LLM_BACKEND`. Not every host has one.
 | Gemini CLI | none | Unsupported. Use `DAIMON_LLM_COMMAND`. |
 | Windsurf (Cascade) | none | Unsupported. Use `DAIMON_LLM_COMMAND`. |
 
+## Who wrote a message
+
+A user-role row in a transcript is only a position. Hosts also write skill
+bodies, hook output, task notices and teammate messages into user rows, so
+the loader records who produced each admitted message once, as `authored_by`:
+`person`, `host` or `unknown`. Quote attribution, `daimon stats` (the quote
+roles line counts "user only" for a person's words alone), amendment labels,
+the session speaker and the tool-context boundary read that field and never
+the role. Where a host gives no signal the value is `unknown`, which is never
+treated as a person.
+
+| Host | A person's message is | Without a signal |
+|---|---|---|
+| Claude Code | `origin.kind` human with a `promptSource` of typed, queued or suggestion_accepted | `unknown` (slash-command and shell rows, teammate messages) |
+| Kimi Code | `origin.kind` user | `unknown` |
+| Codex | a user message that carries a `client_id` | `unknown` (a correlation, not a documented contract) |
+| Windsurf (Cascade) | the `user_input` line | not applicable |
+| Hermes | no signal | `unknown` |
+| Gemini CLI, Cursor | unsupported: no transcript adapter | not applicable |
+
+Request blobs (`api-request-blob` rows, which replay a whole model request)
+are never read as messages, whatever role they carry.
+
 ## What every briefing carries
 
 Whatever route delivers it, a briefing carries the same furniture around the
