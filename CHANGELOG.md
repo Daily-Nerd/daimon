@@ -5,6 +5,14 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.78.0](https://github.com/Daily-Nerd/daimon/compare/v0.77.1...v0.78.0) (2026-12-02)
+
+
+### Features
+
+* **loops:** link an opened loop to the request or loop it belongs to ([319303c](https://github.com/Daily-Nerd/daimon/commit/319303cda9a4c0867f87990238901db1a68d9e66))
+* **loops:** open a loop mid-session with daimon loops add ([a251cff](https://github.com/Daily-Nerd/daimon/commit/a251cfffd7b8d9ad0d7a17248913371167398118))
+
 ## [0.77.1](https://github.com/Daily-Nerd/daimon/compare/v0.77.0...v0.77.1) (2026-12-01)
 
 
