@@ -129,8 +129,7 @@ def claude_authored_by(obj: dict, role: str) -> str:
     (`host`, `remote`), so only `origin.kind` is read."""
     if role != "user":
         return HOST
-    if obj.get("isMeta"):
-        return HOST
+    # isMeta rows are excluded before authorship is asked (excluded_reason).
     origin = obj.get("origin")
     kind = origin.get("kind") if isinstance(origin, dict) else None
     source = obj.get("promptSource")

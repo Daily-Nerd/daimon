@@ -60,6 +60,7 @@ def _author(path, needle):
     ("Please compare this", "person"),  # a typed row holding a pasted span
     ("SYNTH background task finished", "host"),
     ("SYNTH sdk prompt", "host"),
+    ("SYNTH coordinator relayed text", "host"),  # a non-human origin kind
     ("Another Claude session sent a message", "unknown"),
     ("<command-name>/review", "unknown"),
     ("SYNTH human row without a prompt source", "unknown"),
