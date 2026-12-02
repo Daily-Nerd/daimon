@@ -602,6 +602,47 @@ def merge(new_cp: dict, prev_cp: dict | None, now: float,
     return out
 
 
+def absorb(new_cp: dict, pending: list) -> dict:
+    """Fold the loops opened mid-session (`store.pending_opens`) into a COPY of
+    `new_cp`, which is the write about to rotate the chain.
+
+    An explicit act is not a noise-budget item: unlike `merge` nothing here is
+    weighed, floored, capped or deduped against its siblings, so two opened
+    loops that read alike stay two loops. A native that restates a pending loop
+    (exact text, or the twin test `merge` uses) KEEPS its own wording and
+    inherits the opened id, the way a reworded carried item does, so one loop
+    keeps one id across absorption. Every other pending loop is appended.
+    Natives are never dropped or reordered. Pure; no I/O."""
+    if not isinstance(new_cp, dict) or not pending:
+        return new_cp
+    out = copy.deepcopy(new_cp)
+    questions = (out.setdefault("working_context", {})
+                 .setdefault("open_questions", []))
+    natives = [n for n in questions if isinstance(n, dict)]
+    generic = _generic_terms(
+        [str(n.get("text") or "") for n in natives]
+        + [str(p.get("text") or "") for p in pending])
+    claimed: set[int] = set()
+    appended = []
+    for item in pending:
+        text = str(item.get("text") or "")
+        twin = next((n for n in natives if id(n) not in claimed
+                     and n.get("text") == text), None)
+        if twin is None:
+            twin = next((n for n in natives if id(n) not in claimed
+                         and _same_item(text, str(n.get("text") or ""),
+                                        generic)), None)
+        if twin is None:
+            appended.append(copy.deepcopy(item))
+            continue
+        claimed.add(id(twin))
+        for field in ("id", "origin_session", "first_seen"):
+            if item.get(field):
+                twin.setdefault(field, item[field])
+    questions.extend(appended)
+    return out
+
+
 def bind_links(merged_cp: dict, prev_cp: dict | None) -> list[tuple[str, str, str]]:
     """Pure text-target -> prev-id binding (#14). For every `supersedes` link
     on merged_cp's carried-kind items whose `target` is still free text (not

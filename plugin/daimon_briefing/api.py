@@ -69,13 +69,33 @@ host, and the assertion would heal a serialize that is still running. Without
 it, a killed run frees itself after `hung_after_seconds`. It is ignored with a
 note under `everywhere=True`.
 
-`api` is read-side with three named exceptions. `heal_all` (design D23) is a
+`api` is read-side with four named exceptions. `heal_all` (design D23) is a
 launcher: it starts daimon's own serialize repair and writes no cognitive
-content; nothing else here starts a process. `write_handoff` is the one
-content write. `render_briefing` records delivery: it stamps `surfaced` on the
+content; nothing else here starts a process. `write_handoff` and `open_loop`
+are the two content writes, both always agent tier. `render_briefing` records delivery: it stamps `surfaced` on the
 request and verdict cards its text printed whole, and writes the world-evidence
 rows it ran (see Render below); `preview_briefing` is the read that writes
 nothing.
+
+Open a loop (`open_loop`). `open_loop(project, text, *, parent=None, session=None)` opens
+ONE loop mid-session for a project given as a path and returns
+`Opened(loop_id, already_open)`. It is ALWAYS agent tier, as `write_handoff`
+is. It appends one `opened` row to the events ledger; the loop shows in the
+next briefing and in `daimon loops` at once, and the next checkpoint write
+makes it a loop of the checkpoint (it keeps its id, and decays like any
+loop). `text` is one line of at most 500 characters, without control
+characters or an id-shaped `[token]`; anything else raises `LoopTextRefused`,
+as does a forgotten value, and nothing is written. `parent` is optional: a
+request id (`q-...`) this project accepted and still owes, or the id of a live
+loop. The link is a fact of the opening act and the briefing shows it as
+"(step of <id>)"; any other parent raises `LoopParentRefused`. Closing a
+parent with open steps warns and never refuses. A loop already open answers
+`already_open=True` and writes nothing; a closed one raises `LoopClosed`
+(reopen it with `daimon reverify`); `LoopCapReached` means as many loops as
+`DAIMON_CARRY_MAX` wait for a checkpoint; `LoopNotRecorded` means daimon is
+disabled or the project unknown. An agent's open can add work and never
+closes or verifies anything. A loop is recallable only after the checkpoint
+that absorbs it.
 
 Handoff (`write_handoff`). `write_handoff(project, text)` leaves the baton the
 next briefing leads with, for a project given as a path. It is ALWAYS agent
@@ -186,6 +206,9 @@ from .handoff import MAX_CHARS as HANDOFF_MAX_CHARS
 from .handoff import HandoffNotRecorded, HandoffTooLong, HandoffUnprintable
 from .handoff import write as write_handoff
 from .heal_host import heal_all, heal_plan
+from .loops import (LoopCapReached, LoopClosed, LoopNotRecorded,
+                    LoopParentRefused, LoopTextRefused)
+from .loops import write as open_loop
 from .hostgit import declare as declare_project
 from .inspector import human_lines as why_lines
 from .inspector import inspect_item as why
@@ -212,7 +235,9 @@ __all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker"
            "briefing_text",
            "BRIEFING_FORMAT", "declare_project", "HANDOFF_MAX_CHARS",
            "HANDOFF_MAX_BYTES", "HandoffTooLong", "HandoffUnprintable",
-           "HandoffNotRecorded", "write_handoff", "Handoff", "PanelCard",
+           "HandoffNotRecorded", "write_handoff", "open_loop", "LoopTextRefused",
+           "LoopClosed", "LoopCapReached", "LoopNotRecorded",
+           "LoopParentRefused", "Handoff", "PanelCard",
            "Panel", "DecisionCount", "Withheld", "Drift", "DriftItem",
            "Briefing",
            "parse_briefing")

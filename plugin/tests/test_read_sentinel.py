@@ -542,7 +542,7 @@ no_items("writes or migrates; reads names of buckets, never item text",
          "cli:bucket adopt", "cli:bucket remap",
          "cli:team init", "cli:team sync",
          "cli:write-checkpoint", "cli:serialize", "cli:import",
-         "cli:handoff",
+         "cli:handoff", "cli:loops add",
          "cli:refute add", "cli:ruling propose", "cli:ruling check try")
 no_items("prints only usage counters", "cli:log")
 no_items("blocking server loop, skipped like the write guard skips it",
@@ -712,7 +712,8 @@ def test_dests_match_the_parser_and_are_classified():
     from_parser = 0
     for leaf, parser in _leaves.leaf_parsers(cli.build_parser()).items():
         dests = {a.dest for a in parser._actions
-                 if not isinstance(a, argparse._HelpAction)}
+                 if not isinstance(a, (argparse._HelpAction,
+                                       argparse._SubParsersAction))}
         assert dests == set(DESTS[" ".join(leaf)]), leaf
         from_parser += len(dests)
     # the total is the parser's own, never a literal that has to be bumped

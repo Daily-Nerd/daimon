@@ -5,6 +5,7 @@ module object (`_cli.<name>`) so the `cli.<name>` seam tests and hosts patch
 keeps working on moved code.
 """
 
+import argparse
 import datetime
 import json
 import sys
@@ -23,6 +24,7 @@ from .. import (
     effects_commit,
     forget,
     jsonl,
+    loops,
     normalize,
     pending,
     refutations,
@@ -208,9 +210,13 @@ def _cmd_resolve(args) -> int:
         print("event not written (daimon disabled or project unknown)")
         return 1
     _cli._note_usage("resolve:agent" if by_agent else "resolve")
+    children = view.open_children(project, item_id)
     if args.json:
-        print(json.dumps({"item_id": item_id, "status": effective_status,
-                          "event_id": event_id}, ensure_ascii=False))
+        out = {"item_id": item_id, "status": effective_status,
+               "event_id": event_id}
+        if children:
+            out["open_children"] = loops.children_json(children)
+        print(json.dumps(out, ensure_ascii=False))
         return 0
     if by_agent:
         render.render_lifecycle_lines(
@@ -219,6 +225,8 @@ def _cmd_resolve(args) -> int:
     else:
         render.render_lifecycle_lines([f"resolved {shown} [{args.status}]"])
     render.render_lifecycle_lines([f"  event: {event_id}"])
+    if children:
+        render.render_lifecycle_lines(loops.children_warning(item_id, children))
     return 0
 
 def _unreached_line(u) -> str:
@@ -544,8 +552,11 @@ def _cmd_forget(args) -> int:
         (None, "request", {"id": q_id, "text": texts[0], "_texts": texts})
         for q_id, texts in request_texts.items()
     ]
+    # A loop opened mid-session and not yet written into a checkpoint is a
+    # surface too: reachable by id, as by value, before any serialize.
+    pending = view.pending_loops(project, checkpoint)
     if (not isinstance(checkpoint, dict) and not ledger and not amend_pool
-            and not request_pool):
+            and not request_pool and not pending):
         print("no checkpoint for this project yet — nothing to forget")
         return 1
     # Every surface this project holds, not just the live checkpoint (#419
@@ -559,6 +570,10 @@ def _cmd_forget(args) -> int:
             continue          # one item, several surfaces — not several items
         seen_ids.add(item["id"])
         items.append((section, key, item))
+    for item in pending:
+        if item["id"] not in seen_ids:
+            seen_ids.add(item["id"])
+            items.append(("working_context", "open_questions", item))
     # Refutation ids and checkpoint `recent_decisions` ids SHARE the namespace
     # `r-<12 hex>`, so an exact-id lookup can legitimately hit both surfaces.
     # forget's never-guess contract decides it: an ambiguous id is refused, not
@@ -1195,6 +1210,34 @@ def _cmd_loops(args, fx) -> int:
     return 0
 
 
+def _cmd_loops_add(args) -> int:
+    """`daimon loops add "<text>"`: open ONE loop mid-session. A thin wrapper:
+    parse, call `loops.open_loop`, render. The row's tier is what this
+    invocation observed (`--by agent` narrows a terminal to the agent tier);
+    nothing a person alone may do is done here, so no terminal is required."""
+    _cli._note_usage("loops:add")
+    project = _cli._resolve_project(args.project)
+    source = _observe.event_source(agent=getattr(args, "by", None) == "agent")
+    try:
+        opened = loops.open_loop(project, args.text, parent=args.parent,
+                                 session=args.session, source=source)
+    except (loops.LoopTextRefused, loops.LoopParentRefused, loops.LoopClosed,
+            loops.LoopCapReached, loops.LoopNotRecorded,
+            config.ProjectWriteRefused) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if getattr(args, "json", False):
+        out = {"loop_id": opened.loop_id, "already_open": opened.already_open}
+        if opened.parent:
+            out["parent"] = opened.parent
+        print(json.dumps(out))
+    else:
+        render.render_lifecycle_lines(
+            [f"{opened.loop_id} already open" if opened.already_open
+             else f"opened {opened.loop_id}"])
+    return 0
+
+
 # Pinned by tests/test_cli_decide.py, deliberately: this is the string a
 # reader learns to scan for, and the sibling of the brief's already-registered
 # "Decisions on requests you sent:". Change the registration before the string.
@@ -1575,6 +1618,30 @@ def register(sub, fmt) -> None:
         help="list only the carried items past the staleness budget, the set "
              "the briefing may drop")
     p_loops.set_defaults(func=_cli._cmd_loops)
+    loops_sub = p_loops.add_subparsers(dest="loops_cmd", required=False,
+                                       metavar="<action>")
+    p_loops_add = loops_sub.add_parser(
+        "add", help="open one loop now, mid-session: it shows in the next "
+        "brief and `daimon loops` before any serialize and joins the "
+        "checkpoint at the next write",
+        epilog="Examples:\n  daimon loops add \"wire the retry into the "
+               "uploader\" --by agent\n  daimon loops add \"...\" --json\n")
+    p_loops_add.add_argument(
+        "text", help="the work still owed: one line, up to 500 characters")
+    p_loops_add.add_argument(
+        "--parent", help="what this step belongs to: a request id (q-...) "
+        "this project accepted and still owes, or a live loop id (o-...)")
+    p_loops_add.add_argument(
+        "--session", help="the opening session's id (optional)")
+    p_loops_add.add_argument(
+        "--by", choices=["agent"], default=None,
+        help="write the row at the agent tier even at a terminal")
+    p_loops_add.add_argument("--json", action="store_true",
+                             help="machine-readable output")
+    p_loops_add.add_argument(
+        "--project", default=argparse.SUPPRESS,
+        help="project directory (default: DAIMON_PROJECT_DIR, then cwd)")
+    p_loops_add.set_defaults(func=_cmd_loops_add)
 
     p_decide = sub.add_parser(
         "decide", help="list what is waiting on YOU with the command that "

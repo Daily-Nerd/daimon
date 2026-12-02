@@ -76,7 +76,7 @@ def test_the_skill_text_teaches_the_flag_and_every_level_within_its_cap():
     assert "--severity" in full and "--severity-reason" in full
     for level in RAISED:
         assert level in full
-    assert len(full) <= 15300
+    assert len(full) <= 15700
 
 
 def test_the_plugin_skill_teaches_the_verb_and_the_difference_from_blocking():

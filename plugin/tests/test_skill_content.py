@@ -144,8 +144,14 @@ def test_full_fits_size_budget():
     # request because no text said it needs none. The addition is the one
     # shared rule paragraph (`requests.CLOSE_RULE`, pinned verbatim by
     # test_close_rule.py), net of the sentence it replaces, new size ~15,180.
+    #
+    # RAISED 15,300 -> 15,700 on 2026-12-01 (open a loop mid-session). The
+    # skill content is the subject: a new agent-facing verb, `daimon loops
+    # add`, is taught once here and nowhere else. One 280-char paragraph in
+    # "Closing loops", new size 15,551, plus a one-line addition to the
+    # compact body that was paid for by trimming it (it stays under 2,000).
     full = skill_content.render_full()
-    assert len(full) <= 15300, f"full body is {len(full)} chars (cap 15300)"
+    assert len(full) <= 15700, f"full body is {len(full)} chars (cap 15700)"
 
 
 def test_full_has_trigger_only_frontmatter():

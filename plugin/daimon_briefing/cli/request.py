@@ -18,7 +18,7 @@ import sys
 
 import daimon_briefing.cli as _cli
 
-from .. import (clock, config, recipient_hint, render, requests, scope, store,
+from .. import (clock, config, loops, recipient_hint, render, requests, scope, store,
                 view)
 from . import _observe
 from ._ledger import _snap
@@ -790,11 +790,15 @@ def _say_event(event_id: str) -> None:
     render.render_ledger_lines([f"  event: {event_id}"])
 
 
-def _written_json(request_id: str, event: str, event_id: str) -> None:
+def _written_json(request_id: str, event: str, event_id: str,
+                  open_children=()) -> None:
     """`--json` for a write verb: the request, the event kind and the id of
-    the row written, and nothing else (no card to parse around)."""
-    print(json.dumps({"request_id": request_id, "event": event,
-                      "event_id": event_id}, ensure_ascii=False))
+    the row written (and, for `done`, the steps still open under it), and
+    nothing else (no card to parse around)."""
+    out = {"request_id": request_id, "event": event, "event_id": event_id}
+    if open_children:
+        out["open_children"] = open_children
+    print(json.dumps(out, ensure_ascii=False))
 
 
 def _report(request_id: str, project, verb: str, snap, event_id: str) -> None:
@@ -847,14 +851,21 @@ def _cmd_request_done(args) -> int:
         print(_refusal_message("request done refused", exc))
         return 1
     _cli._note_usage("request:done")
+    # Steps opened under this request that are still open: said, never a
+    # reason to refuse (an agent's open must not be able to block a close).
+    children = view.open_children(project, args.request_id)
     if args.json:
-        _written_json(args.request_id, "done", event_id)
+        _written_json(args.request_id, "done", event_id,
+                      loops.children_json(children))
         return 0
     # #1333: the line that says whether this closed it (a held claim still
     # waits on a person, #978) is the fold's word for the row just written,
     # printed by `_report` on the local AND the cross-bucket path alike. It
     # used to be a second, hand-built read of `done_pending` here.
     _report(args.request_id, project, "done", snap, event_id)
+    if children:
+        render.render_ledger_lines(
+            loops.children_warning(args.request_id, children))
     return 0
 
 

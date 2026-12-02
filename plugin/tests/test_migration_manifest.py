@@ -29,6 +29,13 @@ MANIFEST = {
     # #1236: the import plan asks, before any spend, the same prior
     # carry_forward will compare the written checkpoint against, on the same
     # terms, so the history note it prints is the answer the write will give.
+    # An opened loop is absorbed by the write that rotates the chain, so the
+    # absorbing read takes the prior on carry_forward's own terms, and
+    # `open_loop` asks the same prior to tell a live loop from a pending one.
+    ("capture.py", "_absorb_opened", "read_latest_body",
+     "store.Route.OWN", "store.Admit.ANY"),
+    ("loops.py", "open_loop", "read_latest_body",
+     "store.Route.OWN", "store.Admit.ANY"),
     ("importer.py", "plan_import", "read_latest_body",
      "store.Route.OWN", "store.Admit.ANY"),
     ("cli/inject.py", "_cmd_recall_inject", "read_latest_body",

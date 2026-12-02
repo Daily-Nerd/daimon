@@ -151,6 +151,14 @@ DESTS = {
         "project": ("OUT", "R1"),
         "stale": ("OUT", "R4"),
     },
+    "loops add": {
+        "text": ("INE", "R6"),
+        "parent": ("INE", "R6"),
+        "session": ("INE", "R6"),
+        "by": ("INE", "X-HUMAN"),
+        "json": ("OUT", "R4"),
+        "project": ("OUT", "R1"),
+    },
     "decide": {
         "project": ("OUT", "R1"),
         "all_projects": ("OUT", "R4"),

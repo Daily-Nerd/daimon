@@ -66,8 +66,12 @@ daimon log --text TEXT [--kind KIND] [--status STATUS] [--project PROJECT]
 list open, briefable loop items with ids for this project (#480): the read counterpart to daimon resolve's write path
 
 ```text
-daimon loops [--project PROJECT] [--stale]
+daimon loops [--project PROJECT] [--stale] <command>
 ```
+
+| comando | qué hace |
+| --- | --- |
+| [`add`](#daimon-loops-add) | open one loop now, mid-session: it shows in the next brief and `daimon loops` before any serialize and joins the checkpoint at the next write |
 
 | argumento | valor | por defecto | descripción |
 | --- | --- | --- | --- |
@@ -80,6 +84,30 @@ daimon loops [--project PROJECT] [--stale]
 daimon loops
 daimon loops --stale
 daimon loops --project .
+```
+
+### `daimon loops add`
+
+open one loop now, mid-session: it shows in the next brief and `daimon loops` before any serialize and joins the checkpoint at the next write
+
+```text
+daimon loops add text [--parent PARENT] [--session SESSION] [--by agent] [--json] [--project PROJECT]
+```
+
+| argumento | valor | por defecto | descripción |
+| --- | --- | --- | --- |
+| `text` |  |  | the work still owed: one line, up to 500 characters |
+| `--parent` | `PARENT` |  | what this step belongs to: a request id (q-...) this project accepted and still owes, or a live loop id (o-...) |
+| `--session` | `SESSION` |  | the opening session's id (optional) |
+| `--by` | `agent` |  | write the row at the agent tier even at a terminal |
+| `--json` |  |  | machine-readable output |
+| `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
+
+**Ejemplos**
+
+```text
+daimon loops add "wire the retry into the uploader" --by agent
+daimon loops add "..." --json
 ```
 
 ## `daimon projects`
