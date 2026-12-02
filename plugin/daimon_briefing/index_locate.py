@@ -22,7 +22,7 @@ import urllib.parse
 from pathlib import Path
 from typing import NamedTuple
 
-SCHEMA_VERSION = "10"
+SCHEMA_VERSION = "11"
 
 # SQLite's default cap on host parameters is far above this; the chunk keeps one
 # statement small, not legal.

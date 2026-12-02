@@ -1248,8 +1248,7 @@ def _scan_roles(fragments, per_message, role_joins) -> list | None:
 
 # Injected scaffolding rides inside user turns wrapped in <system-reminder>.
 # Quoting it back is daimon vouching for its own output (the self-reference
-# loop, parked 07-15); `pin_imperatives` (#369) has always stripped it for its
-# own scan, and this is that same strip promoted to shared use.
+# loop, parked 07-15).
 _SYSTEM_REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>",
                                  re.DOTALL | re.IGNORECASE)
 # Line-scoped: a recall injection is exactly one line and never spans a
@@ -1590,7 +1589,7 @@ def verify_quotes(checkpoint, transcript_text: str, messages=None, *,
                         "speakers" if stitching["cross_role"] else "turns",
                         normalize.content_key(item.get("text") or ""))
     # The model never gets a vote on the echo verdict (#292 discipline, same
-    # as `grounded`/`pinned`): any model-emitted value is dropped before the
+    # as `grounded`): any model-emitted value is dropped before the
     # checker re-derives it.
     for item in iter_items(checkpoint):
         item.pop(ECHO_ONLY_KEY, None)
@@ -1909,120 +1908,6 @@ def ground_outcomes(checkpoint, signal_ids) -> int:
         log.info("outcome grounding: %d outcome claim(s) downgraded to inferred",
                  downgraded)
     return downgraded
-
-
-# ---- #369: deterministic auto-pin for hard-imperative constraints ----
-#
-# Verbatim trust-class assignment is model-chosen: if the model paraphrases a
-# "must not X" into summary prose, no quote exists, verification has nothing
-# to check, and later softening is undetectable. Constraint inversion is the
-# highest-damage drift class — a "never" that comes back as "usually" silently
-# reweights every downstream decision. This pass is the deterministic
-# backstop: scan USER text for hard-imperative sentences and force-pin any
-# the model skipped as verbatim items, bound to their message ids like any
-# other quote. Tiering bounds noise: only hard imperatives pin (must / must
-# not / never / don't / always / forbidden); soft modals (should, could,
-# prefer) stay at model discretion. The whole value is a check that needs no
-# model to trust.
-
-PINNED_KEY = "pinned"
-
-# Hard imperatives are rare per session; the cap bounds pathological inputs
-# (a pasted style guide) so the verification matcher's workload stays flat.
-_MAX_AUTO_PINS = 10
-_PIN_MAX_CHARS = 300
-
-_IMPERATIVE_RE = re.compile(
-    r"\b(?:must(?:\s+not)?|never|do\s+not|don['’]t|always|forbidden)\b",
-    re.IGNORECASE)
-
-# Injected scaffolding (briefings, hook output) rides inside user turns
-# wrapped in <system-reminder> — pinning it would quote daimon's own output
-# back as a user constraint (the self-reference loop, parked 07-15). The
-# pattern itself now lives with the #440 strip family above, which generalized
-# this guard from the auto-pin scan to the verification haystacks.
-
-
-def _constraint_sentences(text: str):
-    """Sentences worth considering for a pin: terminator kept (the quote must
-    match the transcript byte-for-byte under tier-f normalization), leading
-    list markers shed, questions and fragments dropped."""
-    for raw in re.split(r"(?<=[.!?])\s+|\n+", text or ""):
-        s = raw.strip().lstrip("-*>•# ").strip()
-        if not s or s.endswith("?"):
-            continue
-        if len(s) > _PIN_MAX_CHARS or len(s.split()) < 3:
-            continue
-        yield s
-
-
-def pin_imperatives(checkpoint, messages) -> int:
-    """Force-pin hard-imperative user constraints the model skipped (#369).
-    Returns the number of items added.
-
-    Runs AFTER sanitize_source_ids (host ids are inserted directly, never
-    marker-translated) and BEFORE verify_quotes, so every pin earns its
-    quote_verified/last_verified stamps through the same gauntlet as a
-    model-chosen quote — a pin is self-verifying by construction (the
-    sentence came from the transcript), and a broken one must fail loudly
-    there, not pass silently here.
-
-    Only user-authored text is scanned: assistant imperatives are
-    commentary, tool rows are payloads, and <system-reminder> spans are
-    daimon's own injected output. `pinned` is code-owned (#292 discipline,
-    same as `grounded`): model-emitted values are stripped first. Never
-    fatal — pure text scanning and dict appends."""
-    for item in iter_items(checkpoint):
-        item.pop(PINNED_KEY, None)
-    existing = [q for q in (
-        _normalize_for_match(item.get("quote"))
-        for item in iter_items(checkpoint)
-        if item.get("trust") == "verbatim"
-        and isinstance(item.get("quote"), str))
-        if q]
-    block = checkpoint.get("epistemic_snapshot")
-    if not isinstance(block, dict):
-        return 0
-    beliefs = block.get("strong_beliefs")
-    if not isinstance(beliefs, list):
-        beliefs = block["strong_beliefs"] = []
-    pinned = dropped = 0
-    seen: set = set()
-    for m in messages or []:
-        if not isinstance(m, dict) or m.get("role") != "user":
-            continue
-        if m.get("tool_result"):
-            continue
-        text = _SYSTEM_REMINDER_RE.sub(" ", _message_text(m))
-        mid = _message_id(m)
-        for sentence in _constraint_sentences(text):
-            if not _IMPERATIVE_RE.search(sentence):
-                continue
-            norm = _normalize_for_match(sentence)
-            if not norm or norm in seen:
-                continue
-            seen.add(norm)
-            # The model already pinned it (quote covers the sentence, or the
-            # sentence covers the quote): the backstop has nothing to add.
-            if any(norm in q or q in norm for q in existing):
-                continue
-            if pinned >= _MAX_AUTO_PINS:
-                dropped += 1
-                continue
-            item = {"text": sentence, "trust": "verbatim", "quote": sentence,
-                    PINNED_KEY: True}
-            if mid is not None:
-                item[SOURCE_IDS_KEY] = [mid]
-            beliefs.append(item)
-            pinned += 1
-    if dropped:
-        # No silent caps: a constraint that didn't pin must be visible.
-        log.warning("imperative auto-pin: cap %d reached, %d constraint "
-                    "sentence(s) not pinned", _MAX_AUTO_PINS, dropped)
-    if pinned:
-        log.info("imperative auto-pin: %d hard-imperative constraint(s) "
-                 "force-pinned (#369)", pinned)
-    return pinned
 
 
 # Room every request leaves for the retry marker _call_and_parse appends on a
@@ -2659,11 +2544,6 @@ _CODE_OWNED_KEYS = (
 # #511: `quote_verified`/`last_verified` are verify_quotes' verdicts — on the
 # serialize path they are re-derived AFTER this strip, and on the introspection
 # path (no transcript, verify_quotes never runs) nothing may hold either stamp.
-# #689: `pinned` is pin_imperatives' verdict, minted only from user-authored
-# transcript text (#369) — that pass pops model copies itself but never runs
-# on the introspection path, so without this entry a piped checkpoint keeps a
-# self-issued pin that the recall index then honors as a #452 age-gate
-# exemption. On the serialize path pin_imperatives re-pins after this strip.
 # #684: `id` is the highest-stakes entry in this set — the PROJECT-GLOBAL key
 # recall, resolve/forget tombstones, supersede-candidates, corroboration, and
 # relation-ledger endpoints all bind identity to. `policy.stamp_item_ids`
@@ -2689,7 +2569,7 @@ _CODE_OWNED_KEYS = (
 # serialize_strict returns — a carried item's genuine stamps never pass here.
 _CODE_OWNED_ITEM_KEYS = ("origin_session", "origin_author",
                          "quote_verified", "last_verified",
-                         "quote_provenance", "pinned", "id",
+                         "quote_provenance", "id",
                          "carried_from", "restated_after_resolve", "first_seen",
                          "preceding_tool_context",
                          # #890: a model naming who said something is an agent
@@ -3206,12 +3086,6 @@ def serialize_strict(session_id: str, messages, chat=None, deadline=None,
     derive_stated_by(checkpoint, message_speakers_by_id(
         messages, session_speaker=config.session_speaker()))
     note_speaker_lines(messages)
-    # #369: deterministic backstop for constraint pinning — hard-imperative
-    # user sentences the model paraphrased away are force-pinned as verbatim
-    # items here, AFTER id sanitization (host ids go in directly) and BEFORE
-    # verification, so every pin earns quote_verified/last_verified through
-    # the same gauntlet as a model-chosen quote.
-    pin_imperatives(checkpoint, messages)
     # #125: verify verbatim quotes against the SAME rendered text the extractor
     # read, PRE-redaction (redaction runs later in write_checkpoint and would
     # otherwise mass-downgrade legitimate quotes it had masked). Verify once,

@@ -2186,28 +2186,6 @@ def test_cli_write_checkpoint_strips_model_claimed_grounded(
     assert "grounded" not in dec
 
 
-def test_cli_write_checkpoint_strips_model_claimed_pinned(
-        tmp_checkpoint_dir, monkeypatch):
-    # #689, same discipline: `pinned` is minted only by pin_imperatives from
-    # user-authored transcript text (#369), and that pass never runs on this
-    # path. A caller-supplied pin would survive into the recall index and
-    # exempt the item from the #452 age gate — an exemption the code never
-    # derived.
-    from daimon_briefing import store
-
-    cp = json.loads(_valid_json("S-intro"))
-    cp["epistemic_snapshot"]["strong_beliefs"] = [{
-        "text": "never push to main", "trust": "inferred", "pinned": True,
-    }]
-    _stdin(monkeypatch, json.dumps(cp))
-    rc = cli.main(["write-checkpoint", "--project", "/p/A"])
-    assert rc == 0
-    ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
-                                admit=store.Admit.ANY)
-    belief = ck["epistemic_snapshot"]["strong_beliefs"][0]
-    assert "pinned" not in belief
-
-
 def test_worldcheck_ledger_rows_route_cures_through_the_gate(
         tmp_checkpoint_dir, monkeypatch):
     # #839: worldcheck emits contradiction and cure rows the same way, because
@@ -5689,14 +5667,15 @@ def test_recall_inject_resolved_question_with_a_strong_match_still_injects(
     assert rc == 0 and _AGE_STRONG in out
 
 
-def test_recall_inject_pinned_item_survives_age_gate(
+def test_recall_inject_old_pinned_item_no_longer_survives_age_gate(
         tmp_checkpoint_dir, capsys, monkeypatch):
-    # Standing rules are age-independent — the issue's own data: the rare >7d
-    # hits were pinned rules or open gates.
+    # #1458: `pinned` marked the auto-pin backstop's output (#369) and exempted
+    # it from this gate (#452). Nothing mints pins any more, so a pin already
+    # on disk from an earlier session is gated like any stale, weak item.
     _seed_aged("S-pin", _AGE_WEAK, 9, days_old=30, kind="belief", pinned=True)
     _seed_age_decoy()
     rc, out = _inject(monkeypatch, capsys, _AGE_PROMPT)
-    assert rc == 0 and _AGE_WEAK in out
+    assert rc == 0 and _AGE_WEAK not in out
 
 
 @pytest.mark.parametrize("shape", ["malformed", "future"])
@@ -11220,8 +11199,11 @@ def test_age_gate_passes_anything_inside_the_age_window():
         _row(first_seen=_iso_days_ago(1, now=_GATE_NOW)), _GATE_NOW) is False
 
 
-def test_age_gate_exempts_pinned_however_stale_and_weak():
-    assert cli.age_gate_blocks(_row(pinned=True), _GATE_NOW) is False
+def test_age_gate_no_longer_exempts_a_pin_already_on_disk():
+    # #1458: the auto-pin backstop is gone and so is the exemption it fed.
+    # A `pinned: true` item still sitting in an old checkpoint is plain data:
+    # it is gated like any other stale, weak row.
+    assert cli.age_gate_blocks(_row(pinned=True), _GATE_NOW) is True
 
 
 def test_age_gate_no_longer_exempts_an_unresolved_question():

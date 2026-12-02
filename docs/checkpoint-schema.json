@@ -757,18 +757,6 @@
       "notes": "#359 outcome-grounding verdict, re-derived every serialize: any model-emitted value is popped before ground_outcomes re-stamps."
     },
     {
-      "field": "pinned",
-      "type": "boolean",
-      "optional": true,
-      "nullable": false,
-      "owner": "code",
-      "disposition": "strip",
-      "constraints": {
-        "stripped_at_serialize": true
-      },
-      "notes": "#369 auto-pin marker on force-pinned hard-imperative constraints; always true when present. Model-emitted values are stripped."
-    },
-    {
       "field": "quote_echo_only",
       "type": "boolean",
       "optional": true,

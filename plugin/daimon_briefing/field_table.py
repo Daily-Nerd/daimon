@@ -272,11 +272,6 @@ ITEM_RULES: tuple[FieldRule, ...] = (
         "#359 outcome-grounding verdict, re-derived every serialize: any "
         "model-emitted value is popped before ground_outcomes re-stamps."),
     FieldRule(
-        "item", "pinned", "boolean", True, False, "code", "strip",
-        _c(stripped_at_serialize=True),
-        "#369 auto-pin marker on force-pinned hard-imperative constraints; "
-        "always true when present. Model-emitted values are stripped."),
-    FieldRule(
         "item", "quote_echo_only", "boolean", True, False, "code", "pass",
         _c(),
         "#440: quote existed only inside daimon's own injected output; the "
