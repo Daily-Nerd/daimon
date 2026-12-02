@@ -94,7 +94,9 @@ def test_found_in_user_turn_renders_neutral_never_you_said(
         project, tmp_path,
         evidence="the follow-up issue is filed",
         jsonl_objs=[
-            {"type": "user", "uuid": "u-1", "message": {
+            {"type": "user", "uuid": "u-1",
+             "origin": {"kind": "human"}, "promptSource": "typed",
+             "message": {
                 "role": "user",
                 "content": "ok, the follow-up issue is filed now"}},
         ])

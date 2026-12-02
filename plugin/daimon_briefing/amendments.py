@@ -82,9 +82,13 @@ _AMEND_ID_RE = re.compile(r"a-[0-9a-f]{12}")
 # recognizable structure into ONE role="user" message (transcript.py), so a
 # role alone can never honestly claim a human spoke. Every branch but the
 # user-turn one carries the flag: only a user turn is genuinely neutral.
+# #1458: the `user` key is a PERSON's turn (the loader's `authored_by`); text
+# the host put in a user-role row is `host`, and a row the host gave no
+# signal for reads as unknown, so a plain-text file is no longer "a user turn".
 _FOUND_LABELS = {
     "user": "in a user turn",
     "tool": "in tool output",
+    "host": "in host-injected text ⚠",
     "assistant": "agent's own words ⚠",
 }
 _FOUND_UNKNOWN = "source unknown ⚠"

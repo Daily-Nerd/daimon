@@ -23,7 +23,8 @@ from daimon_briefing.surfaces import Writer
 _HASH = "a" * 64
 
 _CLAUDE_ROWS = [
-    {"type": "user", "uuid": "u-1",
+    {"type": "user", "uuid": "u-1", "origin": {"kind": "human"},
+     "promptSource": "typed",
      "message": {"role": "user", "content": "the alpha premise stands firm"}},
     {"type": "assistant", "uuid": "a-2",
      "message": {"role": "assistant", "content": [
@@ -183,23 +184,28 @@ def test_a_single_role_outside_the_three_channels_is_other_not_mixed(
     _write("S1", [_item("directive", ("the gamma directive applies here", None)),
                   _item("user words", (_USER[0], None))], project, md)
     r = _stats_json(capsys)["roles"]
-    assert r["other"] == 1
-    assert r["user_only"] == 1
+    # #1458: a markdown "user:" turn is `unknown`, a channel of its own, so it
+    # lands in `other` beside the `system` one; neither is a person's words.
+    assert r["other"] == 2
+    assert r["user_only"] == 0
     assert r["mixed"] == 0
-    assert r["shares_pct"]["other"] == 50.0
-    assert "other role 1 (50.0%)" in _stats_text(capsys)
+    assert r["shares_pct"]["other"] == 100.0
+    assert "other role 2 (100.0%)" in _stats_text(capsys)
 
 
-def test_a_serialize_file_run_reads_as_user_only(project, tmp_path, capsys):
+def test_a_serialize_file_run_no_longer_reads_as_user_only(
+        project, tmp_path, capsys):
     """`daimon serialize <file>` on plain text: one id-less user-role
-    message, quotes verified by scan, and the mix says user only."""
+    message, quotes verified by scan. #1458: the file records no origin, so
+    the mix cannot call it a person's words; it reads `other` (unknown)."""
     p = tmp_path / "notes.txt"
     p.write_text("the alpha premise stands firm, and that is the plan\n",
                  encoding="utf-8")
     _write("S1", [_item("user words", (_USER[0], None))], project,
            transcript.from_file(p))
     r = _stats_json(capsys)["roles"]
-    assert r["user_only"] == 1
+    assert r["user_only"] == 0
+    assert r["other"] == 1
     assert r["unbound"] == 0
 
 

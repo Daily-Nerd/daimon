@@ -183,7 +183,7 @@ def test_verify_quotes_stamps_receipt_and_compatibility_mirrors():
         "quote": "the durable sentence", "source_message_ids": ["u-1"],
     }
     cp = _checkpoint("S-new", item, "2026-08-05T10:00:00Z")
-    messages = [{"role": "user", "content": "the durable sentence", "id": "u-1"}]
+    messages = [{"role": "user", "authored_by": "person", "content": "the durable sentence", "id": "u-1"}]
 
     serializer.verify_quotes(
         cp, "user: the durable sentence", messages,

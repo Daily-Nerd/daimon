@@ -95,6 +95,20 @@ def authored_by_of(message) -> str:
     return UNKNOWN
 
 
+def channel_of(message) -> str:
+    """The channel a message speaks in, for quote attribution and labels:
+    `assistant`, `tool` (or whatever other role a host names) as recorded,
+    and for a user-role row what `authored_by` says, never the role itself:
+    `user` is a PERSON's words only, `host` is text the harness put in a
+    user row, `unknown` is a row the host gave no signal for."""
+    role = str(message.get("role", "unknown")) if isinstance(
+        message, dict) else "unknown"
+    if role != "user":
+        return role
+    return {PERSON: "user", HOST: "host"}.get(authored_by_of(message),
+                                              UNKNOWN)
+
+
 def no_signal_authorship(role: object) -> str:
     """Authorship for a host that records no origin at all (markdown, plain
     text, Hermes): a user-role turn is `unknown`, and everything else is

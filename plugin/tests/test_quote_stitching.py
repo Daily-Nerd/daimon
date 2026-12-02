@@ -56,7 +56,7 @@ def _verify(item, messages):
 
 def test_single_message_quote_records_no_stitching():
     messages = [
-        {"role": "user", "content": "please keep the invariant intact", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "please keep the invariant intact", "id": "u-1"},
         {"role": "assistant", "content": "the invariant holds after the change",
          "id": "a-2"},
     ]
@@ -71,7 +71,7 @@ def test_single_message_quote_records_no_stitching():
 
 def test_scoped_single_message_binding_records_no_stitching():
     messages = [
-        {"role": "user", "content": "the durable sentence we agreed on", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the durable sentence we agreed on", "id": "u-1"},
         {"role": "assistant", "content": "unrelated follow-up prose", "id": "a-2"},
     ]
     item = {"text": "claim", "trust": "verbatim",
@@ -88,10 +88,10 @@ def test_scoped_single_message_binding_records_no_stitching():
 
 def test_cross_message_same_role_stitch_is_recorded():
     messages = [
-        {"role": "user", "content": "the first constraint half lives here",
+        {"role": "user", "authored_by": "person", "content": "the first constraint half lives here",
          "id": "u-1"},
         {"role": "assistant", "content": "acknowledged, moving on", "id": "a-2"},
-        {"role": "user", "content": "the second constraint half arrives now",
+        {"role": "user", "authored_by": "person", "content": "the second constraint half arrives now",
          "id": "u-3"},
     ]
     item = {"text": "claim", "trust": "verbatim",
@@ -107,7 +107,7 @@ def test_cross_message_same_role_stitch_is_recorded():
 
 def test_cross_role_stitch_is_recorded():
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]
@@ -122,7 +122,7 @@ def test_cross_role_stitch_is_recorded():
 
 def test_scoped_two_message_binding_attributes_within_the_cited_set():
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]
@@ -140,7 +140,7 @@ def test_scoped_two_message_binding_attributes_within_the_cited_set():
 
 def test_not_verified_receipt_carries_no_stitching():
     messages = [
-        {"role": "user", "content": "nothing that matches lives here", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "nothing that matches lives here", "id": "u-1"},
     ]
     item = {"text": "claim", "trust": "verbatim",
             "quote": "a sentence the transcript never said"}
@@ -166,7 +166,7 @@ def test_legacy_two_arg_call_records_no_stitching():
 
 def test_stitched_receipt_round_trips_the_validator():
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]
@@ -187,7 +187,7 @@ def test_quote_containing_rendered_scaffolding_is_not_flagged_as_stitched():
     cross_message/cross_role verdicts and poison the enforcement
     measurement."""
     messages = [
-        {"role": "user", "content": "did the deployment finish", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "did the deployment finish", "id": "u-1"},
         {"role": "assistant", "content": "the fix landed cleanly", "id": "a-2"},
     ]
     item = {"text": "claim", "trust": "verbatim",
@@ -204,9 +204,9 @@ def test_scoped_attribution_is_citation_order_invariant():
     quotes must get byte-identical verdicts regardless of citation order."""
     def _receipt_for(ids):
         messages = [
-            {"role": "user", "content": "the alpha premise stands firm",
+            {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm",
              "id": "u-1"},
-            {"role": "user", "content": "the omega conclusion follows cleanly",
+            {"role": "user", "authored_by": "person", "content": "the omega conclusion follows cleanly",
              "id": "u-2"},
         ]
         item = {"text": "claim", "trust": "verbatim",
@@ -227,7 +227,7 @@ def test_duplicate_cited_ids_are_deduped_before_the_verification_view():
     against the duplication artifact, and the verdict, the attribution view
     and the receipt's message_ids would disagree."""
     messages = [
-        {"role": "user", "content": "the durable sentence we agreed on",
+        {"role": "user", "authored_by": "person", "content": "the durable sentence we agreed on",
          "id": "u-1"},
     ]
     item = {"text": "claim", "trust": "verbatim",
@@ -241,7 +241,7 @@ def test_duplicate_cited_ids_are_deduped_before_the_verification_view():
     # The duplication artifact itself must not verify: a quote needing the
     # sentence TWICE has no witness in a store that said it once.
     messages = [
-        {"role": "user", "content": "the durable sentence we agreed on",
+        {"role": "user", "authored_by": "person", "content": "the durable sentence we agreed on",
          "id": "u-1"},
     ]
     twice = {"text": "claim", "trust": "verbatim",
@@ -271,7 +271,7 @@ def test_verbatim_item_with_unusable_quote_is_left_untouched():
     """The loop's guard, unchanged from pre-#829: a verbatim item whose quote
     is not a usable string gets no verdict, no stamp, and no receipt."""
     messages = [
-        {"role": "user", "content": "anything at all here", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "anything at all here", "id": "u-1"},
     ]
     item = {"text": "claim", "trust": "verbatim", "quote": "   "}
     _verify(item, messages)
@@ -390,10 +390,10 @@ def test_cross_message_stitch_alone_demotes_to_inferred():
     """Same role, two turns. `cross_message` on its own is a rule-17
     violation, so it demotes without waiting for a speaker change."""
     messages = [
-        {"role": "user", "content": "the first constraint half lives here",
+        {"role": "user", "authored_by": "person", "content": "the first constraint half lives here",
          "id": "u-1"},
         {"role": "assistant", "content": "acknowledged, moving on", "id": "a-2"},
-        {"role": "user", "content": "the second constraint half arrives now",
+        {"role": "user", "authored_by": "person", "content": "the second constraint half arrives now",
          "id": "u-3"},
     ]
     item = {"text": "claim", "trust": "verbatim",
@@ -407,7 +407,7 @@ def test_cross_message_stitch_alone_demotes_to_inferred():
 
 def test_cross_role_stitch_demotes_to_inferred():
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]
@@ -423,7 +423,7 @@ def test_an_unstitched_verified_quote_keeps_verbatim():
     """The negative control. A demotion that fired on every verified quote
     would satisfy both assertions above and destroy the trust class."""
     messages = [
-        {"role": "user", "content": "the durable sentence we agreed on", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the durable sentence we agreed on", "id": "u-1"},
         {"role": "assistant", "content": "unrelated follow-up prose", "id": "a-2"},
     ]
     item = {"text": "claim", "trust": "verbatim",
@@ -454,7 +454,7 @@ def test_the_demotion_leaves_the_text_the_quote_and_the_receipt_intact():
     """Demote rather than drop. Everything the receipt recorded is still
     there afterwards, including the binding, and it still validates."""
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]
@@ -481,7 +481,7 @@ def test_a_stitched_demotion_is_not_a_quote_rejection():
     stitched quote's bytes WERE witnessed, so flipping that flag would file
     the item under a reason code it does not belong to (#376/#440)."""
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]
@@ -503,7 +503,7 @@ def test_the_demotion_does_not_move_the_quote_miss_downgrade_count():
     check. A stitched quote passed it, so folding it into that return would
     make the echo-only breakdown logged beside it stop adding up."""
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]
@@ -522,7 +522,7 @@ def test_the_demotion_survives_a_receipt_that_could_not_be_built():
     just as true, and keeping `verbatim` there would mint exactly the false
     tag this change exists to stop."""
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]
@@ -545,7 +545,7 @@ def test_the_demotion_logs_the_content_hash_and_never_the_text(caplog):
     from daimon_briefing import normalize
 
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]
@@ -568,7 +568,7 @@ def test_the_briefing_renders_a_demoted_quote_as_inferred():
     from daimon_briefing import briefing
 
     messages = [
-        {"role": "user", "content": "the alpha premise stands firm", "id": "u-1"},
+        {"role": "user", "authored_by": "person", "content": "the alpha premise stands firm", "id": "u-1"},
         {"role": "assistant", "content": "the omega conclusion follows cleanly",
          "id": "a-2"},
     ]

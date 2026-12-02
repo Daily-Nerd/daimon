@@ -25,7 +25,7 @@ from functools import wraps
 from typing import Callable, Iterable, Iterator, ParamSpec, TypeVar
 
 from . import (config, configure, field_table, ledger, llm, marks, normalize,
-               provenance, schema, scope, tool_context)
+               provenance, schema, scope, tool_context, transcript)
 
 # No handlers/basicConfig here — the library stays silent unless the caller
 # configures logging. Multi-hour serialize runs need this heartbeat to be killable.
@@ -757,7 +757,8 @@ def message_speakers_by_id(messages, session_speaker=None) -> dict[str, str]:
         if mid is None:
             continue
         who = _message_said_by(m)
-        if who is None and fallback is not None and m.get("role") == "user":
+        if (who is None and fallback is not None
+                and transcript.authored_by_of(m) == transcript.PERSON):
             who = fallback
         if who is not None:
             out[mid] = who
@@ -1395,7 +1396,7 @@ def stripped_message_views(messages) -> list:
     for i, m in enumerate(messages or []):
         text = ("" if m.get("daimon_output")
                 else strip_injected(_message_text(m)))
-        views.append((_message_id(m), str(m.get("role", "unknown")), text,
+        views.append((_message_id(m), transcript.channel_of(m), text,
                       _render_line(i, m, text)))
     return views
 
@@ -1735,9 +1736,8 @@ def verify_agent_evidence(evidence, messages, haystack=None) -> tuple:
         if not isinstance(m, dict):
             continue
         if quote_matches(evidence, strip_injected(_message_text(m))):
-            role = m.get("role")
-            return True, (role.strip()
-                         if isinstance(role, str) and role.strip() else "unknown")
+            channel = transcript.channel_of(m).strip()
+            return True, channel or "unknown"
     return True, "unknown"
 
 

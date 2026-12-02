@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import transcript
+from daimon_briefing import amendments, provenance, serializer, transcript
+from daimon_briefing.cli import stats
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CLAUDE = FIXTURES / "authorship_claude_mixed.jsonl"
@@ -196,3 +197,79 @@ def test_every_host_has_an_authorship_row_even_when_unsupported():
         assert host in table, host
     assert table["gemini"].startswith("unsupported")
     assert table["cursor"].startswith("unsupported")
+
+
+# ---- step 3: consumers read the field, never the role -------------------------
+
+def _msg(role, text, by, mid=None):
+    extra = {"id": mid} if mid else {}
+    return transcript.make_message(role, text, by, **extra)
+
+
+def _checkpoint(item):
+    return {"session_id": "S-new",
+            "working_context": {"active_topic": {"text": "t",
+                                                 "trust": "inferred"},
+                                "open_questions": [item],
+                                "recent_decisions": []},
+            "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": []}}
+
+
+def _roles_of(quote, messages, ids=None):
+    item = {"text": "claim", "trust": "verbatim", "quote": quote}
+    if ids:
+        item["source_message_ids"] = list(ids)
+    source = {"version": provenance.SOURCE_REF_VERSION, "host": "claude-code",
+              "session_id": "S-new", "locator": "managed", "author": "a"}
+    serializer.verify_quotes(
+        _checkpoint(item), serializer._render_transcript(messages), messages,
+        source_ref=source, transcript_hash="a" * 64)
+    return item["quote_provenance"]["binding"]["roles"]
+
+
+_SPOKEN = "the alpha premise stands firm"
+
+
+@pytest.mark.parametrize("by, channel", [
+    ("person", "user"), ("host", "host"), ("unknown", "unknown")])
+def test_a_user_row_names_its_channel_by_authorship_not_by_role(by, channel):
+    msgs = [_msg("user", _SPOKEN, by, "m1"),
+            _msg("assistant", "an unrelated assistant reply", "host", "m2")]
+    assert _roles_of(_SPOKEN, msgs, ["m1"]) == [channel]       # by ids
+    assert _roles_of(_SPOKEN, msgs) == [channel]               # by scan
+
+
+def test_the_session_speaker_names_person_rows_only():
+    msgs = [_msg("user", "typed", "person", "p"),
+            _msg("user", "injected", "host", "h"),
+            _msg("user", "unsure", "unknown", "u"),
+            _msg("assistant", "reply", "host", "a")]
+    assert serializer.message_speakers_by_id(
+        msgs, session_speaker="ana") == {"p": "ana"}
+
+
+def test_the_stats_bucket_counts_user_only_for_person_words_alone():
+    def bucket(roles):
+        return stats._role_bucket({"mode": "message-ids", "roles": roles})
+    assert bucket(["user"]) == "user_only"
+    assert bucket(["host"]) == "other"
+    assert bucket(["unknown"]) == "other"
+    assert bucket(["host", "user"]) == "mixed"
+
+
+def test_agent_evidence_found_in_a_host_row_is_labelled_as_such():
+    msgs = [_msg("user", "SYNTH evidence sentence here", "host"),
+            _msg("assistant", "other", "host")]
+    found, role = serializer.verify_agent_evidence(
+        "SYNTH evidence sentence here", msgs)
+    assert (found, role) == (True, "host")
+    assert "⚠" in amendments.found_label(role)
+
+
+@pytest.mark.parametrize("by, role, neutral", [
+    ("person", "user", True), ("unknown", "unknown", False)])
+def test_agent_evidence_role_follows_authorship(by, role, neutral):
+    msgs = [_msg("user", "SYNTH evidence sentence here", by)]
+    assert serializer.verify_agent_evidence(
+        "SYNTH evidence sentence here", msgs) == (True, role)
+    assert ("⚠" not in amendments.found_label(role)) is neutral
