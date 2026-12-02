@@ -839,6 +839,7 @@ _BOOKKEEPING_ROWS = {
     "api-request-blob": "the body of a recorded model API request",
     "api-request-shape": "the shape of a recorded model API request",
 }
+_REQUEST_BLOB_ROW = "api-request-blob"
 EXCLUDED_ROWS = MappingProxyType({
     "sidechain": "a row the host marks isSidechain (a sub-agent exchange)",
     "meta": "a row the host marks isMeta (host-written, not the person)",
@@ -960,10 +961,16 @@ def excluded_reason(obj: dict) -> str | None:
         return "attachment"
     if obj.get("isCompactSummary"):
         return "compact-summary"
-    # #1292: a bookkeeping type is excluded only while the row carries no
-    # role. A row that names a role keeps whatever the loader admitted of it
-    # before, so naming a type can never hide a turn.
     kind = obj.get("type")
+    # #1458: a request blob replays a whole model request (skill bodies, hook
+    # context, system reminders) and carries `message.role: "user"` for the
+    # request's shape, not because anyone spoke. Its turns are already in the
+    # transcript as rows of their own, so dropping it cannot hide a turn.
+    if kind == _REQUEST_BLOB_ROW:
+        return kind
+    # #1292: any other bookkeeping type is excluded only while the row
+    # carries no role. A row that names a role keeps whatever the loader
+    # admitted of it before, so naming a type can never hide a turn.
     if (isinstance(kind, str) and kind in _BOOKKEEPING_ROWS
             and _role_of(obj) is None):
         return kind
