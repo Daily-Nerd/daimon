@@ -183,7 +183,7 @@ def test_verify_quotes_stamps_receipt_and_compatibility_mirrors():
         "quote": "the durable sentence", "source_message_ids": ["u-1"],
     }
     cp = _checkpoint("S-new", item, "2026-08-05T10:00:00Z")
-    messages = [{"role": "user", "content": "the durable sentence", "id": "u-1"}]
+    messages = [{"role": "user", "authored_by": "person", "content": "the durable sentence", "id": "u-1"}]
 
     serializer.verify_quotes(
         cp, "user: the durable sentence", messages,
@@ -223,20 +223,6 @@ def test_model_cannot_self_issue_source_or_quote_receipt():
 
     assert "source_ref" not in cp
     assert "quote_provenance" not in item
-
-
-def test_strip_code_owned_keys_removes_model_emitted_pinned():
-    # #689: `pinned` is code-owned (#292 discipline, same as `grounded`) —
-    # pin_imperatives is its only legitimate writer. The strip must remove a
-    # model-emitted value at the boundary so both capture doors share the
-    # guarantee; on the serialize path pin_imperatives re-pins genuine user
-    # imperatives after this runs.
-    item = {"text": "claim", "trust": "inferred", "pinned": True}
-    cp = _checkpoint("S-new", item, "2026-08-05T10:00:00Z")
-
-    serializer.strip_code_owned_keys(cp)
-
-    assert "pinned" not in item
 
 
 def test_resolver_unique_ambiguous_absent_remote_and_unsupported(tmp_path):

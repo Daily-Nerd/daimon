@@ -291,6 +291,14 @@ def fake_chat_factory():
     return FakeChat
 
 
+def bare(messages):
+    """Messages without their `authored_by`: for tests that pin a loader's
+    other keys (ids, speakers, tool flags) and leave authorship to
+    tests/test_authorship.py."""
+    return [{k: v for k, v in m.items() if k != "authored_by"}
+            for m in messages]
+
+
 def make_messages(n):
     """n alternating user/assistant messages with quotable content."""
     out = []

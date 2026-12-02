@@ -104,9 +104,8 @@ def _note_error(where: str, exc: BaseException) -> None:
 # v4 (#317): items + items_fts grew a scene column (episodic context traces);
 # an old db queried with the new column list would OperationalError, so the
 # bump forces the rebuild instead.
-# v5 (#452): items grew pinned — the cli age gate exempts pinned standing
-# rules, so suggest()'s SELECT names the column and a v4 db would
-# OperationalError on it; the bump funnels that into the rebuild too.
+# v5 (#452): items grew pinned — the cli age gate exempted pinned standing
+# rules. The column is gone again in v11 (#1458, see below).
 # v6 (#836): items grew the (item_id, project_slug) identity index the
 # ledger folds bind through — purely a performance object, but the bump
 # rolls every existing db onto it deterministically instead of waiting for
@@ -115,7 +114,10 @@ def _note_error(where: str, exc: BaseException) -> None:
 # row is judged by its bucket before insert), and `meta.closed` names the
 # buckets with an unreadable trust ledger. An older index may hold a withheld
 # row, so the bump rebuilds it on first use.
-_SCHEMA_VERSION = index_locate.SCHEMA_VERSION   # "10"; v9: #890 added items.stated_by
+# v11 (#1458): items lost `pinned`. The auto-pin backstop (#369) that minted
+# the flag is deleted and the age gate no longer reads it, so an older index
+# (whose rows may still carry the column) rebuilds on first use.
+_SCHEMA_VERSION = index_locate.SCHEMA_VERSION   # "11"; v9: #890 added items.stated_by
 
 _FTS5_MISSING_MSG = (
     "sqlite3 has no FTS5 module — `daimon recall` needs an FTS5-enabled "
@@ -142,14 +144,11 @@ def _load(path: Path) -> dict | None:
 
 def _items(cp: dict):
     """Yield (kind, text, trust, quote, scene, importance, first_seen, item_id,
-    pinned, supersede_targets) for every cognitive item in a checkpoint.
+    supersede_targets, stated_by) for every cognitive item in a checkpoint.
     Tolerant of shape drift: bare strings become text-only items; anything
     without usable text is skipped (an index row with no text matches
     nothing). importance/first_seen/item_id are None on pre-D-011 items;
-    scene is "" on items without one (#317). pinned is 0/1 — the #369
-    force-pinned standing-rule flag, carried so the #452 age gate can read it
-    without re-opening checkpoints (any truthy value counts; absent = 0).
-    supersede_targets is the item's `supersedes` link target strings (#234) —
+    scene is "" on items without one (#317). supersede_targets is the item's `supersedes` link target strings (#234) —
     usually empty."""
     for section, key, kind in schema.KIND_SOURCES:
         block = cp.get(section)
@@ -192,8 +191,7 @@ def _items(cp: dict):
             stated = str(item.get("stated_by") or "").strip() or None
             yield (kind, text, str(item.get("trust") or ""),
                    str(item.get("quote") or ""), str(item.get("scene") or ""),
-                   imp, fs, item_id, 1 if item.get("pinned") else 0, targets,
-                   stated)
+                   imp, fs, item_id, targets, stated)
 
 
 def _bucket_slugs() -> dict[str, str]:
@@ -458,7 +456,6 @@ def _init_schema(conn: sqlite3.Connection) -> None:
                 importance INTEGER,
                 first_seen TEXT,
                 item_id TEXT,
-                pinned INTEGER NOT NULL DEFAULT 0,
                 frontier INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX idx_items_identity ON items(item_id, project_slug);
@@ -1232,7 +1229,7 @@ def _build(conn: sqlite3.Connection, fingerprint: str) -> int:
             judge = judges[slug] = view.judge(slug, stamp=stamp,
                                               incomplete=incomplete)
         for (kind, text, _trust, quote, scene, importance, first_seen,
-             item_id, pinned, targets, stated_by) in _items(cp):
+             item_id, targets, stated_by) in _items(cp):
             visible = True
             if judge.index_closed:
                 # This bucket's own events ledger cannot be read, so its
@@ -1256,12 +1253,10 @@ def _build(conn: sqlite3.Connection, fingerprint: str) -> int:
                     "INSERT INTO items"
                     " (text, quote, scene, trust, kind, author, stated_by,"
                     "  project_slug,"
-                    "  session_id, created, importance, first_seen, item_id,"
-                    "  pinned)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "  session_id, created, importance, first_seen, item_id)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (text, quote, scene, _trust, kind, author, stated_by,
-                     slug, sid, recency, importance, first_seen, item_id,
-                     pinned),
+                     slug, sid, recency, importance, first_seen, item_id),
                 )
                 rowid = cur.lastrowid
                 conn.execute(
@@ -1880,8 +1875,7 @@ def suggest(prompt: str, project_dir=None, current_session=None,
     full weight, on the one surface nobody chose to read.
 
     Each returned row also carries `term_hits` (its own distinct-term match
-    count) and `pinned` (the #369 standing-rule flag) — inputs to the cli
-    age gate (#452), not rank inputs here. It also carries `item_id`, the
+    count) — an input to the cli age gate (#452), not a rank input here. It also carries `item_id`, the
     minted id the delivery telemetry (#989) persists with the row: without it
     a delivered row cannot be joined back to its ledger item, resolution or
     superseded chain from stored state.
@@ -1927,9 +1921,6 @@ def suggest(prompt: str, project_dir=None, current_session=None,
         # the auto-inject path, so a missing select re-asserts a claim this
         # install's own ledger contradicted, on the highest-leverage surface.
         " i.invalidated_by, i.cured_by,"
-        # pinned rides out for the #452 age gate (standing rules are
-        # age-independent); it is NOT a rank input here.
-        " i.pinned,"
         " i.scene AS _scene,"
         " -bm25(items_fts) AS match_score"
         " FROM items_fts JOIN items i ON i.id = items_fts.rowid"

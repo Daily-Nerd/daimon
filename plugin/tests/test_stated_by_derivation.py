@@ -54,9 +54,9 @@ def test_message_speakers_by_id_skips_messages_without_a_speaker():
     """A host with no speaker on its messages degrades to an empty map, the
     same mode signal_message_ids documents for hosts with no tool rows."""
     messages = [
-        {"id": "u1", "role": "user", "content": "a"},
+        {"id": "u1", "role": "user", "authored_by": "person", "content": "a"},
         {"id": "u2", "role": "user", "said_by": "  ", "content": "b"},
-        {"role": "user", "said_by": "ana", "content": "no id"},
+        {"role": "user", "authored_by": "person", "said_by": "ana", "content": "no id"},
     ]
     assert serializer.message_speakers_by_id(messages) == {}
 
@@ -180,6 +180,7 @@ def test_transcript_carries_a_host_speaker_through_normalization():
         {"type": "user", "uuid": "u1", "said_by": "ana",
          "message": {"role": "user", "content": "hello"}},
         {"type": "user", "uuid": "u2",
+         "origin": {"kind": "human"}, "promptSource": "typed",
          "message": {"role": "user", "content": "no speaker"}},
     ]
     msgs = transcript._from_jsonl("\n".join(json.dumps(r) for r in rows))
@@ -199,14 +200,14 @@ def test_transcript_carries_a_host_speaker_through_normalization():
 
 def _mixed_rows():
     return [
-        {"id": "u1", "role": "user", "content": "a"},
+        {"id": "u1", "role": "user", "authored_by": "person", "content": "a"},
         {"id": "a2", "role": "assistant", "content": "b"},
     ]
 
 
 def test_the_session_speaker_fills_user_rows_with_no_said_by():
     assert serializer.message_speakers_by_id(
-        [{"id": "u1", "role": "user", "content": "a"}],
+        [{"id": "u1", "role": "user", "authored_by": "person", "content": "a"}],
         session_speaker="ana") == {"u1": "ana"}
 
 
@@ -228,7 +229,7 @@ def test_non_user_rows_are_omitted_even_with_a_session_speaker():
         {"id": "a1", "role": "assistant", "content": "a"},
         {"id": "t2", "role": "tool", "content": "b"},
         {"id": "x3", "content": "no role at all"},
-        {"id": "u4", "role": "user", "content": "d"},
+        {"id": "u4", "role": "user", "authored_by": "person", "content": "d"},
     ]
     assert serializer.message_speakers_by_id(
         messages, session_speaker="ana") == {"u4": "ana"}
@@ -264,7 +265,7 @@ def test_a_non_string_session_speaker_is_ignored():
 
 def test_the_session_speaker_is_stripped():
     assert serializer.message_speakers_by_id(
-        [{"id": "u1", "role": "user", "content": "a"}],
+        [{"id": "u1", "role": "user", "authored_by": "person", "content": "a"}],
         session_speaker="  ana  ") == {"u1": "ana"}
 
 
@@ -288,8 +289,8 @@ def test_an_item_bound_to_one_user_message_is_attributed():
 
 def test_an_item_bound_to_two_user_messages_is_attributed():
     """Unanimity holds trivially: one session, one declared speaker."""
-    messages = [{"id": "u1", "role": "user", "content": "a"},
-                {"id": "u2", "role": "user", "content": "b"}]
+    messages = [{"id": "u1", "role": "user", "authored_by": "person", "content": "a"},
+                {"id": "u2", "role": "user", "authored_by": "person", "content": "b"}]
     cp = _bound("u1", "u2")
     serializer.derive_stated_by(cp, _fallback_map(messages))
     assert _item(cp)["stated_by"] == "ana"
@@ -320,6 +321,7 @@ def _messages_with_ids(n=20):
     for i in range(n):
         role = "user" if i % 2 == 0 else "assistant"
         out.append({"id": f"{role[0]}{i + 1}", "role": role,
+                    "authored_by": "person" if role == "user" else "host",
                     "content": f"line {i} from {role}"})
     return out
 

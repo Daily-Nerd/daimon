@@ -318,7 +318,7 @@ def test_verify_quotes_does_not_stamp_last_verified_for_inferred_items():
 # ---- #358: id-scoped verification with whole-transcript fallback ----
 
 _ID_MSGS = [
-    {"role": "user", "content": "we adopt the D-007 prompt", "id": "u-1"},
+    {"role": "user", "authored_by": "person", "content": "we adopt the D-007 prompt", "id": "u-1"},
     {"role": "assistant", "content": "understood, cache stays keyed", "id": "a-2"},
 ]
 
@@ -391,7 +391,7 @@ def test_verify_quotes_unresolvable_id_falls_back_and_keeps_ids():
 # execute an innocent signal pointer for the quote-id's crime.
 
 _SIG_MSGS = [
-    {"role": "user", "content": "we adopt the D-007 prompt", "id": "u-1"},
+    {"role": "user", "authored_by": "person", "content": "we adopt the D-007 prompt", "id": "u-1"},
     {"role": "assistant", "content": "understood, cache stays keyed", "id": "a-2"},
     {"role": "tool", "content": "exit code 0", "id": "t-3", "tool_result": True},
 ]
@@ -617,7 +617,7 @@ def test_secret_bearing_quote_verifies_before_redaction(
     # verbatim — then write_checkpoint redacts the stored quote, verdict intact.
     secret = "sk_live_abcdefgh12345678"
     messages = [
-        {"role": "user", "content": f"set the gateway key to {secret} now please"},
+        {"role": "user", "authored_by": "person", "content": f"set the gateway key to {secret} now please"},
         {"role": "assistant", "content": "done, wired the key into the client"},
     ] * 3
     chat = fake_chat_factory(json.dumps({
@@ -1666,7 +1666,7 @@ def test_daimon_tool_row_does_not_shift_marker_numbering():
     genuine = "let us cut the release once the write guard lands"
     msgs = _msgs(("user", "where were we?", "u-1"))
     msgs.append(_daimon_tool_row(f"[me] [verbatim] [decision] {_ECHOED}", "t-2"))
-    msgs.append({"role": "user", "content": genuine, "id": "u-3"})
+    msgs.append({"role": "user", "authored_by": "person", "content": genuine, "id": "u-3"})
     cp = _decision(text="cut the release", quote=genuine,
                    source_message_ids=["u-3"])
     n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
@@ -1785,7 +1785,7 @@ def test_audit_quotes_does_not_verify_an_echoed_quote(
 
 def test_verify_agent_evidence_hit_returns_role_of_the_carrying_message():
     msgs = [
-        {"role": "user", "content": "can you check PR #6?"},
+        {"role": "user", "authored_by": "person", "content": "can you check PR #6?"},
         {"role": "assistant", "content": "the user merged PR #6 from the GitHub UI"},
     ]
     found, role = serializer.verify_agent_evidence(
@@ -1795,7 +1795,7 @@ def test_verify_agent_evidence_hit_returns_role_of_the_carrying_message():
 
 
 def test_verify_agent_evidence_miss_returns_false_and_unknown():
-    msgs = [{"role": "user", "content": "totally unrelated content"}]
+    msgs = [{"role": "user", "authored_by": "person", "content": "totally unrelated content"}]
     found, role = serializer.verify_agent_evidence(
         "this exact sentence is nowhere in the transcript at all", msgs)
     assert found is False
@@ -1805,7 +1805,7 @@ def test_verify_agent_evidence_miss_returns_false_and_unknown():
 def test_verify_agent_evidence_reuses_tier_f_normalization():
     # Same hyphen/space fold quote_matches already proves (#208) — the
     # evidence quote meets the identical bar, not a second weaker matcher.
-    msgs = [{"role": "user", "content": "retry windows are 3–5 seconds — measured on the gateway"}]
+    msgs = [{"role": "user", "authored_by": "person", "content": "retry windows are 3–5 seconds — measured on the gateway"}]
     found, role = serializer.verify_agent_evidence(
         "retry windows are 3-5 seconds - measured on the gateway", msgs)
     assert found is True
@@ -1813,7 +1813,7 @@ def test_verify_agent_evidence_reuses_tier_f_normalization():
 
 
 def test_verify_agent_evidence_blank_or_nonstring_is_false():
-    msgs = [{"role": "user", "content": "some real content here"}]
+    msgs = [{"role": "user", "authored_by": "person", "content": "some real content here"}]
     assert serializer.verify_agent_evidence("", msgs) == (False, "unknown")
     assert serializer.verify_agent_evidence("   ", msgs) == (False, "unknown")
     assert serializer.verify_agent_evidence(None, msgs) == (False, "unknown")
@@ -1833,7 +1833,7 @@ def test_verify_agent_evidence_role_unknown_when_message_role_missing():
 def test_verify_agent_evidence_strips_daimon_own_injected_output():
     # #440: a quote that only appears inside daimon's OWN injected recall/
     # briefing span is an echo, not a witness — must not verify.
-    msgs = [{"role": "user", "content": f"{_RECALL}\nwhat did we settle on?"}]
+    msgs = [{"role": "user", "authored_by": "person", "content": f"{_RECALL}\nwhat did we settle on?"}]
     found, role = serializer.verify_agent_evidence(_ECHOED, msgs)
     assert found is False
     assert role == "unknown"
@@ -1845,7 +1845,7 @@ def test_verify_agent_evidence_skips_non_dict_messages_in_role_scan():
     # caller-precomputed haystack: without one, stripped_transcript raises
     # on the non-dict row first (serialize_strict's contract), so the loop's
     # own guard exists precisely for the precomputed-haystack path.
-    good = {"role": "user", "content": "we froze the pin"}
+    good = {"role": "user", "authored_by": "person", "content": "we froze the pin"}
     haystack = serializer.stripped_transcript([good])
     found, role = serializer.verify_agent_evidence(
         "we froze the pin", ["not a dict", good], haystack=haystack)
@@ -1860,7 +1860,7 @@ def test_verify_agent_evidence_haystack_hit_without_single_message_is_unknown():
     # honest "unknown" rather than a guessed attribution.
     found, role = serializer.verify_agent_evidence(
         "the whole quote lives only in the joined haystack",
-        [{"role": "user", "content": "alpha half"}],
+        [{"role": "user", "authored_by": "person", "content": "alpha half"}],
         haystack="the whole quote lives only in the joined haystack")
     assert found is True
     assert role == "unknown"

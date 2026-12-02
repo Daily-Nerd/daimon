@@ -40,6 +40,31 @@ los hosts tienen uno.
 | Gemini CLI | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND`. |
 | Windsurf (Cascade) | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND`. |
 
+## Quién escribió un mensaje
+
+Una fila con rol de usuario en un transcript es solo una posición. Los hosts
+también escriben cuerpos de skills, salida de hooks, avisos de tareas y
+mensajes de otras sesiones en filas de usuario, así que el cargador registra
+una sola vez quién produjo cada mensaje admitido, como `authored_by`:
+`person`, `host` o `unknown`. La atribución de citas, `daimon stats` (la línea
+de roles de citas cuenta "solo usuario" únicamente para palabras de una
+persona), las etiquetas de enmiendas, el hablante de la sesión y el límite de
+contexto de herramientas leen ese campo y nunca el rol. Cuando un host no da
+señal el valor es `unknown`, que nunca se trata como una persona.
+
+| Host | Un mensaje de una persona es | Sin señal |
+|---|---|---|
+| Claude Code | `origin.kind` human con un `promptSource` typed, queued o suggestion_accepted | `unknown` (filas de comandos slash y de shell, mensajes de otras sesiones) |
+| Kimi Code | `origin.kind` user | `unknown` |
+| Codex | un mensaje de usuario que lleva `client_id` | `unknown` (una correlación, no un contrato documentado) |
+| Windsurf (Cascade) | la línea `user_input` | no aplica |
+| Hermes | sin señal | `unknown` |
+| Gemini CLI, Cursor | no soportado: no hay adaptador de transcript | no aplica |
+
+Los blobs de petición (filas `api-request-blob`, que reproducen una petición
+completa al modelo) nunca se leen como mensajes, sea cual sea el rol que
+lleven.
+
 ## Qué lleva todo briefing
 
 Por la vía que llegue, un briefing lleva lo mismo alrededor del cuerpo: el

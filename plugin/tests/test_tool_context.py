@@ -1,6 +1,7 @@
 import json
 
 from daimon_briefing import provenance, serializer, tool_context, transcript
+from tests.conftest import bare
 
 
 def _receipt(source_id="a-source"):
@@ -30,14 +31,18 @@ def _item(source_id="a-source"):
 def test_detailed_loader_keeps_messages_and_records_claude_rows(tmp_path):
     path = tmp_path / "S1.jsonl"
     rows = [
-        {"type": "user", "uuid": "u1", "message": {"role": "user", "content": "prompt"}},
+        # #1458: the boundary is a row the host says a person typed, so the
+        # row carries the origin a real typed prompt carries.
+        {"type": "user", "uuid": "u1", "origin": {"kind": "human"},
+         "promptSource": "typed",
+         "message": {"role": "user", "content": "prompt"}},
         {"type": "assistant", "uuid": "a1", "message": {"role": "assistant", "content": "answer"}},
     ]
     path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
 
     detailed = transcript.from_file_detailed(path)
 
-    assert detailed["messages"] == [
+    assert bare(detailed["messages"]) == [
         {"role": "user", "content": "prompt", "id": "u1"},
         {"role": "assistant", "content": "answer", "id": "a1"},
     ]

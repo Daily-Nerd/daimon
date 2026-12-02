@@ -4,6 +4,7 @@ when, and only when, the host declared the delimiter out of band."""
 import json
 
 from daimon_briefing import config, ledger, serializer, transcript
+from tests.conftest import bare
 
 D = ""
 
@@ -17,7 +18,7 @@ def test_speaker_line_is_prose_when_no_delimiter_is_declared(monkeypatch):
     monkeypatch.delenv("DAIMON_SPEAKER_LINE", raising=False)
     text = _row("user", f'{D}from=123 name="Ana Lee" tier=member{D}\nhello there')
     msgs = transcript._from_jsonl(text)
-    assert msgs == [{"role": "user", "content":
+    assert bare(msgs) == [{"role": "user", "content":
                      f'{D}from=123 name="Ana Lee" tier=member{D}\nhello there',
                      "id": "u1"}]
 
@@ -26,7 +27,7 @@ def test_speaker_line_fills_said_by_and_is_cut_from_content(monkeypatch):
     monkeypatch.setenv("DAIMON_SPEAKER_LINE", D)
     text = _row("user", f'{D}from=123 name="Ana Lee" tier=member{D}\nhello there')
     msgs = transcript._from_jsonl(text)
-    assert msgs == [{"role": "user", "content": "hello there", "id": "u1",
+    assert bare(msgs) == [{"role": "user", "content": "hello there", "id": "u1",
                      "said_by": "Ana Lee (123)", "speaker_line": True}]
 
 

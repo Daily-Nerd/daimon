@@ -1440,8 +1440,10 @@ def test_suggest_rows_carry_term_hits(tmp_checkpoint_dir, monkeypatch):
     assert out[0]["term_hits"] == 3
 
 
-def test_rebuild_indexes_pinned_flag_and_suggest_returns_it(
+def test_rebuild_no_longer_indexes_a_pinned_flag(
         tmp_checkpoint_dir, monkeypatch):
+    # #1458: `pinned` is not read by anything any more, so the index neither
+    # carries the column nor hands it out. A pin on an old checkpoint is data.
     store.write_checkpoint(
         "S-old", _cp(
             "S-old",
@@ -1458,33 +1460,39 @@ def test_rebuild_indexes_pinned_flag_and_suggest_returns_it(
     recall.rebuild()
     conn = sqlite3.connect(str(config.recall_db()))
     try:
-        by_text = dict(conn.execute("SELECT text, pinned FROM items").fetchall())
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(items)")]
     finally:
         conn.close()
-    assert by_text["ocelot cache flushes forbidden in prod"] == 1
-    assert by_text["ocelot cache warmup adopted for staging"] == 0
+    assert "pinned" not in columns
     out = recall.suggest("ocelot cache flushes prod",
                          project_dir="/repo/x", current_session="S-now")
-    assert out and out[0]["pinned"] == 1
+    assert out and "pinned" not in out[0]
 
 
-def test_pre_452_schema_db_rebuilds_instead_of_erroring(
+def test_a_pre_1458_index_still_carrying_pinned_is_rebuilt(
         tmp_checkpoint_dir, monkeypatch):
-    # An existing v4 db has no `pinned` column — suggest's SELECT would
-    # OperationalError on it. The schema bump must funnel that into the
-    # standard silent rebuild, never a swallowed-empty answer.
+    # An index written before v11 has the `pinned` column. The version bump
+    # must funnel it into the standard silent rebuild, never a swallowed-empty
+    # answer, and the rebuilt table must no longer have the column.
     _seed_history()
     recall.rebuild()
     conn = sqlite3.connect(str(config.recall_db()))
     try:
-        conn.execute("ALTER TABLE items DROP COLUMN pinned")
-        conn.execute("UPDATE meta SET value='4' WHERE key='schema_version'")
+        conn.execute("ALTER TABLE items ADD COLUMN pinned INTEGER NOT NULL "
+                     "DEFAULT 0")
+        conn.execute("UPDATE meta SET value='10' WHERE key='schema_version'")
         conn.commit()
     finally:
         conn.close()
     out = recall.suggest("debugging the litellm gateway cache pinning again",
                          project_dir="/repo/x", current_session="S-now")
     assert out and out[0]["session_id"] == "S-old"
+    conn = sqlite3.connect(str(config.recall_db()))
+    try:
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(items)")]
+    finally:
+        conn.close()
+    assert "pinned" not in columns
 
 
 def test_unattributed_sessions_never_supersede_each_other(tmp_checkpoint_dir, monkeypatch):

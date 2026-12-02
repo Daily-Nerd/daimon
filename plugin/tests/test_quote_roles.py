@@ -25,13 +25,15 @@ import json
 import pytest
 
 from daimon_briefing import field_table, provenance, serializer, transcript
+from tests.conftest import bare
 
 _HASH = "a" * 64
 
 # The Claude Code session shape: user and assistant rows carry a uuid, and a
 # tool result is a user-typed row whose only payload is tool_result blocks.
 _CLAUDE_ROWS = [
-    {"type": "user", "uuid": "u-1",
+    {"type": "user", "uuid": "u-1", "origin": {"kind": "human"},
+     "promptSource": "typed",
      "message": {"role": "user", "content": "the alpha premise stands firm"}},
     {"type": "assistant", "uuid": "a-2",
      "message": {"role": "assistant", "content": [
@@ -56,6 +58,7 @@ def claude_messages(tmp_path):
     # row flagged, so a quote of it can never be bound by id (#359).
     assert [m["id"] for m in messages] == ["u-1", "a-2", "t-3", "a-4"]
     assert messages[2] == {"role": "tool", "id": "t-3", "tool_result": True,
+                           "authored_by": "host",
                            "content": "exit status zero and the build is green"}
     return messages
 
@@ -187,18 +190,19 @@ def test_a_quote_stitched_from_assistant_and_tool_names_both_by_scan(
     assert item["trust"] == "inferred"
 
 
-def test_a_plain_text_file_quote_names_the_user_role(tmp_path):
+def test_a_plain_text_file_quote_names_the_unknown_channel(tmp_path):
     """`daimon serialize <file>`: a plain-text file is one id-less user-role
-    message, so its quotes can only verify by scan, and the scan names the
-    one channel there is."""
+    message, so its quotes can only verify by scan. #1458: a file records no
+    origin, so the one channel there is reads `unknown`, never `user` (a
+    person's words); this test used to pin the role-as-authorship guess."""
     p = tmp_path / "notes.txt"
     p.write_text("the alpha premise stands firm, and that is the whole plan\n",
                  encoding="utf-8")
     messages = transcript.from_file(p)
-    assert messages == [{"role": "user", "content": p.read_text().strip()}]
+    assert bare(messages) == [{"role": "user", "content": p.read_text().strip()}]
     item = _verify("the alpha premise stands firm", messages)
     assert item["quote_provenance"]["binding"] == {
-        "mode": "transcript-scan", "message_ids": [], "roles": ["user"]}
+        "mode": "transcript-scan", "message_ids": [], "roles": ["unknown"]}
 
 
 def test_a_markdown_file_quote_names_the_channel_that_said_it(tmp_path):
@@ -214,8 +218,9 @@ def test_a_markdown_file_quote_names_the_channel_that_said_it(tmp_path):
         "assistant"]
     stitched = _verify("alpha premise stands ... omega conclusion follows",
                        messages)
+    # #1458: a markdown "user:" turn records no origin, so it is `unknown`.
     assert stitched["quote_provenance"]["binding"]["roles"] == [
-        "assistant", "user"]
+        "assistant", "unknown"]
     assert stitched["trust"] == "inferred"
 
 
@@ -228,7 +233,8 @@ def test_a_sentence_both_channels_said_names_both(tmp_path):
                  "assistant: ship the pin freeze today, understood\n",
                  encoding="utf-8")
     item = _verify("ship the pin freeze today", transcript.from_file(p))
-    assert item["quote_provenance"]["binding"]["roles"] == ["assistant", "user"]
+    assert item["quote_provenance"]["binding"]["roles"] == [
+        "assistant", "unknown"]  # #1458: markdown user turns are unknown
 
 
 def test_a_quote_stitched_across_turns_of_one_channel_names_that_channel(
@@ -317,7 +323,7 @@ def test_one_message_holding_the_whole_quote_wins_over_a_channel_join(
         tmp_path):
     """Narrowest first. The user said the whole quote in one message; the
     assistant said it in two turns whose join also holds every fragment.
-    Step 1 answers and step 2 is never asked, so the roles name the user
+    Step 1 answers and step 2 is never asked, so the roles name the one
     channel alone, not both."""
     p = tmp_path / "chat.md"
     p.write_text("user: the alpha premise stands firm\n"
@@ -334,7 +340,7 @@ def test_one_message_holding_the_whole_quote_wins_over_a_channel_join(
          for i, m in enumerate(messages)])
     assert serializer._fragments_in_order(fragments, role_joins["assistant"])
     item = _verify(quote, messages)
-    assert item["quote_provenance"]["binding"]["roles"] == ["user"]
+    assert item["quote_provenance"]["binding"]["roles"] == ["unknown"]  # #1458: a markdown user turn is unknown
 
 
 def test_scan_roles_is_none_when_attribution_is_impossible():

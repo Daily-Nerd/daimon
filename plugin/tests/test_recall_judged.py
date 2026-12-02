@@ -150,7 +150,7 @@ def test_an_old_index_holding_a_quarantined_row_is_replaced(
     hits = recall.search(HOT, project_dir=project)
     assert [h["text"] for h in hits] == [VISIBLE]
     assert b"quokkasentinel" not in db.read_bytes()
-    assert _meta()["schema_version"] == recall._SCHEMA_VERSION == "10"
+    assert _meta()["schema_version"] == recall._SCHEMA_VERSION == "11"
 
 
 def test_secure_delete_is_on_for_the_build(tmp_checkpoint_dir, monkeypatch):

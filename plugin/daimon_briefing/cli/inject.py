@@ -288,10 +288,10 @@ def age_gate_blocks(m, now: float, age_days=_UNSET) -> bool:
 
     Questions are not banned — a stale question matching _STALE_MIN_HITS
     distinct terms still injects, like any other stale row. It just stops being
-    waved through on age alone. Pinned survives untouched: a standing rule is
-    age-independent by construction and is a small, curated set — though note
-    the pinned branch fires zero times on the replay corpus, so it rests on
-    #452's original observation, not on anything #491 measured.
+    waved through on age alone. #1458 removed the pinned half too: the auto-pin
+    backstop that minted the flag is deleted, so a pin still on disk from an
+    earlier session is gated like any other stale, weak row (the branch had
+    fired zero times on the replay corpus).
 
     Cost, recorded because the instrument cannot see it: this is purely
     subtractive at the prompt level. 38 of 189 prompts that previously carried
@@ -301,8 +301,6 @@ def age_gate_blocks(m, now: float, age_days=_UNSET) -> bool:
     if age_days is _UNSET:
         age_days = _row_age_days(m, now)
     if age_days is None or age_days <= _AGE_GATE_DAYS:
-        return False
-    if m.get("pinned"):
         return False
     hits = m.get("term_hits")
     # isinstance, not `or 0`: a row with no term_hits offers no match-strength

@@ -47,7 +47,7 @@ def built(tmp_checkpoint_dir):
 
 
 def test_the_schema_version_is_owned_by_the_leaf_and_recall_uses_it():
-    assert recall._SCHEMA_VERSION == index_locate.SCHEMA_VERSION == "10"
+    assert recall._SCHEMA_VERSION == index_locate.SCHEMA_VERSION == "11"
 
 
 def test_locate_returns_the_rows_of_the_slug_newest_first(built):

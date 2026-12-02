@@ -2,6 +2,7 @@ import json as _json
 from pathlib import Path
 
 from daimon_briefing import transcript
+from tests.conftest import bare
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -59,7 +60,7 @@ def test_from_file_claude_jsonl_parses_user_and_assistant(tmp_path):
         {"type": "system", "content": "hook output noise"},
     ])
     msgs = transcript.from_file(p)
-    assert msgs == [
+    assert bare(msgs) == [
         {"role": "user", "content": "where did we leave off?"},
         {"role": "assistant", "content": "PR #10 merged."},
         {"role": "user", "content": "build the SessionEnd hook"},
@@ -80,7 +81,7 @@ def test_from_file_claude_jsonl_skips_sidechain_meta_and_bad_lines(tmp_path):
     ]
     p.write_text("\n".join(lines) + "\n", encoding="utf-8")
     msgs = transcript.from_file(p)
-    assert msgs == [{"role": "user", "content": "real question"}]
+    assert bare(msgs) == [{"role": "user", "content": "real question"}]
 
 
 def test_from_file_claude_jsonl_no_conversation_returns_empty(tmp_path):
@@ -106,7 +107,7 @@ def test_from_file_generic_jsonl_parses_codex_like_shapes(tmp_path):
 
     msgs = transcript.from_file(p)
 
-    assert msgs == [
+    assert bare(msgs) == [
         {"role": "user", "content": "please fix the hook"},
         {"role": "assistant", "content": "I changed the Stop adapter."},
         {"role": "user", "content": "ship it"},
@@ -140,7 +141,7 @@ def test_from_file_parses_current_codex_event_stream_without_duplicates(tmp_path
 
     msgs = transcript.from_file(p)
 
-    assert msgs == [
+    assert bare(msgs) == [
         {"role": "user", "content": "does capture work?"},
         {"role": "assistant", "content": "I will verify it."},
     ]
@@ -213,7 +214,7 @@ def test_from_file_parses_codex_0147_item_completed_stream(tmp_path):
 
     msgs = transcript.from_file(p)
 
-    assert msgs == [
+    assert bare(msgs) == [
         {"role": "user", "content": "Where did we leave off?"},
         {"role": "assistant", "content": "Let me verify the repo."},
         {"role": "assistant", "content": "Branch is clean."},
@@ -239,7 +240,7 @@ def test_from_file_windsurf_cascade_jsonl_parses_user_and_assistant(tmp_path):
          "planner_response": {"response": "falló a mitad, pero esto salió"}},
     ])
     msgs = transcript.from_file(p)
-    assert msgs == [
+    assert bare(msgs) == [
         {"role": "user", "content": "arreglá el bug de auth"},
         {"role": "assistant", "content": "Ya lo arreglé."},
         {"role": "user", "content": "seguí, dale"},
@@ -262,7 +263,7 @@ def test_from_file_windsurf_cascade_tolerates_schema_widened_rows(tmp_path):
          "planner_response": {"response": "hola, ¿qué hacemos?"}},
     ])
     msgs = transcript.from_file(p)
-    assert msgs == [
+    assert bare(msgs) == [
         {"role": "user", "content": "hola"},
         {"role": "assistant", "content": "hola, ¿qué hacemos?"},
     ]
@@ -291,7 +292,7 @@ def test_from_file_claude_jsonl_binds_message_uuid_as_id(tmp_path):
          "message": {"role": "assistant", "content": [
              {"type": "text", "text": "PR #10 merged."}]}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "user", "content": "where did we leave off?", "id": "aaa-111"},
         {"role": "assistant", "content": "PR #10 merged.", "id": "bbb-222"},
     ]
@@ -353,7 +354,7 @@ def test_from_file_rows_without_usable_uuid_get_no_id_key(tmp_path):
          "message": {"role": "user", "content": "blank uuid row"}},
         {"type": "user", "message": {"role": "user", "content": "no uuid row"}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "user", "content": "malformed uuid row"},
         {"role": "user", "content": "blank uuid row"},
         {"role": "user", "content": "no uuid row"},
@@ -379,7 +380,7 @@ def test_from_file_claude_jsonl_surfaces_tool_result_rows(tmp_path):
              {"type": "tool_result", "content": "42 passed in 1.2s"}]},
          "toolUseResult": {"stdout": "42 passed in 1.2s", "stderr": ""}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "user", "content": "run the tests", "id": "u-1"},
         {"role": "assistant", "content": "running the suite", "id": "a-2"},
         {"role": "tool", "content": "42 passed in 1.2s", "id": "t-3",
@@ -398,7 +399,7 @@ def test_from_file_tool_result_error_rows_carry_the_error_flag(tmp_path):
              {"type": "tool_result", "is_error": True,
               "content": "Exit code 1\nfatal: deploy failed"}]}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "user", "content": "deploy it", "id": "u-1"},
         {"role": "tool", "content": "Exit code 1\nfatal: deploy failed",
          "id": "t-2", "tool_result": True, "tool_error": True},
@@ -421,7 +422,7 @@ def test_from_file_flags_tool_results_of_daimon_invocations(tmp_path):
              {"type": "tool_result", "tool_use_id": "TU-1",
               "content": "[me] [verbatim] [decision] freeze the pin (S-1, 3d ago)"}]}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "tool",
          "content": "[me] [verbatim] [decision] freeze the pin (S-1, 3d ago)",
          "id": "t-2", "tool_result": True, "daimon_output": True},
@@ -441,7 +442,7 @@ def test_from_file_does_not_flag_ordinary_tool_results(tmp_path):
              {"type": "tool_result", "tool_use_id": "TU-1",
               "content": "12: daimon recall wiring"}]}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "tool", "content": "12: daimon recall wiring", "id": "t-2",
          "tool_result": True},
     ]
@@ -493,7 +494,7 @@ def test_from_file_tool_result_rows_without_uuid_stay_dropped(tmp_path):
         {"type": "user", "message": {"role": "user", "content": [
             {"type": "tool_result", "content": "198191d some output"}]}},
     ])
-    assert transcript.from_file(p) == [{"role": "user", "content": "hi"}]
+    assert bare(transcript.from_file(p)) == [{"role": "user", "content": "hi"}]
 
 
 def test_from_file_tool_result_flattens_block_lists_and_truncates(tmp_path):
@@ -524,7 +525,7 @@ def test_from_file_tool_result_empty_output_gets_placeholder(tmp_path):
          "message": {"role": "user", "content": [
              {"type": "tool_result", "content": ""}]}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "tool", "content": "(no output)", "id": "t-1",
          "tool_result": True},
     ]
@@ -540,7 +541,7 @@ def test_from_file_mixed_text_and_tool_result_row_keeps_text_only(tmp_path):
              {"type": "tool_result", "content": "198191d output"},
              {"type": "text", "text": "build the SessionEnd hook"}]}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "user", "content": "build the SessionEnd hook", "id": "u-1"},
     ]
 
@@ -560,7 +561,7 @@ def test_from_file_uuid_rows_without_tool_results_stay_dropped(tmp_path):
          "message": {"role": "user", "content": [
              {"type": "image", "source": {"type": "base64", "data": "AAAA"}}]}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "user", "content": "real question", "id": "u-1"},
     ]
 
@@ -574,7 +575,7 @@ def test_from_file_tool_result_row_skips_non_tool_blocks(tmp_path):
              {"type": "image", "source": {"type": "base64", "data": "AAAA"}},
              {"type": "tool_result", "content": "deploy ok - exit code 0"}]}},
     ])
-    assert transcript.from_file(p) == [
+    assert bare(transcript.from_file(p)) == [
         {"role": "tool", "content": "deploy ok - exit code 0", "id": "t-1",
          "tool_result": True},
     ]
@@ -595,7 +596,7 @@ def test_from_session_uses_db_when_available(monkeypatch):
 
     monkeypatch.setattr(transcript, "_load_session_db", lambda: FakeDB())
     msgs = transcript.from_session("S-X")
-    assert msgs == [{"role": "user", "content": "hi"}]
+    assert bare(msgs) == [{"role": "user", "content": "hi"}]
 
 
 # ---- last_timestamp: session-end stamp for heal/serialize routing (#123) ----

@@ -1,0 +1,11 @@
+{"type": "metadata", "protocol_version": "1.0", "created_at": 1788971099794}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "user", "content": [{"type": "text", "text": "SYNTH kimi row origin user"}], "toolCalls": [], "origin": {"kind": "user"}}, "time": 1788971099795}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "user", "content": [{"type": "text", "text": "SYNTH kimi row origin hook_result"}], "toolCalls": [], "origin": {"kind": "hook_result"}}, "time": 1788971099796}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "user", "content": [{"type": "text", "text": "SYNTH kimi row origin system_trigger"}], "toolCalls": [], "origin": {"kind": "system_trigger"}}, "time": 1788971099797}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "user", "content": [{"type": "text", "text": "SYNTH kimi row origin task"}], "toolCalls": [], "origin": {"kind": "task"}}, "time": 1788971099798}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "user", "content": [{"type": "text", "text": "SYNTH kimi row origin skill_activation"}], "toolCalls": [], "origin": {"kind": "skill_activation"}}, "time": 1788971099799}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "user", "content": [{"type": "text", "text": "SYNTH kimi row origin shell_command"}], "toolCalls": [], "origin": {"kind": "shell_command"}}, "time": 1788971099800}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "user", "content": [{"type": "text", "text": "SYNTH kimi row origin injection"}], "toolCalls": [], "origin": {"kind": "injection"}}, "time": 1788971099801}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "user", "content": [{"type": "text", "text": "SYNTH kimi row with no origin"}], "toolCalls": []}, "time": 1788971099804}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "user", "content": [{"type": "text", "text": "SYNTH kimi typed prompt\n<hook_result>SYNTH inline hook part</hook_result>"}], "toolCalls": [], "origin": {"kind": "user"}}, "time": 1788971099805}
+{"type": "context.append_message", "agentId": "main", "message": {"role": "assistant", "content": [{"type": "text", "text": "SYNTH kimi answer"}], "toolCalls": []}, "time": 1788971099806}
