@@ -25,6 +25,7 @@ import json
 import pytest
 
 from daimon_briefing import field_table, provenance, serializer, transcript
+from tests.conftest import bare
 
 _HASH = "a" * 64
 
@@ -56,6 +57,7 @@ def claude_messages(tmp_path):
     # row flagged, so a quote of it can never be bound by id (#359).
     assert [m["id"] for m in messages] == ["u-1", "a-2", "t-3", "a-4"]
     assert messages[2] == {"role": "tool", "id": "t-3", "tool_result": True,
+                           "authored_by": "host",
                            "content": "exit status zero and the build is green"}
     return messages
 
@@ -195,7 +197,7 @@ def test_a_plain_text_file_quote_names_the_user_role(tmp_path):
     p.write_text("the alpha premise stands firm, and that is the whole plan\n",
                  encoding="utf-8")
     messages = transcript.from_file(p)
-    assert messages == [{"role": "user", "content": p.read_text().strip()}]
+    assert bare(messages) == [{"role": "user", "content": p.read_text().strip()}]
     item = _verify("the alpha premise stands firm", messages)
     assert item["quote_provenance"]["binding"] == {
         "mode": "transcript-scan", "message_ids": [], "roles": ["user"]}

@@ -35,6 +35,111 @@ from typing import Mapping, NamedTuple
 
 from . import config
 
+# ---- #1458: who wrote a message, decided once, here ----
+#
+# Every admitted message carries `authored_by`, set by the host adapter that
+# loads it and read by every consumer. Nothing downstream infers authorship
+# from `role`: a user-role row is only the transcript position, and hosts
+# write skill bodies, hook output, task notifications and teammate messages
+# into user-role rows.
+#
+#   person   the host's own record says a person produced it (typed, queued,
+#            accepted suggestion, ...)
+#   host     the harness, a tool or the model produced it: injected context,
+#            task notices, tool results, assistant turns. "host" means "not
+#            the person", never "a specific component"
+#   unknown  the host records no signal for this row. Consumers treat it as
+#            not-person and fall back to shape-based stripping (#440)
+PERSON = "person"
+HOST = "host"
+UNKNOWN = "unknown"
+AUTHORED_BY = (PERSON, HOST, UNKNOWN)
+
+# The explicit capability row per host (host parity: every host or none, with
+# an unsupported row where a host cannot say). A new adapter adds its row here.
+HOST_AUTHORSHIP = MappingProxyType({
+    "claude-code": ("origin.kind human with promptSource typed, queued or "
+                    "suggestion_accepted is person; any other origin kind, "
+                    "or promptSource sdk or system, is host; no origin is "
+                    "unknown"),
+    "kimi": ("origin.kind user is person; injection, hook_result, "
+             "system_trigger, task, skill_activation and shell_command are "
+             "host; no origin is unknown"),
+    "codex": ("a UserMessage item with a client_id is person; without one "
+              "it is unknown (correlation, not documented)"),
+    "windsurf": "the user_input line is person (built from the prompt payload)",
+    "hermes": "unknown: SessionDB records no origin",
+    "gemini": "unsupported: no transcript adapter, no authorship signal",
+    "cursor": "unsupported: no transcript adapter, no authorship signal",
+})
+
+
+def make_message(role: str, content, authored_by: str, **extra) -> dict:
+    """The one constructor of an admitted message. `authored_by` is required
+    and checked here, so a loader cannot forget it and a typo cannot slip a
+    fourth value into the store: the shape is enforced where it is built."""
+    if authored_by not in AUTHORED_BY:
+        raise ValueError(f"authored_by must be one of {AUTHORED_BY}, "
+                         f"got {authored_by!r}")
+    return {"role": role, "content": content, "authored_by": authored_by,
+            **extra}
+
+
+def authored_by_of(message) -> str:
+    """The recorded authorship of a message, `unknown` for anything that
+    does not carry a valid value (a dict built outside the loaders)."""
+    if isinstance(message, dict):
+        value = message.get("authored_by")
+        if value in AUTHORED_BY:
+            return value
+    return UNKNOWN
+
+
+def no_signal_authorship(role: object) -> str:
+    """Authorship for a host that records no origin at all (markdown, plain
+    text, Hermes): a user-role turn is `unknown`, and everything else is
+    `host` because only a user-role turn can be the person's."""
+    return UNKNOWN if role == "user" else HOST
+
+
+_CLAUDE_PERSON_SOURCES = frozenset({"typed", "queued", "suggestion_accepted"})
+_CLAUDE_HOST_SOURCES = frozenset({"sdk", "system"})
+_KIMI_HOST_ORIGINS = frozenset({"hook_result", "system_trigger", "task",
+                                "skill_activation", "shell_command",
+                                "injection"})
+
+
+def claude_authored_by(obj: dict, role: str) -> str:
+    """Authorship of one Claude Code row, from the row's own `origin` and
+    `promptSource`. The origin object also holds repo metadata on some rows
+    (`host`, `remote`), so only `origin.kind` is read."""
+    if role != "user":
+        return HOST
+    if obj.get("isMeta"):
+        return HOST
+    origin = obj.get("origin")
+    kind = origin.get("kind") if isinstance(origin, dict) else None
+    source = obj.get("promptSource")
+    if source in _CLAUDE_HOST_SOURCES:
+        return HOST
+    if kind == "human":
+        return PERSON if source in _CLAUDE_PERSON_SOURCES else UNKNOWN
+    if isinstance(kind, str) and kind:
+        return HOST
+    return UNKNOWN
+
+
+def kimi_authored_by(role: str, origin) -> str:
+    """Authorship of one Kimi message from its `origin.kind`."""
+    if role != "user":
+        return HOST
+    kind = origin.get("kind") if isinstance(origin, dict) else None
+    if kind == "user":
+        return PERSON
+    if kind in _KIMI_HOST_ORIGINS:
+        return HOST
+    return UNKNOWN
+
 
 def _load_session_db():
     """Return a SessionDB instance, or None if hermes is not importable.
@@ -76,7 +181,11 @@ def from_session_detailed(session_id: str) -> SessionRead:
         return SessionRead([], "failed")
     if not msgs:
         return SessionRead([], "empty")
-    return SessionRead(msgs, "ok")
+    # #1458: SessionDB records no origin, so a user turn is `unknown`. The
+    # content stays RAW (scar 0007: block arrays are flattened by consumers).
+    return SessionRead(
+        [dict(m, authored_by=no_signal_authorship(m.get("role")))
+         if isinstance(m, dict) else m for m in msgs], "ok")
 
 
 def from_session(session_id: str) -> list[dict]:
@@ -420,9 +529,9 @@ def _kimi_tool_message(event: dict, daimon_calls: set[str]) -> dict | None:
         return None
     output = result.get("output")
     text = (output.strip() if isinstance(output, str) else "")
-    msg: dict = {"role": "tool",
-                 "content": text[:_TOOL_RESULT_MAX_CHARS] or "(no output)",
-                 "id": call_id, "tool_result": True}
+    msg: dict = make_message(
+        "tool", text[:_TOOL_RESULT_MAX_CHARS] or "(no output)", HOST,
+        id=call_id, tool_result=True)
     if result.get("isError"):
         msg["tool_error"] = True
     # #512, same provenance rule as the Claude Code branch: a result born from
@@ -459,7 +568,7 @@ def _from_kimi_wire(numbered: list[tuple[int, dict]],
         text = "\n".join(buf).strip()
         buf.clear()
         if text:
-            msg: dict = {"role": "assistant", "content": text}
+            msg: dict = make_message("assistant", text, HOST)
             if buf_start_line is not None:
                 msg["id"] = f"kimi-L{buf_start_line}"
             messages.append(msg)
@@ -484,8 +593,9 @@ def _from_kimi_wire(numbered: list[tuple[int, dict]],
                 continue
             flush()
             fates[line_no] = ADMITTED
-            messages.append({"role": role, "content": text,
-                             "id": f"kimi-L{line_no}"})
+            messages.append(make_message(
+                role, text, kimi_authored_by(role, origin),
+                id=f"kimi-L{line_no}"))
         elif typ in _KIMI_MIRROR_TYPES:
             text = _kimi_text(obj.get("input") if "input" in obj
                               else obj.get("content"))
@@ -503,8 +613,10 @@ def _from_kimi_wire(numbered: list[tuple[int, dict]],
             mirrored.add(key)
             flush()
             fates[line_no] = ADMITTED
-            messages.append({"role": "user", "content": text,
-                             "id": f"kimi-L{line_no}"})
+            # The mirror names its origin when the host wrote one on it.
+            messages.append(make_message(
+                "user", text, kimi_authored_by("user", obj.get("origin")),
+                id=f"kimi-L{line_no}"))
         elif typ == "context.append_loop_event":
             event = obj.get("event")
             if not isinstance(event, dict):
@@ -639,7 +751,9 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
             codex_fates[line_no] = _dropped("no-content")
         if role and isinstance(content, str) and content.strip():
             codex_fates[line_no] = ADMITTED
-            codex_messages.append({"role": role, "content": content.strip()})
+            # The event stream carries no client_id: nothing says who typed it.
+            codex_messages.append(make_message(
+                role, content.strip(), no_signal_authorship(role)))
             continue
         # Codex CLI 0.147.0 (#622) dropped user_message/agent_message events:
         # visible turns now arrive as item_completed with a PascalCase
@@ -673,7 +787,14 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
         joined = "\n".join(parts)
         if joined:
             codex_fates[line_no] = ADMITTED
-            codex_messages.append({"role": role, "content": joined})
+            # A plain UserMessage carries the client's own `client_id`;
+            # injected history does not. Correlation, not a documented
+            # contract, so the absence is `unknown`, never `host`.
+            if role == "user":
+                by = PERSON if item.get("client_id") else UNKNOWN
+            else:
+                by = HOST
+            codex_messages.append(make_message(role, joined, by))
     if codex_messages:
         return done(codex_messages, codex_fates)
 
@@ -706,8 +827,11 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
         payload_text = payload.get(text_key)
         if isinstance(payload_text, str) and payload_text.strip():
             windsurf_fates[line_no] = ADMITTED
-            windsurf_messages.append(
-                {"role": role, "content": payload_text.strip()})
+            # The hook builds the user line from the pre-user-prompt payload:
+            # it is what the person submitted.
+            windsurf_messages.append(make_message(
+                role, payload_text.strip(),
+                PERSON if role == "user" else HOST))
     if windsurf_messages:
         return done(windsurf_messages, windsurf_fates)
 
@@ -739,7 +863,8 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
         if content and role == "user" and delim:
             line_speaker, content, cut = _split_speaker_line(content, delim)
         if content:
-            msg: dict = {"role": role, "content": content}
+            msg: dict = make_message(role, content,
+                                     claude_authored_by(obj, role))
             if mid is not None:
                 msg["id"] = mid
             if cut:
@@ -768,8 +893,8 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
             tool = _tool_result_of(obj)
             if tool is not None:
                 tool_text, is_error, use_ids = tool
-                tool_msg: dict = {"role": "tool", "content": tool_text,
-                                  "id": mid, "tool_result": True}
+                tool_msg: dict = make_message(
+                    "tool", tool_text, HOST, id=mid, tool_result=True)
                 if is_error:
                     tool_msg["tool_error"] = True
                 # #512: provenance flag, resolved via the tool_use pairing.
@@ -1264,7 +1389,8 @@ def _read_snapshot(p: Path, text: str) -> tuple[list[dict], RowAccount]:
         nonlocal turn_lines
         content = "\n".join(buf).strip()
         if current_role is not None and content:
-            messages.append({"role": current_role, "content": content})
+            messages.append(make_message(
+                current_role, content, no_signal_authorship(current_role)))
         lines.extend([(bool(content), current_role)] * turn_lines)
         turn_lines = 0
 
@@ -1283,7 +1409,7 @@ def _read_snapshot(p: Path, text: str) -> tuple[list[dict], RowAccount]:
     if not messages:
         blob = text.strip()
         if blob:
-            messages.append({"role": "user", "content": blob})
+            messages.append(make_message("user", blob, UNKNOWN))
     return messages, _text_account(messages, lines)
 
 
@@ -1326,7 +1452,9 @@ def _claude_coverage(text: str, messages: list[dict]) -> dict:
         seen.add(message_id)
         rows.append({"id": message_id, "role": role,
                      "tool_result": tool is not None,
-                     "host_user_input": role == "user" and tool is None})
+                     "host_user_input": (
+                         tool is None
+                         and claude_authored_by(obj, role) == PERSON)})
     if malformed or len(rows) != len(messages):
         return {"version": 1, "adapter": "claude-code", "available": False,
                 "reason": "coverage_incomplete", "rows": []}
