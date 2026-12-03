@@ -830,7 +830,7 @@ def test_ruling_checks_json_has_a_fixed_shape(tmp_path, capsys):
                          "fired", "last_fired", "clean", "violation",
                          "unresolved", "inherited_from"]
     assert row["inherited_from"] is None
-    assert len(payload["rows"]) == 3  # one per host profile
+    assert len(payload["rows"]) == 4  # one per host profile
     assert payload["manifest"]["drift"] is False
 
 
