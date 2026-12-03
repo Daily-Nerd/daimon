@@ -777,7 +777,8 @@ def test_the_checks_json_carries_the_window_at_the_tail(tmp_path, capsys):
                     ts="2026-09-02T05:00:00Z"))
     _checks_table(tmp_path, "--json")
     payload = json.loads(capsys.readouterr().out)
-    assert list(payload)[-1] == "window_since"
+    # #1469 appended `no_hook_script` behind it under the same rule.
+    assert list(payload)[-2:] == ["window_since", "no_hook_script"]
     assert payload["window_since"] == "2026-09-02T05:00:00Z"
 
 
@@ -822,7 +823,8 @@ def test_ruling_checks_json_has_a_fixed_shape(tmp_path, capsys):
     _write_log(_row(ruling_id=ruling_id, outcome="clean"))
     _checks_table(tmp_path, "--json")
     payload = json.loads(capsys.readouterr().out)
-    assert list(payload) == ["rows", "manifest", "hosts", "log", "window_since"]
+    assert list(payload) == ["rows", "manifest", "hosts", "log", "window_since",
+                             "no_hook_script"]
     row = payload["rows"][0]
     # #1095: `inherited_from` joined the row shape (null for an own ruling,
     # the absolute owning layer directory for one inherited from a layer).
@@ -850,7 +852,8 @@ def test_ruling_checks_json_on_an_empty_ledger_is_still_the_shape(
     assert _checks_table(tmp_path, "--json") == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["rows"] == []
-    assert list(payload) == ["rows", "manifest", "hosts", "log", "window_since"]
+    assert list(payload) == ["rows", "manifest", "hosts", "log", "window_since",
+                             "no_hook_script"]
 
 
 def test_ruling_checks_takes_no_slug(tmp_path):

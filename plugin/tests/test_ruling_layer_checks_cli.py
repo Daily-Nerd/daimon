@@ -17,6 +17,8 @@ import pytest
 from daimon_briefing import briefing, cli, config, refutations
 
 MATCH = "gh pr create"
+NO_SCRIPT = ("host-relay has no hook script to install: it calls the "
+             "check core itself")
 BODY = "#!/bin/sh\nexit 0\n"
 
 
@@ -371,6 +373,7 @@ def test_ruling_checks_text_headers_own_and_layer_copy_separately(
         "  codex         enforce       never fired",
         "  windsurf      unsupported",
         "  host-relay    record-only   never fired",
+        NO_SCRIPT,
     ]
 
 
@@ -397,6 +400,7 @@ def test_ruling_checks_text_layer_only_ruling_gets_one_header(
         "  codex         enforce       never fired",
         "  windsurf      unsupported",
         "  host-relay    record-only   never fired",
+        NO_SCRIPT,
     ]
 
 
@@ -422,6 +426,7 @@ def test_ruling_checks_text_own_only_ruling_gets_one_header(
         "  codex         enforce       never fired",
         "  windsurf      unsupported",
         "  host-relay    record-only   never fired",
+        NO_SCRIPT,
     ]
 
 

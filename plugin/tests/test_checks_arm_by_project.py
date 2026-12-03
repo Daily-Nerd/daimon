@@ -370,3 +370,37 @@ def test_a_copy_of_the_pair_loads_by_file_location_with_the_public_names(
         assert callable(getattr(runtime, name)), name
     assert RELAY in host.PROFILES
 
+
+# ---- `daimon ruling checks` states what the relay is -----------------------
+
+
+def _checks(project, capsys, *extra):
+    from daimon_briefing import cli
+    assert cli.main(["ruling", "checks", "--project", str(project),
+                     *extra]) == 0
+    return capsys.readouterr().out
+
+
+def test_ruling_checks_lists_the_relay_as_record_only_for_every_intent(
+        tmp_path, capsys):
+    for intent in ("enforce", "warn", "record-only"):
+        _arm(tmp_path, intent=intent, subject=f"rule {intent}")
+    checks_sync.sync(str(tmp_path), writer=Writer.HUMAN)
+    rows = json.loads(_checks(tmp_path, capsys, "--json"))["rows"]
+    relay = [r for r in rows if r["host"] == RELAY]
+    assert len(relay) == 3
+    assert {r["mode"] for r in relay} == {"record-only"}
+
+
+def test_ruling_checks_says_the_relay_has_no_hook_script(tmp_path, capsys):
+    _arm(tmp_path)
+    checks_sync.sync(str(tmp_path), writer=Writer.HUMAN)
+    payload = json.loads(_checks(tmp_path, capsys, "--json"))
+    assert payload["no_hook_script"] == [RELAY]
+    out = _checks(tmp_path, capsys)
+    assert f"{RELAY} has no hook script to install" in out
+
+
+def test_the_no_hook_script_line_is_absent_when_no_ruling_lists_hosts(
+        tmp_path, capsys):
+    assert "no hook script" not in _checks(tmp_path, capsys)

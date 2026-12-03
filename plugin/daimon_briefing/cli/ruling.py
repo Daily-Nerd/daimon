@@ -727,7 +727,14 @@ def _checks_payload(project) -> dict:
             "log": {"state": summary.log_state, "path": summary.path},
             # #955: where the counts start. Appended, because key order is
             # part of the --json contract.
-            "window_since": summary.window_since}
+            "window_since": summary.window_since,
+            # #1469: hosts that have a row here and no script to install.
+            # Appended, same reason. A relay calls the host core itself, so
+            # `hooks install` has nothing to write for it and a reader of
+            # this table must not look for one.
+            "no_hook_script": sorted(
+                host for host, profile in checks_host.PROFILES.items()
+                if not profile.hook_script)}
 
 
 def _cmd_ruling_checks(args) -> int:

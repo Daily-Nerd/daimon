@@ -15,19 +15,21 @@ A child project's briefing renders these inherited rulings first, each one tagge
 
 Ratifying a ruling that carries a check writes two things under `~/.daimon/checks`: a manifest naming every armed check and the project directory it belongs to, and one file per check holding the exact body the ruling stores. Every ledger write that can arm or disarm a check rebuilds them; `daimon check sync` rebuilds them on demand, and so does `daimon hooks install`, which prints what it found. A ruling with a withheld check pattern or body arms nothing, and both verbs print one line with how many rulings were skipped for that reason.
 
-On a host with a pre-action hook installed, a matching shell command runs its armed checks before it executes. The hook reads the manifest, keeps the checks whose project directory contains the action's working directory, and runs the ones whose pattern matches the command string. It always exits 0 and writes either one JSON object or nothing: the deny is a decision the hook makes deliberately, never an exit code that a crash could produce by accident.
+On a host with a pre-action hook installed, a matching shell command runs its armed checks before it executes. The hook reads the manifest, keeps the checks whose project directory contains the project the action acts for (on the hosts above that is the action's working directory), and runs the ones whose pattern matches the command string. It always exits 0 and writes either one JSON object or nothing: the deny is a decision the hook makes deliberately, never an exit code that a crash could produce by accident.
 
 ## What a check gets on each host
 
 What the author asked for is an intent. What a host delivers is a mode, and it is the weaker of the two.
 
-| intent | Claude Code | Codex | Windsurf |
-| --- | --- | --- | --- |
-| `enforce` | `enforce` | `enforce` | `unsupported` |
-| `warn` | `warn` | `record-only` | `unsupported` |
-| `record-only` | `record-only` | `record-only` | `unsupported` |
+| intent | Claude Code | Codex | Windsurf | Host relay |
+| --- | --- | --- | --- | --- |
+| `enforce` | `enforce` | `enforce` | `unsupported` | `record-only` |
+| `warn` | `warn` | `record-only` | `unsupported` | `record-only` |
+| `record-only` | `record-only` | `record-only` | `unsupported` | `record-only` |
 
 `enforce` returns the host's structured deny and the command does not run. `warn` allows the command and shows the reason. `record-only` says nothing to the host and leaves the run in the log. `unsupported` is what a host gets when daimon has not measured how it delivers a decision at all: Cascade documents a `pre_run_command` event, but nothing measured says what it does with one, so the whole Windsurf column stays `unsupported` rather than claiming an enforcement nobody has seen delivered.
+
+The host relay (`host-relay`) is a relay that sees every shell call as one `tools/call` and runs agents in a copy of a project's checkout. It has no hook script to install: the relay calls the check core itself, and `daimon ruling checks` says so. Its column is `record-only` until a measured live run shows the relay acts on a deny. Because the copy is never inside the project root, a relay does not arm by the working directory: it names the project in a payload key its own host fills from its own state, never from the agent's tool call. When that key is missing nothing is armed, and the firing log says `project-unnamed`.
 
 Codex is the interesting cell. It documents no channel for a warning, so `warn` degrades to `record-only` there: the check still runs and the log still says so, and daimon does not claim to have shown the author something the host never rendered.
 
