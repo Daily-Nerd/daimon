@@ -5,6 +5,19 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.80.0](https://github.com/Daily-Nerd/daimon/compare/v0.79.0...v0.80.0) (2026-12-03)
+
+
+### Features
+
+* **authority:** vendor handsal's registry and pin it, so the act size bound has a source ([e7cb3b4](https://github.com/Daily-Nerd/daimon/commit/e7cb3b4c2b4394094db40674f33a905d892ee8fe))
+* **request:** read the peer admission epoch from the API, MCP and CLI ([b3a0e71](https://github.com/Daily-Nerd/daimon/commit/b3a0e71cafec0b9a1cdec38a9da33c972246d967))
+
+
+### Bug Fixes
+
+* **peer-messages:** hold a signed act up to handsal's bound and of any payload kind, and bump the admission epoch ([8767834](https://github.com/Daily-Nerd/daimon/commit/8767834f84785a9ec7b6333ac79a821eaba4b51a))
+
 ## [0.79.0](https://github.com/Daily-Nerd/daimon/compare/v0.78.0...v0.79.0) (2026-12-02)
 
 
