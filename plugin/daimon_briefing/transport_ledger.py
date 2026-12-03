@@ -108,7 +108,11 @@ def _plain(value):
 
 def ingest(*, envelope_id, org, sender_kid, sender_person, recipient_kid,
            recipient_person, content_type, body) -> Result:
-    """Take one message in custody, or say why not. Never raises.
+    """Take one message in custody, or say why not. A refusal is an answer; the
+    one thing that raises is a signed act on a registry that fails its pin
+    (RuntimeError from `peer_messages.max_act_bytes`): that is a defect of
+    this install, not of the message, so there is no refusal class for it and
+    the verb exits 2 with no custody.
 
     The identities are the transport's: `org`, the sender's and recipient's
     key ids and persons, as it reports them (reported, not proven). A signed

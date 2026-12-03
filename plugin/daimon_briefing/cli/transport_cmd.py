@@ -27,9 +27,15 @@ from .. import peer_messages, transport_ledger
 
 @_cli.guarded(writes=True)
 def _cmd_transport_ingest(args) -> int:
-    # One byte over the largest body any grammar accepts: a longer body is read
-    # no further and `admit` calls it oversize.
-    body = sys.stdin.buffer.read(peer_messages.MAX_ACT_BYTES + 1)
+    # One byte over the largest body this content type's grammar accepts: a
+    # longer body is read no further and `admit` calls it oversize. Only a
+    # signed act asks for the act bound, and so only it needs the registry: a
+    # registry that fails its pin raises here, exit 2, no answer line, no
+    # custody, and a daimon message is unaffected.
+    limit = (peer_messages.max_act_bytes()
+             if args.content_type == peer_messages.SIGNED_ACT
+             else peer_messages.MAX_DAIMON_BODY_BYTES)
+    body = sys.stdin.buffer.read(limit + 1)
     result = transport_ledger.ingest(
         envelope_id=args.envelope_id, org=args.org,
         sender_kid=args.sender_kid, sender_person=args.sender_person,

@@ -70,7 +70,7 @@ def test_ingest_without_a_sender_person_stores_none(monkeypatch, capsys):
 
 def test_ingest_reads_at_most_the_largest_act_and_calls_the_rest_oversize(
         monkeypatch, capsys):
-    big = b"x" * (peer_messages.MAX_ACT_BYTES + 5000)
+    big = b"x" * (peer_messages.max_act_bytes() + 5000)
     rc, out = _ingest(monkeypatch, capsys, big)
     got = json.loads(out.out)
     assert rc == 1 and (got["class"], got["reason"]) == ("reject", "oversize")

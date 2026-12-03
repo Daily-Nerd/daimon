@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import functools
 import hashlib
 import json
 import re
@@ -85,7 +86,20 @@ def _compact_jws_bytes(header: int, payload: int, signature: int) -> int:
 # by `authority.HANDSAL_PIN`), the header is fixed at
 # `{"alg":"ES256","kid":"<43 chars>"}` = 67 bytes (spec/profile.md ACT-02)
 # and the signature is 64 bytes (ACT-03). 22024 with the pinned registry.
-MAX_ACT_BYTES = _compact_jws_bytes(67, authority.handsal_max_payload(), 64)
+#
+# It is a function, not a module constant: reading it checks the registry
+# against its pin, and that check must fire on the operations that need the
+# bound (admitting a signed act, bounding an act on stdin) and on nothing
+# else. A constant here ran the check at import, so a bad registry broke
+# every module that imports this one, the briefing and every hook host
+# among them, for a bound the briefing never uses.
+@functools.lru_cache(maxsize=1)
+def max_act_bytes() -> int:
+    """The largest compact JWS a signed act may be. Raises RuntimeError when
+    the vendored registry does not match its pin."""
+    return _compact_jws_bytes(67, authority.handsal_max_payload(), 64)
+
+
 _MAX_INT = 1_000_000
 
 def admission_epoch() -> str:
@@ -407,7 +421,7 @@ def admit(content_type: str, body: bytes,
     try:
         if not isinstance(content_type, str):
             raise PeerMessageError("malformed_input")
-        _require_bytes(body, MAX_ACT_BYTES if content_type == SIGNED_ACT
+        _require_bytes(body, max_act_bytes() if content_type == SIGNED_ACT
                        else MAX_DAIMON_BODY_BYTES)
     except PeerMessageError as err:
         return Reject(err.reason, epoch)
