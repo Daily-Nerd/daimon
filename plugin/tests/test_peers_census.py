@@ -18,11 +18,11 @@ ALLOWED = {
     "transport_ledger.py", "peer_reports.py", "ledger_repair.py",
     "briefing.py", "mcp_tools.py", "api.py", "cli/__init__.py",
     "cli/request.py", "cli/status.py", "cli/transport_cmd.py",
-    "surfaces.py",
+    "surfaces.py", "privacy.py",
 }
 FOLD_INPUTS = ("requests.py", "pending.py", "view.py", "store.py",
                "refutations.py", "trust.py", "amendments.py", "relations.py",
-               "buckets.py", "forget.py", "privacy.py", "recall.py",
+               "buckets.py", "forget.py", "recall.py",
                "capture.py", "serializer.py", "ledger.py")
 
 

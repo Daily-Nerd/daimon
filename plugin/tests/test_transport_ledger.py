@@ -841,3 +841,75 @@ def test_the_forget_set_incomplete_refusal_comes_before_admit(monkeypatch):
 def test_a_complete_forget_set_still_takes_custody(forgot):
     assert store.forgotten_incomplete() == frozenset()
     assert ingest().status == "ack"
+
+
+# ---- the residual-value audit reaches the peers ledger -----------------------
+
+def _audited_project():
+    from tests import _furniture_seed as seed
+    seed.write_cp()
+    return seed.PROJECT
+
+
+def test_the_audit_reports_a_forgotten_value_left_in_the_peers_ledger(
+        monkeypatch):
+    from daimon_briefing import privacy
+    project = _audited_project()
+    assert ingest().status == "ack"
+    key = normalize.content_key(OPENED["ask"])
+    monkeypatch.setattr(store, "forgotten_content_keys",
+                        lambda **_k: frozenset({key}))
+    found = [f for f in privacy.audit_project(project)["findings"]
+             if f["surface"] == "peers-inbound"]
+    assert [(f["content_hash"], f["item_id"]) for f in found] == [
+        (key, "env-1")]
+    assert found[0]["path"] == str(_path())
+
+
+def test_the_audit_is_clean_once_the_peers_forget_step_has_run(monkeypatch):
+    from daimon_briefing import privacy
+    project = _audited_project()
+    ingest()
+    key = normalize.content_key(OPENED["ask"])
+    transport_ledger.forget_step(key)
+    monkeypatch.setattr(store, "forgotten_content_keys",
+                        lambda **_k: frozenset({key}))
+    result = privacy.audit_project(project)
+    assert [f for f in result["findings"]
+            if f["surface"] == "peers-inbound"] == []
+    assert str(_path()) not in result["unscannable"]
+
+
+def test_a_peers_ledger_the_audit_cannot_read_is_unscannable_not_clean(
+        monkeypatch):
+    from daimon_briefing import privacy
+    project = _audited_project()
+    ingest()
+
+    def boom(_p):
+        raise OSError(errno.EACCES, "injected")
+    real = jsonl._read_bytes
+    monkeypatch.setattr(jsonl, "_read_bytes",
+                        lambda p: boom(p) if p == _path() else real(p))
+    assert str(_path()) in privacy.audit_project(project)["unscannable"]
+
+
+def test_an_absent_peers_ledger_is_not_a_finding_or_a_blind_spot():
+    from daimon_briefing import privacy
+    result = privacy.audit_project(_audited_project())
+    assert not [f for f in result["findings"]
+                if f["surface"] == "peers-inbound"]
+    assert str(_path()) not in result["unscannable"]
+
+
+def test_row_content_keys_cover_custody_prose_and_nothing_else():
+    body = canon(OPENED)
+    row = {"event": "received", "outcome": "bytes",
+           "content_type": "daimon.request/1",
+           "body_b64": base64.b64encode(body).decode()}
+    keys = transport_ledger.row_content_keys(row)
+    assert normalize.content_key(OPENED["ask"]) in keys
+    assert normalize.content_key(OPENED["why"]) in keys
+    assert transport_ledger.row_content_keys(
+        {**row, "outcome": "forgotten"}) == set()
+    assert transport_ledger.row_content_keys({"event": "held"}) == set()

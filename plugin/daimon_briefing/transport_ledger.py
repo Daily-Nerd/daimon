@@ -238,6 +238,18 @@ def _holds(row: dict, forgets: Callable[[str], bool]) -> bool:
     return any(forgets(text) for text in prose.values())
 
 
+def row_content_keys(row: dict) -> set:
+    """Every content key a custody row's prose holds: what the residual-value
+    audit intersects with the forget set, the same prose leaves the forget
+    step matches. A forgotten or held row holds no prose and so no key."""
+    if row.get("event") != "received" or row.get("outcome") != "bytes":
+        return set()
+    _closed, prose = peer_messages.split(str(row.get("content_type", "")),
+                                         _body_of(row))
+    return {key for text in prose.values()
+            for key in normalize.content_keys(text)}
+
+
 def _forgotten_row(row: dict) -> dict:
     closed, _prose = peer_messages.split(str(row.get("content_type", "")),
                                          _body_of(row))
