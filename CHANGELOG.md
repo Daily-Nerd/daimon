@@ -5,6 +5,25 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.79.0](https://github.com/Daily-Nerd/daimon/compare/v0.78.0...v0.79.0) (2026-12-02)
+
+
+### Features
+
+* **transcript:** every admitted message carries authored_by, set by its host adapter ([c15a2f3](https://github.com/Daily-Nerd/daimon/commit/c15a2f320b36690e607472372801bd6861a5d4e6))
+
+
+### Bug Fixes
+
+* **serializer:** delete the auto-pin backstop and the pinned exemption it fed ([537e917](https://github.com/Daily-Nerd/daimon/commit/537e917dd679ac61ccac9f0d30155e7ae0df56a6))
+* **serializer:** read authored_by instead of role for speaker, quote channel and evidence labels ([813f984](https://github.com/Daily-Nerd/daimon/commit/813f984b7d7c5d1d3dcfd515ec54f507d213231f))
+* **transcript:** drop api-request-blob rows whatever role they carry ([5d4ffdc](https://github.com/Daily-Nerd/daimon/commit/5d4ffdc5dbfe8b040930b26ec49aed4b1fa1372e))
+
+
+### Documentation
+
+* **hosts:** say who wrote a message per host, with the Spanish mirror ([a3361c1](https://github.com/Daily-Nerd/daimon/commit/a3361c13ec1415b407a983fdd4a3f0cba0758afb))
+
 ## [0.78.0](https://github.com/Daily-Nerd/daimon/compare/v0.77.1...v0.78.0) (2026-12-02)
 
 
