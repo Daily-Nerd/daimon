@@ -2,7 +2,7 @@
 
 A bucket ledger is named by its file name ("trust.jsonl"); a declared machine
 ledger (one file under the checkpoint dir that belongs to no project) is named
-by an identity the registry row declares ("peers-inbound"). Every consumer
+by an identity the registry row declares ("test-ledger"). Every consumer
 that resolves a ledger by name (read posture, write posture, the cure hint,
 repair) resolves it through the registry, so a ledger that is not a bucket
 file never raises LookupError just for being one.
@@ -66,7 +66,7 @@ def test_an_undeclared_name_still_raises_lookup_error_everywhere():
 
 
 def test_repair_names_resolve_to_the_declared_bucket_file_name():
-    assert ledger_repair.declared_names() == BUCKET_NAMES
+    assert ledger_repair.declared_names()[:len(BUCKET_NAMES)] == BUCKET_NAMES
     assert ledger_repair.resolve_name("events") == "events.jsonl"
     assert ledger_repair.resolve_name("events.jsonl") == "events.jsonl"
     assert ledger_repair.resolve_name("nonesuch") is None
@@ -88,8 +88,8 @@ def test_no_bucket_ledger_is_durable():
 @pytest.fixture
 def machine(monkeypatch):
     row = surfaces.Surface(
-        "checkpoints/.peers/inbound.jsonl", "x.ingest", True, "rewrite",
-        "forget", ledger_id="peers-inbound", durable=True,
+        "checkpoints/.test/inbound.jsonl", "x.ingest", True, "rewrite",
+        "forget", ledger_id="test-ledger", durable=True,
         read=(ReadPosture.OPEN, ReadPosture.NOTE, ReadPosture.CLOSED,
               ReadPosture.CLOSED),
         write=((Writer.EMITTER, (WritePosture.PROCEED, WritePosture.REFUSE,
@@ -99,7 +99,7 @@ def machine(monkeypatch):
 
 
 def test_a_machine_ledger_resolves_by_its_declared_identity(machine):
-    assert surfaces.ledger("peers-inbound") is machine
+    assert surfaces.ledger("test-ledger") is machine
     assert surfaces.ledger("trust.jsonl") is surfaces.bucket_ledger(
         "trust.jsonl")
     with pytest.raises(LookupError):
@@ -109,18 +109,18 @@ def test_a_machine_ledger_resolves_by_its_declared_identity(machine):
 def test_a_machine_ledger_is_not_a_bucket_ledger(machine):
     """Every walk over `bucket_ledger_names` reads `checkpoints/{slug}/<name>`:
     a machine ledger in that list would be looked for in every bucket."""
-    assert "peers-inbound" not in surfaces.bucket_ledger_names()
+    assert "test-ledger" not in surfaces.bucket_ledger_names()
     assert "inbound.jsonl" not in surfaces.bucket_ledger_names()
     assert surfaces.bucket_ledger_names() == BUCKET_NAMES
     with pytest.raises(LookupError):
-        surfaces.bucket_ledger("peers-inbound")
+        surfaces.bucket_ledger("test-ledger")
     with pytest.raises(LookupError):
         surfaces.bucket_ledger("inbound.jsonl")
 
 
 def test_a_machine_ledger_resolves_its_read_posture_without_lookup_error(
         machine):
-    got = {h: view.posture("peers-inbound", h) for h in Health}
+    got = {h: view.posture("test-ledger", h) for h in Health}
     assert got[Health.OK] is ReadPosture.OPEN
     assert got[Health.DEGRADED] is ReadPosture.NOTE
     assert got[Health.TRANSIENT] is ReadPosture.CLOSED
@@ -131,12 +131,12 @@ def test_a_machine_ledger_resolves_its_write_posture_by_identity(
         machine, tmp_path):
     path = tmp_path / "inbound.jsonl"
     path.write_bytes(b'{"a": 1}\n{"torn\n')
-    judged = jsonl.posture(path, "peers-inbound", Writer.EMITTER)
+    judged = jsonl.posture(path, "test-ledger", Writer.EMITTER)
     assert judged.health is Health.DEGRADED
     assert judged.write is WritePosture.PROCEED
-    assert judged.name == "peers-inbound"
+    assert judged.name == "test-ledger"
     path.write_bytes(b'{"a": 1}\nnot json\n')
-    assert jsonl.posture(path, "peers-inbound",
+    assert jsonl.posture(path, "test-ledger",
                          Writer.EMITTER).write is WritePosture.REFUSE
 
 
@@ -147,23 +147,23 @@ def test_a_machine_ledger_is_not_found_by_its_file_name(machine):
 
 def test_a_machine_ledger_refusal_names_the_repair_verb_by_identity(machine):
     refused = jsonl.Posture(Health.UNREADABLE, "garbage", 0,
-                            WritePosture.REFUSE, "peers-inbound").refusal()
-    assert str(refused) == ("peers-inbound is unreadable (garbage); "
-                            "run: daimon ledger repair peers-inbound")
-    assert (surfaces.ledger_hint("peers-inbound", "degraded")
-            == "run: daimon ledger repair peers-inbound")
+                            WritePosture.REFUSE, "test-ledger").refusal()
+    assert str(refused) == ("test-ledger is unreadable (garbage); "
+                            "run: daimon ledger repair test-ledger")
+    assert (surfaces.ledger_hint("test-ledger", "degraded")
+            == "run: daimon ledger repair test-ledger")
 
 
 def test_a_machine_ledger_is_a_repair_name_by_identity(machine):
-    assert ledger_repair.resolve_name("peers-inbound") == "peers-inbound"
-    assert "peers-inbound" in ledger_repair.declared_names()
+    assert ledger_repair.resolve_name("test-ledger") == "test-ledger"
+    assert "test-ledger" in ledger_repair.declared_names()
     assert ledger_repair.declared_names()[:len(BUCKET_NAMES)] == BUCKET_NAMES
 
 
 def test_a_machine_ledger_lives_under_the_checkpoint_dir_not_a_bucket(
         machine, tmp_path):
-    assert (surfaces.machine_ledger_path("peers-inbound", tmp_path)
-            == tmp_path / ".peers" / "inbound.jsonl")
+    assert (surfaces.machine_ledger_path("test-ledger", tmp_path)
+            == tmp_path / ".test" / "inbound.jsonl")
     with pytest.raises(LookupError):
         surfaces.machine_ledger_path("trust.jsonl", tmp_path)
 

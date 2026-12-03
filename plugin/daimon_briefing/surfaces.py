@@ -82,6 +82,7 @@ class Writer(str, enum.Enum):
     HUMAN = "human"
     ADMISSION = "admission"
     EMITTER = "emitter"
+    INGEST = "ingest"
     CURE = "cure"
 
 
@@ -204,6 +205,11 @@ class Surface(NamedTuple):
     # stays free of registry lookups. Needed where an acknowledgement
     # follows the write (a transport deletes its copy on the strength of it).
     durable: bool = False
+    # The repair of a machine ledger, dotted `module.function` under
+    # daimon_briefing, called with `dry_run=` and answering a
+    # `ledger_repair.Report`. A bucket ledger is repaired by `ledger_repair`
+    # itself and leaves this empty.
+    repair: str = ""
 
 
 # A repair moves the lines a ledger cannot parse out of it and into
@@ -259,6 +265,7 @@ _WR = Writer
 _W_HUMAN = ((_WR.HUMAN, _WRITE_REFUSED),)
 _W_HUMAN_EMITTER = ((_WR.HUMAN, _WRITE_REFUSED), (_WR.EMITTER, _WRITE_SKIPPED))
 _W_EMITTER = ((_WR.EMITTER, _WRITE_SKIPPED),)
+_W_INGEST = ((_WR.INGEST, _WRITE_REFUSED),)
 
 # Rows that name one step share it; `forget.STEPS` runs it once.
 _CHECKPOINT_COPIES = (
@@ -450,6 +457,30 @@ SURFACES: tuple[Surface, ...] = (
             "store.record_forget_hits", False, "exempt-no-plaintext",
             "none", audit_exempt=True, mergeable=True,
             read=_READ_COUNTERS, write=_W_EMITTER),
+    # -- the transport ledger (D1, #1350): what other people's machines sent
+    #    this person, one file for the machine, in no bucket (a message is
+    #    addressed to a person, and a bucket is a project). A custody row
+    #    holds the body whole (base64) so every reader reproduces the message;
+    #    a held row holds no bytes and no prose, only that the message was
+    #    offered. That makes it plaintext by design, in the deletion
+    #    category of the request ledger: `rewrite` is
+    #    transport_ledger.forget_step, which turns a row whose prose holds a
+    #    forgotten value into a `forgotten` row (closed fields kept, no prose)
+    #    and reduces an unparseable line to a hash marker. Forget is per
+    #    machine across persons: the privacy claim of the request ledger (the
+    #    recipient reads through to the sender's file) does not apply, because
+    #    this machine holds the copy. The `ledger_id` is the identity every
+    #    consumer resolves it by. `durable`: the transport deletes its copy on
+    #    the strength of an ack, so the row is synced before the ack and a
+    #    rewrite is synced like an append. Never audit_exempt. Retention: none
+    #    for the dogfood org, revisited with measured size (owner ruling
+    #    2026-11-15). --
+    Surface("checkpoints/.peers/inbound.jsonl", "transport_ledger.ingest",
+            True, "rewrite", "forget", ledger_id="peers-inbound",
+            durable=True, repair="transport_ledger.repair",
+            read=_READ_NOTED, write=_W_INGEST,
+            steps=(Step("transport_ledger.forget_step", "value",
+                        "peers inbound", "machine", "value"),)),
     # -- the bucket root record (#1092): one line, the absolute resolved
     #    directory that FIRST wrote to this bucket. store.record_bucket_root
     #    stamps it once, on the first ledger/checkpoint write, and never

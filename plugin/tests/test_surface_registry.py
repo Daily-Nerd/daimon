@@ -349,16 +349,20 @@ def test_field_paths_are_nonempty_tuples_of_str():
 
 def test_no_ledger_column_is_filled_on_a_non_jsonl_shape():
     jsonl = {s.shape for s in _bucket_jsonl()}
+    # A declared machine ledger (D1) is a ledger outside every bucket: it
+    # names its identity and may fill the ledger columns.
+    machine = {s.shape for s in surfaces.SURFACES if s.ledger_id}
     for s in surfaces.SURFACES:
         filled = (s.fold or s.prose or s.read or s.index_content
                   or s.mergeable)
         if filled:
-            assert s.shape in jsonl, f"{s.shape}: ledger column on a non-ledger"
+            assert s.shape in jsonl | machine, (
+                f"{s.shape}: ledger column on a non-ledger")
     # The write column also governs the two append-only ledgers outside a
     # bucket (the own team tombstones, the recall delivery log).
     outside = {"team/{remote}/**/tombstones.jsonl",
                "team/{remote}/**/quarantines.jsonl",
-               "logs/recall-delivery.jsonl"}
+               "logs/recall-delivery.jsonl"} | machine
     for s in surfaces.SURFACES:
         if s.write:
             assert s.shape in jsonl | outside, (

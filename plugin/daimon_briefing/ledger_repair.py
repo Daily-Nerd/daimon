@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import errno
+import importlib
 import json
 import shutil
 import tempfile
@@ -402,6 +403,13 @@ def repair(project_dir, ledger: str, *, dry_run: bool = False,
 
     `approve(rulings)` is the human gate in front of the re-scrub (see
     `_rescrub`); without one the re-scrub refuses to remove a ruling."""
+    row = surfaces.ledger(ledger)
+    if row.ledger_id:
+        # A machine ledger has no bucket: its row names the repair.
+        module, _, attr = row.repair.rpartition(".")
+        fn = getattr(importlib.import_module(f"daimon_briefing.{module}"),
+                     attr)
+        return fn(dry_run=dry_run)
     approve = approve or refusal_for
     # The bucket is named ONCE, here: the scratch copy of a dry run and the
     # repair inside it address the bucket by this ref, not by re-deriving it

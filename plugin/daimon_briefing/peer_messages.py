@@ -169,6 +169,14 @@ def _is_int(value) -> bool:
     return type(value) is int and 0 <= value <= _MAX_INT
 
 
+def is_token(value) -> bool:
+    """Whether `value` is one identifier of the shape the closed fields use
+    (an org, a member id, a key id, an envelope id): a short string of
+    letters, digits and `._:-`. The transport's identities are held to the
+    same shape, so a row never stores a value the grammar would refuse."""
+    return isinstance(value, str) and _TOKEN.fullmatch(value) is not None
+
+
 def _is_str(value, pattern: re.Pattern) -> bool:
     return isinstance(value, str) and pattern.fullmatch(value) is not None
 
@@ -297,6 +305,56 @@ def parse(content_type: str, body: bytes) -> Message:
             raise PeerMessageError("unsupported_body")
     return Message(content_type, kind, MappingProxyType(closed),
                    MappingProxyType(prose))
+
+
+def _strings(value, name: str):
+    """Every non-blank string inside `value`, with the field name it sits
+    under (nested ones keep the name of the top-level field)."""
+    if isinstance(value, str):
+        if value.strip():
+            yield name, value
+    elif isinstance(value, Mapping):
+        for inner in value.values():
+            yield from _strings(inner, name)
+    elif isinstance(value, (list, tuple)):
+        for inner in value:
+            yield from _strings(inner, name)
+
+
+def split(content_type: str, body: bytes) -> tuple[dict, dict]:
+    """`(closed, prose)` of a body this machine already holds, for a reader
+    that must find a value in it (forget, repair) and may be running a
+    version whose grammar is stricter than the one that admitted it.
+
+    A body that still parses is split by the grammar. One that no longer
+    parses is split tolerantly and conservatively: a field that passes its
+    closed shape is closed, and EVERY other string anywhere in the body is
+    prose, so a field a later grammar made prose is still searched. A body
+    that is not JSON is one prose field, `body`. Keeps no state and reads no
+    store."""
+    try:
+        message = parse(content_type, body)
+        return dict(message.closed), dict(message.prose)
+    except PeerMessageError:
+        pass
+    text = body.decode("utf-8", errors="replace")
+    try:
+        obj = json.loads(text)
+    except (ValueError, RecursionError):
+        obj = text
+    if not isinstance(obj, dict):
+        return {}, dict(_strings(obj, "body"))
+    closed: dict = {}
+    prose: dict = {}
+    for name, value in obj.items():
+        shape = _CLOSED_SHAPE.get(name)
+        if shape is not None and shape(value):
+            closed[name] = value
+        else:
+            for _name, text_value in _strings(value, name):
+                prose[name] = (prose[name] + "\n" if name in prose
+                               else "") + text_value
+    return closed, prose
 
 
 def build(content_type: str, fields: Mapping[str, object]) -> bytes:

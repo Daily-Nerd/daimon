@@ -342,7 +342,7 @@ daimon ledger repair name [--project PROJECT] [--dry-run]
 
 | argument | value | default | description |
 | --- | --- | --- | --- |
-| `name` |  |  | a bucket ledger: events, refutations, amendments, requests, verification, worldcheck-outcomes, forget-hits, relations, trust, request_policy_tombstones |
+| `name` |  |  | a ledger: events, refutations, amendments, requests, verification, worldcheck-outcomes, forget-hits, relations, trust, request_policy_tombstones, peers-inbound |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 | `--dry-run` |  |  | report what would change and write nothing |
 
