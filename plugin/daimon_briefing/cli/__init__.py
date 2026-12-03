@@ -608,7 +608,17 @@ def _crash_stamp_excepthook(exc_type, exc, tb) -> None:
 
     Fail-open, redact.py's own posture: anything that goes wrong formatting
     or redacting falls back to the stock hook, because a swallowed traceback
-    is a crash nobody can diagnose."""
+    is a crash nobody can diagnose.
+
+    #1470: KeyboardInterrupt is a cancellation, not a crash. It gets one short
+    line and no header, so `status` (which counts headers) never reports a
+    Ctrl-C as a failure. The hook does not exit: after an unhandled
+    KeyboardInterrupt CPython re-delivers SIGINT with the default handler, so
+    the shell sees the conventional death by SIGINT (130), exactly as it does
+    for a plain Python script."""
+    if issubclass(exc_type, KeyboardInterrupt):
+        print("interrupted", file=sys.stderr, flush=True)
+        return
     print(_crash_header(), file=sys.stderr, flush=True)
     try:
         formatted = "".join(traceback.format_exception(exc_type, exc, tb))
