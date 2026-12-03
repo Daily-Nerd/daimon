@@ -9,8 +9,19 @@
 # hook/ adapter scripts are exercised via subprocess in tests and never appear in
 # coverage reports, so they cannot be a component under the current collection.
 
+# Two CI jobs upload coverage for every commit (.github/workflows/ci.yml): the
+# full suite on ubuntu py3.13 (flag py3.13) and the eight-test Windows lock
+# contract (flag windows). The Windows job finishes in under a minute, so
+# without this wait Codecov graded the patch on that partial report alone and
+# posted a false red codecov/patch and comment until the full suite uploaded.
+# Add one here for every new job that uploads coverage.
+codecov:
+  notify:
+    after_n_builds: 2
+
 comment:
   layout: "header, diff, flags, components, files"
+  after_n_builds: 2
 
 component_management:
   individual_components:
