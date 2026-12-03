@@ -270,6 +270,13 @@ def test_the_vendored_table_is_the_file_at_the_pinned_commit(contract):
         authority.HANDSAL_PIN.table_sha256
 
 
+def test_the_vendored_registry_is_the_file_at_the_pinned_commit(contract):
+    fetched = support.fetch_bytes(support.registry_url())
+    assert fetched == authority.registry_bytes()
+    assert hashlib.sha256(fetched).hexdigest() == \
+        authority.HANDSAL_PIN.registry_sha256
+
+
 # ---- 6. the acts are what the generator makes now ----------------------------
 
 def test_the_committed_acts_are_what_the_generator_makes(contract):

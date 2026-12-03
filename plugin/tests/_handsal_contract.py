@@ -69,6 +69,11 @@ def reason_classes_url() -> str:
             f"{authority.HANDSAL_PIN.commit}/conformance/reason-classes.json")
 
 
+def registry_url() -> str:
+    return (f"https://raw.githubusercontent.com/{HANDSAL_REPO}/"
+            f"{authority.HANDSAL_PIN.commit}/spec/registry.json")
+
+
 def source_tar_url() -> str:
     """The whole handsal tree at the pinned commit (for the generator check)."""
     return (f"https://codeload.github.com/{HANDSAL_REPO}/tar.gz/"
