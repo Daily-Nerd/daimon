@@ -998,7 +998,8 @@ FIRING_KEYS = ("ts", "ruling_id", "host", "mode", "outcome", "cause",
 # because "nothing was armed here" is a firing the stats surface has to be
 # able to count, and it is the difference between "armed, never fired" and
 # "clean".
-LOG_CAUSES = CAUSES | {"no-manifest", "no-match", "manifest-unreadable"}
+LOG_CAUSES = CAUSES | {"no-manifest", "no-match", "manifest-unreadable",
+                       "project-unnamed"}
 
 
 def log_firing(row, path=None) -> bool:

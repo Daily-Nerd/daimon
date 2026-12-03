@@ -76,7 +76,7 @@ MODES = ("unsupported", "record-only", "warn", "enforce")
 INTENTS = ("enforce", "warn", "record-only")
 
 # The decision encoders a profile may name.
-ENCODERS = ("json-permission", "exit2-stderr")
+ENCODERS = ("json-permission", "exit2-stderr", "none")
 
 # What the hook actually tells the host, and therefore what reaches the
 # firing log's `decision_emitted`. A record-only mode still emits `allow`:
@@ -99,6 +99,25 @@ class Profile(NamedTuple):
     in nesting. `cwd_key` is the top-level key holding the action's working
     directory.
 
+    `project_key` is the top-level key holding the PROJECT the action acts on
+    behalf of, which is what a ruling's check arms for. Empty means the
+    project is the working directory, which is every host that runs the
+    action where the project is and the only meaning the first three rows
+    ever had. A host that runs agents in a copy of a project's checkout names
+    a key of its own, because there the two differ and arming by the
+    directory arms nothing.
+
+    The project key is filled by the host from its own state, never from the
+    agent's tool call. An agent that could name the project could leave the
+    rulings behind by naming another one. So it is read from the top level of
+    the payload only, and a profile that names one never falls back to the
+    working directory when it is missing: the process directory is exactly
+    the thing that is not the project, and arming by it would be a guess.
+
+    `hook_script` says whether daimon installs a script for this host. A
+    relay that calls this module directly has none, and
+    `daimon ruling checks` says so plainly.
+
     `mode_caps` maps each intent to what this host can actually deliver, from
     spec section 5. It is the whole per-host degradation story: a host that
     documents no warn channel caps warn at record-only rather than emitting
@@ -115,6 +134,8 @@ class Profile(NamedTuple):
     mode_caps: dict
     matcher: str
     install_timeout: int
+    project_key: str = ""
+    hook_script: bool = True
 
 
 PROFILES = {
@@ -170,6 +191,26 @@ PROFILES = {
                    "record-only": "unsupported"},
         matcher="",
         install_timeout=10,
+    ),
+    # A relay that sees every shell call as one `tools/call` and runs agents
+    # in a copy of a project's checkout. There is no hook script to install:
+    # the relay calls `decide` itself and reads `Decision.decision` and
+    # `.text`, so nothing is encoded for it. Record-only on every intent
+    # until a measured live run shows the relay acts on a deny (scar 0072:
+    # documented is not delivered).
+    "host-relay": Profile(
+        host="host-relay",
+        event="tools/call",
+        tool_names=frozenset({"shell"}),
+        command_path=("tool_input", "command"),
+        cwd_key="cwd",
+        encoder="none",
+        mode_caps={"enforce": "record-only", "warn": "record-only",
+                   "record-only": "record-only"},
+        matcher="",
+        install_timeout=10,
+        project_key="project_dir",
+        hook_script=False,
     ),
     # #988: there is deliberately NO `kimi` row here yet, and the Kimi adapter
     # ships its briefing and capture hooks without one.
@@ -297,9 +338,16 @@ def _encode_exit2_stderr(profile, decision, text) -> Emission:
     return Emission("", text + "\n", 2 if decision == "deny" else 0)
 
 
+def _encode_none(profile, decision, text) -> Emission:
+    """A host that reads `Decision.decision` and `.text` itself and is told
+    nothing through a channel of this module's. Always silent."""
+    return _SILENT
+
+
 _ENCODERS = {
     "json-permission": _encode_json_permission,
     "exit2-stderr": _encode_exit2_stderr,
+    "none": _encode_none,
 }
 
 
@@ -358,12 +406,29 @@ class Decision(NamedTuple):
     `rows` are firing-log rows, built to `FIRING_KEYS` and not yet written:
     `decide` decides, `main` records. Keeping the write out of here is what
     lets the whole matrix be tested without a log on disk, and what keeps a
-    failed write from costing the decision."""
+    failed write from costing the decision.
+
+    `decision` (one of `DECISIONS`) and `text` are the answer; `stdout`,
+    `stderr` and `exit_code` are what this profile's host is told for it, and
+    are derived from the pair in `_decided`, the only place a Decision is
+    built. A caller that needs the outcome reads `decision`, not the host
+    shaped fields."""
 
     stdout: str
     stderr: str
     exit_code: int
     rows: list
+    decision: str
+    text: str
+
+
+def _decided(profile, decision, text, rows) -> Decision:
+    """The one constructor. Emission is derived from the decision per
+    profile, never computed beside it."""
+    emission = encode(profile, decision, text)
+    return Decision(emission.stdout, emission.stderr, emission.exit_code,
+                    rows, decision if decision in DECISIONS else "allow",
+                    str(text or ""))
 
 
 def _dig(payload, path):
@@ -495,7 +560,7 @@ def decide(profile, payload, *, manifest=None, timeout=None,
     except Exception:  # noqa: BLE001 — a decision is mandatory
         rows.append(_row(profile, _stamp(now), cause="check-crashed",
                          decision="allow"))
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
 
 
 def _decide(profile, payload, manifest, timeout, now, rows) -> Decision:
@@ -503,16 +568,16 @@ def _decide(profile, payload, manifest, timeout, now, rows) -> Decision:
         # Before the manifest read, before the payload is even looked at: a
         # disabled hook costs one environment read and leaves no trace. No
         # row either, because nothing ran and nothing declined to run.
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
     rt = runtime()
     if rt is None:
         # Nothing to check WITH, and nothing to write a row with either. The
         # caller owns the diagnostic; see `main`.
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
     if not isinstance(payload, dict):
         payload = {}
     if not _accepts(profile, payload):
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
     command = _command_text(_dig(payload, getattr(profile, "command_path",
                                                   ())))
     stamp = _stamp(now)
@@ -523,12 +588,12 @@ def _decide(profile, payload, manifest, timeout, now, rows) -> Decision:
         cause, _ = command
         rows.append(_row(profile, stamp, cause=cause, outcome="unresolved",
                          decision="allow"))
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
     if command is None:
         # Not a row: nothing ran and nothing declined to run. A row for every
         # payload without a command would make the firing log a transcript of
         # the session rather than a record of checks.
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
 
     cwd = payload.get(getattr(profile, "cwd_key", ""))
     if not isinstance(cwd, str) or not cwd:
@@ -536,6 +601,20 @@ def _decide(profile, payload, manifest, timeout, now, rows) -> Decision:
         # host launched stands in the action's directory anyway, and arming
         # nothing would disarm every check for that action in silence.
         cwd = os.getcwd()
+
+    # Where the action runs is `cwd`; which project it acts for is `project`.
+    # A profile that names no project key of its own acts for the directory
+    # it runs in. One that does never guesses: the key is the host's own
+    # statement and the process directory is exactly what it is not.
+    project_key = getattr(profile, "project_key", "")
+    if project_key:
+        project = payload.get(project_key)
+        if not isinstance(project, str) or not project:
+            rows.append(_row(profile, stamp, cause="project-unnamed",
+                             decision="allow"))
+            return _decided(profile, "allow", "", rows)
+    else:
+        project = cwd
 
     loaded = rt.load_manifest() if manifest is None else manifest
     reason = getattr(loaded, "reason", "")
@@ -545,22 +624,22 @@ def _decide(profile, payload, manifest, timeout, now, rows) -> Decision:
         # that armed nothing and a manifest daimon can no longer parse are
         # different facts and keep different causes.
         rows.append(_row(profile, stamp, cause=reason, decision="allow"))
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
 
     try:
-        os.path.realpath(cwd)
+        os.path.realpath(project)
     except (OSError, ValueError):
         # `armed_for` folds this into an empty list, which would come out as
         # `no-match`. That cause says every armed check was compared and none
         # applied; here nothing was compared at all.
         rows.append(_row(profile, stamp, cause="file-unreadable",
                          outcome="unresolved", decision="allow"))
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
 
-    entries = rt.armed_for(cwd, loaded)
+    entries = rt.armed_for(project, loaded)
     if not entries:
         rows.append(_row(profile, stamp, cause="no-match", decision="allow"))
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
 
     matching = [(entry, _match_state(rt, entry, command))
                 for entry in entries]
@@ -569,7 +648,7 @@ def _decide(profile, payload, manifest, timeout, now, rows) -> Decision:
     if not matching:
         # The prefilter is what makes a hook on every shell action
         # affordable, and spec 3.1 names only the two project-level causes.
-        return Decision("", "", 0, rows)
+        return _decided(profile, "allow", "", rows)
 
     per_check = (float(timeout) if isinstance(timeout, (int, float))
                  and timeout > 0 else rt.check_timeout())
@@ -660,8 +739,12 @@ def _decide(profile, payload, manifest, timeout, now, rows) -> Decision:
             decision = "deny"
         elif deciding == "warn":
             decision = "warn"
+        else:
+            # Spoken to nobody: a failure at record-only or unsupported goes
+            # to the log, and a text beside an `allow` would read as a
+            # message the host was meant to show.
+            text = ""
 
-    emission = encode(profile, decision, text)
     # One action produces one decision, but the log row is per CHECK, so the
     # row records what THIS check contributed. Two kinds of row keep the
     # `allow` they were written with. A check that passed denied nothing, and
@@ -674,7 +757,7 @@ def _decide(profile, payload, manifest, timeout, now, rows) -> Decision:
     for _entry, mode, _outcome, row in failing:
         if MODES.index(mode) >= floor:
             row["decision_emitted"] = decision
-    return Decision(emission.stdout, emission.stderr, emission.exit_code, rows)
+    return _decided(profile, decision, text, rows)
 
 
 # ---- what the thin per-host scripts call ---------------------------------

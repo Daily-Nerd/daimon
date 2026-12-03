@@ -15,19 +15,21 @@ El briefing de un proyecto hijo renderiza estas reglas heredadas primero, cada u
 
 Ratificar una regla que lleva un check escribe dos cosas bajo `~/.daimon/checks`: un manifiesto que nombra cada check armado y el directorio de proyecto al que pertenece, y un archivo por check con los bytes exactos que la regla guarda. Cada escritura en el ledger que puede armar o desarmar un check los reconstruye; `daimon check sync` los reconstruye a pedido, y también lo hace `daimon hooks install`, que imprime lo que encontró. Una regla con el patrón o el cuerpo de su check retenido no arma nada, y ambos comandos imprimen una línea con cuántas reglas se salteó por ese motivo.
 
-En un anfitrión con el hook de pre-acción instalado, un comando de shell que coincide corre sus checks armados antes de ejecutarse. El hook lee el manifiesto, se queda con los checks cuyo directorio de proyecto contiene el directorio de trabajo de la acción, y corre aquellos cuyo patrón coincide con la cadena del comando. Siempre sale con 0 y escribe o bien un objeto JSON o bien nada: el rechazo es una decisión que el hook toma deliberadamente, nunca un código de salida que un crash podría producir por accidente.
+En un anfitrión con el hook de pre-acción instalado, un comando de shell que coincide corre sus checks armados antes de ejecutarse. El hook lee el manifiesto, se queda con los checks cuyo directorio de proyecto contiene el proyecto para el que actúa la acción (en los anfitriones de arriba es el directorio de trabajo de la acción), y corre aquellos cuyo patrón coincide con la cadena del comando. Siempre sale con 0 y escribe o bien un objeto JSON o bien nada: el rechazo es una decisión que el hook toma deliberadamente, nunca un código de salida que un crash podría producir por accidente.
 
 ## Qué recibe un check en cada anfitrión
 
 Lo que pidió el autor es una intención. Lo que entrega un anfitrión es un modo, y es el más débil de los dos.
 
-| intención | Claude Code | Codex | Windsurf |
-| --- | --- | --- | --- |
-| `enforce` | `enforce` | `enforce` | `unsupported` |
-| `warn` | `warn` | `record-only` | `unsupported` |
-| `record-only` | `record-only` | `record-only` | `unsupported` |
+| intención | Claude Code | Codex | Windsurf | Relay de anfitrión |
+| --- | --- | --- | --- | --- |
+| `enforce` | `enforce` | `enforce` | `unsupported` | `record-only` |
+| `warn` | `warn` | `record-only` | `unsupported` | `record-only` |
+| `record-only` | `record-only` | `record-only` | `unsupported` | `record-only` |
 
 `enforce` devuelve el rechazo estructurado del anfitrión y el comando no corre. `warn` permite el comando y muestra la razón. `record-only` no le dice nada al anfitrión y deja la corrida en el registro. `unsupported` es lo que recibe un anfitrión del que daimon no midió cómo entrega una decisión: Cascade documenta un evento `pre_run_command`, pero nada medido dice qué hace con una, así que toda la columna de Windsurf queda en `unsupported` en lugar de reclamar una imposición que nadie vio entregada.
+
+El relay de anfitrión (`host-relay`) es un relay que ve cada llamada de shell como un único `tools/call` y corre los agentes en una copia del checkout de un proyecto. No tiene script de hook para instalar: el relay llama al núcleo de checks por su cuenta, y `daimon ruling checks` lo dice. Su columna es `record-only` hasta que una corrida en vivo medida muestre que el relay actúa sobre un rechazo. Como la copia nunca queda dentro de la raíz del proyecto, un relay no arma por el directorio de trabajo: nombra el proyecto en una clave del payload que su propio anfitrión completa desde su propio estado, nunca desde la llamada de herramienta del agente. Si esa clave falta no se arma nada, y el registro de disparos dice `project-unnamed`.
 
 Codex es la celda interesante. No documenta ningún canal para una advertencia, así que `warn` degrada allí a `record-only`: el check igual corre y el registro igual lo dice, y daimon no dice haberle mostrado al autor algo que el anfitrión nunca mostró.
 
