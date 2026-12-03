@@ -11,11 +11,12 @@ anchors:
   - pattern: "collision_merge_command"
 evidence:
   - commit: 6ccf3fb
-  - note: "Found by running the machine-move guide end to end: the merge that remap and adopt printed for a collision was refused with rc 2, since the collision's recorded folder is the live new folder. tests/test_bucket_collision_hint.py now runs the printed command."
+  - note: Found by running the machine-move guide end to end: the merge that remap and adopt printed for a collision was refused with rc 2, since the collision's recorded folder is the live new folder. tests/test_bucket_collision_hint.py now runs the printed command.
+  - note: archived 2026-12-02: redundant: test_bucket_collision_hint already runs the printed command (by Kibukx, explicit)
 expires:
   condition: "merge no longer refuses a source whose recorded folder exists, or the collision verbs stop printing a command"
   review_after: 2027-05-23
-status: candidate
+status: archived
 ---
 
 `remap` and `adopt` both said "fold the fresh bucket with `daimon bucket merge

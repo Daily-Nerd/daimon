@@ -1,20 +1,23 @@
 ---
-id: 0
+id: 186
 type: landmine
 title: A worktree may use its main's bucket only when the main's OWN `git worktree list -z` names its exact real path, never because its `.git` file says so
 severity: high
 confidence: 0.85
 created: 2026-11-23
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/a-worktree-binds-to-its-main-only-through-the-mains-own-list.md
 anchors:
   - path: plugin/daimon_briefing/hostgit.py
   - pattern: "linked_main"
 evidence:
-  - note: "Design rev 5 worktree section and rev 3 refutation N5; tests/test_identity_worktrees.py plants a spoofed gitfile, a lock reason with a forged record, a submodule and a bare main"
+  - note: Design rev 5 worktree section and rev 3 refutation N5; tests/test_identity_worktrees.py plants a spoofed gitfile, a lock reason with a forged record, a submodule and a bare main
 expires:
   condition: "worktree membership is declared by the host or stored in the bucket instead of asked of git"
   review_after: 2027-05-23
-status: candidate
+status: active
 ---
 
 A linked worktree's `.git` is a plain file anyone can write, so it only picks

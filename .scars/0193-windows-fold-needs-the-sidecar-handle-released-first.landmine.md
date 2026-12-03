@@ -1,20 +1,24 @@
 ---
-id: 0
+id: 193
 type: landmine
 title: A fold that unlinks or renames a held bucket must call jsonl.release_for_removal first, or it never completes on Windows
 severity: medium
 confidence: 0.7
 created: 2026-11-25
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/windows-fold-needs-the-sidecar-handle-released-first.md
 anchors:
   - path: plugin/daimon_briefing/buckets.py
   - path: plugin/daimon_briefing/jsonl.py
 evidence:
-  - note: "#1401: bucket merge refused on Windows for good; the lock primitive was missing, then the fold itself would have failed on the open sidecar handle"
+  - commit: ca249547
+  - note: #1401: bucket merge refused on Windows for good; the lock primitive was missing, then the fold itself would have failed on the open sidecar handle
 expires:
   condition: "dir_lock opens the sidecar with FILE_SHARE_DELETE, or buckets stop removing a directory while holding its lock"
   review_after: 2027-05-25
-status: candidate
+status: active
 ---
 
 A POSIX lock lives on the inode, so `buckets._retire` and the `migrate` rename

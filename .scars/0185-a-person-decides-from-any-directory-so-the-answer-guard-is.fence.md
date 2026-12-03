@@ -1,11 +1,14 @@
 ---
-id: 0
+id: 185
 type: fence
 title: A recipient verb refuses an id nobody sent, but only an agent must be addressed; a person decides from any directory
 severity: medium
 confidence: 0.85
 created: 2026-11-23
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/a-person-decides-from-any-directory-so-the-answer-guard-is-per-channel.md
 anchors:
   - path: plugin/daimon_briefing/requests.py
   - pattern: "def _answering"
@@ -15,7 +18,7 @@ evidence:
 expires:
   condition: "a person's verdict from a directory other than the recipient is removed from the join, or every recipient verb routes through the recipient slug"
   review_after: 2027-05-23
-status: candidate
+status: active
 ---
 
 `requests._answering` is the one write boundary of the recipient verbs. It
