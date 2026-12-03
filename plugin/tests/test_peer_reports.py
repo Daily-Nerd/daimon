@@ -681,3 +681,23 @@ def test_the_short_form_in_two_orgs_is_ambiguous_and_names_them():
 def test_the_short_form_in_one_org_still_works():
     short = f"member-ana/{BASE['request_id']}"
     assert ASK in _text(_rich(), True, short)
+
+
+def test_the_list_header_is_the_reference_show_takes_unchanged():
+    folded = _two_orgs()
+    text = _text(folded, True)
+    refs = [f"{g.key[0]}/{g.key[1]}/{g.key[2]}" for g in folded.groups]
+    assert len(set(refs)) == 2
+    for ref in refs:
+        assert f"request {ref}: " in text
+        assert ASK in _text(folded, True, ref)
+
+
+def test_each_list_header_pastes_into_show_and_prints_that_group_only():
+    folded = _two_orgs()
+    for line in _text(folded, False).splitlines():
+        if line.startswith("request "):
+            ref = line[len("request "):].split(":", 1)[0]
+            shown = _text(folded, True, ref)
+            assert shown.count("request ") >= 1
+            assert f"(org {ref.split('/')[0]})" in shown

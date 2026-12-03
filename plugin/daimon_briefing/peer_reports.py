@@ -517,7 +517,7 @@ def _group_lines(group: Group, *, human: bool, detail: bool) -> list:
     org, requester, request_id = group.key
     to = group.addressee or "an addressee that has not arrived"
     where = f" (org {org})" if detail else ""
-    lines = [f"request {request_id}{where}: "
+    lines = [f"request {org}/{requester}/{request_id}{where}: "
              + _said(requester, f"request to {to}")]
     if human and (title := _title(group)):
         lines.extend(_prose("Title", title))
