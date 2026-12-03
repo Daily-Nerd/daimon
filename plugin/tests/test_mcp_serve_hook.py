@@ -98,6 +98,7 @@ def test_end_to_end_the_wrapper_serves_the_same_tools_list_as_the_real_cli(
     tools = json.loads(lines[0])["result"]["tools"]
     names = {t["name"] for t in tools}
     assert names == {"daimon_recall", "daimon_brief", "daimon_projects",
-                     "daimon_status", "requests_inbox"}
+                     "daimon_status", "requests_inbox",
+                     "daimon_admission_epoch"}
     for t in tools:
         assert t["annotations"]["readOnlyHint"] is True

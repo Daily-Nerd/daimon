@@ -88,6 +88,13 @@ def _compact_jws_bytes(header: int, payload: int, signature: int) -> int:
 MAX_ACT_BYTES = _compact_jws_bytes(67, authority.handsal_max_payload(), 64)
 _MAX_INT = 1_000_000
 
+def admission_epoch() -> str:
+    """The current `ADMISSION_EPOCH`, for a transport that keeps held messages
+    and offers them again when it changes. Read-only: the one writer is this
+    module's constant (and the vectors file that pins it)."""
+    return ADMISSION_EPOCH
+
+
 # Which events each content type may carry. The party each event belongs to
 # is `requests.EVENT_ROLE`, the single table; this module keeps no copy of it
 # and a test fails when a type here is not one of its keys.

@@ -7,7 +7,9 @@ receipt check, `masked` (a ledger's prose judged for a printer), the proposals q
 contract (`EXCLUDED_ROWS`, `admitted_messages`, #1178), serialize liveness
 (`serializes`, #1179) and the pure slug transform without reaching into
 modules whose layout may move, and
-`parse_briefing` for the text `daimon brief` prints. Write verbs are not part
+`parse_briefing` for the text `daimon brief` prints. `admission_epoch()` is the
+read-only constant a transport that holds messages compares to know when to
+offer them again (#1461; `peer_messages.admit` stamps it on every decision). Write verbs are not part
 of this surface; callers that write keep importing the write modules.
 
 `declare_project` is `hostgit.declare`: a host under the SEALED git posture
@@ -218,6 +220,7 @@ from .marks import FORMAT_VERSION as BRIEFING_FORMAT
 from . import marks as _marks
 from .marks import ITEM_MARKS, RULING_MARK
 from .pending import queue
+from .peer_messages import admission_epoch
 from .requests import inbox, inbox_listing, join, listing
 from .store import location_slug as project_slug
 from .store import read_meta
@@ -226,7 +229,7 @@ from .transcript import EXCLUDED_ROWS, Admitted, admitted_messages
 from .view import ledger_health, lookup, masked, match, receipt_state
 
 __all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",
-           "inbox_listing", "inbox", "join", "ledger_health", "project_slug",
+           "inbox_listing", "inbox", "join", "admission_epoch", "ledger_health", "project_slug",
            "receipt_state", "Writer", "masked", "EXCLUDED_ROWS", "Admitted",
            "admitted_messages", "serializes", "serialize_rows", "SerializeRow",
            "Serializes", "SERIALIZE_STATES", "LIVE_STATES", "HealPlan",

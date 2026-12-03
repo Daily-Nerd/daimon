@@ -465,6 +465,9 @@ DESTS = {
         "min_severity": ("OUT", "R4"),
         "project": ("OUT", "R1"),
     },
+    "request admission-epoch": {
+        "json": ("OUT", "R4"),
+    },
     "relations list": {
         "state": ("OUT", "R4"),
         "project": ("OUT", "R1"),

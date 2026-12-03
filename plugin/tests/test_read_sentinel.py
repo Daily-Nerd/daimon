@@ -545,6 +545,8 @@ no_items("writes or migrates; reads names of buckets, never item text",
          "cli:handoff", "cli:loops add",
          "cli:refute add", "cli:ruling propose", "cli:ruling check try")
 no_items("prints only usage counters", "cli:log")
+no_items("prints a constant of the admission grammar, reads no store (#1461)",
+         "cli:request admission-epoch", "mcp:daimon_admission_epoch")
 no_items("blocking server loop, skipped like the write guard skips it",
          "cli:serve", "cli:mcp serve")
 no_items("serves the fixed page or an allowlisted static asset; no store read",

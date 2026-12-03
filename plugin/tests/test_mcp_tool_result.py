@@ -43,7 +43,8 @@ def test_every_handler_returns_a_tool_result(indexed):
     arguments = {"daimon_recall": {"query": HOT},
                  "daimon_brief": {"project": PROJECT},
                  "daimon_projects": {}, "daimon_status": {},
-                 "requests_inbox": {"project": PROJECT}}
+                 "requests_inbox": {"project": PROJECT},
+                 "daimon_admission_epoch": {}}
     assert set(arguments) == set(mcp_tools.HANDLERS)
     for name, args in arguments.items():
         got = mcp_tools.HANDLERS[name](args)

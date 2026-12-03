@@ -25,8 +25,8 @@ import json
 import time
 from dataclasses import dataclass
 
-from . import (briefing, config, display, effects_commit, recall,
-               recall_telemetry, requests, view)
+from . import (briefing, config, display, effects_commit, peer_messages,
+               recall, recall_telemetry, requests, view)
 from .effects import Effects, Telemetry
 from .terms import salient_terms
 
@@ -223,10 +223,18 @@ def _requests_inbox(arguments: dict, fx) -> ToolResult:
                       got.notes)
 
 
+@_tool("admission_epoch")
+def _admission_epoch(arguments: dict, fx) -> str:
+    """Read-only (#1461): the epoch peer admission stamps on its decisions,
+    the one a transport that holds messages compares to offer them again."""
+    return json.dumps({"admission_epoch": peer_messages.admission_epoch()})
+
+
 HANDLERS = {
     "daimon_recall": _recall,
     "daimon_brief": _brief,
     "daimon_projects": _projects,
     "daimon_status": _status,
     "requests_inbox": _requests_inbox,
+    "daimon_admission_epoch": _admission_epoch,
 }

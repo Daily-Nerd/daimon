@@ -35,6 +35,7 @@ daimon request <command>
 | [`reply`](#daimon-request-reply) | send the sender a progress note on a request you accepted; it moves no state, and the request stays owed until `done` |
 | [`list`](#daimon-request-list) | list this project's requests, undecided first |
 | [`inbox`](#daimon-request-inbox) | requests addressed TO this project, from every sender, undecided first |
+| [`admission-epoch`](#daimon-request-admission-epoch) | print the peer admission epoch (read-only) |
 
 **Ejemplos**
 
@@ -244,6 +245,18 @@ daimon request inbox [--json] [--min-severity critical|high|normal|low] [--proje
 | `--json` |  |  | machine-readable output |
 | `--min-severity` | `critical\|high\|normal\|low` |  | only requests at this severity or a more severe one |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
+
+### `daimon request admission-epoch`
+
+print the peer admission epoch (read-only)
+
+```text
+daimon request admission-epoch [--json]
+```
+
+| argumento | valor | por defecto | descripción |
+| --- | --- | --- | --- |
+| `--json` |  |  | print &#123;admission_epoch&#125; instead of the bare value |
 
 ## `daimon decide`
 

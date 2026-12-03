@@ -898,6 +898,10 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         # bucket the drive owns is both sender and recipient.
         run(["request", "inbox"], 0)
 
+    def r_request_admission_epoch():
+        # #1461: a constant of the admission grammar, read-only.
+        run(["request", "admission-epoch"], 0)
+
     def r_request_inject():
         # #756: the live-delivery hook backend. Self-addressed like
         # `r_request_inbox` so the one bucket the drive owns is both sender
@@ -1171,6 +1175,7 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         ("request", "reject"): r_request_reject,
         ("request", "list"): r_request_list,
         ("request", "inbox"): r_request_inbox,
+        ("request", "admission-epoch"): r_request_admission_epoch,
         ("relations", "list"): r_relations_list,
         ("relations", "show"): r_relations_show,
         ("relations", "confirm"): r_relations_confirm,

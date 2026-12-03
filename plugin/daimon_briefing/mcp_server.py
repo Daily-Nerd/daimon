@@ -133,6 +133,16 @@ def _tool_descriptors():
             },
             "annotations": {"readOnlyHint": True},
         },
+        {
+            "name": "daimon_admission_epoch",
+            "description": (
+                "The admission epoch of peer messages (#1461): the constant "
+                "daimon stamps on every admit decision. A transport that "
+                "holds messages offers them again when it changes. "
+                "Read-only, no arguments."),
+            "inputSchema": {"type": "object", "properties": {}},
+            "annotations": {"readOnlyHint": True},
+        },
     ]
 
 

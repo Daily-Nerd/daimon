@@ -101,12 +101,13 @@ def test_ping_answers_empty_object():
 # ---- tools/list ----------------------------------------------------------------
 
 
-def test_tools_list_exposes_five_read_only_tools():
+def test_tools_list_exposes_six_read_only_tools():
     _, out = rpc(_init(), {"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
     tools = out[1]["result"]["tools"]
     names = {t["name"] for t in tools}
     assert names == {"daimon_recall", "daimon_brief", "daimon_projects",
-                     "daimon_status", "requests_inbox"}
+                     "daimon_status", "requests_inbox",
+                     "daimon_admission_epoch"}
     for t in tools:
         assert t["description"]
         assert t["inputSchema"]["type"] == "object"
