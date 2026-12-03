@@ -5,6 +5,25 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.81.0](https://github.com/Daily-Nerd/daimon/compare/v0.80.0...v0.81.0) (2026-12-03)
+
+
+### Features
+
+* **ledger:** resolve ledgers by identity and honour a durable column in append and rewrite ([c33745a](https://github.com/Daily-Nerd/daimon/commit/c33745a4be9c4c13a42f6a38e0e396ab77f30667))
+* **transport:** add daimon transport ingest, peer list and show, and the peers line on every briefing host ([0be0f23](https://github.com/Daily-Nerd/daimon/commit/0be0f23681d74b54bc395d8ebf1a8a94c21b4b41))
+* **transport:** add the peers inbound ledger with a custody-only ack, a forget step and repair ([39ea8f8](https://github.com/Daily-Nerd/daimon/commit/39ea8f8f5a454b2da16a27029bf901c1e5ccb38f))
+
+
+### Bug Fixes
+
+* **authority:** mark the pinned handsal files non-text so a CRLF checkout keeps their bytes ([036cf5a](https://github.com/Daily-Nerd/daimon/commit/036cf5af541b9d0033039e19a08ddd2272652cc0))
+* **privacy:** scan every declared machine ledger for a forgotten value ([19a1a6e](https://github.com/Daily-Nerd/daimon/commit/19a1a6e659eb47d27fd7089665a9ad67c0fe191a))
+* **transport:** name the org in peer show and refuse an ambiguous short reference ([c3e06c3](https://github.com/Daily-Nerd/daimon/commit/c3e06c30e0ca3af882a34b5cc13d1979918307b3))
+* **transport:** print the org-qualified reference in the peer list header ([a23aee0](https://github.com/Daily-Nerd/daimon/commit/a23aee0c705c23d716f8a5394043e0fbed619419))
+* **transport:** read the handsal act bound on demand so the briefing never depends on the registry ([563d83d](https://github.com/Daily-Nerd/daimon/commit/563d83defa556c1cf3ae82dd0a5cf184b241463c))
+* **transport:** refuse custody while the forget set cannot be fully known ([c5d80a2](https://github.com/Daily-Nerd/daimon/commit/c5d80a2fc88de346af4398aa53e07844d6dbce36))
+
 ## [0.80.0](https://github.com/Daily-Nerd/daimon/compare/v0.79.0...v0.80.0) (2026-12-03)
 
 
