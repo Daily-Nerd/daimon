@@ -67,6 +67,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import types
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -181,6 +182,13 @@ KNOWN_BYPASSES = frozenset({
     # phase now runs second, ahead of every scrub, so the correlation no longer
     # reaches it and the bypass is stated instead of inherited.
     ("forget", "team/local/authors/ada/tombstones.jsonl"),
+    # transport ingest (D1): one custody or hold row appended to the machine's
+    # own transport ledger. It is not a belief and not a checkpoint: the body
+    # passed `peer_messages.admit`, which HOLDS a message whose prose matches a
+    # redaction rule instead of redacting it, so `policy.admit_row` (a redact
+    # in place for a row that is going to be believed) has nothing to add.
+    # The file is declared, durable and written by the INGEST writer only.
+    ("transport ingest", "checkpoints/.peers/inbound.jsonl"),
 })
 
 # Commands that genuinely cannot be driven headless would be named here with
@@ -902,6 +910,34 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         # #1461: a constant of the admission grammar, read-only.
         run(["request", "admission-epoch"], 0)
 
+    def r_transport_ingest():
+        # D1: one message from another person's machine, body on stdin. The
+        # envelope is the one `peer show` reads next.
+        body = json.dumps({
+            "v": 1, "type": "opened", "org": "org-guard", "request_id":
+            "q-0123456789ab", "revision": 1, "requester": "member-ana",
+            "event_id": "a" * 32, "addressee": "member-luis",
+            "kind_requested": "work", "blocking": False,
+            "severity": "normal", "ask": "review the proposal",
+            "why": "it blocks the note"}, sort_keys=True,
+            separators=(",", ":")).encode()
+        with monkeypatch.context() as m:
+            m.setattr(sys, "stdin", types.SimpleNamespace(
+                buffer=io.BytesIO(body), isatty=lambda: False))
+            rc = cli.main(["transport", "ingest", "--envelope-id", "env-g",
+                           "--org", "org-guard", "--sender-kid", "K" * 43,
+                           "--sender-person", "member-ana",
+                           "--recipient-kid", "R" * 43,
+                           "--recipient-person", "member-luis",
+                           "--content-type", "daimon.request/1"])
+        assert rc == 0
+
+    def r_request_peer_list():
+        run(["request", "peer", "list"], 0)
+
+    def r_request_peer_show():
+        run(["request", "peer", "show", "env-g"], 0)
+
     def r_request_inject():
         # #756: the live-delivery hook backend. Self-addressed like
         # `r_request_inbox` so the one bucket the drive owns is both sender
@@ -1176,6 +1212,9 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         ("request", "list"): r_request_list,
         ("request", "inbox"): r_request_inbox,
         ("request", "admission-epoch"): r_request_admission_epoch,
+        ("transport", "ingest"): r_transport_ingest,
+        ("request", "peer", "list"): r_request_peer_list,
+        ("request", "peer", "show"): r_request_peer_show,
         ("relations", "list"): r_relations_list,
         ("relations", "show"): r_relations_show,
         ("relations", "confirm"): r_relations_confirm,

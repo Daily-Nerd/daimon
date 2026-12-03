@@ -162,6 +162,7 @@ LAYER: dict[str, str] = {
     "daimon_briefing/cli/ruling.py": "read",  # ruling verbs
     "daimon_briefing/cli/search.py": "read",  # recall, why, serve
     "daimon_briefing/cli/stats.py": "read",  # stats aggregates
+    "daimon_briefing/cli/transport_cmd.py": "entry",  # `daimon transport ingest`: the machine verb a transport client runs (D1, #1350)
     "daimon_briefing/cli/status.py": "read",  # status, verify-receipt, mcp serve
     "daimon_briefing/cli/trust.py": "read",  # trust verbs
     "daimon_ui/__init__.py": "entry",  # package marker

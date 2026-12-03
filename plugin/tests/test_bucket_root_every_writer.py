@@ -157,6 +157,9 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("ledger.py", "write_host_run_marker"): _LOGS,
     ("ledger.py", "write_host_skip_line"): _LOGS,
     ("ledger.py", "write_import_marker"): _LOGS,
+    ("jsonl.py", "ensure_dir_durable"): (
+        "the transport ledger's own directory, checkpoints/.peers: one file "
+        "for the machine, in no bucket, so a message never makes one"),
     ("ledger_repair.py", "_scratch_store"): "a throwaway temp directory for a dry run",
     ("llm.py", "_log_backend_stderr"): _LOGS,
     ("recall.py", "rebuild"): "the recall index file directory",

@@ -547,6 +547,11 @@ no_items("writes or migrates; reads names of buckets, never item text",
 no_items("prints only usage counters", "cli:log")
 no_items("prints a constant of the admission grammar, reads no store (#1461)",
          "cli:request admission-epoch", "mcp:daimon_admission_epoch")
+no_items("prints what other people's machines sent (a transport ledger, not "
+         "store items): remote text only to a terminal, structure otherwise; "
+         "ingest prints one JSON verdict and never a byte of the body (D1)",
+         "cli:request peer list", "cli:request peer show",
+         "cli:transport ingest")
 no_items("blocking server loop, skipped like the write guard skips it",
          "cli:serve", "cli:mcp serve")
 no_items("serves the fixed page or an allowlisted static asset; no store read",

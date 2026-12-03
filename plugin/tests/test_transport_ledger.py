@@ -736,3 +736,69 @@ def test_a_ledger_that_vanishes_between_the_check_and_the_lock_is_absent(
                         lambda _p, **_k: jsonl.Read(Health.ABSENT, []))
     got = transport_ledger.forget_step(normalize.content_key("x"))
     assert got.reached and got.state is Health.ABSENT
+
+
+# ---- the state matrix of the machine ledger (the human copy of R2.3) --------
+
+GOOD_ROW = b'{"event":"held","envelope_id":"seed"}\n'
+STATE_CELLS = {
+    # state: (how to damage, INGEST posture, does ingest land a row)
+    "absent": (None, WritePosture.PROCEED, True),
+    "ok": ("ok", WritePosture.PROCEED, True),
+    "degraded-torn": ("torn", WritePosture.PROCEED, True),
+    "transient": ("transient", WritePosture.REFUSE, False),
+    "garbage": ("garbage", WritePosture.REFUSE, False),
+    "undecodable": ("undecodable", WritePosture.REFUSE, False),
+    "os-error": ("oserror", WritePosture.REFUSE, False),
+}
+
+
+def _damaged(monkeypatch, how):
+    path = _path()
+    jsonl.ensure_dir_durable(path.parent)
+    if how is None:
+        return path
+    if how == "ok":
+        path.write_bytes(GOOD_ROW)
+    elif how == "torn":
+        path.write_bytes(GOOD_ROW + b'{"torn": ')
+    elif how == "garbage":
+        path.write_bytes(GOOD_ROW + b"<<<<<<< conflict\n")
+    elif how == "undecodable":
+        path.write_bytes(GOOD_ROW + b'{"a": "\xff"}\n')
+    else:
+        path.write_bytes(GOOD_ROW)
+        code = errno.EAGAIN if how == "transient" else errno.EACCES
+
+        def boom(_p):
+            raise OSError(code, "injected")
+        monkeypatch.setattr(jsonl, "_read_bytes", boom)
+        monkeypatch.setattr(jsonl.time, "sleep", lambda _s: None)
+    return path
+
+
+@pytest.mark.parametrize("state", sorted(STATE_CELLS))
+def test_the_ingest_writer_does_what_the_registry_says_in_every_state(
+        monkeypatch, state):
+    how, posture, lands = STATE_CELLS[state]
+    path = _damaged(monkeypatch, how)
+    got = jsonl.posture(path, LEDGER, Writer.INGEST)
+    assert got.write is posture
+    before = path.read_bytes() if path.exists() else b""
+    result = ingest()
+    after = path.read_bytes() if path.exists() else b""
+    if lands:
+        assert result.status == "ack" and len(after) > len(before)
+    else:
+        assert (result.refusal_class, result.reason) == (
+            "retry", "ledger_unreadable")
+        assert after == before
+
+
+@pytest.mark.parametrize("state", sorted(STATE_CELLS))
+def test_a_cure_proceeds_on_the_machine_ledger_in_every_state(
+        monkeypatch, state):
+    how, _posture, _lands = STATE_CELLS[state]
+    path = _damaged(monkeypatch, how)
+    got = jsonl.posture(path, LEDGER, Writer.CURE)
+    assert got.write is WritePosture.PROCEED
