@@ -11,10 +11,11 @@ anchors:
   - pattern: "_REQUEST_BLOB_ROW"
 evidence:
   - note: issue 1458. In one store about a third of admitted user rows since late October were api-request-blob rows (no uuid, message.role user, replaying skill bodies, hook context and system reminders). Excluding the type in excluded_reason, whatever the role, also stopped blob sessions reading coverage_incomplete.
+  - note: archived 2026-12-02: folded into scar 0154 as its api-request-blob exception (by claude-code, explicit)
 expires:
   condition: "the host stops writing api-request-blob rows, or writes them without a message role"
   review_after: 2027-06-02
-status: candidate
+status: archived
 ---
 
 Scar 0154 says a bookkeeping type is excluded only while the row names no

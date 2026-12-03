@@ -13,10 +13,11 @@ anchors:
   - pattern: "def lookup_many\("
 evidence:
   - note: #1132 PR 11a: tests/test_view_lookup_many.py::test_an_id_nothing_holds_costs_no_session_parse_and_no_rebuild and tests/test_why_cost.py patch recall.rebuild, _rebuild_forced and _ensure_fresh to raise and run a lookup
+  - note: archived 2026-12-02: superseded: recall.find no longer exists; by-id reads go through view.lookup_many (by Kibukx, explicit)
 expires:
   condition: "recall.find stops calling _ensure_fresh and _rebuild_forced, or the locator is replaced by a bucket-local id table"
   review_after: 2027-04-09
-status: active
+status: archived
 ---
 
 `view.lookup_many` locates an id with `index_locate.locate`: the index is

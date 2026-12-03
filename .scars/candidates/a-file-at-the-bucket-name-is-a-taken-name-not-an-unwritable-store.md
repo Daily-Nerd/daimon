@@ -12,10 +12,11 @@ anchors:
   - path: plugin/daimon_briefing/identity.py
 evidence:
   - commit: ee0a99e
+  - note: archived 2026-12-02: redundant: the fixture tests carry this note (by Kibukx, explicit)
 expires:
   condition: "birth stops treating an existing entry at the seed name as taken"
   review_after: 2027-05-22
-status: candidate
+status: archived
 ---
 
 Several writer tests made the bucket directory path a FILE to prove "an

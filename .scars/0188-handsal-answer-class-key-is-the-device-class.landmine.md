@@ -1,11 +1,14 @@
 ---
-id: 0
+id: 188
 type: landmine
 title: A handsal checker answer's `class` key is the signing device class, never the reason class
 severity: high
 confidence: 0.9
 created: 2026-11-21
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/handsal-answer-class-key-is-the-device-class.md
 anchors:
   - path: plugin/daimon_briefing/authority.py
   - path: plugin/daimon_briefing/_handsal/
@@ -14,7 +17,7 @@ evidence:
 expires:
   condition: "handsal's checker answer carries the reason class itself, so the vendored table is no longer needed"
   review_after: 2027-05-21
-status: candidate
+status: active
 ---
 
 `handsal-check recheck-act` answers `{class, not_proven, reason, receipt_id,

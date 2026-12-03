@@ -1,21 +1,24 @@
 ---
-id: 0
+id: 192
 type: landmine
 title: Anything added to briefing.prepare taxes daimon loops; the furniture belongs behind prepare, loops stops at prepare_view
 severity: medium
 confidence: 0.85
 created: 2026-11-26
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/briefing-prepare-is-for-hosts-that-print-the-furniture-loops-stops-at-prepare-view.md
 anchors:
-  - path: plugin/daimon_briefing/briefing.py
-  - path: plugin/daimon_briefing/cli/lifecycle.py
+  - pattern: "prepare_view\("
+  - pattern: "def _furniture\("
 evidence:
   - commit: df734bd
-  - note: "measured on a synthetic store of 120 buckets: daimon loops 35 ms to 110 ms and 744 to 2464 ledger reads when prepare built the request furniture; 15 ms and 133 reads once loops called prepare_view"
+  - note: measured on a synthetic store of 120 buckets: daimon loops 35 ms to 110 ms and 744 to 2464 ledger reads when prepare built the request furniture; 15 ms and 133 reads once loops called prepare_view
 expires:
   condition: "daimon loops prints the request panels, or prepare_view and prepare merge again"
   review_after: 2027-05-26
-status: candidate
+status: active
 ---
 
 `prepare_view` is the shared reading of a checkpoint (the view, the stamps,

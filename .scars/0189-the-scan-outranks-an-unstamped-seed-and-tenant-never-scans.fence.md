@@ -1,21 +1,24 @@
 ---
-id: 0
+id: 189
 type: fence
 title: The resolver tries the recorded roots BEFORE an unstamped seed directory, and tenant scope and SEALED never scan
 severity: high
 confidence: 0.85
 created: 2026-11-22
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/the-scan-outranks-an-unstamped-seed-and-tenant-never-scans.md
 anchors:
   - path: plugin/daimon_briefing/identity.py
   - pattern: "_index\(\)"
 evidence:
   - commit: ee0a99e
-  - note: "Slice 4 refutation rev 3, N3: an unstamped directory at the seed name captured a location forever, even after adopt had bound another bucket to it"
+  - note: Slice 4 refutation rev 3, N3: an unstamped directory at the seed name captured a location forever, even after adopt had bound another bucket to it
 expires:
   condition: "the resolver is rewritten around a derived index that answers both orders the same way"
   review_after: 2027-05-22
-status: candidate
+status: active
 ---
 
 `identity.resolve` runs: the declared slug (SEALED), the seed's own root, ONE

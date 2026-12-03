@@ -11,10 +11,11 @@ anchors:
   - path: plugin/daimon_briefing/hooks.py
 evidence:
   - commit: 8bd2aa3
+  - note: archived 2026-12-02: redundant: the _transcript_gone docstring and its test guard it (by Kibukx, explicit)
 expires:
   condition: "the in-process failure line records no transcript token when there is no file, or records it in a field of its own"
   review_after: 2027-05-21
-status: candidate
+status: archived
 ---
 
 `ledger._transcript_gone` decides class `lost` (a known transcript path whose

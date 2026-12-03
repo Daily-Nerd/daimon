@@ -1,22 +1,25 @@
 ---
-id: 0
+id: 194
 type: landmine
 title: writer=Writer.HUMAN on an events write is ledger posture, not a trust tier; the tier is the row's source
 severity: medium
 confidence: 0.85
 created: 2026-11-23
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/writer-human-is-ledger-posture-the-tier-is-the-row-source.md
 anchors:
   - path: plugin/daimon_briefing/cli/handoff.py
   - path: plugin/daimon_briefing/handoff.py
   - path: plugin/daimon_briefing/render.py
 evidence:
-  - commit: c513b02
-  - note: "daimon handoff passed writer=Writer.HUMAN on every write while the row's source was already observed (cli-tty or agent); the brief ignored the source and printed one fixed 'left deliberately by previous session' label, so an agent's baton read as a person's. The in-process agent writer passes the same Writer.HUMAN and an agent source."
+  - commit: 739a20aa
+  - note: daimon handoff passed writer=Writer.HUMAN on every write while the row's source was already observed (cli-tty or agent); the brief ignored the source and printed one fixed 'left deliberately by previous session' label, so an agent's baton read as a person's. The in-process agent writer passes the same Writer.HUMAN and an agent source.
 expires:
   condition: "Writer is renamed so its HUMAN member no longer reads as an authority claim, or a verb stops using it for agent writes"
   review_after: 2027-05-23
-status: candidate
+status: active
 ---
 
 `Writer` (surfaces.py) picks the ledger-health posture of a write: whether it

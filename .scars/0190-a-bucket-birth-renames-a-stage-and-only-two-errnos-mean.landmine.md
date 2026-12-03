@@ -1,21 +1,23 @@
 ---
-id: 0
+id: 190
 type: landmine
 title: A bucket is born by renaming a stage, and rename onto an empty directory replaces it
 severity: high
 confidence: 0.85
 created: 2026-11-22
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/a-bucket-birth-renames-a-stage-and-only-two-errnos-mean-taken.md
 anchors:
   - path: plugin/daimon_briefing/identity.py
-  - pattern: "os\.rename\("
 evidence:
   - commit: ee0a99e
-  - note: "POSIX rename(2) onto an EMPTY existing directory succeeds and replaces it, measured on macOS by the slice 4 refuters; onto a non-empty one it raises ENOTEMPTY, a plain OSError"
+  - note: POSIX rename(2) onto an EMPTY existing directory succeeds and replaces it, measured on macOS by the slice 4 refuters; onto a non-empty one it raises ENOTEMPTY, a plain OSError
 expires:
   condition: "birth stops using rename, or an atomic create-directory-with-contents primitive replaces it"
   review_after: 2027-05-22
-status: candidate
+status: active
 ---
 
 A new bucket is built whole in `.birth/<pid>-<rand>/` with its `root` inside and

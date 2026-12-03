@@ -1,20 +1,22 @@
 ---
-id: 0
+id: 191
 type: fence
 title: authored_by is decided by the host adapter alone, and unknown must never be read as person
 severity: high
 confidence: 0.8
 created: 2026-12-02
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/authored-by-is-set-by-the-adapter-and-unknown-is-never-a-person.md
 anchors:
   - path: plugin/daimon_briefing/transcript.py
-  - pattern: "authored_by"
 evidence:
   - note: issue 1458. Every consumer used role == "user" as "the person said it", and the host writes skill bodies, hook output, pasted blocks and teammate messages into user rows. The auto-pin backstop built on that guess pinned fragments and daimon's own hook output as strong beliefs.
 expires:
   condition: "a host records a documented authorship field for every row and the unknown value stops existing"
   review_after: 2027-06-02
-status: candidate
+status: active
 ---
 
 Every admitted message is built through `transcript.make_message`, which
