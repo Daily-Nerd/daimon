@@ -1,19 +1,22 @@
 ---
-id: 0
+id: 197
 type: fence
 title: transport_ledger.ingest reads the forgotten set and calls admit AFTER taking the .peers lock, not before
 severity: high
 confidence: 0.85
 created: 2026-12-02
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/ingest-decides-custody-under-the-peers-lock.md
 anchors:
   - path: plugin/daimon_briefing/transport_ledger.py
 evidence:
-  - note: "D1 slice 3; tests/test_transport_ledger.py::test_the_forgotten_set_is_read_under_the_lock_the_append_lands_under"
+  - note: D1 slice 3; tests/test_transport_ledger.py::test_the_forgotten_set_is_read_under_the_lock_the_append_lands_under
 expires:
   condition: "forget and ingest serialize on something other than the .peers directory lock"
   review_after: 2027-06-01
-status: candidate
+status: active
 ---
 
 It looks cheaper to run `peer_messages.admit` first (it is pure) and take the
