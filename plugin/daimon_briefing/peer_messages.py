@@ -22,13 +22,15 @@ all. A caller that holds a `Hold` has nothing it could append or acknowledge.
   keeps the message and offers it again when `ADMISSION_EPOCH` changes.
 * `Reject`: these bytes can never be admitted.
 
-The module is pure: it reads no store, no file, no environment and
-no reading of the date. `local_forgotten` (the content keys the local
+The module is pure: it reads no store, no environment and no reading of the
+date, and no file but the packaged handsal registry (through `authority`, once,
+for the act size bound). `local_forgotten` (the content keys the local
 person forgot, `store.all_forgotten_content_keys()`; never the view's set,
 which adds teammates' published tombstones) is handed in. The only sibling
 modules it imports are the ones that own what it must not copy: `requests`
 (which event belongs to which party, the severity and kind tables, the
-request id shape and the prose limits), `redact` and `normalize`.
+request id shape and the prose limits), `authority` (the pinned handsal
+constants), `redact` and `normalize`.
 
 Grammar of a `daimon.*` body: the canonical JSON of a closed object
 (`json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=False)` over
@@ -51,7 +53,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Collection, Mapping, NamedTuple, Union
 
-from . import normalize, redact, requests
+from . import authority, normalize, redact, requests
 
 # One constant, returned with every decision. A transport offers held
 # messages again when it changes. Change it whenever one of these changes:
@@ -61,10 +63,29 @@ from . import normalize, redact, requests
 #   * the availability of signed-act verification, because a held act can
 #     then be verified on arrival.
 # The byte vectors pin it: `tests/fixtures/peer_messages_vectors.json`.
-ADMISSION_EPOCH = "peer-admission-1"
+ADMISSION_EPOCH = "peer-admission-2"
 
-# The relay's size bound on one message.
-MAX_BODY_BYTES = 16384
+# The size bound of each grammar, from the owner of that grammar. A transport
+# may have its own bound on a message; `admit` enforces none, that belongs to
+# the transport.
+#
+# `daimon.*` bodies are daimon's format: its cap sits next to `PROSE_LIMITS`.
+MAX_DAIMON_BODY_BYTES = 16384
+
+
+def _compact_jws_bytes(header: int, payload: int, signature: int) -> int:
+    """Length of a compact JWS whose parts have these byte lengths: three
+    unpadded base64url segments (4 * ceil(n / 3) characters each, written as
+    ceil(4n / 3), the same for unpadded input) and two dots."""
+    return sum(-(-n * 4 // 3) for n in (header, payload, signature)) + 2
+
+
+# A `signed.act` is handsal's format, so its bound is derived, never chosen
+# here: the payload is handsal's `MAX_PAYLOAD` (the vendored registry, pinned
+# by `authority.HANDSAL_PIN`), the header is fixed at
+# `{"alg":"ES256","kid":"<43 chars>"}` = 67 bytes (spec/profile.md ACT-02)
+# and the signature is 64 bytes (ACT-03). 22024 with the pinned registry.
+MAX_ACT_BYTES = _compact_jws_bytes(67, authority.handsal_max_payload(), 64)
 _MAX_INT = 1_000_000
 
 # Which events each content type may carry. The party each event belongs to
@@ -210,10 +231,10 @@ def _encode(obj) -> bytes:
                       ensure_ascii=False).encode("utf-8")
 
 
-def _require_bytes(body) -> None:
+def _require_bytes(body, limit: int) -> None:
     if not isinstance(body, bytes):
         raise PeerMessageError("malformed_input")
-    if len(body) > MAX_BODY_BYTES:
+    if len(body) > limit:
         raise PeerMessageError("oversize")
 
 
@@ -233,7 +254,7 @@ def parse(content_type: str, body: bytes) -> Message:
               if isinstance(content_type, str) else None)
     if events is None:
         raise PeerMessageError("unknown_content_type")
-    _require_bytes(body)
+    _require_bytes(body, MAX_DAIMON_BODY_BYTES)
     try:
         obj = json.loads(body.decode("utf-8"), parse_constant=_refuse_constant)
     except (UnicodeDecodeError, ValueError, RecursionError):
@@ -294,16 +315,16 @@ def _segment(text: str) -> bytes:
 
 def _parse_act(body: bytes) -> Mapping[str, object]:
     """The closed facts of a compact JWS (three canonical base64url segments,
-    the first two a JSON object each), or `PeerMessageError(malformed_act)`.
-    Only the key id is read; the payload is neither kept nor looked at."""
+    the header a JSON object, the payload one JSON value of any root kind as
+    handsal's ACT-04 allows), or `PeerMessageError(malformed_act)`. Only the
+    key id is read; the payload is neither kept nor looked at."""
     try:
         head, payload, signature = body.decode("ascii").split(".")
         header = json.loads(_segment(head).decode("utf-8"),
                             parse_constant=_refuse_constant)
-        claims = json.loads(_segment(payload).decode("utf-8"),
-                            parse_constant=_refuse_constant)
-        if (not isinstance(header, dict) or not isinstance(claims, dict)
-                or not _segment(signature)):
+        json.loads(_segment(payload).decode("utf-8"),
+                   parse_constant=_refuse_constant)
+        if not isinstance(header, dict) or not _segment(signature):
             raise ValueError("not a compact JWS")
     except (UnicodeDecodeError, ValueError, RecursionError):
         raise PeerMessageError("malformed_act") from None
@@ -321,7 +342,8 @@ def admit(content_type: str, body: bytes,
     try:
         if not isinstance(content_type, str):
             raise PeerMessageError("malformed_input")
-        _require_bytes(body)
+        _require_bytes(body, MAX_ACT_BYTES if content_type == SIGNED_ACT
+                       else MAX_DAIMON_BODY_BYTES)
     except PeerMessageError as err:
         return Reject(err.reason, epoch)
     digest = hashlib.sha256(body).hexdigest()

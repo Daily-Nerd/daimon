@@ -40,7 +40,23 @@ def _vector_body(vector) -> bytes:
     if "body_repeat" in vector:
         rep = vector["body_repeat"]
         return (rep["char"] * rep["count"]).encode("utf-8")
+    if "body_act" in vector:
+        spec = vector["body_act"]
+        return _act(b"K" * spec["kid_chars"],
+                    b'{"a":"' + b"x" * spec["payload_a_chars"] + b'"}')
     return vector["body"].encode("utf-8")
+
+
+def _b64(raw: bytes) -> bytes:
+    import base64
+    return base64.urlsafe_b64encode(raw).rstrip(b"=")
+
+
+def _act(kid: bytes, payload: bytes) -> bytes:
+    """A canonical compact JWS in handsal's shape: the closed ES256 header,
+    the payload bytes as given, a 64-byte signature."""
+    header = b'{"alg":"ES256","kid":"' + kid + b'"}'
+    return _b64(header) + b"." + _b64(payload) + b"." + _b64(bytes(64))
 
 
 def _forgotten(vector) -> frozenset:
@@ -127,7 +143,8 @@ def test_a_real_compact_jws_is_held_and_never_scanned():
     with mock.patch.object(redact, "redact_text", wraps=redact.redact_text) as spy:
         decision = _admit(jws)
     assert isinstance(decision, Hold) and decision.reason == "awaits_verification"
-    assert dict(decision.closed_fields) == {"kid": "dev-7f3a91"}
+    assert dict(decision.closed_fields) == {
+        "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI"}
     assert decision.body_sha256 == hashlib.sha256(jws["body"].encode()).hexdigest()
     assert spy.call_count == 0
     # key id and hash only: nothing of the payload survives
@@ -294,7 +311,7 @@ def test_the_module_is_pure_stdlib_and_never_reads_stores():
             if node.level:
                 imported |= {"." + a.name for a in node.names}
     siblings = {n for n in imported if n.startswith(".")}
-    assert siblings <= {".", ".normalize", ".redact", ".requests"}, siblings
+    assert siblings <= {".", ".authority", ".normalize", ".redact", ".requests"}, siblings
     for name in imported - siblings:
         assert name in {"__future__", "base64", "binascii", "dataclasses", "hashlib",
                         "json", "re", "types", "typing"}, name
@@ -351,7 +368,7 @@ def _seg(obj) -> str:
     "A." + _seg({}) + ".c2ln",                    # one char left over: not base64
     _seg({}) + "." + _seg({}) + ".c2l",           # trailing bits set: non-canonical
     _seg([]) + "." + _seg({}) + ".c2ln",          # header not an object
-    _seg({}) + "." + _seg([1]) + ".c2ln",         # payload not an object
+    _seg({}) + "." + "e30x" + ".c2ln",            # payload not JSON
     _seg({}) + "." + _seg({}) + ".",              # empty signature
     _seg({}) + "." + _seg({}) + ".c2ln.extra",    # four segments
 ])
@@ -382,3 +399,52 @@ def test_the_request_id_pattern_has_one_reader_and_one_spelling():
         spellings += [path.name for _ in range(text.count("q-[0-9a-f]"))]
     assert readers == ["requests.py"]      # only is_request_id reads the pattern
     assert spellings == ["marks.py"]       # one spelling, with the format marks
+
+
+# ---- the act bound comes from handsal, the body bound from daimon (#1461) -----
+
+def _compact_jws_bytes(header: int, payload: int, signature: int) -> int:
+    """Length of an unpadded base64url compact JWS: three segments, two dots."""
+    seg = lambda n: -(-n * 4 // 3)  # noqa: E731 (ceil(4n/3) == 4*ceil(n/3) here)
+    return seg(header) + seg(payload) + seg(signature) + 2
+
+
+def test_the_act_bound_follows_handsals_max_payload_by_the_jws_formula():
+    from daimon_briefing import authority
+    # header {"alg":"ES256","kid":"<43>"} is 67 bytes (profile.md ACT-02),
+    # the signature 64 (ACT-03); only the payload bound is handsal's constant.
+    assert peer_messages.MAX_ACT_BYTES == _compact_jws_bytes(
+        67, authority.handsal_max_payload(), 64) == 22024
+
+
+def test_the_daimon_grammar_cap_does_not_bound_a_signed_act():
+    assert peer_messages.MAX_DAIMON_BODY_BYTES == 16384
+    assert peer_messages.MAX_ACT_BYTES > peer_messages.MAX_DAIMON_BODY_BYTES
+
+
+def test_the_largest_act_handsal_accepts_is_held_not_rejected():
+    body = _act(b"K" * 43, b'{"a":"' + b"x" * 16376 + b'"}')
+    assert len(body) == peer_messages.MAX_ACT_BYTES
+    got = peer_messages.admit("signed.act", body, frozenset())
+    assert isinstance(got, Hold) and got.reason == "awaits_verification"
+
+
+def test_one_byte_more_than_the_largest_act_is_oversize():
+    body = _act(b"K" * 43, b'{"a":"' + b"x" * 16376 + b'"}') + b"A"
+    got = peer_messages.admit("signed.act", body, frozenset())
+    assert got == Reject("oversize", peer_messages.ADMISSION_EPOCH)
+
+
+@pytest.mark.parametrize("payload", [
+    b'"just a string payload"', b"[1,2]", b"7", b"null", b"true"])
+def test_a_payload_of_any_canonical_root_kind_is_held(payload):
+    body = _act(b"K" * 43, payload)
+    got = peer_messages.admit("signed.act", body, frozenset())
+    assert isinstance(got, Hold) and got.reason == "awaits_verification"
+    assert dict(got.closed_fields) == {"kid": "K" * 43}
+
+
+def test_a_daimon_body_over_its_own_cap_is_still_oversize():
+    body = b"a" * (peer_messages.MAX_DAIMON_BODY_BYTES + 1)
+    got = peer_messages.admit("daimon.request/1", body, frozenset())
+    assert got == Reject("oversize", peer_messages.ADMISSION_EPOCH)
