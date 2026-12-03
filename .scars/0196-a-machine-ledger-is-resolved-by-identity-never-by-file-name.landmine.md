@@ -1,20 +1,23 @@
 ---
-id: 0
+id: 196
 type: landmine
 title: A machine ledger (peers-inbound) is resolved by its ledger_id, never by its file name; lazy_posture's default name is the file name and raises
 severity: medium
 confidence: 0.85
 created: 2026-12-02
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/a-machine-ledger-is-resolved-by-identity-never-by-file-name.md
 anchors:
   - path: plugin/daimon_briefing/surfaces.py
   - path: plugin/daimon_briefing/transport_ledger.py
 evidence:
-  - note: "D1 slice 1 (surfaces.ledger, write_row skips rows that declare a ledger_id) and slice 3; tests/test_ledger_identity.py::test_a_machine_ledger_is_not_found_by_its_file_name"
+  - note: D1 slice 1 (surfaces.ledger, write_row skips rows that declare a ledger_id) and slice 3; tests/test_ledger_identity.py::test_a_machine_ledger_is_not_found_by_its_file_name
 expires:
   condition: "jsonl.posture and lazy_posture take a ledger identity instead of a file name"
   review_after: 2027-06-01
-status: candidate
+status: active
 ---
 
 A bucket ledger is named by its file name ("trust.jsonl"), so `jsonl.posture`

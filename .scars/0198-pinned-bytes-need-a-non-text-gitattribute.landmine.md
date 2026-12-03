@@ -1,20 +1,23 @@
 ---
-id: 0
+id: 198
 type: landmine
 title: A file hashed against a pin must be -text in .gitattributes, or a Windows autocrlf checkout rewrites it to CRLF and the pin never matches
 severity: high
 confidence: 0.9
 created: 2026-12-03
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/pinned-bytes-need-a-non-text-gitattribute.md
 anchors:
   - path: plugin/daimon_briefing/_handsal/
   - path: plugin/daimon_briefing/authority.py
 evidence:
-  - note: "PR 1467 Windows job: RuntimeError the packaged handsal registry does not match its pin, once peer_messages read MAX_ACT_BYTES at import; tests/test_pinned_bytes_attributes.py"
+  - note: PR 1467 Windows job: RuntimeError the packaged handsal registry does not match its pin, once peer_messages read MAX_ACT_BYTES at import; tests/test_pinned_bytes_attributes.py
 expires:
   condition: "authority pins a digest of the parsed value instead of the file bytes"
   review_after: 2027-06-01
-status: candidate
+status: active
 ---
 
 `authority` hashes the vendored handsal `registry.json` and `reason-classes.json`

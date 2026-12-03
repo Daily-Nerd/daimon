@@ -1,20 +1,23 @@
 ---
-id: 0
+id: 199
 type: deadend
 title: The peers briefing line is part of Furniture.decision_count, not its own Furniture field or a panel
 severity: low
 confidence: 0.7
 created: 2026-12-02
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: explicit
+promoted_from: candidates/the-peers-line-rides-the-decision-count-block.md
 anchors:
   - path: plugin/daimon_briefing/briefing.py
   - pattern: "peer_reports[.]brief_lines"
 evidence:
-  - note: "D1 slice 4; tests/test_peers_surfaces.py (one parity test over the four briefing hosts)"
+  - note: D1 slice 4; tests/test_peers_surfaces.py (one parity test over the four briefing hosts)
 expires:
   condition: "the decision count block is split per host or Furniture is rebuilt"
   review_after: 2027-06-01
-status: candidate
+status: active
 ---
 
 The briefing's furniture is printed by five paths (the plain composer, the
