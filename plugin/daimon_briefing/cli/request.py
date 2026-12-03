@@ -339,6 +339,9 @@ def _cmd_request_peer_show(args) -> int:
     try:
         lines = peer_reports.show_lines(folded, args.ref,
                                         human=_observe.attended())
+    except peer_reports.AmbiguousReference as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     except LookupError:
         print(f"error: no message {args.ref!r} (see: daimon request peer "
               "list)", file=sys.stderr)
@@ -1198,7 +1201,8 @@ def register(sub, fmt) -> None:
         "show", help="one message in full: its text is printed to a person "
                      "at a terminal only")
     pr_show.add_argument(
-        "ref", help="an envelope id, or <requester>/<request id>")
+        "ref", help="an envelope id, or <org>/<requester>/<request id> (the "
+             "short <requester>/<request id> works when one org holds it)")
     pr_show.set_defaults(func=_cli._cmd_request_peer_show)
 
     rq_epoch = request_sub.add_parser(

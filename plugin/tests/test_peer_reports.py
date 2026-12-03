@@ -644,3 +644,40 @@ def test_the_metadata_has_no_prose_and_names_conflicts_and_holds():
                                   "revision": 1, "person": "member-luis",
                                   "answers": 2}]
     assert meta["held"][0]["reasons"] == ["secret_pattern"]
+
+
+# ---- a request is named by its org too --------------------------------------
+
+def _two_orgs():
+    other_org = "org-second"
+    other = {**OPENED, "org": other_org, "event_id": "6" * 32}
+    return fold(
+        opened(sender="member-ana", recipient="member-luis"),
+        _row("daimon.request/1", other, sender="member-ana",
+             recipient="member-luis", org=other_org, envelope="env-2"))
+
+
+def test_the_group_header_in_a_full_view_names_its_org():
+    text = _text(_two_orgs(), True, f"org-marker/member-ana/{BASE['request_id']}")
+    assert "org org-marker" in text and "org-second" not in text
+
+
+def test_the_exact_form_names_one_org_and_prints_only_that_group():
+    short = f"member-ana/{BASE['request_id']}"
+    text = _text(_two_orgs(), True, f"org-second/{short}")
+    assert text.count(ASK) == 1 and "org org-second" in text
+
+
+def test_the_short_form_in_two_orgs_is_ambiguous_and_names_them():
+    short = f"member-ana/{BASE['request_id']}"
+    with pytest.raises(peer_reports.AmbiguousReference) as err:
+        lines(_two_orgs(), True, short)
+    assert isinstance(err.value, LookupError)
+    message = str(err.value)
+    assert "org-marker" in message and "org-second" in message
+    assert f"org-marker/{short}" in message
+
+
+def test_the_short_form_in_one_org_still_works():
+    short = f"member-ana/{BASE['request_id']}"
+    assert ASK in _text(_rich(), True, short)

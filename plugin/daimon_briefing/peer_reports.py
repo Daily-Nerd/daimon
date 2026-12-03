@@ -516,7 +516,8 @@ def _held_lines(held: Held, *, detail: bool) -> list:
 def _group_lines(group: Group, *, human: bool, detail: bool) -> list:
     org, requester, request_id = group.key
     to = group.addressee or "an addressee that has not arrived"
-    lines = [f"request {request_id}: "
+    where = f" (org {org})" if detail else ""
+    lines = [f"request {request_id}{where}: "
              + _said(requester, f"request to {to}")]
     if human and (title := _title(group)):
         lines.extend(_prose("Title", title))
@@ -565,14 +566,28 @@ def list_lines(folded: Folded, *, human: bool) -> list:
     return lines
 
 
+class AmbiguousReference(LookupError):
+    """A short `requester/request_id` that names a request in more than one
+    org. The message names the orgs and the exact form of each."""
+
+
 def show_lines(folded: Folded, ref: str, *, human: bool) -> list:
-    """One message in full: `ref` is an envelope id or `requester/request_id`.
-    Raises LookupError when nothing matches. Off the human channel it is
+    """One message in full: `ref` is an envelope id, `org/requester/request_id`
+    (exact), or `requester/request_id` when only one org holds it. Raises
+    `AmbiguousReference` (a LookupError) when the short form matches several
+    orgs and LookupError when nothing matches. Off the human channel it is
     metadata only."""
+    short = [g for g in folded.groups if ref == f"{g.key[1]}/{g.key[2]}"]
+    if len({g.key[0] for g in short}) > 1:
+        orgs = sorted(g.key[0] for g in short)
+        raise AmbiguousReference(
+            f"{ref!r} is held in {len(orgs)} orgs ({', '.join(orgs)}); use "
+            + " or ".join(f"{o}/{ref}" for o in orgs))
     lines: list = []
     for group in folded.groups:
         org, requester, request_id = group.key
-        if ref == f"{requester}/{request_id}":
+        if ref in (f"{requester}/{request_id}",
+                   f"{org}/{requester}/{request_id}"):
             lines.extend(_group_lines(group, human=human, detail=True))
             continue
         mine = [r for r in group.reports if ref in r.envelopes]

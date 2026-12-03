@@ -106,7 +106,7 @@ Receiving moves nothing. A message is a report: who a device says it is, never p
 
 ```sh
 daimon request peer list           # grouped by request, with invalid, waiting and conflicting reports said
-daimon request peer show <ref>     # one message in full; <ref> is an envelope id or <requester>/<request id>
+daimon request peer show <ref>     # one message in full; <ref> is an envelope id or <org>/<requester>/<request id>; the short <requester>/<request id> works when only one org holds it
 ```
 
 Titles and text are printed only to a person at a terminal. Anything else, an agent included, gets the structure and the line `titles and bodies are shown to a human only`. `--json` is structure and counts on either channel. Answering through daimon is not available yet: reply outside daimon.

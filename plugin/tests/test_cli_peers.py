@@ -228,3 +228,18 @@ def test_the_peers_ledger_note_is_said_after_a_list_and_a_show_and_on_stderr_for
     captured = capsys.readouterr()
     assert note in captured.err and note not in captured.out
     json.loads(captured.out)
+
+
+def test_peer_show_of_an_ambiguous_short_reference_names_the_orgs(
+        monkeypatch, capsys):
+    _ingest(monkeypatch, capsys)
+    other = {**OPENED, "org": "org-second", "event_id": "6" * 32}
+    args = [a if a != "org-marker" else "org-second" for a in ARGS]
+    args = [a if a != "env-1" else "env-2" for a in args]
+    _ingest(monkeypatch, capsys, canon(other), args=args)
+    short = "member-ana/" + OPENED["request_id"]
+    rc = cli.main(["request", "peer", "show", short])
+    err = capsys.readouterr().err
+    assert rc == 1 and "org-marker" in err and "org-second" in err
+    rc = cli.main(["request", "peer", "show", "org-second/" + short])
+    assert rc == 0

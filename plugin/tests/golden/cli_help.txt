@@ -910,7 +910,8 @@ usage: daimon request peer list [-h] [--json] options: -h, --help show this help
 
 === request peer show ===
 usage: daimon request peer show [-h] ref positional arguments: ref an envelope id, or
-<requester>/<request id> options: -h, --help show this help message and exit
+<org>/<requester>/<request id> (the short <requester>/<request id> works when one org holds it)
+options: -h, --help show this help message and exit
 
 === request admission-epoch ===
 usage: daimon request admission-epoch [-h] [--json] options: -h, --help show this help message and

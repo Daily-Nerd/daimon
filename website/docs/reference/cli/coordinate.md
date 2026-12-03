@@ -282,7 +282,7 @@ daimon request peer show ref
 
 | argument | value | default | description |
 | --- | --- | --- | --- |
-| `ref` |  |  | an envelope id, or &lt;requester&gt;/&lt;request id&gt; |
+| `ref` |  |  | an envelope id, or &lt;org&gt;/&lt;requester&gt;/&lt;request id&gt; (the short &lt;requester&gt;/&lt;request id&gt; works when one org holds it) |
 
 ### `daimon request admission-epoch`
 

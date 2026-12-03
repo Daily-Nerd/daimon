@@ -113,7 +113,7 @@ Recibir no mueve nada. Un mensaje es un reporte: quién dice ser un dispositivo,
 
 ```sh
 daimon request peer list           # agrupado por pedido, con los reportes inválidos, en espera y en conflicto dichos
-daimon request peer show <ref>     # un mensaje completo; <ref> es un id de envelope o <requester>/<id del pedido>
+daimon request peer show <ref>     # un mensaje completo; <ref> es un id de envelope o <org>/<requester>/<id del pedido>; la forma corta <requester>/<id del pedido> sirve cuando solo una org lo tiene
 ```
 
 Los títulos y el texto se imprimen solo para una persona en una terminal. Cualquier otra salida, la de un agente incluida, recibe la estructura y la línea `titles and bodies are shown to a human only`. `--json` es estructura y conteos en cualquiera de los dos canales. Responder a través de daimon todavía no está disponible: respondé fuera de daimon.
