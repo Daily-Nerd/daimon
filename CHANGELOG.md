@@ -5,6 +5,19 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.82.0](https://github.com/Daily-Nerd/daimon/compare/v0.81.0...v0.82.0) (2026-12-03)
+
+
+### Features
+
+* **checks:** arm a check for the project the action acts for ([e1c0c80](https://github.com/Daily-Nerd/daimon/commit/e1c0c8091ab8512f3d26c9569f88eef13bcb1672))
+* **checks:** say in ruling checks that the host relay has no hook script ([6258465](https://github.com/Daily-Nerd/daimon/commit/62584652ad2498adc37d977c3e90a17645d65487))
+
+
+### Bug Fixes
+
+* **cli:** treat KeyboardInterrupt as a cancellation, not a crash ([bb9aab8](https://github.com/Daily-Nerd/daimon/commit/bb9aab8f08aac070372cda2e06def40c08f554e9)), closes [#1470](https://github.com/Daily-Nerd/daimon/issues/1470)
+
 ## [0.81.0](https://github.com/Daily-Nerd/daimon/compare/v0.80.0...v0.81.0) (2026-12-03)
 
 
