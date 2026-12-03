@@ -46,6 +46,9 @@ from .surfaces import WritePosture, Writer
 
 LEDGER = "peers-inbound"
 
+FORGET_INCOMPLETE_HINT = ("run: daimon status to see which project, then in it: "
+                          "daimon ledger repair events")
+
 RETRY, HOLD, REJECT = "retry", "hold", "reject"
 ACK, REFUSED = "ack", "refused"
 
@@ -150,6 +153,12 @@ def _land(path, common: dict, content_type, body, refuse) -> Result:
     read here, so a forget that waits on this lock rewrites the row this call
     writes and no tombstone can land between the decision and the append."""
     envelope_id = common["envelope_id"]
+    if store.forgotten_incomplete():
+        # An acknowledgement deletes the transport's copy. While some events
+        # ledger cannot be read the local person's forget set may be missing a
+        # tombstone, so a value they forgot could be taken in custody as
+        # bytes. Retry keeps the envelope at the client until it can be known.
+        return refuse(RETRY, "forget_set_incomplete", FORGET_INCOMPLETE_HINT)
     decision = peer_messages.admit(content_type, body,
                                    store.all_forgotten_content_keys())
     if isinstance(decision, Reject):

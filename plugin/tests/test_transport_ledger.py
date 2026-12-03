@@ -802,3 +802,42 @@ def test_a_cure_proceeds_on_the_machine_ledger_in_every_state(
     path = _damaged(monkeypatch, how)
     got = jsonl.posture(path, LEDGER, Writer.CURE)
     assert got.write is WritePosture.PROCEED
+
+
+# ---- custody needs the whole forget set -------------------------------------
+
+FORGET_HINT = ("run: daimon status to see which project, then in it: daimon "
+               "ledger repair events")
+
+
+def _unreadable_events_bucket():
+    bucket = config.checkpoint_dir() / "some-project"
+    bucket.mkdir(parents=True, exist_ok=True)
+    (bucket / "events.jsonl").write_bytes(b"<<<<<<< conflict\n")
+    assert store.forgotten_incomplete() == {"some-project"}
+
+
+def test_no_custody_while_the_forget_set_cannot_be_known(forgot):
+    """A forgotten value must never be acknowledged as bytes because the
+    tombstone that names it sits in an events ledger this machine cannot read."""
+    _unreadable_events_bucket()
+    # the readable part of the set would not have caught it anyway
+    got = ingest()
+    assert (got.status, got.refusal_class, got.reason) == (
+        "refused", "retry", "forget_set_incomplete")
+    assert got.hint == FORGET_HINT
+    assert not _path().exists()
+
+
+def test_the_forget_set_incomplete_refusal_comes_before_admit(monkeypatch):
+    _unreadable_events_bucket()
+    called = []
+    monkeypatch.setattr(peer_messages, "admit",
+                        lambda *a: called.append(a))
+    ingest()
+    assert called == []
+
+
+def test_a_complete_forget_set_still_takes_custody(forgot):
+    assert store.forgotten_incomplete() == frozenset()
+    assert ingest().status == "ack"

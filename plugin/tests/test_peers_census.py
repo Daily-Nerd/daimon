@@ -96,12 +96,12 @@ def test_remote_prose_is_rendered_only_by_the_two_human_verbs():
                      ("cli/request.py", "_cmd_request_peer_show")}
 
 
-def test_the_transport_ledger_reads_only_the_forgotten_set_from_the_store():
+def test_the_transport_ledger_reads_only_the_forget_set_and_its_completeness_from_the_store():
     tree = dict(_modules())["transport_ledger.py"]
     used = {n.attr for n in ast.walk(tree)
             if isinstance(n, ast.Attribute)
             and isinstance(n.value, ast.Name) and n.value.id == "store"}
-    assert used == {"all_forgotten_content_keys"}
+    assert used == {"all_forgotten_content_keys", "forgotten_incomplete"}
 
 
 def test_every_write_of_the_transport_ledger_says_it_is_durable():
