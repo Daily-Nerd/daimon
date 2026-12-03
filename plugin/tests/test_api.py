@@ -11,7 +11,7 @@ from daimon_briefing import (api, briefing, display, handoff, heal, heal_host, h
 
 REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker",
              "withheld_json", "queue", "listing", "inbox_listing", "inbox",
-             "join", "admission_epoch", "ledger_health", "project_slug", "receipt_state", "Writer",
+             "join", "admission_epoch", "peer_counts", "ledger_health", "project_slug", "receipt_state", "Writer",
              "masked", "EXCLUDED_ROWS", "Admitted", "admitted_messages",
              "serializes", "serialize_rows", "SerializeRow", "Serializes",
              "SERIALIZE_STATES", "LIVE_STATES", "HealPlan", "HealReport",
@@ -23,7 +23,8 @@ REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marke
              "HandoffNotRecorded", "write_handoff", "open_loop",
              "LoopTextRefused", "LoopClosed", "LoopCapReached",
              "LoopNotRecorded", "LoopParentRefused")
-OWNED = ("Handoff", "PanelCard", "Panel", "DecisionCount", "Withheld",
+OWNED = ("Handoff", "PanelCard", "Panel", "DecisionCount", "PeerCount",
+         "Withheld",
          "Drift", "DriftItem", "Briefing", "parse_briefing")
 EXPECTED = REEXPORTS + OWNED
 

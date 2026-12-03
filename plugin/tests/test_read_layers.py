@@ -57,6 +57,8 @@ LAYER: dict[str, str] = {
     "daimon_briefing/jsonl.py": "ledger",  # the JSONL substrate: append, read health, rewrite
     "daimon_briefing/ledger.py": "ledger",  # owns logs/serialize.log, the capture ledger heal parses
     "daimon_briefing/ledger_census.py": "ledger",  # per-ledger health census of a bucket
+    "daimon_briefing/peer_reports.py": "read",  # folds and renders what other people's machines sent, from transport_ledger.read; no raw read (D1, #1350)
+    "daimon_briefing/transport_ledger.py": "ledger",  # owns checkpoints/.peers/inbound.jsonl: ingest, forget step, repair (D1, #1350)
     "daimon_briefing/ledger_repair.py": "ledger",  # repairs and re-scrubs a bucket ledger
     "daimon_briefing/recall_telemetry.py": "ledger",  # owns logs/recall-delivery.jsonl
     "daimon_briefing/refutations.py": "ledger",  # owns refutations.jsonl (refutations and rulings) and its fold
@@ -160,6 +162,7 @@ LAYER: dict[str, str] = {
     "daimon_briefing/cli/ruling.py": "read",  # ruling verbs
     "daimon_briefing/cli/search.py": "read",  # recall, why, serve
     "daimon_briefing/cli/stats.py": "read",  # stats aggregates
+    "daimon_briefing/cli/transport_cmd.py": "entry",  # `daimon transport ingest`: the machine verb a transport client runs (D1, #1350)
     "daimon_briefing/cli/status.py": "read",  # status, verify-receipt, mcp serve
     "daimon_briefing/cli/trust.py": "read",  # trust verbs
     "daimon_ui/__init__.py": "entry",  # package marker

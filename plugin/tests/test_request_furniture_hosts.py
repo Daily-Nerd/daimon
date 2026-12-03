@@ -335,7 +335,7 @@ def test_every_section_has_a_cell_for_every_entry():
         assert set(row) == entries, section
         for cell in row.values():
             assert cell.startswith(("supported", "opt-in", "unsupported"))
-    assert {"baton", "rulings", "decision_count", "request", "verdict",
+    assert {"baton", "rulings", "decision_count", "peers", "request", "verdict",
             "owed", "overdue", "version_note", "withheld",
             "surfaced_stamps", "anchor_drift", "teammates"} == set(
         briefing.SECTION_CAPS)

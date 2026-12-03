@@ -218,4 +218,6 @@ def test_the_matrix_is_not_vacuous():
         "request_policy_tombstones.jsonl"}
     # And every state and every declared class.
     assert {c[1] for c in CELLS} == set(STATES)
-    assert {c[2] for c in CELLS} == set(Writer)
+    # INGEST has no bucket ledger: its one ledger is the machine ledger, whose
+    # every state is pinned in test_transport_ledger.
+    assert {c[2] for c in CELLS} | {Writer.INGEST} == set(Writer)

@@ -20,6 +20,7 @@ broken promise of this project's own forget contract: a foreign tombstone
 suppresses reads by default and never rewrites local plaintext unless
 DAIMON_TEAM_APPLY_FORGET is on. It never changes exit_code.
 """
+import importlib
 import json
 import sqlite3
 import time
@@ -633,6 +634,24 @@ def audit_project(project_dir=None) -> dict:
     result["requests"] = {"records": len(req_records),
                           "rows": req_rows,
                           "bytes": req_bytes}
+    # Machine ledgers (D1): a ledger the registry declares with a `ledger_id`
+    # lives in no bucket, but a forget reaches it machine-wide, so the audit
+    # that proves a forgotten value is gone must look there too. The path
+    # comes from the registry row and the prose from the owner module's own
+    # `row_content_keys`, the way each bucket ledger above is scanned.
+    for ident in surfaces.ledger_identities():
+        machine = surfaces.ledger(ident)
+        if not machine.ledger_id:
+            continue
+        owner = importlib.import_module(
+            "daimon_briefing." + machine.owner.rpartition(".")[0])
+        m_path = surfaces.machine_ledger_path(ident, config.checkpoint_dir())
+        for row in _scan_rows(m_path, result):
+            for h in owner.row_content_keys(row) & keys:
+                result["findings"].append({
+                    "path": str(m_path),
+                    "item_id": row.get("envelope_id"),
+                    "content_hash": h, "surface": ident})
     # Trust ledger (#1109 Slice 1): the sixth bucket ledger, declared at
     # birth like relations/amendments/requests so it can never repeat #645's
     # unknown->unscannable->exit-3 arc. One residue check: the hash

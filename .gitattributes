@@ -1,0 +1,5 @@
+# Files whose sha256 is pinned in code are bytes, not text: a checkout that
+# converts line endings (core.autocrlf=true, the Windows runner default) would
+# change them and the pin could never match. See
+# plugin/tests/test_pinned_bytes_attributes.py.
+plugin/daimon_briefing/_handsal/** -text

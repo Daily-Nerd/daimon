@@ -25,7 +25,12 @@ Three independent columns, because they answer different questions:
     the same request panels, decision count, version note and withheld
     trailer the CLI prints. Windsurf has no briefing hook: its agent calls the
     `daimon_brief` MCP tool, which prints the same furniture through the same
-    composer (`briefing.SECTION_CAPS` is the per-section table).
+    composer (`briefing.SECTION_CAPS` is the per-section table). The peers
+    line (D1: counts of what other people's machines sent) is one of those
+    sections and rides this same column: every host that briefs prints it, and
+    Windsurf prints it through `daimon_brief` like the rest; there is no host
+    that briefs and cannot show it, so there is no separate cell to mark
+    unsupported.
 """
 
 MCP_HOST_CAPS: dict[str, dict[str, str]] = {

@@ -2223,6 +2223,16 @@ WITHHELD_CLAIM_LINE = ("Done: a completion is pending the recipient's accept "
                        "(the answer shows once they accept)")
 
 
+def claim_withheld_from_sender(*, accepted: bool,
+                               self_addressed: bool = False) -> bool:
+    """Whether a completion claim is not yet the sender's to read: it has not
+    been accepted by the recipient's person, and the ask is not addressed to
+    the sender itself (#1339). The one rule, read by the sender-side fold
+    (`_sender_perspective`) and by the fold of what another machine sent, so the
+    two cannot disagree on when a claim shows."""
+    return not accepted and not self_addressed
+
+
 def _sender_perspective(folded: dict[str, dict], own_slug: str) -> dict:
     """The sender's view of a fold (#1339): a completion claim the recipient's
     person has not accepted yet is not the sender's to read.
@@ -2242,7 +2252,7 @@ def _sender_perspective(folded: dict[str, dict], own_slug: str) -> dict:
     for record in folded.values():
         if record["to"] == own_slug:
             continue
-        if record["done_pending"]:
+        if claim_withheld_from_sender(accepted=not record["done_pending"]):
             record["done_evidence"] = ""
             record["done_evidence_withheld"] = True
         for claim in record["superseded_claims"]:

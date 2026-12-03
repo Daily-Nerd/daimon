@@ -117,8 +117,10 @@ def _tool_descriptors():
                 "(the cross-project ask ledger, #694), the full listing. "
                 "daimon_brief carries the capped panel of the same "
                 "requests; this tool reads all of them, with the severity "
-                "filter. Read-only: opening, answering, or deciding a "
-                "request is CLI-only (`daimon request ...`)."),
+                "filter. When other people's machines sent messages, a note "
+                "block carries their counts (never their text). Read-only: "
+                "opening, answering, or deciding a request is CLI-only "
+                "(`daimon request ...`)."),
             "inputSchema": {
                 "type": "object",
                 "properties": {

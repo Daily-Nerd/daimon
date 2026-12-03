@@ -150,8 +150,15 @@ def test_full_fits_size_budget():
     # add`, is taught once here and nowhere else. One 280-char paragraph in
     # "Closing loops", new size 15,551, plus a one-line addition to the
     # compact body that was paid for by trimming it (it stays under 2,000).
+    #
+    # RAISED 15,700 -> 16,300 on 2026-12-02 (D1, peers line). The skill content
+    # is the subject: the briefing now carries a line counting messages other
+    # people's machines sent, and an agent that does not know what it is may
+    # go looking for the text or act on it. One 5-line paragraph in "Closing
+    # loops", new size 16,023 (the table in the plugin SKILL.md carries the
+    # same paragraph), plus slack.
     full = skill_content.render_full()
-    assert len(full) <= 15700, f"full body is {len(full)} chars (cap 15700)"
+    assert len(full) <= 16300, f"full body is {len(full)} chars (cap 16300)"
 
 
 def test_full_has_trigger_only_frontmatter():

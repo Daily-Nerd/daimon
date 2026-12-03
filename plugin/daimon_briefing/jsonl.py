@@ -105,6 +105,13 @@ def _import_primitive() -> _LockPrimitive | None:
     return _select_primitive(fcntl, msvcrt)
 
 
+_fcntl: ModuleType | None
+try:
+    import fcntl as _fcntl_module
+    _fcntl = _fcntl_module
+except ImportError:      # pragma: no cover - Windows has no fcntl
+    _fcntl = None
+
 # The only place a platform lock module is named. `dir_lock` and the heal lock
 # both go through it (`lock_fd`, `unlock_fd`); None only on a platform with
 # neither module, where every lock degrades to a no-op that yields "not held".
@@ -379,8 +386,54 @@ def _apply(write: WritePosture, judged, path: Path) -> bool:
     raise judged.refusal()
 
 
+def _sync_fd(fd: int) -> None:
+    """Put an open file's bytes on stable storage. Where the platform has a
+    full flush (macOS `F_FULLFSYNC`: a plain fsync stops at the drive's
+    cache) that is used, and a filesystem that does not support it falls
+    back to `os.fsync`. Raises OSError when the bytes may not be durable."""
+    full = getattr(_fcntl, "F_FULLFSYNC", None)
+    if _fcntl is not None and full is not None:
+        try:
+            _fcntl.fcntl(fd, full)
+            return
+        except OSError as exc:
+            if exc.errno not in (errno.ENOTSUP, errno.EINVAL,
+                                 errno.ENOTTY):
+                raise
+    os.fsync(fd)
+
+
+def _sync_dir(directory: Path) -> None:
+    """Put a directory's entries (a created file, a created subdirectory, a
+    rename) on stable storage. Windows cannot open a directory, so the call
+    is a no-op there: the platform offers nothing to call."""
+    if os.name == "nt":
+        return
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        _sync_fd(fd)
+    finally:
+        os.close(fd)
+
+
+def ensure_dir_durable(path: Path) -> None:
+    """`mkdir -p` that syncs the parent of every directory it creates, so a
+    created directory survives a crash and the files later written into it
+    are not orphaned by a lost directory entry. A directory that exists is
+    left alone and syncs nothing."""
+    missing: list[Path] = []
+    here = Path(path)
+    while not here.exists():
+        missing.append(here)
+        here = here.parent
+    for directory in reversed(missing):
+        directory.mkdir(exist_ok=True)
+        _sync_dir(directory.parent)
+
+
 def append_lines(path: Path, lines: Iterable[str], *,
-                 posture: "PostureArg", lock: bool = True) -> int:
+                 posture: "PostureArg", lock: bool = True,
+                 durable: bool = False) -> int:
     """Append `lines` (each already serialised, no terminator) to a ledger.
     Returns how many were written.
 
@@ -408,7 +461,13 @@ def append_lines(path: Path, lines: Iterable[str], *,
     `lock=False` skips the `.pointer.lock` sidecar, for a directory that is
     not a bucket: a team dir is committed by `teamsync._commit_own` and would
     carry the lock file to every teammate, and `logs/` declares no such
-    surface."""
+    surface.
+
+    `durable` (the ledger's registry row, `Surface.durable`) puts the row on
+    stable storage before the call returns: the file is synced after the
+    write, and the directory when the append created the file. A sync that
+    fails raises OSError after the bytes were written, so the caller never
+    treats the row as safe."""
     body = [line + "\n" for line in lines]
     if not body:
         return 0
@@ -419,19 +478,24 @@ def append_lines(path: Path, lines: Iterable[str], *,
             return 0
         if _unterminated(path):
             data = b"\n" + data
+        created = not os.path.lexists(path)
         with path.open("ab", buffering=0) as handle:
             view = memoryview(data)
             while view:
                 view = view[handle.write(view):]
+            if durable:
+                _sync_fd(handle.fileno())
+        if durable and created:
+            _sync_dir(path.parent)
     return len(body)
 
 
 def append(path: Path, row: dict, *, posture: "PostureArg",
-           lock: bool = True) -> int:
+           lock: bool = True, durable: bool = False) -> int:
     """`append_lines` for one row, dumped with ensure_ascii=False like every
     ledger writer."""
     return append_lines(path, [json.dumps(row, ensure_ascii=False)],
-                        posture=posture, lock=lock)
+                        posture=posture, lock=lock, durable=durable)
 
 
 class Health(str, enum.Enum):
@@ -855,15 +919,27 @@ def partition(text: str) -> Partition:
     return Partition(rows, torn, garbage, split, moved)
 
 
-def _stage(path: Path, text: str) -> None:
+def _stage(path: Path, text: str, *, durable: bool = False) -> None:
     """Write `text` beside `path` as `<name>.<pid>.tmp` and swap it in with
     os.replace, so a crash leaves the old file or the new one. The `.tmp`
     suffix is the one `store._reap_stale_tmps` already reaps, and the pid
-    keeps two processes from staging into the same name."""
+    keeps two processes from staging into the same name.
+
+    `durable` syncs the staged file before the rename and the directory
+    after it, so the swap itself survives a crash. A sync that fails raises
+    OSError with the old file still in place."""
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8", errors="surrogateescape")
+        if durable:
+            fd = os.open(tmp, os.O_RDWR)
+            try:
+                _sync_fd(fd)
+            finally:
+                os.close(fd)
         os.replace(tmp, path)
+        if durable:
+            _sync_dir(path.parent)
     except OSError:
         try:
             tmp.unlink()
@@ -872,9 +948,22 @@ def _stage(path: Path, text: str) -> None:
         raise
 
 
+def _stager(write: Callable[[Path, str], None] | None,
+            durable: bool) -> Callable[[Path, str], None]:
+    """The function that puts text on disk: the caller's own stager, or
+    `_stage`. A caller's stager cannot be made durable from here, so asking
+    for both is refused, never quietly downgraded."""
+    if write is None:
+        return functools.partial(_stage, durable=durable)
+    if durable:
+        raise ValueError("durable cannot be combined with a caller-supplied "
+                         "stager: it would not be honoured")
+    return write
+
+
 def replace(path: Path, text: str, *,
             write: Callable[[Path, str], None] | None = None,
-            lock: bool = True) -> None:
+            lock: bool = True, durable: bool = False) -> None:
     """Atomically replace a ledger's whole text, under the ledger lock.
 
     `write(path, text)` replaces the stager for a caller that already owns
@@ -886,12 +975,12 @@ def replace(path: Path, text: str, *,
     a larger read-then-swap: a lock on a second fd of the same process would
     not nest, it would stall about a second and then proceed unguarded."""
     with ledger_lock(path) if lock else nullcontext():
-        (write or _stage)(path, text)
+        _stager(write, durable)(path, text)
 
 
 def rewrite(path: Path, transform: Callable[[str, object], str | None], *,
             write: Callable[[Path, str], None] | None = None,
-            lock: bool = True) -> int:
+            lock: bool = True, durable: bool = False) -> int:
     """Atomically rewrite a ledger row by row. Returns the number of rows
     dropped or changed; 0 means the file was not touched.
 
@@ -907,7 +996,8 @@ def rewrite(path: Path, transform: Callable[[str, object], str | None], *,
     The read, the transform and the swap all run under the ledger lock, so an
     append (which takes the same lock) cannot land between the read and the
     swap and be lost. `write` is `replace`'s stager hook; `lock=False` is for
-    a caller that already holds the ledger lock (see `replace`)."""
+    a caller that already holds the ledger lock (see `replace`). `durable`
+    syncs the swap (see `_stage`)."""
     with ledger_lock(path) if lock else nullcontext():
         text = path.read_text(encoding="utf-8", errors="surrogateescape")
         out: list[str] = []
@@ -927,5 +1017,5 @@ def rewrite(path: Path, transform: Callable[[str, object], str | None], *,
             out.append(new)
         if not changed:
             return 0
-        (write or _stage)(path, "".join(row + "\n" for row in out))
+        _stager(write, durable)(path, "".join(row + "\n" for row in out))
         return changed

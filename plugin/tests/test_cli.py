@@ -813,7 +813,10 @@ def test_cli_status_json_shape(
                          "plugin_drift", "skill_drift", "rescue_gap",
                          "rescue_posture",
                          "forget_hits", "requests", "handoff", "checks",
-                         "identity", "ledgers", "lost", "serialize_log_cut"}
+                         "identity", "ledgers", "lost", "serialize_log_cut",
+                         "peers"}
+    # D1: counts of what other people sent, zero and clean on a fresh store.
+    assert data["peers"] == {"taken": 0, "held": 0, "note": None}
     # #694 PR 3: the requests summary — {open_sent, awaiting_you}, always
     # present (zeros when nothing is recorded, never absent/null).
     assert data["requests"] == {"open_sent": 0, "awaiting_you": 0}

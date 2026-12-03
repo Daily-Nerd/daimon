@@ -124,7 +124,7 @@ def register(sub, fmt) -> None:
         help="rejoin split rows, move torn and garbage lines to "
              "<name>.quarantined-lines, and re-run forget over the ledger")
     pl_repair.add_argument(
-        "name", help="a bucket ledger: "
+        "name", help="a ledger: "
         + ", ".join(n.removesuffix(".jsonl")
                     for n in ledger_repair.declared_names()))
     add_repair_arguments(pl_repair)

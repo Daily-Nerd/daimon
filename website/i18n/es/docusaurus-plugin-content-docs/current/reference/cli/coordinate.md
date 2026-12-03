@@ -35,6 +35,7 @@ daimon request <command>
 | [`reply`](#daimon-request-reply) | send the sender a progress note on a request you accepted; it moves no state, and the request stays owed until `done` |
 | [`list`](#daimon-request-list) | list this project's requests, undecided first |
 | [`inbox`](#daimon-request-inbox) | requests addressed TO this project, from every sender, undecided first |
+| [`peer`](#daimon-request-peer) | read what other people's machines sent this person (reported through the transport, not proven) |
 | [`admission-epoch`](#daimon-request-admission-epoch) | print the peer admission epoch (read-only) |
 
 **Ejemplos**
@@ -246,6 +247,43 @@ daimon request inbox [--json] [--min-severity critical|high|normal|low] [--proje
 | `--min-severity` | `critical\|high\|normal\|low` |  | only requests at this severity or a more severe one |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 
+### `daimon request peer`
+
+read what other people's machines sent this person (reported through the transport, not proven)
+
+```text
+daimon request peer <command>
+```
+
+| comando | qué hace |
+| --- | --- |
+| [`list`](#daimon-request-peer-list) | the messages taken and held, grouped by request; titles are printed to a person at a terminal only |
+| [`show`](#daimon-request-peer-show) | one message in full: its text is printed to a person at a terminal only |
+
+#### `daimon request peer list`
+
+the messages taken and held, grouped by request; titles are printed to a person at a terminal only
+
+```text
+daimon request peer list [--json]
+```
+
+| argumento | valor | por defecto | descripción |
+| --- | --- | --- | --- |
+| `--json` |  |  | structure and counts only, no sender text |
+
+#### `daimon request peer show`
+
+one message in full: its text is printed to a person at a terminal only
+
+```text
+daimon request peer show ref
+```
+
+| argumento | valor | por defecto | descripción |
+| --- | --- | --- | --- |
+| `ref` |  |  | an envelope id, or &lt;org&gt;/&lt;requester&gt;/&lt;request id&gt; (the short &lt;requester&gt;/&lt;request id&gt; works when one org holds it) |
+
 ### `daimon request admission-epoch`
 
 print the peer admission epoch (read-only)
@@ -277,3 +315,39 @@ daimon decide [--project PROJECT] [--all-projects]
 daimon decide
 daimon decide --project .
 ```
+
+## `daimon transport`
+
+hand a message from another person to this machine (a transport client's verb, not an agent's)
+
+```text
+daimon transport <command>
+```
+
+| comando | qué hace |
+| --- | --- |
+| [`ingest`](#daimon-transport-ingest) | take one message in custody and answer one JSON line; the body is stdin. Exit 0 acknowledges, exit 1 refuses with a class (retry, hold, reject) |
+
+**Ejemplos**
+
+```text
+daimon transport ingest --envelope-id <id> --org <org> --sender-kid <kid> --sender-person <member> --recipient-kid <kid> --recipient-person <member> --content-type daimon.request/1 < body.json
+```
+
+### `daimon transport ingest`
+
+take one message in custody and answer one JSON line; the body is stdin. Exit 0 acknowledges, exit 1 refuses with a class (retry, hold, reject)
+
+```text
+daimon transport ingest --envelope-id ENVELOPE_ID --org ORG --sender-kid SENDER_KID --recipient-kid RECIPIENT_KID --recipient-person RECIPIENT_PERSON --content-type CONTENT_TYPE [--sender-person SENDER_PERSON]
+```
+
+| argumento | valor | por defecto | descripción |
+| --- | --- | --- | --- |
+| `--envelope-id` | `ENVELOPE_ID` |  | the transport's id for this envelope (obligatorio) |
+| `--org` | `ORG` |  | the org the envelope was sent in (obligatorio) |
+| `--sender-kid` | `SENDER_KID` |  | the sending device's key id (obligatorio) |
+| `--recipient-kid` | `RECIPIENT_KID` |  | the receiving device's key id (obligatorio) |
+| `--recipient-person` | `RECIPIENT_PERSON` |  | the local person it was addressed to (obligatorio) |
+| `--content-type` | `CONTENT_TYPE` |  | what the body is, for example daimon.request/1 or signed.act (obligatorio) |
+| `--sender-person` | `SENDER_PERSON` |  | the person the sending device reports (reported, not proven); omit it when the transport has none |

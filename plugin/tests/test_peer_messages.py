@@ -313,7 +313,7 @@ def test_the_module_is_pure_stdlib_and_never_reads_stores():
     siblings = {n for n in imported if n.startswith(".")}
     assert siblings <= {".", ".authority", ".normalize", ".redact", ".requests"}, siblings
     for name in imported - siblings:
-        assert name in {"__future__", "base64", "binascii", "dataclasses", "hashlib",
+        assert name in {"__future__", "base64", "binascii", "dataclasses", "functools", "hashlib",
                         "json", "re", "types", "typing"}, name
     # No file writes, clock reads or env reads in the source text.
     source = Path(peer_messages.__file__).read_text(encoding="utf-8")
@@ -413,18 +413,18 @@ def test_the_act_bound_follows_handsals_max_payload_by_the_jws_formula():
     from daimon_briefing import authority
     # header {"alg":"ES256","kid":"<43>"} is 67 bytes (profile.md ACT-02),
     # the signature 64 (ACT-03); only the payload bound is handsal's constant.
-    assert peer_messages.MAX_ACT_BYTES == _compact_jws_bytes(
+    assert peer_messages.max_act_bytes() == _compact_jws_bytes(
         67, authority.handsal_max_payload(), 64) == 22024
 
 
 def test_the_daimon_grammar_cap_does_not_bound_a_signed_act():
     assert peer_messages.MAX_DAIMON_BODY_BYTES == 16384
-    assert peer_messages.MAX_ACT_BYTES > peer_messages.MAX_DAIMON_BODY_BYTES
+    assert peer_messages.max_act_bytes() > peer_messages.MAX_DAIMON_BODY_BYTES
 
 
 def test_the_largest_act_handsal_accepts_is_held_not_rejected():
     body = _act(b"K" * 43, b'{"a":"' + b"x" * 16376 + b'"}')
-    assert len(body) == peer_messages.MAX_ACT_BYTES
+    assert len(body) == peer_messages.max_act_bytes()
     got = peer_messages.admit("signed.act", body, frozenset())
     assert isinstance(got, Hold) and got.reason == "awaits_verification"
 

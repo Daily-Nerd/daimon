@@ -1062,6 +1062,22 @@ def _requests_line(data: dict) -> str | None:
             "daimon request list / inbox")
 
 
+def _peers_lines(data: dict) -> list:
+    """D1: the peers line (counts of what other people's machines sent) and
+    the peers ledger note, from `peer_reports.status_fact`. Silent when
+    nothing was taken or held and the ledger is clean."""
+    fact = data.get("peers")
+    if not isinstance(fact, dict):
+        return []
+    lines = []
+    if fact.get("taken") or fact.get("held"):
+        lines.append(marks.PEERS_LINE.format(taken=fact.get("taken") or 0,
+                                             held=fact.get("held") or 0))
+    if fact.get("note"):
+        lines.append(fact["note"])
+    return lines
+
+
 def _plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
@@ -1275,6 +1291,8 @@ def _plain_status(data: dict) -> None:
         print(rq_line)  # #694 PR 3: one line, only when non-zero
     for note in _request_notes(data):
         print(note)  # #1132 PR 10a: a sender left out, said
+    for line in _peers_lines(data):
+        print(line)  # D1: counts of what other people sent, and the note
     ho_line = _handoff_line(data)
     if ho_line:
         print(ho_line)  # #662: one line, only when a baton is waiting
@@ -1391,6 +1409,8 @@ def _rich_status(data: dict) -> None:
         console.print(rq_line)  # #694 PR 3: one line, only when non-zero
     for note in _request_notes(data):
         console.print(note)  # #1132 PR 10a: a sender left out, said
+    for line in _peers_lines(data):
+        console.print(line)  # D1: counts of what other people sent, and the note
     ho_line = _handoff_line(data)
     if ho_line:
         console.print(ho_line)  # #662: one line, only when a baton is waiting

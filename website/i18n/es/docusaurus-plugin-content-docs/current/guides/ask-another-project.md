@@ -105,6 +105,19 @@ fusionados ni los buckets de otros tenants.
   rechaza y nombra el verbo que corresponde. Una respuesta tardía se
   muestra una vez, aunque la decisión ya haya salido del panel.
 
+## Mensajes de las máquinas de otras personas
+
+Un cliente de transporte puede entregarle a esta máquina un pedido, una respuesta o un reply que la máquina de otra persona envió. `daimon transport ingest` toma un mensaje por llamada y responde una línea JSON: `ack` cuando esta máquina tiene el mensaje bajo custodia (el transporte puede entonces borrar su copia), o un rechazo con una clase. `retry` es un estado de esta máquina (ocupada, deshabilitada, un ledger ilegible, un error de E/S, o un proyecto cuyo ledger de events no se puede leer, así que el conjunto de olvidos puede estar incompleto: `forget_set_incomplete`) y el mensaje se ofrece de nuevo. `hold` significa que esta versión todavía no puede tomar el mensaje (un tipo de contenido o una versión desconocidos, texto que coincide con un patrón de secreto, un acto firmado que espera verificación) y se ofrece de nuevo cuando cambia la época de admisión. `reject` significa que esos bytes nunca podrán admitirse.
+
+Recibir no mueve nada. Un mensaje es un reporte: quién dice ser un dispositivo, sin probarlo, y no cambia ningún pedido acá. El briefing lleva una línea con los conteos, y una persona lee los mensajes:
+
+```sh
+daimon request peer list           # agrupado por pedido, con los reportes inválidos, en espera y en conflicto dichos
+daimon request peer show <ref>     # un mensaje completo; <ref> es un id de envelope o <org>/<requester>/<id del pedido>; la forma corta <requester>/<id del pedido> sirve cuando solo una org lo tiene
+```
+
+Los títulos y el texto se imprimen solo para una persona en una terminal. Cualquier otra salida, la de un agente incluida, recibe la estructura y la línea `titles and bodies are shown to a human only`. `--json` es estructura y conteos en cualquiera de los dos canales. Responder a través de daimon todavía no está disponible: respondé fuera de daimon.
+
 ## Ver qué está abierto
 
 ```sh

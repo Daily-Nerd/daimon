@@ -76,6 +76,7 @@ def test_no_other_row_declares_a_write_posture():
         "team/{remote}/**/tombstones.jsonl",
         "team/{remote}/**/quarantines.jsonl",
         "logs/recall-delivery.jsonl",
+        "checkpoints/.peers/inbound.jsonl",
     }
 
 

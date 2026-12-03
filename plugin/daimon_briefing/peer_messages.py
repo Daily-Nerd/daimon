@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import functools
 import hashlib
 import json
 import re
@@ -85,7 +86,20 @@ def _compact_jws_bytes(header: int, payload: int, signature: int) -> int:
 # by `authority.HANDSAL_PIN`), the header is fixed at
 # `{"alg":"ES256","kid":"<43 chars>"}` = 67 bytes (spec/profile.md ACT-02)
 # and the signature is 64 bytes (ACT-03). 22024 with the pinned registry.
-MAX_ACT_BYTES = _compact_jws_bytes(67, authority.handsal_max_payload(), 64)
+#
+# It is a function, not a module constant: reading it checks the registry
+# against its pin, and that check must fire on the operations that need the
+# bound (admitting a signed act, bounding an act on stdin) and on nothing
+# else. A constant here ran the check at import, so a bad registry broke
+# every module that imports this one, the briefing and every hook host
+# among them, for a bound the briefing never uses.
+@functools.lru_cache(maxsize=1)
+def max_act_bytes() -> int:
+    """The largest compact JWS a signed act may be. Raises RuntimeError when
+    the vendored registry does not match its pin."""
+    return _compact_jws_bytes(67, authority.handsal_max_payload(), 64)
+
+
 _MAX_INT = 1_000_000
 
 def admission_epoch() -> str:
@@ -167,6 +181,14 @@ _B64URL = re.compile(r"[A-Za-z0-9_-]+")
 
 def _is_int(value) -> bool:
     return type(value) is int and 0 <= value <= _MAX_INT
+
+
+def is_token(value) -> bool:
+    """Whether `value` is one identifier of the shape the closed fields use
+    (an org, a member id, a key id, an envelope id): a short string of
+    letters, digits and `._:-`. The transport's identities are held to the
+    same shape, so a row never stores a value the grammar would refuse."""
+    return isinstance(value, str) and _TOKEN.fullmatch(value) is not None
 
 
 def _is_str(value, pattern: re.Pattern) -> bool:
@@ -299,6 +321,56 @@ def parse(content_type: str, body: bytes) -> Message:
                    MappingProxyType(prose))
 
 
+def _strings(value, name: str):
+    """Every non-blank string inside `value`, with the field name it sits
+    under (nested ones keep the name of the top-level field)."""
+    if isinstance(value, str):
+        if value.strip():
+            yield name, value
+    elif isinstance(value, Mapping):
+        for inner in value.values():
+            yield from _strings(inner, name)
+    elif isinstance(value, (list, tuple)):
+        for inner in value:
+            yield from _strings(inner, name)
+
+
+def split(content_type: str, body: bytes) -> tuple[dict, dict]:
+    """`(closed, prose)` of a body this machine already holds, for a reader
+    that must find a value in it (forget, repair) and may be running a
+    version whose grammar is stricter than the one that admitted it.
+
+    A body that still parses is split by the grammar. One that no longer
+    parses is split tolerantly and conservatively: a field that passes its
+    closed shape is closed, and EVERY other string anywhere in the body is
+    prose, so a field a later grammar made prose is still searched. A body
+    that is not JSON is one prose field, `body`. Keeps no state and reads no
+    store."""
+    try:
+        message = parse(content_type, body)
+        return dict(message.closed), dict(message.prose)
+    except PeerMessageError:
+        pass
+    text = body.decode("utf-8", errors="replace")
+    try:
+        obj = json.loads(text)
+    except (ValueError, RecursionError):
+        obj = text
+    if not isinstance(obj, dict):
+        return {}, dict(_strings(obj, "body"))
+    closed: dict = {}
+    prose: dict = {}
+    for name, value in obj.items():
+        shape = _CLOSED_SHAPE.get(name)
+        if shape is not None and shape(value):
+            closed[name] = value
+        else:
+            for _name, text_value in _strings(value, name):
+                prose[name] = (prose[name] + "\n" if name in prose
+                               else "") + text_value
+    return closed, prose
+
+
 def build(content_type: str, fields: Mapping[str, object]) -> bytes:
     """The one valid encoding of `fields`, checked by the same grammar `parse`
     applies. Raises `PeerMessageError` when `fields` is not a valid message."""
@@ -349,7 +421,7 @@ def admit(content_type: str, body: bytes,
     try:
         if not isinstance(content_type, str):
             raise PeerMessageError("malformed_input")
-        _require_bytes(body, MAX_ACT_BYTES if content_type == SIGNED_ACT
+        _require_bytes(body, max_act_bytes() if content_type == SIGNED_ACT
                        else MAX_DAIMON_BODY_BYTES)
     except PeerMessageError as err:
         return Reject(err.reason, epoch)

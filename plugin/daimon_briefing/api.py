@@ -9,7 +9,10 @@ contract (`EXCLUDED_ROWS`, `admitted_messages`, #1178), serialize liveness
 modules whose layout may move, and
 `parse_briefing` for the text `daimon brief` prints. `admission_epoch()` is the
 read-only constant a transport that holds messages compares to know when to
-offer them again (#1461; `peer_messages.admit` stamps it on every decision). Write verbs are not part
+offer them again (#1461; `peer_messages.admit` stamps it on every decision).
+`peer_counts()` is `{taken, held, note}`, what other people's machines sent
+this one, counted: no sender, no id and no text, and `note` the ledger note when
+the peers ledger is not clean (D1). Write verbs are not part
 of this surface; callers that write keep importing the write modules.
 
 `declare_project` is `hostgit.declare`: a host under the SEALED git posture
@@ -221,6 +224,7 @@ from . import marks as _marks
 from .marks import ITEM_MARKS, RULING_MARK
 from .pending import queue
 from .peer_messages import admission_epoch
+from .peer_reports import status_fact as peer_counts
 from .requests import inbox, inbox_listing, join, listing
 from .store import location_slug as project_slug
 from .store import read_meta
@@ -229,7 +233,8 @@ from .transcript import EXCLUDED_ROWS, Admitted, admitted_messages
 from .view import ledger_health, lookup, masked, match, receipt_state
 
 __all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",
-           "inbox_listing", "inbox", "join", "admission_epoch", "ledger_health", "project_slug",
+           "inbox_listing", "inbox", "join", "admission_epoch", "peer_counts",
+           "ledger_health", "project_slug",
            "receipt_state", "Writer", "masked", "EXCLUDED_ROWS", "Admitted",
            "admitted_messages", "serializes", "serialize_rows", "SerializeRow",
            "Serializes", "SERIALIZE_STATES", "LIVE_STATES", "HealPlan",
@@ -241,7 +246,8 @@ __all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker"
            "HandoffNotRecorded", "write_handoff", "open_loop", "LoopTextRefused",
            "LoopClosed", "LoopCapReached", "LoopNotRecorded",
            "LoopParentRefused", "Handoff", "PanelCard",
-           "Panel", "DecisionCount", "Withheld", "Drift", "DriftItem",
+           "Panel", "DecisionCount", "PeerCount", "Withheld",
+           "Drift", "DriftItem",
            "Briefing",
            "parse_briefing")
 
@@ -290,6 +296,16 @@ class DecisionCount:
 
     here: int
     elsewhere: int = 0
+
+
+@dataclass(frozen=True)
+class PeerCount:
+    """The peers line (format 7): messages from other people's machines this
+    machine `taken` in custody and `held` at the relay. Counts only: nothing a
+    sender wrote is in the line."""
+
+    taken: int
+    held: int
 
 
 @dataclass(frozen=True)
@@ -351,6 +367,7 @@ class Briefing:
     decisions: DecisionCount | None = None
     withheld: Withheld | None = None
     drift: Drift | None = None
+    peers: PeerCount | None = None
 
 
 _HANDOFF_TITLE = _re.compile(
@@ -377,6 +394,8 @@ _COUNT = [_re.compile("^" + _template(t, n=r"(?P<n>\d+)",
                                       elsewhere=_ELSEWHERE) + "$")
           for t in (_marks.DECISION_COUNT_PLURAL,
                     _marks.DECISION_COUNT_SINGULAR)]
+_PEERS = _re.compile("^" + _template(_marks.PEERS_LINE, taken=r"(?P<t>\d+)",
+                                     held=r"(?P<h>\d+)") + "$")
 _RESOLVED = _re.compile(r"^(\d+) " + _re.escape(_marks.WITHHELD_RESOLVED))
 _QUARANTINED = _re.compile(r"^(\d+) " + _re.escape(_marks.WITHHELD_QUARANTINED))
 _DRIFT_LINE = _re.compile(
@@ -448,6 +467,7 @@ def parse_briefing(text: str) -> Briefing:
     panels: dict = {}
     seen_panels: set = set()
     decisions = None
+    peers = None
     resolved = quarantined = None
     item_seen = False
     drift: list | None = None          # the first drift block's items
@@ -514,6 +534,12 @@ def parse_briefing(text: str) -> Briefing:
                     break
             if decisions is not None:
                 continue
+        if not item_seen and (m := _PEERS.match(stripped)):
+            # Daimon's own line; a repeat is swallowed, so text a peer got
+            # into the briefing can neither replace it nor become a header.
+            if peers is None:
+                peers = PeerCount(int(m.group("t")), int(m.group("h")))
+            continue
         if resolved is None and (m := _RESOLVED.match(stripped)):
             resolved = int(m.group(1))
             continue
@@ -542,4 +568,4 @@ def parse_briefing(text: str) -> Briefing:
     return Briefing(header, tuple(rulings), tuple(items), tuple(warnings),
                     text, handoff, decisions=decisions, withheld=withheld,
                     drift=Drift(tuple(drift)) if drift is not None else None,
-                    **panels)
+                    peers=peers, **panels)

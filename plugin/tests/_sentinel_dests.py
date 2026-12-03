@@ -468,6 +468,21 @@ DESTS = {
     "request admission-epoch": {
         "json": ("OUT", "R4"),
     },
+    "request peer list": {
+        "json": ("OUT", "R4"),
+    },
+    "request peer show": {
+        "ref": ("OUT", "R2"),
+    },
+    "transport ingest": {
+        "envelope_id": ("INE", "R6"),
+        "org": ("INE", "R6"),
+        "sender_kid": ("INE", "R6"),
+        "sender_person": ("INE", "R6"),
+        "recipient_kid": ("INE", "R6"),
+        "recipient_person": ("INE", "R6"),
+        "content_type": ("INE", "R6"),
+    },
     "relations list": {
         "state": ("OUT", "R4"),
         "project": ("OUT", "R1"),

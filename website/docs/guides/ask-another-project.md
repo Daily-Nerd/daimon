@@ -98,6 +98,19 @@ other tenants' buckets are never considered.
   claim. Any other state refuses it and names the verb that fits. A late
   reply is shown once, even after the decision aged out of the panel.
 
+## Messages from other people's machines
+
+A transport client can hand this machine a request, an answer or a reply that another person's machine sent. `daimon transport ingest` takes one message per call and answers one JSON line: `ack` when this machine holds the message in custody (the transport may then delete its copy), or a refusal with a class. `retry` is a state of this machine (busy, disabled, an unreadable ledger, an I/O error, or a project whose events ledger cannot be read, so the forget set may be incomplete: `forget_set_incomplete`) and the message is offered again. `hold` means this version cannot take the message yet (an unknown content type or version, text that matches a secret pattern, a signed act waiting for verification) and it is offered again when the admission epoch changes. `reject` means the bytes can never be admitted.
+
+Receiving moves nothing. A message is a report: who a device says it is, never proven, and it changes no request here. The briefing carries one line with the counts, and a person reads the messages:
+
+```sh
+daimon request peer list           # grouped by request, with invalid, waiting and conflicting reports said
+daimon request peer show <ref>     # one message in full; <ref> is an envelope id or <org>/<requester>/<request id>; the short <requester>/<request id> works when only one org holds it
+```
+
+Titles and text are printed only to a person at a terminal. Anything else, an agent included, gets the structure and the line `titles and bodies are shown to a human only`. `--json` is structure and counts on either channel. Answering through daimon is not available yet: reply outside daimon.
+
 ## See what is open
 
 ```sh

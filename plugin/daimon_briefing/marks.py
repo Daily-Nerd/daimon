@@ -8,11 +8,12 @@ only and nothing else here: both the renderers and the read-side API import
 it, and neither may drift from the other.
 """
 
+# Version 7 adds the peers line (`PEERS_LINE`).
 # The version of what `api.parse_briefing` extracts from a briefing, exported
 # as `api.BRIEFING_FORMAT` and never printed into one. Bump it with ANY change
 # to the constants below or to the parser's rules; `test_render_briefing`
 # hashes the constants and fails on a change that did not bump it.
-FORMAT_VERSION = 6
+FORMAT_VERSION = 7
 
 # The first line of every briefing, and what a parser takes as its header
 # once the warnings above it are set aside.
@@ -83,6 +84,15 @@ DECISION_COUNT_PLURAL = \
 DECISION_COUNT_SINGULAR = \
     "1 decision waiting on you here{elsewhere} - daimon decide"
 DECISION_ELSEWHERE = " ({n} elsewhere)"
+
+# The peers line (D1): what other people's machines sent this person through
+# the transport, counted. `taken` is held in custody here, `held` stays at the
+# relay. It names no sender and carries no sender text, and it says the
+# reports are reported, not proven. The wording is frozen like the count above.
+PEERS_LINE = ("Messages from other people: {taken} taken, {held} held at the "
+              "relay (reported through daimon transport, not proven). A human "
+              "can read them: daimon request peer list. Answering through "
+              "daimon is not available yet.")
 
 # The withheld trailer: what the briefing left out, counted, one line each.
 WITHHELD_RESOLVED = "resolved item(s) withheld"

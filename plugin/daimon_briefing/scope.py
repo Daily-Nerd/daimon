@@ -77,7 +77,9 @@ CHUNK_CACHE = ".chunk-cache"
 # `parse_bucket(".birth")` is None, so unregistered it would be a STRAY walked
 # by `forget --all-projects` and the privacy audit and counted by stats.
 BIRTH = ".birth"
-CURRENT_INTERNAL_DIRS: frozenset[str] = frozenset({CHUNK_CACHE, BIRTH})
+# The transport ledger's directory (D1): one file for the machine, in no bucket.
+PEERS = ".peers"
+CURRENT_INTERNAL_DIRS: frozenset[str] = frozenset({CHUNK_CACHE, BIRTH, PEERS})
 # RETIRED: names daimon wrote in a past version and no longer writes. `.partials`
 # held chunk partials across heals (#316, 6e18433) and was replaced by
 # `.chunk-cache` (#348, 0e5db26); stores of users who ran that version still
