@@ -121,16 +121,19 @@ def of_row(ledger: str, row: dict) -> str | None:
 class HandsalPin(NamedTuple):
     commit: str
     table_sha256: str
+    registry_sha256: str
 
 
-# The one pin: the handsal commit (tag v0.4.2) the vendored table was copied
-# from and the sha256 of that file. Bumping it means replacing the file and
-# both values together; `tests/test_authority_checker.py` fails otherwise and
+# The one pin: the handsal commit (tag v0.4.2) the vendored files were copied
+# from and the sha256 of each (`conformance/reason-classes.json`, and
+# `spec/registry.json` for its constants). Bumping it means replacing the
+# files and the values together; `tests/test_authority_checker.py` fails otherwise and
 # compares the old table with the new one.
 HANDSAL_PIN = HandsalPin(
     commit="09dc029c2d738c4346d05ea7bf2d9f57b338eb61",
     table_sha256=(
         "48825e0ac5ebbe2da361cf3c06a4efd1611b17a8ea043d07e11d2cedb96cd75a"),
+    registry_sha256="d76e550da7e38e2274f6696bb97c70291018600b37673a76490d8fa191bc0378",
 )
 
 # The checker command whose answers carry an act, and so the table entry that
@@ -294,6 +297,28 @@ def _load_table() -> dict:
             "the packaged handsal reason class table does not match its pin "
             f"({HANDSAL_PIN.commit})")
     return json.loads(data)
+
+
+def registry_bytes() -> bytes:
+    """The vendored registry, byte for byte as handsal publishes it."""
+    return (resources.files("daimon_briefing") / "_handsal"
+            / "registry.json").read_bytes()
+
+
+@functools.lru_cache(maxsize=1)
+def _load_registry() -> dict:
+    data = registry_bytes()
+    if hashlib.sha256(data).hexdigest() != HANDSAL_PIN.registry_sha256:
+        raise RuntimeError(
+            "the packaged handsal registry does not match its pin "
+            f"({HANDSAL_PIN.commit})")
+    return json.loads(data)
+
+
+def handsal_max_payload() -> int:
+    """handsal's `MAX_PAYLOAD` in bytes (spec/profile.md, ACT-04), the bound
+    on the payload of one signed act, as the pinned registry states it."""
+    return int(_load_registry()["constants"]["MAX_PAYLOAD"]["value"])
 
 
 def _class_of(code: str, command: str = _RECHECK_COMMAND) -> str | None:

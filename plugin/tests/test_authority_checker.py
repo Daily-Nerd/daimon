@@ -41,6 +41,31 @@ def test_the_packaged_table_hashes_to_the_pin():
         "09dc029c2d738c4346d05ea7bf2d9f57b338eb61"
 
 
+def test_the_packaged_registry_hashes_to_the_pin():
+    data = authority.registry_bytes()
+    assert hashlib.sha256(data).hexdigest() == \
+        authority.HANDSAL_PIN.registry_sha256
+
+
+def test_the_payload_bound_is_the_pinned_registrys_max_payload():
+    registry = json.loads(authority.registry_bytes())
+    assert authority.handsal_max_payload() == int(
+        registry["constants"]["MAX_PAYLOAD"]["value"]) == 16384
+
+
+def test_a_registry_that_does_not_hash_to_the_pin_is_refused(monkeypatch):
+    monkeypatch.setattr(authority, "HANDSAL_PIN",
+                        authority.HandsalPin("c", authority.HANDSAL_PIN.table_sha256,
+                                             "0" * 64))
+    authority._load_registry.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="pin"):
+            authority.handsal_max_payload()
+    finally:
+        monkeypatch.undo()
+        authority._load_registry.cache_clear()
+
+
 def test_the_table_is_reachable_through_the_installed_package_api():
     """`importlib.resources`, not a path relative to the source tree: this is
     how an installed wheel finds it."""
@@ -51,7 +76,7 @@ def test_the_table_is_reachable_through_the_installed_package_api():
 
 def test_a_table_that_does_not_hash_to_the_pin_is_refused(monkeypatch):
     monkeypatch.setattr(authority, "HANDSAL_PIN",
-                        authority.HandsalPin("c", "0" * 64))
+                        authority.HandsalPin("c", "0" * 64, "0" * 64))
     authority._load_table.cache_clear()
     try:
         with pytest.raises(RuntimeError, match="pin"):

@@ -352,6 +352,7 @@ from .trust import (  # noqa: E402
 )
 from .request import (  # noqa: E402
     _cmd_request_done,  # noqa: F401 — re-exported for compat
+    _cmd_request_admission_epoch,  # noqa: F401 — re-exported for compat
     _cmd_request_inbox,  # noqa: F401 — re-exported for compat
     _cmd_request_inject,  # noqa: F401 — re-exported for compat
     _cmd_request_list,  # noqa: F401 — re-exported for compat

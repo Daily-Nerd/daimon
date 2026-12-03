@@ -297,6 +297,20 @@ def _cmd_request_inbox(args) -> int:
                           lambda row: _inbox_lines(row, project_dir=project))
 
 
+@_cli.guarded
+def _cmd_request_admission_epoch(args) -> int:
+    """#1461: read-only. The epoch is the module's constant, so there is no
+    project to resolve and no ledger to read."""
+    from .. import peer_messages
+    epoch = peer_messages.admission_epoch()
+    _cli._note_usage("request:admission-epoch")
+    if args.json:
+        print(json.dumps({"admission_epoch": epoch}))
+    else:
+        print(epoch)
+    return 0
+
+
 def _list_lines(row: dict, project, now_ns: int) -> list:
     """`_request_lines` plus the #1281 age line: when the record last moved,
     and OVERDUE once the sender-side threshold has passed."""
@@ -1129,3 +1143,11 @@ def register(sub, fmt) -> None:
         help="only requests at this severity or a more severe one")
     _common(rq_inbox)
     rq_inbox.set_defaults(func=_cli._cmd_request_inbox)
+
+    rq_epoch = request_sub.add_parser(
+        "admission-epoch",
+        help="print the peer admission epoch (read-only)")
+    rq_epoch.add_argument("--json", action="store_true",
+                          help="print {admission_epoch} instead of the bare "
+                               "value")
+    rq_epoch.set_defaults(func=_cli._cmd_request_admission_epoch)

@@ -6,12 +6,12 @@ from pathlib import Path
 
 from daimon_briefing import (api, briefing, display, handoff, heal, heal_host, hostgit, inspector,
                              loops, marks,
-                             pending, requests, serialize_liveness, store, surfaces,
+                             pending, peer_messages, requests, serialize_liveness, store, surfaces,
                              transcript, view)
 
 REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker",
              "withheld_json", "queue", "listing", "inbox_listing", "inbox",
-             "join", "ledger_health", "project_slug", "receipt_state", "Writer",
+             "join", "admission_epoch", "ledger_health", "project_slug", "receipt_state", "Writer",
              "masked", "EXCLUDED_ROWS", "Admitted", "admitted_messages",
              "serializes", "serialize_rows", "SerializeRow", "Serializes",
              "SERIALIZE_STATES", "LIVE_STATES", "HealPlan", "HealReport",
@@ -46,6 +46,7 @@ def test_every_name_is_the_source_object():
     assert api.inbox_listing is requests.inbox_listing
     assert api.inbox is requests.inbox
     assert api.join is requests.join
+    assert api.admission_epoch is peer_messages.admission_epoch
     assert api.ledger_health is view.ledger_health
     assert api.project_slug is store.location_slug
     assert api.receipt_state is view.receipt_state
