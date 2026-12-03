@@ -341,6 +341,9 @@ from .amend import (  # noqa: E402
 from .ledger_cmd import (  # noqa: E402
     _cmd_ledger_repair,  # noqa: F401 — re-exported for compat
 )
+from .transport_cmd import (  # noqa: E402
+    _cmd_transport_ingest,  # noqa: F401 — re-exported for compat
+)
 from .trust import (  # noqa: E402
     _cmd_trust_list,  # noqa: F401 — re-exported for compat
     _cmd_trust_propose,  # noqa: F401 — re-exported for compat
@@ -351,6 +354,8 @@ from .trust import (  # noqa: E402
     _trust_channel,  # noqa: F401 — re-exported for compat
 )
 from .request import (  # noqa: E402
+    _cmd_request_peer_list,  # noqa: F401 — re-exported for compat
+    _cmd_request_peer_show,  # noqa: F401 — re-exported for compat
     _cmd_request_done,  # noqa: F401 — re-exported for compat
     _cmd_request_admission_epoch,  # noqa: F401 — re-exported for compat
     _cmd_request_inbox,  # noqa: F401 — re-exported for compat
@@ -560,6 +565,7 @@ from . import (  # noqa: E402
     import_cmd,
     inject,
     ledger_cmd,
+    transport_cmd,
     lifecycle,
     projects,
     refute,
@@ -673,6 +679,8 @@ def build_parser() -> argparse.ArgumentParser:
     trust.register(sub, fmt)
 
     ledger_cmd.register(sub, fmt)
+
+    transport_cmd.register(sub, fmt)
 
     request.register(sub, fmt)
 

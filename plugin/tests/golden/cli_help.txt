@@ -67,6 +67,9 @@ request inbox
 request list
 request needs-info
 request open
+request peer
+request peer list
+request peer show
 request reject
 request reply
 request revise
@@ -101,6 +104,8 @@ team
 team init
 team status
 team sync
+transport
+transport ingest
 trust
 trust confirm
 trust dismiss
@@ -140,27 +145,28 @@ daimon loops refute author and query evidence-cited negative knowledge (#573) ru
 rulings: human-ratified records that never decay (#693) amend record an evidence-carrying state
 transition on a briefed item (#691) trust record or settle a human quarantine on a checkpoint value
 (#1109): an active one is withheld from every read, and is published to the team when one is enabled
-ledger look after a bucket ledger file (#1132) request ask another project for something, and answer
-what it asks (#694) relations inspect and decide typed item relations (#678, shadow mode) handoff
-leave an authored baton for the next session: renders above everything in its next briefing (#523)
-log append a freeform timeline event (zero-LLM) to this project's event log (#102) recall-inject
-proactive-suggestion backend for the UserPromptSubmit hook (#125): prompt on stdin, prints 0-2
-prior-work lines, rc 0 always action-recall action-keyed recall backend for the PreToolUse hook
-(#1031): shell command on stdin, prints 0-1 prior-work lines, rc 0 always request-inject
-live-delivery backend for the UserPromptSubmit hook (#756): prints undecided asks this session has
-not been shown, rc 0 always status checkpoint presence/age + last serialize outcome verify-receipt
-verify a checkpoint's signed provenance receipt via the vitni CLI (#204) audit read-only auditors
-that verify stored guarantees heal re-serialize the most recent FAILED session if it can be done
-safely team shared team memory: sidecar repo init/sync/status (#113) configure detect the resolved
-LLM backend and fill gaps in ~/.daimon/env stats local usage + capture aggregates (#54): nothing is
-transmitted; sharing the output is a deliberate paste check armed rulings' checks (#943): rebuild
-what a host hook reads hooks ship host hook scripts from the package (#43): list, install, status
-skill install the daimon agent skill into a host's rules/skills file (#66) mcp opt-in read-only MCP
-server (#261): recall/brief/projects/status as a self-describing tool surface for MCP-capable hosts
-options: -h, --help show this help message and exit --version show program's version number and exit
-Examples: daimon brief render the latest briefing daimon status checkpoint presence + last serialize
-daimon configure detect/repair the LLM backend Docs: https://daily-nerd.github.io/daimon/ Issues:
-https://github.com/Daily-Nerd/daimon/issues
+ledger look after a bucket ledger file (#1132) transport hand a message from another person to this
+machine (a transport client's verb, not an agent's) request ask another project for something, and
+answer what it asks (#694) relations inspect and decide typed item relations (#678, shadow mode)
+handoff leave an authored baton for the next session: renders above everything in its next briefing
+(#523) log append a freeform timeline event (zero-LLM) to this project's event log (#102)
+recall-inject proactive-suggestion backend for the UserPromptSubmit hook (#125): prompt on stdin,
+prints 0-2 prior-work lines, rc 0 always action-recall action-keyed recall backend for the
+PreToolUse hook (#1031): shell command on stdin, prints 0-1 prior-work lines, rc 0 always
+request-inject live-delivery backend for the UserPromptSubmit hook (#756): prints undecided asks
+this session has not been shown, rc 0 always status checkpoint presence/age + last serialize outcome
+verify-receipt verify a checkpoint's signed provenance receipt via the vitni CLI (#204) audit
+read-only auditors that verify stored guarantees heal re-serialize the most recent FAILED session if
+it can be done safely team shared team memory: sidecar repo init/sync/status (#113) configure detect
+the resolved LLM backend and fill gaps in ~/.daimon/env stats local usage + capture aggregates
+(#54): nothing is transmitted; sharing the output is a deliberate paste check armed rulings' checks
+(#943): rebuild what a host hook reads hooks ship host hook scripts from the package (#43): list,
+install, status skill install the daimon agent skill into a host's rules/skills file (#66) mcp
+opt-in read-only MCP server (#261): recall/brief/projects/status as a self-describing tool surface
+for MCP-capable hosts options: -h, --help show this help message and exit --version show program's
+version number and exit Examples: daimon brief render the latest briefing daimon status checkpoint
+presence + last serialize daimon configure detect/repair the LLM backend Docs:
+https://daily-nerd.github.io/daimon/ Issues: https://github.com/Daily-Nerd/daimon/issues
 
 === serialize ===
 usage: daimon serialize [-h] [--project PROJECT] [--session SESSION] [--host HOST] transcript
@@ -741,11 +747,29 @@ relations, trust, request_policy_tombstones, peers-inbound options: -h, --help s
 message and exit --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd)
 --dry-run report what would change and write nothing
 
+=== transport ===
+usage: daimon transport [-h] {ingest} ... positional arguments: {ingest} ingest take one message in
+custody and answer one JSON line; the body is stdin. Exit 0 acknowledges, exit 1 refuses with a
+class (retry, hold, reject) options: -h, --help show this help message and exit Example: daimon
+transport ingest --envelope-id <id> --org <org> --sender-kid <kid> --sender-person <member>
+--recipient-kid <kid> --recipient-person <member> --content-type daimon.request/1 < body.json
+
+=== transport ingest ===
+usage: daimon transport ingest [-h] --envelope-id ENVELOPE_ID --org ORG --sender-kid SENDER_KID
+--recipient-kid RECIPIENT_KID --recipient-person RECIPIENT_PERSON --content-type CONTENT_TYPE
+[--sender-person SENDER_PERSON] options: -h, --help show this help message and exit --envelope-id
+ENVELOPE_ID the transport's id for this envelope --org ORG the org the envelope was sent in
+--sender-kid SENDER_KID the sending device's key id --recipient-kid RECIPIENT_KID the receiving
+device's key id --recipient-person RECIPIENT_PERSON the local person it was addressed to
+--content-type CONTENT_TYPE what the body is, for example daimon.request/1 or signed.act
+--sender-person SENDER_PERSON the person the sending device reports (reported, not proven); omit it
+when the transport has none
+
 === request ===
 usage: daimon request [-h]
-{open,revise,withdraw,severity,accept,reject,needs-info,suppress,done,reply,list,inbox,admission-epoch}
+{open,revise,withdraw,severity,accept,reject,needs-info,suppress,done,reply,list,inbox,peer,admission-epoch}
 ... positional arguments:
-{open,revise,withdraw,severity,accept,reject,needs-info,suppress,done,reply,list,inbox,admission-epoch}
+{open,revise,withdraw,severity,accept,reject,needs-info,suppress,done,reply,list,inbox,peer,admission-epoch}
 open open a request addressed to another project's slug revise answer a needs-info or sharpen an
 open ask; capped at 3 revisions per record withdraw take back a request this project sent; an agent
 may, because it is the sender's own ask and not a verdict. Final for that record: open a new one
@@ -758,7 +782,8 @@ suppress drop it out of the briefing panel; it stays in `request list`, and any 
 reverses it done report the ask as satisfied; an agent claim renders as claimed-and-unverified until
 the byte-check reply send the sender a progress note on a request you accepted; it moves no state,
 and the request stays owed until `done` list list this project's requests, undecided first inbox
-requests addressed TO this project, from every sender, undecided first admission-epoch print the
+requests addressed TO this project, from every sender, undecided first peer read what other people's
+machines sent this person (reported through the transport, not proven) admission-epoch print the
 peer admission epoch (read-only) options: -h, --help show this help message and exit Examples:
 daimon request open --to ~/code/api --ask 'publish the 0.32 schema' --why 'the client cannot ship
 without it' --by agent daimon request list daimon request accept q-9c24d7
@@ -872,6 +897,20 @@ usage: daimon request inbox [-h] [--json] [--min-severity {critical,high,normal,
 PROJECT] options: -h, --help show this help message and exit --json machine-readable output
 --min-severity {critical,high,normal,low} only requests at this severity or a more severe one
 --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd)
+
+=== request peer ===
+usage: daimon request peer [-h] {list,show} ... positional arguments: {list,show} list the messages
+taken and held, grouped by request; titles are printed to a person at a terminal only show one
+message in full: its text is printed to a person at a terminal only options: -h, --help show this
+help message and exit
+
+=== request peer list ===
+usage: daimon request peer list [-h] [--json] options: -h, --help show this help message and exit
+--json structure and counts only, no sender text
+
+=== request peer show ===
+usage: daimon request peer show [-h] ref positional arguments: ref an envelope id, or
+<requester>/<request id> options: -h, --help show this help message and exit
 
 === request admission-epoch ===
 usage: daimon request admission-epoch [-h] [--json] options: -h, --help show this help message and

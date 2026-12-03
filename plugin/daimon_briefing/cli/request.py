@@ -18,8 +18,8 @@ import sys
 
 import daimon_briefing.cli as _cli
 
-from .. import (clock, config, loops, recipient_hint, render, requests, scope, store,
-                view)
+from .. import (clock, config, loops, peer_reports, recipient_hint, render,
+                requests, scope, store, view)
 from . import _observe
 from ._ledger import _snap
 
@@ -308,6 +308,44 @@ def _cmd_request_admission_epoch(args) -> int:
         print(json.dumps({"admission_epoch": epoch}))
     else:
         print(epoch)
+    return 0
+
+
+@_cli.guarded
+def _cmd_request_peer_list(args) -> int:
+    """D1: what other people's machines sent this person, read-only. A person
+    at a terminal reads titles; anything else gets structure and no sender
+    text (R7). `--json` is structure on either channel."""
+    folded, got = peer_reports.load()
+    _cli._note_usage("request:peer-list")
+    if args.json:
+        print(json.dumps(peer_reports.metadata(folded), indent=2))
+        if (note := peer_reports.note(got)):
+            print(note, file=sys.stderr)
+        return 0
+    render.render_ledger_lines(
+        peer_reports.list_lines(folded, human=_observe.attended()))
+    if (note := peer_reports.note(got)):
+        print(note)
+    return 0
+
+
+@_cli.guarded
+def _cmd_request_peer_show(args) -> int:
+    """D1: one message from another person in full. The text of a report is
+    printed only to a person at a terminal."""
+    folded, got = peer_reports.load()
+    _cli._note_usage("request:peer-show")
+    try:
+        lines = peer_reports.show_lines(folded, args.ref,
+                                        human=_observe.attended())
+    except LookupError:
+        print(f"error: no message {args.ref!r} (see: daimon request peer "
+              "list)", file=sys.stderr)
+        return 1
+    render.render_ledger_lines(lines)
+    if (note := peer_reports.note(got)):
+        print(note)
     return 0
 
 
@@ -1143,6 +1181,25 @@ def register(sub, fmt) -> None:
         help="only requests at this severity or a more severe one")
     _common(rq_inbox)
     rq_inbox.set_defaults(func=_cli._cmd_request_inbox)
+
+    rq_peer = request_sub.add_parser(
+        "peer", help="read what other people's machines sent this person "
+                     "(reported through the transport, not proven)")
+    peer_sub = rq_peer.add_subparsers(dest="peer_cmd", required=True)
+    peer_sub.add_parser = functools.partial(
+        peer_sub.add_parser, formatter_class=fmt)
+    pr_list = peer_sub.add_parser(
+        "list", help="the messages taken and held, grouped by request; "
+                     "titles are printed to a person at a terminal only")
+    pr_list.add_argument("--json", action="store_true",
+                         help="structure and counts only, no sender text")
+    pr_list.set_defaults(func=_cli._cmd_request_peer_list)
+    pr_show = peer_sub.add_parser(
+        "show", help="one message in full: its text is printed to a person "
+                     "at a terminal only")
+    pr_show.add_argument(
+        "ref", help="an envelope id, or <requester>/<request id>")
+    pr_show.set_defaults(func=_cli._cmd_request_peer_show)
 
     rq_epoch = request_sub.add_parser(
         "admission-epoch",

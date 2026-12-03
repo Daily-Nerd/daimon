@@ -82,6 +82,14 @@ def ledger_path():
     return surfaces.machine_ledger_path(LEDGER, config.checkpoint_dir())
 
 
+def read() -> jsonl.Read:
+    """What the ledger is and the rows that could be read, for a reader (the
+    report fold, the brief, status). Judged per line like every ledger, so a
+    degraded or unreadable file still yields its good rows and says what it
+    is; an absent file is `ABSENT` with no rows."""
+    return jsonl.read(ledger_path())
+
+
 def _received_at() -> str:
     moment = datetime.fromtimestamp(clock.now_ns() / 1e9, tz=timezone.utc)
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")

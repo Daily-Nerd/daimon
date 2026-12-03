@@ -28,7 +28,7 @@ from typing import Any, NamedTuple
 # (#1093: the manifest-derived enforce lines read it directly).
 from . import (anchor, capture, checks_host, checks_runtime, clock, config, display, focus,
                hostgit, identity, ledger,
-               llm, marks, pending, receipts, refutations, requests, schema,
+               llm, marks, pending, peer_reports, receipts, refutations, requests, schema,
                scoring, serializer, store)
 # Imported as constants, not as the module.
 from .amendments import CHANGES as _AMEND_CHANGES
@@ -1318,8 +1318,12 @@ def _furniture(project, gate, snap, notes, now, cross=False) -> Furniture:
                        ("verdict", verdict_lines, verdict_cards),
                        ("owed", owed_lines, owed_cards),
                        ("overdue", overdue_lines, overdue_cards)) if lines)
-    return Furniture(gate, rulings, tuple(count.split("\n")) if count else (),
-                     panels)
+    # The peers line rides in the decision-count block: the same gate (this
+    # project's own brief), the same host paths, carrying counts and a ledger
+    # note and never a sender's word.
+    counted = (tuple(count.split("\n")) if count else ()) + (
+        peer_reports.brief_lines())
+    return Furniture(gate, rulings, counted, panels)
 
 
 def version_note(checkpoint) -> str:
@@ -2526,6 +2530,7 @@ SECTION_CAPS: dict[str, dict[str, str]] = {
     "baton": dict(_ALL),
     "rulings": dict(_ALL),
     "decision_count": dict(_ALL),
+    "peers": dict(_ALL),
     "request": dict(_ALL),
     "verdict": dict(_ALL),
     "owed": dict(_ALL),

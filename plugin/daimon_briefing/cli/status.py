@@ -25,6 +25,7 @@ from .. import (
     ledger,
     ledger_census,
     llm,
+    peer_reports,
     recall,
     receipts,
     redact,
@@ -750,6 +751,9 @@ def _status_world(project_arg=None) -> dict:
         ledgers = _status_ledgers(identity["slug"], outstanding)
     except Exception:
         ledgers = None
+    # D1: what other people's machines sent, counted. `status_fact` never
+    # raises: a fold that fails is a note.
+    peers = peer_reports.status_fact()
     # 0 = some checkpoint would back a briefing; 1 = neither pointer exists
     # (cheap existence test for scripts / the FR #23 hook guard).
     rc = 0 if (proj["exists"] or glob["exists"]) else 1
@@ -766,6 +770,7 @@ def _status_world(project_arg=None) -> dict:
         "rescue_posture": rescue_posture, "rescue_window_errors": rescue_window_errors,
         "forget_hits": forget_hits, "requests": request_counts,
         "handoff": handoff, "checks": checks_fact, "ledgers": ledgers,
+        "peers": peers,
         "lost": len(lost), "serialize_log_cut": log_cut,
         "rc": rc,
     }
@@ -808,6 +813,9 @@ def status_payload(project_arg=None) -> tuple:
         # whose transcript is gone (never outstanding), and whether the log
         # was longer than the window that is read.
         "lost": w["lost"], "serialize_log_cut": w["serialize_log_cut"],
+        # D1: what other people's machines sent, counted: {taken, held, note},
+        # appended at the tail like every field after the contract was set.
+        "peers": w["peers"],
     }
     return payload, w["rc"]
 
@@ -840,6 +848,7 @@ def _cmd_status(args, fx) -> int:
         "checks": w["checks"],
         "ledgers": w["ledgers"],
         "lost": w["lost"], "serialize_log_cut": w["serialize_log_cut"],
+        "peers": w["peers"],
     })
     # SEALED git posture: one line per checkout hostgit refused (empty, and so
     # silent, in every other run).

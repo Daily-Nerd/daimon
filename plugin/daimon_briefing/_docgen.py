@@ -106,7 +106,7 @@ CLI_GROUPS = (
           {"en": "Ask another project for something and answer what is "
                  "asked of you.",
            "es": "Pedirle algo a otro proyecto y responder lo que te piden."},
-          ("request", "decide"),
+          ("request", "decide", "transport"),
           (("guides/ask-another-project.md",
             {"en": "Ask another project", "es": "Pedirle algo a otro proyecto"}),
            ("guides/decide-and-ratify.md",

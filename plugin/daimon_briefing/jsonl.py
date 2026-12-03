@@ -109,7 +109,7 @@ _fcntl: ModuleType | None
 try:
     import fcntl as _fcntl_module
     _fcntl = _fcntl_module
-except ImportError:      # Windows
+except ImportError:      # pragma: no cover - Windows has no fcntl
     _fcntl = None
 
 # The only place a platform lock module is named. `dir_lock` and the heal lock

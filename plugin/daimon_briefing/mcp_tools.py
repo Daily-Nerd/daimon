@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass
 
 from . import (briefing, config, display, effects_commit, peer_messages,
-               recall, recall_telemetry, requests, view)
+               peer_reports, recall, recall_telemetry, requests, view)
 from .effects import Effects, Telemetry
 from .terms import salient_terms
 
@@ -218,9 +218,11 @@ def _requests_inbox(arguments: dict, fx) -> ToolResult:
     # fold stays raw. There is no id parameter here, by design.
     rows = view.masked(project, "requests.jsonl", got.rows)
     # A sender left out of the join is said in a block of its own, so the
-    # payload stays exactly the JSON array it says it is.
+    # payload stays exactly the JSON array it says it is. What other people's
+    # machines sent rides the same way: its counts and ledger note, never a
+    # word a sender wrote (D1, R7).
     return ToolResult(json.dumps(rows, ensure_ascii=False, indent=2),
-                      got.notes)
+                      (*got.notes, *peer_reports.brief_lines()))
 
 
 @_tool("admission_epoch")
