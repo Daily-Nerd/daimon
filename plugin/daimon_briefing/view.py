@@ -586,11 +586,12 @@ def forgotten_ids(resolutions) -> frozenset:
 
 
 def posture(name: str, health: Health, *, foreign: bool = False) -> ReadPosture:
-    """What a reader does with bucket ledger `name` in `health`: the registry's
-    read column (`foreign` asks the column for a ledger read across buckets).
-    An OK ledger is OPEN. A name the registry never declared raises
-    LookupError: asking is a bug, not an empty answer."""
-    return surfaces.read_posture(surfaces.bucket_ledger(name), health.value,
+    """What a reader does with ledger `name` (a ledger identity: a bucket
+    ledger's file name or a declared machine ledger's id) in `health`: the
+    registry's read column (`foreign` asks the column for a ledger read
+    across buckets). An OK ledger is OPEN. A name the registry never declared
+    raises LookupError: asking is a bug, not an empty answer."""
+    return surfaces.read_posture(surfaces.ledger(name), health.value,
                                  foreign=foreign)
 
 

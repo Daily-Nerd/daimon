@@ -201,13 +201,14 @@ class Report(NamedTuple):
 
 
 def declared_names() -> tuple[str, ...]:
-    """The ledgers `repair` accepts: every declared bucket ledger."""
-    return surfaces.bucket_ledger_names()
+    """The ledgers `repair` accepts, by identity: every declared bucket
+    ledger, then every declared machine ledger."""
+    return surfaces.ledger_identities()
 
 
 def resolve_name(name: str) -> str | None:
-    """"events" or "events.jsonl" -> the declared ledger file name, or None."""
-    for declared in surfaces.bucket_ledger_names():
+    """"events" or "events.jsonl" -> the declared ledger identity, or None."""
+    for declared in surfaces.ledger_identities():
         if name in (declared, declared.removesuffix(".jsonl")):
             return declared
     return None

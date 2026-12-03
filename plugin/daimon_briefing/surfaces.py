@@ -190,6 +190,20 @@ class Surface(NamedTuple):
     # Rows that walk `forget` carry at least one; the publish and derived
     # rows (walker `none` / `recall`) carry the step that is not a deletion.
     steps: tuple[Step, ...] = ()
+    # -- the ledger identity (D1 slice 1). A bucket ledger is named by its file
+    #    name. A ledger that belongs to no bucket (one file the machine keeps
+    #    under the checkpoint dir) declares the name its consumers use:
+    #    `surfaces.ledger(ledger_id)` resolves read posture, write posture, the
+    #    cure hint and the repair name from this row, never from a bucket
+    #    lookup. The shape is then one fixed file under `checkpoints/`. --
+    ledger_id: str = ""
+    # Whether a write to this ledger reaches stable storage before it returns:
+    # the file, and the directory entry of a file or directory it created. A
+    # property of the ledger, so every writer of it (append, rewrite) honours
+    # it; the caller passes the value it reads from this row, and `jsonl`
+    # stays free of registry lookups. Needed where an acknowledgement
+    # follows the write (a transport deletes its copy on the strength of it).
+    durable: bool = False
 
 
 # A repair moves the lines a ledger cannot parse out of it and into
@@ -957,10 +971,16 @@ def write_row(name: str) -> Surface:
     name no row declares: a writer asking about a ledger the registry never
     governed is a bug. A row with no write column (a cure-only writer) is
     returned too, and `write_posture` then refuses any class but CURE."""
+    for ident, s in _ledger_rows():
+        if ident == name:
+            return s
     for s in SURFACES:
         last = s.shape.split("/")[-1]
-        # Ledger shapes only: a generic glob (`*`, `*.json`) names no ledger.
-        if (last.endswith((".jsonl", QUARANTINE_SIDECAR_SUFFIX))
+        # Ledger shapes only: a generic glob (`*`, `*.json`) names no ledger,
+        # and a declared machine ledger is found by its identity above, never
+        # by the name of its file.
+        if (not s.ledger_id
+                and last.endswith((".jsonl", QUARANTINE_SIDECAR_SUFFIX))
                 and _part_matches(last, name)):
             return s
     raise LookupError(f"no declared ledger {name!r}")
@@ -984,6 +1004,8 @@ def _bucket_ledger_rows() -> list[tuple[str, Surface]]:
     """(file name, row) for every fixed-name jsonl ledger in a bucket."""
     out = []
     for s in SURFACES:
+        if s.ledger_id:
+            continue
         if not (s.shape.startswith(_BUCKET_LEDGER_PREFIX)
                 and s.shape.endswith(".jsonl")):
             continue
@@ -992,6 +1014,61 @@ def _bucket_ledger_rows() -> list[tuple[str, Surface]]:
             continue
         out.append((name, s))
     return out
+
+
+_MACHINE_LEDGER_PREFIX = "checkpoints/"
+
+
+def _machine_ledger_rows() -> list[tuple[str, Surface]]:
+    """(identity, row) for every declared machine ledger: a row that names a
+    `ledger_id`. Its shape must be one fixed `.jsonl` file under
+    `checkpoints/` and outside every bucket, so a row that says otherwise is
+    a declaration bug and raises, whenever a ledger is resolved."""
+    out = []
+    for s in SURFACES:
+        if not s.ledger_id:
+            continue
+        rest = s.shape[len(_MACHINE_LEDGER_PREFIX):]
+        if (not s.shape.startswith(_MACHINE_LEDGER_PREFIX)
+                or not rest.endswith(".jsonl")
+                or any(c in rest for c in "*?[{")):
+            raise ValueError(
+                f"machine ledger {s.ledger_id!r}: shape {s.shape!r} is not "
+                "one fixed .jsonl file under checkpoints/")
+        out.append((s.ledger_id, s))
+    return out
+
+
+def _ledger_rows() -> list[tuple[str, Surface]]:
+    """(identity, row) for every ledger a consumer can name: the bucket
+    ledgers by file name, then the declared machine ledgers by `ledger_id`."""
+    return _bucket_ledger_rows() + _machine_ledger_rows()
+
+
+def ledger(identity: str) -> Surface:
+    """The registry row for a ledger identity: a bucket ledger's file name
+    ("trust.jsonl") or a machine ledger's declared `ledger_id`
+    ("peers-inbound"). Raises LookupError on an undeclared identity."""
+    for ident, s in _ledger_rows():
+        if ident == identity:
+            return s
+    raise LookupError(f"undeclared ledger: {identity!r}")
+
+
+def ledger_identities() -> tuple[str, ...]:
+    """Every declared ledger identity, bucket ledgers first, in registry
+    order."""
+    return tuple(ident for ident, _ in _ledger_rows())
+
+
+def machine_ledger_path(identity: str, checkpoint_dir):
+    """Where a machine ledger lives: its declared shape under the checkpoint
+    dir. A bucket ledger has no such path (it lives in each bucket)."""
+    for ident, s in _machine_ledger_rows():
+        if ident == identity:
+            return checkpoint_dir.joinpath(
+                *s.shape[len(_MACHINE_LEDGER_PREFIX):].split("/"))
+    raise LookupError(f"undeclared machine ledger: {identity!r}")
 
 
 def bucket_ledger(name: str) -> Surface:
