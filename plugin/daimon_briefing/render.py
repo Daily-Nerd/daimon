@@ -2079,6 +2079,9 @@ def checks_table_lines(payload: dict) -> list:
                       if row["fired"] else "")
             line = f"  {row['host']:<14}{row['mode']:<14}{live}{counts}"
         lines.append(line.rstrip())
+    for host in payload.get("no_hook_script") or []:
+        lines.append(f"{host} has no hook script to install: it calls the "
+                     "check core itself")
     return lines
 
 

@@ -79,7 +79,8 @@ def test_a_missing_runtime_sibling_is_none_and_never_a_raise(monkeypatch,
 
 
 def test_every_declared_host_has_a_profile():
-    assert set(ch.PROFILES) == {"claude-code", "codex", "windsurf"}
+    assert set(ch.PROFILES) == {"claude-code", "codex", "windsurf",
+                                "host-relay"}
 
 
 @pytest.mark.parametrize("host", ["claude-code", "codex", "windsurf"])
