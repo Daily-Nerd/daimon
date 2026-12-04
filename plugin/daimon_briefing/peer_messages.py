@@ -8,7 +8,7 @@ whose stored row cannot reproduce it, the content is gone for good while the
 sender was told it arrived. "Store something" and "take custody" must be two
 decisions, so this module owns both and keeps them apart:
 
-    admit(content_type, body, local_forgotten) -> Custody | Hold | Reject
+    admit(content_type, body, local_forgotten, reported=...) -> Custody | Hold | Reject
 
 Only `Custody` can lead to an acknowledgement, and that is a fact about the
 types, not a rule each caller remembers: `Custody` alone carries a `row` (what
@@ -62,9 +62,11 @@ from . import authority, normalize, redact, requests
 #   * the redaction set (`redact._PATTERNS`), because a body held as a secret
 #     may stop matching, or a clean one start to,
 #   * the availability of signed-act verification, because a held act can
-#     then be verified on arrival.
+#     then be verified on arrival,
+#   * the identity rules (`IDENTITY_BINDINGS`), because a body the old rules
+#     took in custody may now be rejected.
 # The byte vectors pin it: `tests/fixtures/peer_messages_vectors.json`.
-ADMISSION_EPOCH = "peer-admission-2"
+ADMISSION_EPOCH = "peer-admission-3"
 
 # The size bound of each grammar, from the owner of that grammar. A transport
 # may have its own bound on a message; `admit` enforces none, that belongs to
@@ -137,7 +139,8 @@ CUSTODY_OUTCOMES = ("bytes", "forgotten")
 HOLD_REASONS = ("unknown_content_type", "unsupported_body", "secret_pattern",
                 "awaits_verification")
 REJECT_REASONS = ("malformed_input", "oversize", "malformed_body",
-                  "malformed_act")
+                  "malformed_act", "org_mismatch", "sender_mismatch",
+                  "recipient_mismatch")
 
 
 class PeerMessageError(ValueError):
@@ -211,6 +214,72 @@ _CLOSED_SHAPE = {
 }
 
 
+class Reported(NamedTuple):
+    """The identities the transport reports for one envelope. Reported, not
+    proven: `admit` only requires that the body does not contradict them.
+    `sender_person` is None when the transport has none."""
+    org: str
+    sender_person: str | None
+    recipient_person: str
+
+
+class IdentityBinding(NamedTuple):
+    """Which closed body field the reported sender must equal (`sender`, None
+    when the body does not name the sender) and which fields the reported
+    recipient may equal (`recipients`, empty when the body does not name
+    them)."""
+    sender: str | None
+    recipients: tuple[str, ...]
+
+
+# Person ids are one namespace: `--sender-person`/`--recipient-person` are
+# member ids, the same ids as the body's `requester` and `addressee`
+# (`peer_reports._check` compares them directly). Only what the bytes
+# themselves name can be checked here. An event sent by the addressee
+# (accepted, rejected, needs_info, replied, done) names only the requester:
+# who the addressee is lives in the opening, a ledger fact, so
+# `peer_reports._check` judges those against it when the report is read. The org is in
+# every body and is checked for all of them. A request's recipient may be
+# either party (the requester's other machine is one), as in `_check`.
+_SENDER_SIDE = IdentityBinding("requester", ())
+_FROM_ADDRESSEE = IdentityBinding(None, ())
+_OPENING = IdentityBinding("requester", ("requester", "addressee"))
+IDENTITY_BINDINGS: Mapping[str, IdentityBinding] = MappingProxyType({
+    "opened": _OPENING, "revised": _OPENING,
+    "withdrawn": _SENDER_SIDE, "severity_set": _SENDER_SIDE,
+    "accepted": _FROM_ADDRESSEE, "rejected": _FROM_ADDRESSEE,
+    "needs_info": _FROM_ADDRESSEE, "replied": _FROM_ADDRESSEE,
+    "done": _FROM_ADDRESSEE,
+})
+
+
+def _identity_conflict(message: "Message", reported: Reported,
+                       epoch: str) -> "Reject | None":
+    """The invariant: every closed identity field of a `daimon.*` body agrees
+    with the identity the transport reports for it. The one place it is
+    enforced; a mismatch is final (`reject`), the bytes can never fit this
+    envelope."""
+    closed = message.closed
+    if closed["org"] != reported.org:
+        return Reject("org_mismatch", epoch,
+                      f"the body is for org {closed['org']} but the "
+                      f"envelope came in org {reported.org}")
+    binding = IDENTITY_BINDINGS[message.type]
+    if (binding.sender is not None and reported.sender_person is not None
+            and closed[binding.sender] != reported.sender_person):
+        return Reject("sender_mismatch", epoch,
+                      f"the body is from {closed[binding.sender]} but the "
+                      f"transport reports {reported.sender_person}")
+    if binding.recipients:
+        named = {str(closed[name]) for name in binding.recipients}
+        if reported.recipient_person not in named:
+            return Reject("recipient_mismatch", epoch,
+                          f"the body is for {' or '.join(sorted(named))} but "
+                          f"the transport delivered it to "
+                          f"{reported.recipient_person}")
+    return None
+
+
 @dataclass(frozen=True)
 class Message:
     """A parsed `daimon.*` body: closed fields and prose fields apart."""
@@ -248,8 +317,11 @@ class Hold:
 
 @dataclass(frozen=True)
 class Reject:
+    """`detail` is a plain sentence for a person when the reason alone does
+    not say enough (the two values that disagree); it never holds prose."""
     reason: str
     epoch: str
+    detail: str = ""
 
 
 Decision = Union[Custody, Hold, Reject]
@@ -412,8 +484,13 @@ def _parse_act(body: bytes) -> Mapping[str, object]:
 
 
 def admit(content_type: str, body: bytes,
-          local_forgotten: Collection[str]) -> Decision:
+          local_forgotten: Collection[str], *,
+          reported: Reported) -> Decision:
     """Decide whether this machine can take custody of `body`.
+
+    `reported` is the transport's identities for the envelope, required: a
+    daimon body that contradicts them is rejected before custody. A signed
+    act is opaque until verified, so it is never cross-checked.
 
     `local_forgotten` is the set of content keys (`normalize.content_key`) the
     local person forgot. It is the only forget state consulted."""
@@ -438,6 +515,9 @@ def admit(content_type: str, body: bytes,
         if err.reason in REJECT_REASONS:
             return Reject(err.reason, epoch)
         return Hold(err.reason, epoch, digest)
+    conflict = _identity_conflict(message, reported, epoch)
+    if conflict is not None:
+        return conflict
     # The record is deleted as a whole, as `requests.forget_content_key`
     # deletes one: a forgotten value anywhere in it forgets all its prose.
     if any(normalize.is_forgotten(text, local_forgotten)
