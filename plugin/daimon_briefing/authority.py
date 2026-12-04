@@ -44,9 +44,9 @@ import functools
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from importlib import resources
-from typing import NamedTuple, Union
+from typing import NamedTuple, Optional, Union
 
 from . import channels as _channels
 
@@ -591,3 +591,83 @@ def build_decision(verb: str, row: Mapping) -> dict:
         "subject": subject,
         "decision_b64": base64.b64encode(content_bytes(text)).decode("ascii"),
     }
+
+
+# ---- the claim level of a human row (#1480) ----------------------------------
+
+class Claim(enum.IntEnum):
+    """How far a verdict is proven, on one ordered scale. `human` means
+    `>= UNPROVEN`: the tier (`of_row`) and the claim are one concept read at
+    two precisions, and the tier answer is unchanged by this scale.
+
+    AGENT: an agent channel. UNPROVEN: a human channel with no proof, proof
+    that fails, or no verifier for its kind. PERSONAL: proof verified against
+    a key set for one person: one person, no quorum, never an org decision.
+    PROVEN: an org act the handsal checker re-proves."""
+    AGENT = 0
+    UNPROVEN = 1
+    PERSONAL = 2
+    PROVEN = 3
+
+
+# What runs the handsal checker over an act and returns its answer (or the
+# `CheckerFailure` that stopped it). The caller passes it in: this file runs
+# nothing, and no checker runs out of agent reach today, so with none given
+# no row is proven.
+Checker = Callable[[str], CheckerResult]
+Verifier = Callable[[str, Optional[Checker]], bool]
+
+
+def _verify_handsal_act(act: str, check: Checker | None) -> bool:
+    """True only when the checker's answer proves `act` (`recheck_outcome`:
+    reason `ok` with `rechecked` exactly True). The one reading of an answer."""
+    if check is None:
+        return False
+    return isinstance(recheck_outcome(check(act), act), Proven)
+
+
+# The one verifier table, keyed by the proof's `kind`: kind -> (the level a
+# verified proof of that kind gives, the verifier). Adding a verifier is one
+# entry here. There is no PERSONAL entry yet: nothing out of agent reach holds
+# a person's key set, so personal proof folds UNPROVEN, and a verifier that
+# says yes without checking anything is never added to fill the gap.
+VERIFIERS: dict[str, tuple[Claim, Verifier]] = {
+    "handsal-act": (Claim.PROVEN, _verify_handsal_act),
+}
+
+
+def claim_of_row(ledger: str, row: dict, *,
+                 check: Checker | None = None) -> Claim | None:
+    """The claim level of one row of `ledger`, or None for a row whose tier is
+    neither human nor agent (absent or unknown channel, `mechanical`).
+
+    A human row may carry `proof`: `{"kind": <VERIFIERS key>, "bytes": <the
+    signed bytes>}`. The level comes only from re-checking that proof through
+    its kind's verifier. A level the row states about itself is never read,
+    so any field a writer invents folds exactly like a row with no proof, and
+    so does proof that is malformed, of an unknown kind, or fails."""
+    tier = of_row(ledger, row)
+    if tier == "agent":
+        return Claim.AGENT
+    if tier != "human":
+        return None
+    proof = row.get("proof")
+    if not isinstance(proof, dict):
+        return Claim.UNPROVEN
+    kind, signed = proof.get("kind"), proof.get("bytes")
+    entry = VERIFIERS.get(kind) if isinstance(kind, str) else None
+    if entry is None or not isinstance(signed, str) or not signed:
+        return Claim.UNPROVEN
+    level, verify = entry
+    return level if verify(signed, check) else Claim.UNPROVEN
+
+
+def is_human_claim(level: Claim | None) -> bool:
+    """Whether a claim level is a human one: at least UNPROVEN."""
+    return level is not None and level >= Claim.UNPROVEN
+
+
+def counts_toward_org(level: Claim | None) -> bool:
+    """Whether a claim level may count toward an org decision. Only PROVEN:
+    a personal claim is one person with no quorum."""
+    return level is Claim.PROVEN
