@@ -610,20 +610,25 @@ class Claim(enum.IntEnum):
     PROVEN = 3
 
 
-# What runs the handsal checker over an act and returns its answer (or the
-# `CheckerFailure` that stopped it). The caller passes it in: this file runs
-# nothing, and no checker runs out of agent reach today, so with none given
-# no row is proven.
-Checker = Callable[[str], CheckerResult]
-Verifier = Callable[[str, Optional[Checker]], bool]
+# What runs the handsal checker (`recheck-act`) and returns its answer, or the
+# `CheckerFailure` that stopped it. It is handed the act and the decision the
+# act must have been signed over (`build_decision`'s output: consumer, action,
+# subject, decision_b64); the checker compares them, so an act signed for a
+# different subject, verb or content comes back refuted. The caller supplies
+# it: this file runs nothing, and no checker runs out of agent reach today, so
+# with none given no row is proven.
+Checker = Callable[[str, Mapping], CheckerResult]
+Verifier = Callable[[str, Mapping, Optional[Checker]], bool]
 
 
-def _verify_handsal_act(act: str, check: Checker | None) -> bool:
-    """True only when the checker's answer proves `act` (`recheck_outcome`:
-    reason `ok` with `rechecked` exactly True). The one reading of an answer."""
+def _verify_handsal_act(act: str, decision: Mapping,
+                        check: Checker | None) -> bool:
+    """True only when the checker's answer proves `act` for `decision`
+    (`recheck_outcome`: reason `ok` with `rechecked` exactly True). The one
+    reading of an answer."""
     if check is None:
         return False
-    return isinstance(recheck_outcome(check(act), act), Proven)
+    return isinstance(recheck_outcome(check(act, decision), act), Proven)
 
 
 # The one verifier table, keyed by the proof's `kind`: kind -> (the level a
@@ -636,16 +641,23 @@ VERIFIERS: dict[str, tuple[Claim, Verifier]] = {
 }
 
 
-def claim_of_row(ledger: str, row: dict, *,
+def claim_of_row(ledger: str, row: dict, *, verb: str | None = None,
+                 request: Mapping | None = None,
                  check: Checker | None = None) -> Claim | None:
-    """The claim level of one row of `ledger`, or None for a row whose tier is
-    neither human nor agent (absent or unknown channel, `mechanical`).
+    """The claim level of one verdict row of `ledger`, or None for a row whose
+    tier is neither human nor agent (absent or unknown channel, `mechanical`).
 
     A human row may carry `proof`: `{"kind": <VERIFIERS key>, "bytes": <the
     signed bytes>}`. The level comes only from re-checking that proof through
-    its kind's verifier. A level the row states about itself is never read,
-    so any field a writer invents folds exactly like a row with no proof, and
-    so does proof that is malformed, of an unknown kind, or fails."""
+    its kind's verifier, and only FOR THIS verdict: `verb` and `request` (the
+    stored request as the ledger folds it) are what `build_decision` turns
+    into the decision the act must have been signed over. They are asked of
+    the caller, not read off `row`, because a verdict row holds the past tense
+    event and not the ask, and a second verb table would be a second source
+    of truth beside `_VERB_SOURCES`. A verb or request the builder refuses,
+    proof for another subject, verb or content, a level the row states about
+    itself, and proof that is malformed, of an unknown kind or fails all fold
+    UNPROVEN."""
     tier = of_row(ledger, row)
     if tier == "agent":
         return Claim.AGENT
@@ -658,8 +670,14 @@ def claim_of_row(ledger: str, row: dict, *,
     entry = VERIFIERS.get(kind) if isinstance(kind, str) else None
     if entry is None or not isinstance(signed, str) or not signed:
         return Claim.UNPROVEN
+    if not isinstance(verb, str) or not isinstance(request, Mapping):
+        return Claim.UNPROVEN
+    try:
+        decision = build_decision(verb, request)
+    except NotSignable:
+        return Claim.UNPROVEN
     level, verify = entry
-    return level if verify(signed, check) else Claim.UNPROVEN
+    return level if verify(signed, decision, check) else Claim.UNPROVEN
 
 
 def is_human_claim(level: Claim | None) -> bool:
