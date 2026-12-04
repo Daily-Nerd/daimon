@@ -130,7 +130,7 @@ def test_the_relay_profile_is_the_shape_the_issue_names():
     assert p.cwd_key == "cwd"
     assert p.project_key == "project_dir"
     assert p.hook_script is False
-    assert p.mode_caps == {"enforce": "record-only", "warn": "record-only",
+    assert p.mode_caps == {"enforce": "enforce", "warn": "warn",
                            "record-only": "record-only"}
 
 
@@ -152,8 +152,8 @@ def test_a_copy_of_the_checkout_arms_the_project_the_payload_names(
     p = ch.PROFILES[RELAY]
     d = ch.decide(p, _payload(p, MATCH, cwd=copy, project=root))
     assert [(r["ruling_id"], r["outcome"], r["mode"]) for r in d.rows] == [
-        (ruling_id, "violation", "record-only")]
-    assert d.decision == "allow"
+        (ruling_id, "violation", "enforce")]
+    assert d.decision == "deny"
 
 
 def test_the_relay_project_key_missing_arms_nothing_and_says_so(
@@ -381,7 +381,7 @@ def _checks(project, capsys, *extra):
     return capsys.readouterr().out
 
 
-def test_ruling_checks_lists_the_relay_as_record_only_for_every_intent(
+def test_ruling_checks_lists_the_relay_at_each_intent(
         tmp_path, capsys):
     for intent in ("enforce", "warn", "record-only"):
         _arm(tmp_path, intent=intent, subject=f"rule {intent}")
@@ -389,7 +389,7 @@ def test_ruling_checks_lists_the_relay_as_record_only_for_every_intent(
     rows = json.loads(_checks(tmp_path, capsys, "--json"))["rows"]
     relay = [r for r in rows if r["host"] == RELAY]
     assert len(relay) == 3
-    assert {r["mode"] for r in relay} == {"record-only"}
+    assert {r["mode"] for r in relay} == {"enforce", "warn", "record-only"}
 
 
 def test_ruling_checks_says_the_relay_has_no_hook_script(tmp_path, capsys):

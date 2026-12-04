@@ -195,9 +195,21 @@ PROFILES = {
     # A relay that sees every shell call as one `tools/call` and runs agents
     # in a copy of a project's checkout. There is no hook script to install:
     # the relay calls `decide` itself and reads `Decision.decision` and
-    # `.text`, so nothing is encoded for it. Record-only on every intent
-    # until a measured live run shows the relay acts on a deny (scar 0072:
-    # documented is not delivered).
+    # `.text`, so nothing is encoded for it. Each intent caps at itself:
+    # enforce at enforce, warn at warn, record-only at record-only. A live
+    # run measured the delivery (scar 0072: documented is not delivered). The
+    # anamnesis project ran its tests/test_ruling_enforce_through_relay.py
+    # over the real relay and this module's `decide`: an enforce violation
+    # never reaches the executor and the reply holds only the host notice,
+    # the same call under the old record-only row is forwarded, and the warn
+    # text arrives as a second text item of the same tools/call result, with
+    # a negative control showing it absent. Its
+    # tests/test_ruling_enforce_proof_local_box.py, run by the owner on the
+    # claude CLI 2.1.332, showed the model receiving the enforce refusal as
+    # an is_error tool_result holding only the host notice, and the warn text
+    # inside the tool_result. Its tests/test_launcher.py covers the disarming
+    # row. The relay pins this version of the row, so rolling back means
+    # pinning back to the release that carried record-only.
     "host-relay": Profile(
         host="host-relay",
         event="tools/call",
@@ -205,7 +217,7 @@ PROFILES = {
         command_path=("tool_input", "command"),
         cwd_key="cwd",
         encoder="none",
-        mode_caps={"enforce": "record-only", "warn": "record-only",
+        mode_caps={"enforce": "enforce", "warn": "warn",
                    "record-only": "record-only"},
         matcher="",
         install_timeout=10,
