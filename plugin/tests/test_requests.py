@@ -3337,6 +3337,24 @@ def test_cli_request_list_detail_card_shows_accepted_by_agent(
     assert "Accepted by: agent" in out
 
 
+def test_the_mcp_inbox_rows_carry_the_claim_level_of_the_standing_verdict(
+        project, tmp_checkpoint_dir, monkeypatch):
+    """#1480: a host reads the level in the rows `requests_inbox` returns,
+    for the human accept (unproven: no checker runs in production) and
+    for an agent one (agent), with no renderer of its own."""
+    from daimon_briefing import mcp_tools
+    human_id = _covered_info_ask(project, "/p/claim-mcp-sender-a")
+    requests.accept(human_id, channel="cli-tty", project_dir=project)
+    agent_id = _covered_info_ask(project, "/p/claim-mcp-sender-b")
+    requests.accept(agent_id, channel="cli-agent", project_dir=project)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
+    rows = json.loads(mcp_tools.HANDLERS["requests_inbox"]({}).text)
+    by_id = {row["request_id"]: row for row in rows}
+    assert by_id[human_id]["verdict_claim"] == "unproven"
+    assert by_id[agent_id]["verdict_claim"] == "agent"
+    assert by_id[agent_id]["accepted_by"] == "agent"
+
+
 def test_cli_request_list_detail_card_no_accepted_by_line_before_a_verdict(
         project, recipient, capsys):
     """Positive anchor: an undecided record renders no `Accepted by:` line

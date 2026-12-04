@@ -54,7 +54,8 @@ from . import (buckets, clock, config, display, identity, jsonl, marks,
 # channel carries, so a future channel tier ("ui", "signed") stays consistent
 # across ledgers instead of forking per module.
 from .authority import channels as known_channels
-from .authority import of_channel, of_row, signable_problem
+from .authority import (Checker, claim_of_row, of_channel, of_row,
+                        signable_problem)
 from .refutations import CHANNEL_LABEL
 from .surfaces import Writer
 
@@ -189,6 +190,38 @@ _HUMAN_ONLY = frozenset({"needs_info", "accepted", "rejected", "suppressed"})
 # is deliberately not one: it asks the sender for more and the sender may
 # `revise`, so a decision after it is the first decision, not a second.
 _FINAL_VERDICTS = frozenset({"accepted", "rejected"})
+# #1480: the signing verb of each verdict event, for the proof check. A
+# `needs_info` has none: nothing signs it, so it never rises above unproven.
+_VERDICT_VERB = {"accepted": "accept", "rejected": "reject"}
+
+
+def _acceptor(record: dict) -> tuple[str, str | None]:
+    """Who landed the standing accept and how far it is proven: the one
+    reading of the folded `accepted_by` and `verdict_claim` that every
+    "accepted by" surface goes through. An agent carries no level; a record
+    folded before the level existed has none either and reads as before."""
+    by = record.get("accepted_by") or "human"
+    level = None if by == "agent" else record.get("verdict_claim")
+    return by, level or None
+
+
+def accepted_label(record: dict) -> str:
+    """The "Accepted by" value: `agent`, or `human (<level>)`."""
+    by, level = _acceptor(record)
+    return f"{by} ({level})" if level else by
+
+
+def verdict_state_label(record: dict, plain: str) -> str:
+    """The state word of a verdict line (the briefing panel, the inject line):
+    `plain` for every state but `accepted`, which also says who accepted and
+    how far it is proven, `accepted (by agent)` or `accepted (by human,
+    unproven)`. Reads `_acceptor`, so no surface works out a level."""
+    if record.get("state") != "accepted":
+        return plain
+    by, level = _acceptor(record)
+    if by == "agent":
+        return "accepted (by agent)"
+    return f"accepted (by {by}, {level})" if level else plain
 
 
 def standing_verdict(state: str, event: str) -> str | None:
@@ -1231,6 +1264,11 @@ class FoldInputs:
     # it is `""` for LOCAL and RECIPIENT on purpose (it widens covered
     # accepts) while the role check needs to know which bucket "local" is.
     home_slugs: frozenset
+    # #1480: what re-checks the proof a verdict row carries (a handsal
+    # `recheck-act` runner), or None. The one way a checker reaches the fold:
+    # no global, no setter. Nothing out of agent reach holds one today, so
+    # production leaves it None and every human verdict folds `unproven`.
+    check: Checker | None = None
 
 
 class Perspective(Enum):
@@ -1506,6 +1544,12 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
                 "opened_act_author": row.get("act_author"),
                 "verdict_by": None,
                 "verdict_label": None,
+                # #1480: the claim level of the verdict that STANDS, one of
+                # `authority.Claim`'s names in lower case. Derived in the fold
+                # by `claim_of_row` from the proof on that one row, never
+                # copied from a field the row states; None until a verdict
+                # lands. Every renderer reads this value and none recomputes.
+                "verdict_claim": None,
                 "verdict_at": None,
                 # #1026: who decided, when a host named them. Set beside
                 # `verdict_by` in the verdict landing below, so the #1021
@@ -2106,6 +2150,11 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
             current["verdict_act_author"] = row.get("act_author")
             current["verdict_label"] = CHANNEL_LABEL.get(
                 str(row.get("channel") or ""))
+            level = claim_of_row(
+                "requests", row, verb=_VERDICT_VERB.get(event),
+                request=current, check=inputs.check)
+            current["verdict_claim"] = (
+                level.name.lower() if level is not None else None)
             current["verdict_at"] = row.get("ts")
             if event == "accepted":
                 # #961 slice 3: derived from THIS row's own authority, same

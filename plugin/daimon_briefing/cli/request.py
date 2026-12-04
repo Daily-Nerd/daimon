@@ -206,7 +206,7 @@ def _request_lines(record: dict, project_dir=None) -> list:
         # slice-3 line.
         under = record.get("accepted_under")
         lines.append(
-            f"  Accepted by: {record.get('accepted_by') or 'human'}"
+            f"  Accepted by: {requests.accepted_label(record)}"
             + (f" under {under}" if under else ""))
     if record.get("from_label"):
         lines.append(f"  From: {record['from_label']}")
@@ -257,7 +257,7 @@ def _inbox_lines(record: dict, project_dir=None) -> list:
         # #961 slice 3/4: same posture as `_request_lines` above.
         under = record.get("accepted_under")
         lines.append(
-            f"  Accepted by: {record.get('accepted_by') or 'human'}"
+            f"  Accepted by: {requests.accepted_label(record)}"
             + (f" under {under}" if under else ""))
     lines.append(f"  Why: {record.get('why', '')}")
     lines.extend(_severity_lines(record))
@@ -461,9 +461,7 @@ def _verdict_inject_lines(record: dict) -> list[str]:
     the sender has not seen yet, unlike `kind`, which it already chose."""
     state = str(record.get("state") or "")
     mark = _INJECT_VERDICT_MARKS.get(state, "?")
-    state_label = ("accepted (by agent)"
-                   if state == "accepted" and record.get("accepted_by") == "agent"
-                   else state)
+    state_label = requests.verdict_state_label(record, state)
     lines = [f"daimon verdict: {mark} {state_label}  {record['request_id']} "
              f"(to {record.get('to') or '?'})"]
     lines.extend(_ask_lines(record))
