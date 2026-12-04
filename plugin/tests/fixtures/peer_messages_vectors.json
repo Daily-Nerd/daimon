@@ -1,5 +1,5 @@
 {
- "admission_epoch": "peer-admission-2",
+ "admission_epoch": "peer-admission-3",
  "vectors": [
   {
    "name": "request opened, clean",
@@ -465,6 +465,118 @@
     "closed_fields": {
      "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI"
     }
+   }
+  },
+  {
+   "name": "identities reported by the transport agree with the body",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"severity\":\"normal\",\"type\":\"opened\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "reported": {
+    "org": "org-acme",
+    "sender_person": "member-ana",
+    "recipient_person": "member-luis"
+   },
+   "expect": {
+    "decision": "custody",
+    "outcome": "bytes"
+   }
+  },
+  {
+   "name": "a transport with no sender person is not cross-checked on the sender",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"severity\":\"normal\",\"type\":\"opened\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "reported": {
+    "org": "org-acme",
+    "sender_person": null,
+    "recipient_person": "member-luis"
+   },
+   "expect": {
+    "decision": "custody",
+    "outcome": "bytes"
+   }
+  },
+  {
+   "name": "a request recipient may be the requester",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"severity\":\"normal\",\"type\":\"opened\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "reported": {
+    "org": "org-acme",
+    "sender_person": "member-ana",
+    "recipient_person": "member-ana"
+   },
+   "expect": {
+    "decision": "custody",
+    "outcome": "bytes"
+   }
+  },
+  {
+   "name": "org in the body differs from the envelope's",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"severity\":\"normal\",\"type\":\"opened\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "reported": {
+    "org": "org-other",
+    "sender_person": "member-ana",
+    "recipient_person": "member-luis"
+   },
+   "expect": {
+    "decision": "reject",
+    "reason": "org_mismatch"
+   }
+  },
+  {
+   "name": "opening sent by a person other than its requester",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"severity\":\"normal\",\"type\":\"opened\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "reported": {
+    "org": "org-acme",
+    "sender_person": "member-bob",
+    "recipient_person": "member-luis"
+   },
+   "expect": {
+    "decision": "reject",
+    "reason": "sender_mismatch"
+   }
+  },
+  {
+   "name": "opening delivered to neither requester nor addressee",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"severity\":\"normal\",\"type\":\"opened\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "reported": {
+    "org": "org-acme",
+    "sender_person": "member-ana",
+    "recipient_person": "member-zed"
+   },
+   "expect": {
+    "decision": "reject",
+    "reason": "recipient_mismatch"
+   }
+  },
+  {
+   "name": "answer from the addressee: only its org is in the bytes, a mismatch is rejected",
+   "content_type": "daimon.answer/1",
+   "body": "{\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"note\":\"will do this week\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"type\":\"accepted\",\"v\":1}",
+   "reported": {
+    "org": "org-other",
+    "sender_person": "member-luis",
+    "recipient_person": "member-luis"
+   },
+   "expect": {
+    "decision": "reject",
+    "reason": "org_mismatch"
+   }
+  },
+  {
+   "name": "answer from the addressee is not checked on its sender",
+   "content_type": "daimon.answer/1",
+   "body": "{\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"note\":\"will do this week\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"type\":\"accepted\",\"v\":1}",
+   "reported": {
+    "org": "org-acme",
+    "sender_person": "member-luis",
+    "recipient_person": "member-luis"
+   },
+   "expect": {
+    "decision": "custody",
+    "outcome": "bytes"
    }
   }
  ]

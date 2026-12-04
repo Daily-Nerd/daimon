@@ -163,10 +163,13 @@ def _land(path, common: dict, content_type, body, refuse) -> Result:
         # tombstone, so a value they forgot could be taken in custody as
         # bytes. Retry keeps the envelope at the client until it can be known.
         return refuse(RETRY, "forget_set_incomplete", FORGET_INCOMPLETE_HINT)
-    decision = peer_messages.admit(content_type, body,
-                                   store.all_forgotten_content_keys())
+    decision = peer_messages.admit(
+        content_type, body, store.all_forgotten_content_keys(),
+        reported=peer_messages.Reported(
+            common["org"], common.get("sender_person"),
+            common["recipient_person"]))
     if isinstance(decision, Reject):
-        return refuse(REJECT, decision.reason)
+        return refuse(REJECT, decision.reason, decision.detail)
     judged = jsonl.posture(path, LEDGER, Writer.INGEST)
     if judged.write is WritePosture.REFUSE:
         return refuse(RETRY, "ledger_unreadable", judged.refusal().hint)

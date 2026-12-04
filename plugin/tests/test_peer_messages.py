@@ -64,9 +64,35 @@ def _forgotten(vector) -> frozenset:
                      for v in vector.get("forgotten", ()))
 
 
+def matching(body) -> peer_messages.Reported:
+    """The identities a transport would report for this body: its own org,
+    and its requester as both sender and recipient. For anything that is not
+    a daimon body (a signed act, an unknown type, bytes that do not parse) the
+    check never runs, so any well-formed value serves."""
+    try:
+        obj = json.loads(body)
+    except (TypeError, ValueError):
+        obj = None
+    obj = obj if isinstance(obj, dict) else {}
+    org = obj.get("org")
+    who = obj.get("requester")
+    return peer_messages.Reported(org if isinstance(org, str) else "org-marker",
+                                  who if isinstance(who, str) else "member-ana",
+                                  who if isinstance(who, str) else "member-ana")
+
+
+def admit(content_type, body, forgotten=frozenset(), reported=None):
+    """`peer_messages.admit` with identities that agree with the body unless
+    the test says otherwise."""
+    return peer_messages.admit(content_type, body, forgotten,
+                               reported=reported or matching(body))
+
+
 def _admit(vector):
-    return peer_messages.admit(vector["content_type"], _vector_body(vector),
-                               _forgotten(vector))
+    body = _vector_body(vector)
+    reported = vector.get("reported")
+    return admit(vector["content_type"], body, _forgotten(vector),
+                 peer_messages.Reported(**reported) if reported else None)
 
 
 def _describe(decision) -> dict:
@@ -120,7 +146,7 @@ def test_only_custody_carries_a_row_so_only_custody_can_lead_to_an_ack():
                 assert not hasattr(decision, attr), attr
             seen.add(("hold" if isinstance(decision, Hold) else "reject",
                       decision.reason))
-    seen.add(("reject", peer_messages.admit("daimon.request/1", "x", frozenset()).reason))
+    seen.add(("reject", admit("daimon.request/1", "x", frozenset()).reason))
     declared = ({("custody", o) for o in peer_messages.CUSTODY_OUTCOMES}
                 | {("hold", r) for r in peer_messages.HOLD_REASONS}
                 | {("reject", r) for r in peer_messages.REJECT_REASONS})
@@ -130,9 +156,9 @@ def test_only_custody_carries_a_row_so_only_custody_can_lead_to_an_ack():
 
 def test_non_bytes_input_is_rejected_never_admitted():
     for body in ("{}", None, 5, bytearray(b"{}"), memoryview(b"{}")):
-        got = peer_messages.admit("daimon.request/1", body, frozenset())
+        got = admit("daimon.request/1", body, frozenset())
         assert got == Reject("malformed_input", peer_messages.ADMISSION_EPOCH)
-    got = peer_messages.admit(None, b"{}", frozenset())
+    got = admit(None, b"{}", frozenset())
     assert isinstance(got, Reject) and got.reason == "malformed_input"
 
 
@@ -153,7 +179,7 @@ def test_a_real_compact_jws_is_held_and_never_scanned():
 
 
 def test_an_extra_field_body_is_held_as_unsupported_with_no_bytes():
-    decision = peer_messages.admit(
+    decision = admit(
         "daimon.request/1", canon({**OPENED, "surprise": 1}), frozenset())
     assert isinstance(decision, Hold) and decision.reason == "unsupported_body"
     assert not decision.closed_fields and not decision.fields
@@ -162,7 +188,7 @@ def test_an_extra_field_body_is_held_as_unsupported_with_no_bytes():
 def test_a_secret_pattern_ask_is_held_with_closed_fields_and_no_text():
     secret = "api_key=FAKEFAKEFAKE0000"
     body = canon({**OPENED, "ask": f"use {secret} now"})
-    decision = peer_messages.admit("daimon.request/1", body, frozenset())
+    decision = admit("daimon.request/1", body, frozenset())
     assert isinstance(decision, Hold) and decision.reason == "secret_pattern"
     assert decision.fields == ("ask",)
     closed = dict(decision.closed_fields)
@@ -176,11 +202,11 @@ def test_a_teammates_tombstone_does_not_forget_but_a_local_one_does():
     # to read teammates' published tombstones (see the import census below).
     teammate_only = frozenset({normalize.content_key("a teammate forgot this")})
     body = canon({**OPENED, "ask": "a teammate forgot this"})
-    kept = peer_messages.admit("daimon.request/1", body, frozenset())
+    kept = admit("daimon.request/1", body, frozenset())
     assert isinstance(kept, Custody) and kept.outcome == "bytes"
-    assert peer_messages.admit("daimon.request/1", body,
+    assert admit("daimon.request/1", body,
                                frozenset({"unrelated"})).outcome == "bytes"
-    local = peer_messages.admit("daimon.request/1", body, teammate_only)
+    local = admit("daimon.request/1", body, teammate_only)
     assert isinstance(local, Custody) and local.outcome == "forgotten"
     assert local.row["closed"]["addressee"] == "member-luis"
     assert "body_b64" not in local.row
@@ -193,7 +219,7 @@ def test_a_forgotten_value_beats_a_secret_pattern_in_the_same_record():
     # so nothing is written and nothing the person kept is lost.
     secret = "api_key=FAKEFAKEFAKE0000"
     body = canon({**OPENED, "ask": secret, "why": "ordinary"})
-    got = peer_messages.admit("daimon.request/1", body,
+    got = admit("daimon.request/1", body,
                               frozenset({normalize.content_key("ordinary")}))
     assert isinstance(got, Custody) and got.outcome == "forgotten"
 
@@ -201,7 +227,7 @@ def test_a_forgotten_value_beats_a_secret_pattern_in_the_same_record():
 def test_redact_text_runs_only_on_prose_fields():
     body = canon({**OPENED, "title": "marker title", "ask": "marker ask"})
     with mock.patch.object(redact, "redact_text", wraps=redact.redact_text) as spy:
-        peer_messages.admit("daimon.request/1", body, frozenset())
+        admit("daimon.request/1", body, frozenset())
     scanned = sorted(c.args[0] for c in spy.call_args_list)
     assert scanned == sorted(["marker title", "marker ask", "it blocks the note"])
     closed_values = {str(v) for k, v in OPENED.items()
@@ -214,7 +240,7 @@ def test_a_closed_field_is_never_written_through_redaction():
     # rewritten: redaction output is never stored for a closed field.
     body = canon({**OPENED, "org": "token=FAKEFAKEFAKE0000"})
     with mock.patch.object(redact, "redact_text", wraps=redact.redact_text) as spy:
-        got = peer_messages.admit("daimon.request/1", body, frozenset())
+        got = admit("daimon.request/1", body, frozenset())
     assert isinstance(got, Hold) and got.reason == "unsupported_body"
     assert spy.call_count == 0
 
@@ -228,13 +254,13 @@ def test_a_closed_field_is_never_written_through_redaction():
     canon({**OPENED, "ask": "a/b"}).decode().replace("a/b", "a\\/b"),         # \/ escape
 ])
 def test_non_canonical_encodings_are_held(raw):
-    got = peer_messages.admit("daimon.request/1", raw.encode("utf-8"), frozenset())
+    got = admit("daimon.request/1", raw.encode("utf-8"), frozenset())
     assert isinstance(got, Hold) and got.reason == "unsupported_body"
 
 
 def test_nan_is_not_json_so_it_is_rejected_not_held():
     raw = canon(OPENED).decode().replace('"v":1', '"v":NaN').encode()
-    got = peer_messages.admit("daimon.request/1", raw, frozenset())
+    got = admit("daimon.request/1", raw, frozenset())
     assert got == Reject("malformed_body", peer_messages.ADMISSION_EPOCH)
 
 
@@ -247,6 +273,29 @@ def test_parse_decodes_one_valid_encoding_and_build_produces_it():
     with pytest.raises(peer_messages.PeerMessageError) as err:
         peer_messages.build("daimon.request/1", {**OPENED, "extra": 1})
     assert err.value.reason == "unsupported_body"
+
+
+def test_every_event_has_an_identity_binding_that_follows_the_tables():
+    # One table says which body field names the reported sender and which
+    # name the reported recipient. It is read off two other tables: the role
+    # (who may send the event) and the grammar (which fields the body has).
+    events = {e for evs in peer_messages.CONTENT_TYPES.values() for e in evs}
+    assert set(peer_messages.IDENTITY_BINDINGS) == events
+    for event, binding in peer_messages.IDENTITY_BINDINGS.items():
+        grammar = peer_messages._GRAMMARS[event]
+        assert (binding.sender == "requester") == (
+            requests.EVENT_ROLE[event] == requests.ROLE_SENDER), event
+        assert binding.sender in (None, "requester")
+        assert ("addressee" in binding.recipients) == (
+            "addressee" in grammar.closed), event
+        for field in binding.recipients:
+            assert field in grammar.closed, (event, field)
+
+
+def test_admit_cannot_be_called_without_the_reported_identities():
+    with pytest.raises(TypeError):
+        peer_messages.admit("daimon.request/1", canon(OPENED),  # type: ignore[call-arg]
+                            frozenset())
 
 
 def test_every_type_is_an_event_role_key():
@@ -277,18 +326,18 @@ def test_every_prose_limit_is_the_constant_requests_owns():
 def test_prose_at_its_limit_is_admitted_and_one_over_is_held():
     at = canon({**OPENED, "title": "t" * requests.TITLE_CHARS})
     over = canon({**OPENED, "title": "t" * (requests.TITLE_CHARS + 1)})
-    assert isinstance(peer_messages.admit("daimon.request/1", at, frozenset()), Custody)
-    got = peer_messages.admit("daimon.request/1", over, frozenset())
+    assert isinstance(admit("daimon.request/1", at, frozenset()), Custody)
+    got = admit("daimon.request/1", over, frozenset())
     assert isinstance(got, Hold) and got.reason == "unsupported_body"
 
 
 def test_severity_and_kind_come_from_requests_tables():
     for level in requests.SEVERITIES:
-        got = peer_messages.admit(
+        got = admit(
             "daimon.request/1", canon({**OPENED, "severity": level}), frozenset())
         assert isinstance(got, Custody), level
     for kind in requests.KINDS:
-        got = peer_messages.admit(
+        got = admit(
             "daimon.request/1", canon({**OPENED, "kind_requested": kind}), frozenset())
         assert isinstance(got, Custody), kind
 
@@ -354,7 +403,7 @@ def test_every_grammar_field_has_a_shape_or_a_limit():
 
 @pytest.mark.parametrize("kind", [[], {}, None, 5, "nonsense"])
 def test_an_unreadable_type_is_held_not_raised(kind):
-    got = peer_messages.admit("daimon.request/1", canon({**OPENED, "type": kind}),
+    got = admit("daimon.request/1", canon({**OPENED, "type": kind}),
                               frozenset())
     assert isinstance(got, Hold) and got.reason == "unsupported_body"
 
@@ -373,19 +422,19 @@ def _seg(obj) -> str:
     _seg({}) + "." + _seg({}) + ".c2ln.extra",    # four segments
 ])
 def test_a_signed_act_that_is_not_a_compact_jws_is_rejected(act):
-    got = peer_messages.admit("signed.act", act.encode(), frozenset())
+    got = admit("signed.act", act.encode(), frozenset())
     assert got == Reject("malformed_act", peer_messages.ADMISSION_EPOCH)
 
 
 def test_a_lone_surrogate_escape_is_held_not_raised():
     raw = canon(OPENED).replace(b"review the proposal", b"\\ud800")
-    got = peer_messages.admit("daimon.request/1", raw, frozenset())
+    got = admit("daimon.request/1", raw, frozenset())
     assert isinstance(got, Hold) and got.reason == "unsupported_body"
 
 
 def test_a_jws_without_a_usable_key_id_is_still_held_with_no_closed_fields():
     act = _seg({"kid": "has space"}) + "." + _seg({}) + ".c2ln"
-    got = peer_messages.admit("signed.act", act.encode(), frozenset())
+    got = admit("signed.act", act.encode(), frozenset())
     assert isinstance(got, Hold) and got.reason == "awaits_verification"
     assert not got.closed_fields
 
@@ -425,13 +474,13 @@ def test_the_daimon_grammar_cap_does_not_bound_a_signed_act():
 def test_the_largest_act_handsal_accepts_is_held_not_rejected():
     body = _act(b"K" * 43, b'{"a":"' + b"x" * 16376 + b'"}')
     assert len(body) == peer_messages.max_act_bytes()
-    got = peer_messages.admit("signed.act", body, frozenset())
+    got = admit("signed.act", body, frozenset())
     assert isinstance(got, Hold) and got.reason == "awaits_verification"
 
 
 def test_one_byte_more_than_the_largest_act_is_oversize():
     body = _act(b"K" * 43, b'{"a":"' + b"x" * 16376 + b'"}') + b"A"
-    got = peer_messages.admit("signed.act", body, frozenset())
+    got = admit("signed.act", body, frozenset())
     assert got == Reject("oversize", peer_messages.ADMISSION_EPOCH)
 
 
@@ -439,12 +488,12 @@ def test_one_byte_more_than_the_largest_act_is_oversize():
     b'"just a string payload"', b"[1,2]", b"7", b"null", b"true"])
 def test_a_payload_of_any_canonical_root_kind_is_held(payload):
     body = _act(b"K" * 43, payload)
-    got = peer_messages.admit("signed.act", body, frozenset())
+    got = admit("signed.act", body, frozenset())
     assert isinstance(got, Hold) and got.reason == "awaits_verification"
     assert dict(got.closed_fields) == {"kid": "K" * 43}
 
 
 def test_a_daimon_body_over_its_own_cap_is_still_oversize():
     body = b"a" * (peer_messages.MAX_DAIMON_BODY_BYTES + 1)
-    got = peer_messages.admit("daimon.request/1", body, frozenset())
+    got = admit("daimon.request/1", body, frozenset())
     assert got == Reject("oversize", peer_messages.ADMISSION_EPOCH)

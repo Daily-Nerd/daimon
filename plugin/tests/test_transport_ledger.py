@@ -50,12 +50,27 @@ def _vector(name_start):
     raise KeyError(name_start)
 
 
+def _who(body):
+    """The identities a transport reports for a body that is a daimon
+    message: the body's own, so a test that is not about identity is not
+    rejected by the cross-check. Anything else gets fixed ones."""
+    try:
+        obj = json.loads(body)
+    except (TypeError, ValueError):
+        obj = None
+    if not isinstance(obj, dict):
+        obj = {}
+    return (obj.get("org", "org-marker"), obj.get("requester", "member-ana"),
+            obj.get("addressee", obj.get("requester", "luis")))
+
+
 def ingest(body=None, *, content_type="daimon.request/1", **over):
-    fields = dict(envelope_id="env-1", org="org-marker",
-                  sender_kid="K" * 43, sender_person="ana",
-                  recipient_kid="R" * 43, recipient_person="luis",
-                  content_type=content_type,
-                  body=canon(OPENED) if body is None else body)
+    body = canon(OPENED) if body is None else body
+    org, sender, recipient = _who(body)
+    fields = dict(envelope_id="env-1", org=org,
+                  sender_kid="K" * 43, sender_person=sender,
+                  recipient_kid="R" * 43, recipient_person=recipient,
+                  content_type=content_type, body=body)
     fields.update(over)
     return transport_ledger.ingest(**fields)
 
@@ -133,9 +148,9 @@ def test_a_clean_body_is_stored_and_acknowledged(synced):
     body = canon(OPENED)
     assert row["event"] == "received" and row["outcome"] == "bytes"
     assert row["envelope_id"] == "env-1" and row["org"] == "org-marker"
-    assert (row["sender_kid"], row["sender_person"]) == ("K" * 43, "ana")
+    assert (row["sender_kid"], row["sender_person"]) == ("K" * 43, "member-ana")
     assert (row["recipient_kid"], row["recipient_person"]) == ("R" * 43,
-                                                               "luis")
+                                                               "member-luis")
     assert row["content_type"] == "daimon.request/1"
     assert row["body_sha256"] == hashlib.sha256(body).hexdigest()
     assert base64.b64decode(row["body_b64"]) == body
@@ -189,8 +204,11 @@ def test_an_ack_follows_custody_and_only_custody(vector, forgot):
     forgot |= _forgotten(vector)
     body = _vector_body(vector)
     expect = vector["expect"]["decision"]
-    got = ingest(body, content_type=vector["content_type"])
+    reported = vector.get("reported", {})
+    got = ingest(body, content_type=vector["content_type"], **reported)
     assert got.status == ("ack" if expect == "custody" else "refused")
+    if expect == "reject" and "reason" in vector["expect"]:
+        assert got.reason == vector["expect"]["reason"]
     digest = hashlib.sha256(body).hexdigest()
     stored = [r for r in _rows() if r.get("body_sha256") == digest]
     if got.status == "ack":
@@ -305,13 +323,13 @@ def test_a_hold_offered_again_in_a_new_epoch_is_recorded_again(monkeypatch):
     got = ingest(body)
     assert got.admission_epoch == "peer-admission-9"
     assert [r["admission_epoch"] for r in _rows()] == [
-        "peer-admission-2", "peer-admission-9"]
+        "peer-admission-3", "peer-admission-9"]
 
 
 def test_a_body_once_held_and_later_taken_gets_its_custody_row(monkeypatch):
     body = canon(OPENED)
     with monkeypatch.context() as patched:
-        patched.setattr(peer_messages, "admit", lambda *a: peer_messages.Hold(
+        patched.setattr(peer_messages, "admit", lambda *a, **k: peer_messages.Hold(
             "unsupported_body", "peer-admission-1",
             hashlib.sha256(body).hexdigest()))
         assert ingest(body).status == "refused"
@@ -715,7 +733,7 @@ def test_a_body_held_now_but_already_in_custody_is_a_duplicate_not_a_hold(
     assert ingest(body).outcome == "bytes"
     before = _raw()
     with monkeypatch.context() as patched:
-        patched.setattr(peer_messages, "admit", lambda *a: peer_messages.Hold(
+        patched.setattr(peer_messages, "admit", lambda *a, **k: peer_messages.Hold(
             "secret_pattern", "peer-admission-9",
             hashlib.sha256(body).hexdigest()))
         got = ingest(body)
@@ -913,3 +931,82 @@ def test_row_content_keys_cover_custody_prose_and_nothing_else():
     assert transport_ledger.row_content_keys(
         {**row, "outcome": "forgotten"}) == set()
     assert transport_ledger.row_content_keys({"event": "held"}) == set()
+
+
+# ---- the transport's reported identities against the body (#1480) ---------
+# The body's closed identity fields are the sender's claim; the flags are the
+# transport's. Neither is proven, but they must agree before custody.
+
+AGREE = dict(org="org-marker", sender_person="member-ana",
+             recipient_person="member-luis")
+BASE_WITHDRAWN = {"v": 1, "org": "org-marker", "requester": "member-ana",
+                  "request_id": "q-0123456789ab", "revision": 1,
+                  "event_id": "b" * 32, "type": "withdrawn"}
+
+
+def _refused_and_nothing_written(result, reason):
+    assert result.status == transport_ledger.REFUSED
+    assert (result.refusal_class, result.reason) == (
+        transport_ledger.REJECT, reason)
+    assert not _path().exists() or _rows() == []
+
+
+def test_a_body_org_that_differs_from_the_flag_is_rejected_and_writes_nothing():
+    got = ingest(org="org-other", sender_person="member-ana",
+                 recipient_person="member-luis")
+    _refused_and_nothing_written(got, "org_mismatch")
+    # The plain sentence names both values.
+    assert "org-marker" in got.hint and "org-other" in got.hint
+
+
+def test_matching_identities_are_taken_in_custody():
+    got = ingest(**AGREE)
+    assert got.status == transport_ledger.ACK and got.outcome == "bytes"
+
+
+def test_a_sender_side_event_from_someone_else_is_rejected():
+    got = ingest(**{**AGREE, "sender_person": "member-bob"})
+    _refused_and_nothing_written(got, "sender_mismatch")
+    assert "member-bob" in got.hint and "member-ana" in got.hint
+
+
+def test_a_withdrawal_is_a_sender_side_event_too():
+    body = canon({**BASE_WITHDRAWN})
+    got = ingest(body, **{**AGREE, "sender_person": "member-bob"})
+    _refused_and_nothing_written(got, "sender_mismatch")
+
+
+def test_an_opening_addressed_to_neither_party_is_rejected():
+    got = ingest(**{**AGREE, "recipient_person": "member-zed"})
+    _refused_and_nothing_written(got, "recipient_mismatch")
+    assert "member-zed" in got.hint and "member-luis" in got.hint
+
+
+def test_an_unreported_sender_does_not_trip_the_sender_check():
+    got = ingest(**{**AGREE, "sender_person": None})
+    assert got.status == transport_ledger.ACK
+
+
+def test_an_event_from_the_addressee_checks_the_org_only():
+    # Its body names the requester and not the addressee, so which person
+    # sent it is not in the bytes (peer_reports._check judges it against the
+    # opening). The org is in every body.
+    body = canon({**BASE_WITHDRAWN, "type": "accepted"})
+    ok = ingest(body, content_type="daimon.answer/1",
+                **{**AGREE, "sender_person": "member-luis"})
+    assert ok.status == transport_ledger.ACK
+    before = _raw()
+    bad = ingest(body, content_type="daimon.answer/1",
+                 **{**AGREE, "envelope_id": "env-2", "org": "org-x"})
+    assert (bad.status, bad.refusal_class, bad.reason) == (
+        transport_ledger.REFUSED, transport_ledger.REJECT, "org_mismatch")
+    assert _raw() == before
+
+
+def test_a_signed_act_is_not_cross_checked():
+    # Opaque until verified; its sender person is not stored at all.
+    vector = next(v for v in VECTORS["vectors"] if "body_act" in v)
+    got = ingest(_vector_body(vector), content_type="signed.act",
+                 **{**AGREE, "org": "org-whatever",
+                    "sender_person": "member-bob"})
+    assert got.reason == "awaits_verification"

@@ -4,14 +4,15 @@ messages reads it to know when to offer them again."""
 import json
 
 from daimon_briefing import api, cli, mcp_server, peer_messages
+from tests.test_peer_messages import admit
 
-EPOCH = "peer-admission-2"
+EPOCH = "peer-admission-3"
 
 
 def test_the_api_reads_the_epoch_admit_stamps_on_its_decisions():
     got = api.admission_epoch()
     assert got == EPOCH == peer_messages.ADMISSION_EPOCH
-    decision = peer_messages.admit("signed.act", b"x", frozenset())
+    decision = admit("signed.act", b"x")
     assert decision.epoch == got
     assert "admission_epoch" in api.__all__
 
