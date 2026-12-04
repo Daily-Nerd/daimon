@@ -436,7 +436,8 @@ def _same_instant(events):
 
 def test_withdraw_ranks_after_accepted_done_and_rejected():
     rank = requests._EVENT_RANK
-    assert rank["withdrawn"] > rank["rejected"] > rank["accepted"]
+    assert rank["withdrawn"] > rank["rejected"]
+    assert rank["withdrawn"] > rank["accepted"]
     assert rank["withdrawn"] > rank["done"]
     assert rank["replied"] > rank["withdrawn"]
 

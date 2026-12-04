@@ -1959,6 +1959,95 @@ def test_rejection_is_sticky(project):
     assert record["note"] == "wrong project"
 
 
+# ---- one verdict per request (#1480 stage 2) ------------------------------
+#
+# Invariant: the first accept or reject that lands on a request stands. A later
+# accept or reject is refused at the write boundary and ignored by the fold,
+# through ONE predicate (`standing_verdict`). `needs-info` is not a verdict: it
+# asks for more and the sender may revise, so a decision after it still lands.
+
+
+def test_a_second_verdict_on_the_same_request_is_refused_and_the_fold_keeps_the_first(
+        project):
+    q_id = _open(project)
+    requests.accept(q_id, channel="cli-tty", note="first call",
+                    project_dir=project)
+    for verb in ("accept", "reject"):
+        with pytest.raises(requests.RequestError) as caught:
+            getattr(requests, verb)(q_id, channel="cli-tty", note="second call",
+                                    project_dir=project)
+        assert "was accepted" in str(caught.value)
+        assert "first verdict stands" in str(caught.value)
+    assert len(_rows(project)) == 2  # opened + the first accepted, nothing else
+    record = requests.get(q_id, project_dir=project)
+    assert record["state"] == "accepted"
+    assert record["note"] == "first call"
+
+
+def test_an_accept_after_a_reject_is_refused(project):
+    q_id = _open(project)
+    requests.reject(q_id, channel="cli-tty", note="wrong project",
+                    project_dir=project)
+    with pytest.raises(requests.RequestError) as caught:
+        requests.accept(q_id, channel="cli-tty", project_dir=project)
+    assert "rejected" in str(caught.value)
+    assert requests.get(q_id, project_dir=project)["state"] == "rejected"
+
+
+def test_needs_info_then_revise_then_accept_still_lands(project):
+    q_id = _open(project)
+    requests.needs_info(q_id, channel="cli-tty", note="which release?",
+                        project_dir=project)
+    requests.revise(q_id, channel="cli-agent", ask="review it, release 2",
+                    project_dir=project)
+    requests.accept(q_id, channel="cli-tty", project_dir=project)
+    record = requests.get(q_id, project_dir=project)
+    assert record["state"] == "accepted"
+    assert record["revision"] == 1
+
+
+def test_a_verdict_row_injected_after_the_first_is_ignored_by_the_fold(project):
+    q_id = _open(project)
+    requests.accept(q_id, channel="cli-tty", note="first call",
+                    project_dir=project)
+    late = []
+    for event in ("rejected", "accepted"):
+        row = requests._stamp(event, q_id, "cli-tty")
+        row["note"] = "late overwrite"
+        assert requests.append(row, project_dir=project, writer=Writer.HUMAN)
+        late.append(row["event_id"])
+    record = requests.get(q_id, project_dir=project)
+    assert record["state"] == "accepted"
+    assert record["note"] == "first call"
+    for event_id in late:
+        effect = record["row_effects"][event_id]
+        assert effect["effect"] == requests.EFFECT_IGNORED
+        assert effect["reason"] == "verdict_stands"
+
+
+def test_a_same_instant_reject_still_beats_an_accept_under_first_wins(project):
+    q_id = _open(project)
+    rows = requests.events(project_dir=project)
+    instant = rows[0]["order"] + 10 ** 9
+    for event in ("accepted", "rejected"):
+        rows.append(requests._stamp(event, q_id, "cli-tty", now_ns=instant))
+    home = frozenset({store.project_slug(project)})
+    for ordering in (rows, list(reversed(rows))):
+        assert fold_rows(ordering, home_slugs=home)[q_id]["state"] == "rejected"
+
+
+def test_a_same_instant_second_verdict_does_not_depend_on_file_order(project):
+    q_id = _open(project)
+    rows = requests.events(project_dir=project)
+    instant = rows[0]["order"] + 10 ** 9
+    for event in ("accepted", "accepted"):
+        rows.append(requests._stamp(event, q_id, "cli-tty", now_ns=instant))
+    home = frozenset({store.project_slug(project)})
+    forward = fold_rows(rows, home_slugs=home)[q_id]
+    backward = fold_rows(list(reversed(rows)), home_slugs=home)[q_id]
+    assert forward == backward
+
+
 # ---- revise: bounded loop -------------------------------------------------
 
 
@@ -6423,6 +6512,7 @@ def test_a_reply_without_a_usable_revision_lands_on_the_current_epoch(
 
 def test_replied_ranks_above_accepted_and_folds_after_a_same_order_accept():
     assert (requests._EVENT_RANK["replied"] > requests._EVENT_RANK["rejected"]
+            and requests._EVENT_RANK["replied"]
             > requests._EVENT_RANK["accepted"])
     q_id, base = "q-0000000000a1", 5 * 10**18
     opened = requests._stamp("opened", q_id, "cli-agent", now_ns=base)
