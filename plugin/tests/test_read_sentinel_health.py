@@ -179,6 +179,9 @@ CONDITIONS = {
 # The briefing hosts that carry the request panels since #1402 (the MCP tool
 # and the Hermes hook) show the same ask lines under the same policy, so they
 # join `cli:brief` here for the sentinels a request ask can equal.
+# `request accept` and `request reject` are absent on purpose (#1480): the world
+# already accepted its request, the first verdict stands, and a second one is
+# refused before it prints anything.
 ALLOWED = {
     "trust-transient": {
         ("cli:amend list", "contradiction"),
@@ -207,9 +210,6 @@ ALLOWED = {
         ("cli:refute show", "contradiction"),
         ("cli:refute show", "question"),
         ("cli:refute show", "topic"),
-        ("cli:request accept", "contradiction"),
-        ("cli:request accept", "question"),
-        ("cli:request accept", "topic"),
         ("cli:request done", "contradiction"),
         ("cli:request done", "question"),
         ("cli:request done", "topic"),
@@ -222,9 +222,6 @@ ALLOWED = {
         ("cli:request needs-info", "contradiction"),
         ("cli:request needs-info", "question"),
         ("cli:request needs-info", "topic"),
-        ("cli:request reject", "contradiction"),
-        ("cli:request reject", "question"),
-        ("cli:request reject", "topic"),
         ("cli:request reply", "contradiction"),
         ("cli:request reply", "question"),
         ("cli:request reply", "topic"),

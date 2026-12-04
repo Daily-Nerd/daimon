@@ -185,6 +185,29 @@ _STATE_BY_EVENT = {
 }
 # Verdicts and suppression: the human-only half of the verb table (D8).
 _HUMAN_ONLY = frozenset({"needs_info", "accepted", "rejected", "suppressed"})
+# #1480: the FINAL verdicts, the two events that settle a request. `needs_info`
+# is deliberately not one: it asks the sender for more and the sender may
+# `revise`, so a decision after it is the first decision, not a second.
+_FINAL_VERDICTS = frozenset({"accepted", "rejected"})
+
+
+def standing_verdict(state: str, event: str) -> str | None:
+    """The verdict that already stands and refuses `event`, or None.
+
+    The invariant, said once: the first accept or reject that lands on a
+    request stands. A rejection is final for every later decision; an
+    acceptance is final for a later accept or reject (a person who changes
+    their mind asks for more with `needs-info`, the one explicit way back, and
+    a plain second `accept` no longer overwrites the first silently). The fold
+    and the write boundary (`_verdict`) both ask THIS function, so the rule
+    cannot drift between them; the fold holds it alone for rows an older build
+    or another writer put in the ledger. `done` is guarded beside it in the
+    fold (#1021) and a withdrawal likewise (#1346)."""
+    if state == "rejected" and event in _STATE_BY_EVENT:
+        return "rejected"
+    if state == "accepted" and event in _FINAL_VERDICTS:
+        return "accepted"
+    return None
 
 # #1333: what a row did, as the fold decided it. ONE closed set of effects, and
 # every reason belongs to exactly one effect, so a branch of the fold picks the
@@ -224,6 +247,9 @@ _EFFECT_REASONS: dict[str, tuple[str, str]] = {
         EFFECT_IGNORED, "{id}: no-op, the request was rejected and a "
         "rejection is final; the sender can open a new one with "
         "--supersedes"),
+    "verdict_stands": (
+        EFFECT_IGNORED, "{id}: no-op, the request was already accepted and "
+        "the first verdict stands; `needs-info` is the way to ask again"),
     "already_done": (
         EFFECT_IGNORED, "{id}: no-op, the request is already done and a "
         "verdict does not reopen it"),
@@ -424,7 +450,9 @@ MAX_REVISIONS = 3
 _EVENT_RANK = {
     # Same-`order` ambiguity fails toward the human verdict that closes the
     # loop: a same-instant reject beats an accept, and both beat a
-    # completion claim. Attention rows sort before verdicts so a verdict
+    # completion claim. `rejected` ranks BEFORE `accepted` on purpose (#1480):
+    # the first verdict now stands, so the one that folds first must be the
+    # reject for the tie to keep failing toward it. Attention rows sort before verdicts so a verdict
     # landing in the same instant still reverses a suppression.
     "opened": 0,
     "revised": 1,
@@ -439,8 +467,8 @@ _EVENT_RANK = {
     "suppressed": 3,
     "done": 4,
     "needs_info": 5,
-    "accepted": 6,
-    "rejected": 7,
+    "rejected": 6,
+    "accepted": 7,
     # #1346: after the verdicts, so a same-`order` tie ends the way the
     # record's own terminal rules say: a finished `done` and a `rejected`
     # fold first and the withdraw is ignored, while a same-instant `accepted`
@@ -1703,11 +1731,18 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
             if not (covered or covered_before_rule):
                 _note_effect(current, row, "needs_human_channel")
                 continue
-        if event in _STATE_BY_EVENT and current["state"] == "rejected":
+        standing = standing_verdict(current["state"], event)
+        if standing == "rejected":
             # D6: rejection is terminal for this id. Re-proposal is a NEW
             # record citing `supersedes`, so the rejected verdict stays on
             # the record instead of being overwritten by the next ask.
             _note_effect(current, row, "record_rejected")
+            continue
+        if standing == "accepted":
+            # #1480: one verdict per request. A second accept or reject
+            # never overwrites the first, whoever wrote it and however it
+            # got into the ledger.
+            _note_effect(current, row, "verdict_stands")
             continue
         if event in _STATE_BY_EVENT and current["state"] == "withdrawn":
             # #1346: a withdrawal is final for this id, as a rejection is. The
@@ -2753,11 +2788,18 @@ def _verdict(event: str, request_id: str, *, channel: str, note: str = "",
             f"{article} {state} verdict requires a human channel; this call "
             f"arrived through {channel!r}")
     current = _answering(request_id, project_dir, event, channel)
-    if current is not None and current["state"] == "rejected":
+    standing = (standing_verdict(current["state"], event)
+                if current is not None else None)
+    if standing == "rejected":
         raise RequestError(
             f"{request_id} was rejected, and a rejection is final for that "
             "record; the sender can open a new request with "
             f"`--supersedes {request_id}`")
+    if standing == "accepted":
+        raise RequestError(
+            f"{request_id} already has a verdict: it was accepted, and the "
+            "first verdict stands. To ask the sender for more, run "
+            f"`daimon request needs-info {request_id} --note \"...\"`")
     return _write_verdict_row(event, request_id, channel, note, project_dir,
                               author=author)
 
