@@ -5,6 +5,21 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.84.0](https://github.com/Daily-Nerd/daimon/compare/v0.83.0...v0.84.0) (2026-12-04)
+
+
+### Features
+
+* **authority:** derive a claim level from proof stored on the row ([8f689ff](https://github.com/Daily-Nerd/daimon/commit/8f689fff46324afec9c812f0a8b2feca21713baf))
+* **requests:** keep the first verdict on a request ([7fbcd1d](https://github.com/Daily-Nerd/daimon/commit/7fbcd1d896cc46092dcbe9eb20795c5c139003fd)), closes [#1480](https://github.com/Daily-Nerd/daimon/issues/1480)
+* **requests:** show the claim level of the standing verdict ([dcdde79](https://github.com/Daily-Nerd/daimon/commit/dcdde79503aced19c5bfe7fc25bd5f975d46ef72)), closes [#1480](https://github.com/Daily-Nerd/daimon/issues/1480)
+* **transport:** refuse a body whose identities differ from the ingest flags ([4f47833](https://github.com/Daily-Nerd/daimon/commit/4f47833b3afa13320320d2e9bc48a41cf32cf8f4)), closes [#1480](https://github.com/Daily-Nerd/daimon/issues/1480)
+
+
+### Bug Fixes
+
+* **authority:** prove a verdict only against its own decision ([e7d6c07](https://github.com/Daily-Nerd/daimon/commit/e7d6c078958fc1028a6a71783c39696033b4f448))
+
 ## [0.83.0](https://github.com/Daily-Nerd/daimon/compare/v0.82.0...v0.83.0) (2026-12-04)
 
 
