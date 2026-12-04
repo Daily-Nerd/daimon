@@ -2298,9 +2298,7 @@ def verdict_panel(project_dir=None, *, snap=None):
         # off this panel (the sender already chose the kind), WHO accepted
         # is new information the sender has not seen yet. Read from the
         # folded row's own `accepted_by`, never derived here.
-        state_label = ("accepted (by agent)"
-                       if state == "accepted" and row.get("accepted_by") == "agent"
-                       else _field(state))
+        state_label = requests.verdict_state_label(row, _field(state))
         lines.append(f"{mark} {state_label}  {row['request_id']}  "
                      f"{requests.headline(row)}")
         lines.append(f"  To: {_field(row.get('to')) or '?'}")

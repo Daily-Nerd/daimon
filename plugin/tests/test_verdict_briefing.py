@@ -75,13 +75,16 @@ def test_panel_marks_an_agent_accept_distinctly(tmp_checkpoint_dir):
     assert any("accepted (by agent)" in ln for ln in lines)
 
 
-def test_panel_plain_accepted_for_a_human_accept(tmp_checkpoint_dir):
+def test_panel_shows_the_claim_level_of_a_human_accept(tmp_checkpoint_dir):
     """Positive/negative pair with the test above: a human accept must never
     pick up the agent marker."""
     q_id = _ask()
     requests.accept(q_id, channel="cli-tty", project_dir=RECIPIENT)
     lines = briefing.verdict_panel_lines(SENDER)
-    assert any(f"accepted  {q_id}" in ln for ln in lines)
+    # #1480: a human accept says how far it is proven. Nothing injects a
+    # checker in production, so it reads unproven.
+    assert any(f"accepted (by human, unproven)  {q_id}" in ln
+               for ln in lines)
     assert not any("(by agent)" in ln for ln in lines)
 
 

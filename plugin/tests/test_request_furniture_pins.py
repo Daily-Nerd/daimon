@@ -19,7 +19,7 @@ PANELS = [
     "  High: the release is blocked on it",
     "",
     "Decisions on requests you sent:",
-    "✓ accepted  q-verdict  share the fixture set",
+    "✓ accepted (by human, unproven)  q-verdict  share the fixture set",
     "  To: -p-furn-other",
     "  Note: on it",
     "",
