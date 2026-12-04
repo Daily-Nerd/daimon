@@ -23,13 +23,13 @@ Lo que pidió el autor es una intención. Lo que entrega un anfitrión es un mod
 
 | intención | Claude Code | Codex | Windsurf | Relay de anfitrión |
 | --- | --- | --- | --- | --- |
-| `enforce` | `enforce` | `enforce` | `unsupported` | `record-only` |
-| `warn` | `warn` | `record-only` | `unsupported` | `record-only` |
+| `enforce` | `enforce` | `enforce` | `unsupported` | `enforce` |
+| `warn` | `warn` | `record-only` | `unsupported` | `warn` |
 | `record-only` | `record-only` | `record-only` | `unsupported` | `record-only` |
 
 `enforce` devuelve el rechazo estructurado del anfitrión y el comando no corre. `warn` permite el comando y muestra la razón. `record-only` no le dice nada al anfitrión y deja la corrida en el registro. `unsupported` es lo que recibe un anfitrión del que daimon no midió cómo entrega una decisión: Cascade documenta un evento `pre_run_command`, pero nada medido dice qué hace con una, así que toda la columna de Windsurf queda en `unsupported` en lugar de reclamar una imposición que nadie vio entregada.
 
-El relay de anfitrión (`host-relay`) es un relay que ve cada llamada de shell como un único `tools/call` y corre los agentes en una copia del checkout de un proyecto. No tiene script de hook para instalar: el relay llama al núcleo de checks por su cuenta, y `daimon ruling checks` lo dice. Su columna es `record-only` hasta que una corrida en vivo medida muestre que el relay actúa sobre un rechazo. Como la copia nunca queda dentro de la raíz del proyecto, un relay no arma por el directorio de trabajo: nombra el proyecto en una clave del payload que su propio anfitrión completa desde su propio estado, nunca desde la llamada de herramienta del agente. Si esa clave falta no se arma nada, y el registro de disparos dice `project-unnamed`.
+El relay de anfitrión (`host-relay`) es un relay que ve cada llamada de shell como un único `tools/call` y corre los agentes en una copia del checkout de un proyecto. No tiene script de hook para instalar: el relay llama al núcleo de checks por su cuenta, y `daimon ruling checks` lo dice. Su columna entrega cada intención tal como se pidió, porque una corrida en vivo medida mostró que el relay actúa sobre un rechazo y muestra la advertencia. Como la copia nunca queda dentro de la raíz del proyecto, un relay no arma por el directorio de trabajo: nombra el proyecto en una clave del payload que su propio anfitrión completa desde su propio estado, nunca desde la llamada de herramienta del agente. Si esa clave falta no se arma nada, y el registro de disparos dice `project-unnamed`.
 
 Codex es la celda interesante. No documenta ningún canal para una advertencia, así que `warn` degrada allí a `record-only`: el check igual corre y el registro igual lo dice, y daimon no dice haberle mostrado al autor algo que el anfitrión nunca mostró.
 

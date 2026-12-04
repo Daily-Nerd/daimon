@@ -120,6 +120,27 @@ def test_the_payload_shapes_are_the_measured_ones():
                                                     "command_line")
 
 
+def test_the_host_relay_row_caps_at_the_measured_intent():
+    """The relay column was record-only until a measured live run showed the
+    relay acts on a deny and delivers the warn text. That run exists
+    (anamnesis, 2026-12-03), so enforce caps at enforce and warn at warn.
+    Nothing else in the row moves: a cap rising is the only change the
+    evidence covers (scar 0072)."""
+    p = ch.PROFILES["host-relay"]
+    assert p.mode_caps == {"enforce": "enforce", "warn": "warn",
+                           "record-only": "record-only"}
+    assert p.host == "host-relay"
+    assert p.event == "tools/call"
+    assert p.tool_names == frozenset({"shell"})
+    assert p.command_path == ("tool_input", "command")
+    assert p.cwd_key == "cwd"
+    assert p.project_key == "project_dir"
+    assert p.encoder == "none"
+    assert p.matcher == ""
+    assert p.install_timeout == 10
+    assert p.hook_script is False
+
+
 def test_the_host_label_is_what_reaches_the_firing_log():
     """`host` on the row is the value `log_firing` records, so a reader can
     attribute liveness per host. Two rows sharing a label would make the
