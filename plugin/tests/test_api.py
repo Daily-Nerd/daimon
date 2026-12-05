@@ -6,12 +6,13 @@ from pathlib import Path
 
 from daimon_briefing import (api, briefing, display, handoff, heal, heal_host, hostgit, inspector,
                              ids, loops, marks,
-                             pending, peer_messages, requests, serialize_liveness, store, surfaces,
+                             pending, peer_messages, peer_reports, requests, serialize_liveness, store, surfaces,
                              transcript, view)
 
 REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker",
              "withheld_json", "queue", "listing", "inbox_listing", "inbox",
              "join", "admission_epoch", "peer_counts",
+             "received_requests", "PeerRequestRef", "ReceivedRequestsError",
              "event_grammar", "content_types", "EventGrammar", "is_event_id",
              "EVENT_ID_PATTERN", "REQUEST_ID_PATTERN", "is_request_id",
              "ledger_health", "project_slug", "receipt_state", "Writer",
@@ -51,6 +52,9 @@ def test_every_name_is_the_source_object():
     assert api.inbox is requests.inbox
     assert api.join is requests.join
     assert api.admission_epoch is peer_messages.admission_epoch
+    assert api.received_requests is peer_reports.received_requests
+    assert api.PeerRequestRef is peer_reports.PeerRequestRef
+    assert api.ReceivedRequestsError is peer_reports.ReceivedRequestsError
     assert api.event_grammar is peer_messages.event_grammar
     assert api.content_types is peer_messages.content_types
     assert api.EventGrammar is peer_messages.EventGrammar

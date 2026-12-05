@@ -31,9 +31,9 @@ import base64
 import binascii
 import textwrap
 from dataclasses import dataclass, replace
-from typing import Mapping
+from typing import Mapping, NamedTuple
 
-from . import marks, peer_messages, requests, transport_ledger, view
+from . import config, marks, peer_messages, requests, transport_ledger, view
 from .display import ledger_note
 from .surfaces import ReadPosture
 
@@ -440,6 +440,75 @@ def status_fact() -> dict:
                 "note": note(got)}
     except Exception as exc:  # noqa: BLE001 - a fold's raise is a note
         return {"taken": 0, "held": 0, "note": _unfoldable(exc)}
+
+
+# ---- the openings a person reported (host API) --------------------------------
+
+class ReceivedRequestsError(RuntimeError):
+    """`received_requests` could not answer. Raised, never an empty tuple: an
+    empty answer would read as "no requests"."""
+
+
+class PeerRequestRef(NamedTuple):
+    """One request a person's device reported opening: closed tokens only."""
+    org: str
+    requester: str
+    addressee: str
+    request_id: str
+    revision: int
+
+
+def received_requests(person: str) -> tuple[PeerRequestRef, ...]:
+    """The requests whose opening `person`'s device reported to this machine,
+    as `PeerRequestRef`s sorted by `(org, request_id)`, read from the same fold
+    `daimon request peer` shows. Reported, not proven (R4): `requester` is who
+    the transport said sent the opening, so this says "this is what was
+    reported", never "this person asked".
+
+    One item per request key `(org, requester, request_id)`. `revision` is the
+    highest revision among its VALID openings (`opened`, `revised`), and
+    `addressee` the one the valid openings name. Left out, each by the fold's
+    own state and not by a rule of this function:
+    - a key with no valid opening: an opening that is invalid (not from the
+      requester, not addressed to a party, a revision that changes the
+      addressee, openings that name two addressees), inconsistent (two bodies
+      under one event id), or a report whose opening has not arrived
+      (waiting);
+    - a key with a conflict (two different verdicts from the addressee on one
+      revision): a request the fold counts no answer for must not look
+      answerable.
+    A forgotten opening still counts: its closed fields survive a forget, its
+    prose never reaches the fold. No title, ask, why, note, evidence, sender
+    key, envelope, body hash or hold reason is read into the result.
+
+    Machine-wide: the peers ledger belongs to no project, so there is no
+    project argument. Raises `ReceivedRequestsError` on a tenant-scoped host
+    (the ledger has no tenant isolation), when the ledger is not cleanly
+    readable (degraded, transient or unreadable: an unread row could be the
+    request), and when the fold raises."""
+    if config.tenant_scoped():
+        raise ReceivedRequestsError(
+            "the peers ledger has no tenant isolation: received_requests is "
+            "refused on a tenant-scoped host (DAIMON_TENANT_SCOPED)")
+    try:
+        folded, got = load()
+        problem = note(got)
+    except Exception as exc:  # noqa: BLE001 - named, never an empty answer
+        raise ReceivedRequestsError(_unfoldable(exc)) from None
+    if problem:
+        raise ReceivedRequestsError(problem)
+    conflicted = {c.key for c in folded.conflicts}
+    found = []
+    for group in folded.groups:
+        if group.key in conflicted or group.key[1] != person:
+            continue
+        revisions = [r.revision for r in group.reports
+                     if r.event in _OPENINGS and r.state == VALID]
+        if revisions and group.addressee is not None:
+            org, requester, request_id = group.key
+            found.append(PeerRequestRef(org, requester, group.addressee,
+                                        request_id, max(revisions)))
+    return tuple(sorted(found, key=lambda r: (r.org, r.request_id)))
 
 
 # ---- the display ------------------------------------------------------------

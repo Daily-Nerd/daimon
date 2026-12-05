@@ -14,6 +14,13 @@ offer them again (#1461; `peer_messages.admit` stamps it on every decision).
 this one, counted: no sender, no id and no text, and `note` the ledger note when
 the peers ledger is not clean (D1).
 
+`received_requests(person)` is the `PeerRequestRef`s (org, requester, addressee,
+request_id, highest valid revision) of the openings that person's device
+reported: closed tokens, no text, reported and not proven. It is machine-wide,
+so it takes no project, and it raises `ReceivedRequestsError` on a
+tenant-scoped host, an unclean peers ledger or a fold that raises, never an
+empty tuple that would read as "no requests".
+
 The peer message grammar is readable, never copied: `event_grammar(content_type,
 event)` is an `EventGrammar` (the closed and prose field names, which are
 optional, `prose_limits`, `max_body_bytes`) derived from the tables
@@ -236,6 +243,8 @@ from .marks import ITEM_MARKS, REQUEST_ID_PATTERN, RULING_MARK
 from .pending import queue
 from .peer_messages import (EventGrammar, admission_epoch, content_types,
                             event_grammar, is_event_id)
+from .peer_reports import (PeerRequestRef, ReceivedRequestsError,
+                           received_requests)
 from .peer_reports import status_fact as peer_counts
 from .requests import inbox, inbox_listing, is_request_id, join, listing
 from .store import location_slug as project_slug
@@ -246,6 +255,7 @@ from .view import ledger_health, lookup, masked, match, receipt_state
 
 __all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",
            "inbox_listing", "inbox", "join", "admission_epoch", "peer_counts",
+           "received_requests", "PeerRequestRef", "ReceivedRequestsError",
            "event_grammar", "content_types", "EventGrammar", "is_event_id",
            "EVENT_ID_PATTERN", "REQUEST_ID_PATTERN", "is_request_id",
            "ledger_health", "project_slug",
