@@ -52,6 +52,8 @@ Un panel se lee como un bloque desde su título hasta la siguiente línea en bla
 
 `api.peer_counts()` devuelve `{"taken", "held", "note"}`: cuántos mensajes que las máquinas de otras personas le enviaron a esta están bajo custodia acá, cuántos siguen retenidos en el relay, y la nota de ledger cuando el ledger de peers no está limpio (`None` en otro caso). No lleva remitente, ni id, ni texto que un remitente haya escrito. `api.admission_epoch()` es la constante que un transporte compara para saber cuándo ofrecer de nuevo los mensajes retenidos.
 
+`api.event_grammar(content_type, event)` devuelve un `EventGrammar` para un evento de un tipo de contenido: los nombres de campos cerrados y de prosa (`closed`, `closed_optional`, `prose`, `prose_optional`), el límite de caracteres de cada campo de prosa (`prose_limits`) y el tope del cuerpo codificado (`max_body_bytes`). Se lee de las mismas tablas que aplica el paso de admisión, así que un cuerpo armado con esos nombres es uno que admite. `api.content_types()` es el mapa de solo lectura de tipo de contenido a los eventos que puede llevar. Los dos lanzan `PeerMessageError` ante un par que la admisión no tomaría. `api.is_event_id` y `api.EVENT_ID_PATTERN` son la forma del `event_id` de un mensaje (32 hex en minúscula), y `api.is_request_id` y `api.REQUEST_ID_PATTERN` la forma de un id de pedido. Solo verifican la forma: un id es un identificador, nunca un secreto ni una prueba.
+
 ## Hosts que embeben daimon: la superficie git sellada
 
 Un programa que embebe daimon y trabaja en directorios escritos por alguien de

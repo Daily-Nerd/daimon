@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Collection, Mapping, NamedTuple, Union
 
-from . import authority, normalize, redact, requests
+from . import authority, ids, normalize, redact, requests
 
 # One constant, returned with every decision. A transport offers held
 # messages again when it changes. Change it whenever one of these changes:
@@ -178,7 +178,7 @@ _GRAMMARS: Mapping[str, Grammar] = MappingProxyType({
 })
 
 _TOKEN = re.compile(r"[A-Za-z0-9._:-]{1,128}")
-_EVENT_ID = re.compile(r"[0-9a-f]{32}")
+_EVENT_ID = re.compile(ids.EVENT_ID_PATTERN)
 _B64URL = re.compile(r"[A-Za-z0-9_-]+")
 
 
@@ -192,6 +192,13 @@ def is_token(value) -> bool:
     letters, digits and `._:-`. The transport's identities are held to the
     same shape, so a row never stores a value the grammar would refuse."""
     return isinstance(value, str) and _TOKEN.fullmatch(value) is not None
+
+
+def is_event_id(value) -> bool:
+    """Whether `value` is the shape of a message's `event_id`: 32 lowercase
+    hex, `ids.EVENT_ID_PATTERN`. Shape only; it says nothing about whether
+    the id was ever minted or seen."""
+    return _is_str(value, _EVENT_ID)
 
 
 def _is_str(value, pattern: re.Pattern) -> bool:
@@ -441,6 +448,49 @@ def split(content_type: str, body: bytes) -> tuple[dict, dict]:
                 prose[name] = (prose[name] + "\n" if name in prose
                                else "") + text_value
     return closed, prose
+
+
+class EventGrammar(NamedTuple):
+    """What `parse` accepts for one event of one content type, by name. A body
+    is valid when it carries every name in `closed` and `prose` (`type` is
+    the event itself), may carry the optional ones, and carries no other.
+    `prose_limits` maps each prose name of this grammar to its character
+    limit; `max_body_bytes` is the cap on the encoded body."""
+    content_type: str
+    event: str
+    closed: tuple[str, ...]
+    closed_optional: tuple[str, ...]
+    prose: tuple[str, ...]
+    prose_optional: tuple[str, ...]
+    prose_limits: Mapping[str, int]
+    max_body_bytes: int
+
+
+def content_types() -> Mapping[str, tuple[str, ...]]:
+    """Each content type `parse` knows, with the events it may carry. A
+    read-only view of `CONTENT_TYPES`."""
+    return CONTENT_TYPES
+
+
+def event_grammar(content_type: str, event: str) -> EventGrammar:
+    """The grammar of `event` under `content_type`, read from the same tables
+    `parse` applies, on every call. Raises `PeerMessageError` with the reason
+    `parse` gives: `unknown_content_type` for a type it does not know,
+    `unsupported_body` for an event that type does not carry."""
+    events = (CONTENT_TYPES.get(content_type)
+              if isinstance(content_type, str) else None)
+    if events is None:
+        raise PeerMessageError("unknown_content_type")
+    grammar = (_GRAMMARS.get(event)
+               if isinstance(event, str) and event in events else None)
+    if grammar is None:
+        raise PeerMessageError("unsupported_body")
+    limits = {name: PROSE_LIMITS[name]
+              for name in grammar.prose + grammar.prose_optional}
+    return EventGrammar(content_type, event, grammar.closed,
+                        grammar.closed_optional, grammar.prose,
+                        grammar.prose_optional, MappingProxyType(limits),
+                        MAX_DAIMON_BODY_BYTES)
 
 
 def build(content_type: str, fields: Mapping[str, object]) -> bytes:

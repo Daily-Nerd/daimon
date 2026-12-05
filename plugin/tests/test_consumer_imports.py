@@ -78,6 +78,19 @@ PINS = (
     # (`get`, `records`, `recipient_join`) sit beside `api.join` and
     # `api.inbox` but are not them. The verdict verbs and `open_request`
     # are writes, and writes are not part of the api surface by design.
+    # The peer message grammar and the id shapes: the office builds outward
+    # bodies from `event_grammar`, so a body it assembles is one `parse`
+    # accepts. `make_id` is the one request id minter.
+    Pin("peer_messages", "event_grammar", CONTRACT, "office outward message fields"),
+    Pin("peer_messages", "content_types", CONTRACT, "office outward content types"),
+    Pin("peer_messages", "EventGrammar", CONTRACT, "office outward message fields"),
+    Pin("peer_messages", "is_event_id", CONTRACT, "office outward event id check"),
+    Pin("ids", "EVENT_ID_PATTERN", CONTRACT, "office outward event id shape"),
+    Pin("marks", "REQUEST_ID_PATTERN", CONTRACT, "office request id shape"),
+    Pin("requests", "is_request_id", CONTRACT, "office request id check"),
+    # `make_id` is the one request id minter; api does not export it, so the
+    # row is tolerated until a consumer needs it through api.
+    Pin("requests", "make_id", TOLERATED, "office request id minted for a mailed act"),
     Pin("requests", "listing", CONTRACT, "office request listing"),
     Pin("requests", "inbox_listing", CONTRACT, "office inbox listing"),
     Pin("requests", "get", TOLERATED, "office request read by id"),

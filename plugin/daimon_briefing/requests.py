@@ -778,6 +778,11 @@ def make_id(sender_slug: str, ask: str, why: str, opened_ts: str) -> str:
     id alone: two projects sending textually identical asks must never mint
     the same id. `opened_ts` is in it because a deliberate re-ask is a NEW
     record, not a collision with the one already answered.
+
+    The fourth parameter is an opaque uniqueness value: it only has to differ
+    between two acts that must not share an id. `open_request` passes a UTC
+    second stamp; any other caller passes its own per-act value. The result
+    is an identifier, never a secret.
     """
     raw = (f"{sender_slug}\0{ask.casefold()}\0{why.casefold()}\0"
            f"{opened_ts}")

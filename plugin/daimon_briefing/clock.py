@@ -2,7 +2,8 @@
 
 Every ledger stamp takes its `order` (nanoseconds since the epoch) and its
 `event_id` from here. With no clock active, `now_ns()` is `time.time_ns()` and
-`new_id()` is `uuid.uuid4().hex`, both read at call time, so a test that
+`new_id()` is `uuid.uuid4().hex` (its shape is `ids.EVENT_ID_PATTERN`; the two
+are one fact), both read at call time, so a test that
 patches `time.time_ns` still sees its patch. Under `use(clock)` the active
 clock answers instead, which is how a host test gets reproducible rows.
 

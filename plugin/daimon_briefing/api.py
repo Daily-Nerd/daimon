@@ -12,7 +12,17 @@ read-only constant a transport that holds messages compares to know when to
 offer them again (#1461; `peer_messages.admit` stamps it on every decision).
 `peer_counts()` is `{taken, held, note}`, what other people's machines sent
 this one, counted: no sender, no id and no text, and `note` the ledger note when
-the peers ledger is not clean (D1). Write verbs are not part
+the peers ledger is not clean (D1).
+
+The peer message grammar is readable, never copied: `event_grammar(content_type,
+event)` is an `EventGrammar` (the closed and prose field names, which are
+optional, `prose_limits`, `max_body_bytes`) derived from the tables
+`peer_messages.parse` applies, and `content_types()` is the read-only map of
+content type to events. A body built from those names is one `build` accepts;
+both raise `PeerMessageError` for a pair `parse` would not take. `is_event_id`
+and `EVENT_ID_PATTERN` are the shape of a message's `event_id`, and
+`is_request_id` and `REQUEST_ID_PATTERN` the shape of a request id. Shapes only:
+an id is an identifier, never a secret and never proof. Write verbs are not part
 of this surface; callers that write keep importing the write modules.
 
 `declare_project` is `hostgit.declare`: a host under the SEALED git posture
@@ -221,11 +231,13 @@ from .serialize_liveness import (LIVE_STATES, SERIALIZE_STATES, SerializeRow,
                                  Serializes, serialize_rows, serializes)
 from .marks import FORMAT_VERSION as BRIEFING_FORMAT
 from . import marks as _marks
-from .marks import ITEM_MARKS, RULING_MARK
+from .ids import EVENT_ID_PATTERN
+from .marks import ITEM_MARKS, REQUEST_ID_PATTERN, RULING_MARK
 from .pending import queue
-from .peer_messages import admission_epoch
+from .peer_messages import (EventGrammar, admission_epoch, content_types,
+                            event_grammar, is_event_id)
 from .peer_reports import status_fact as peer_counts
-from .requests import inbox, inbox_listing, join, listing
+from .requests import inbox, inbox_listing, is_request_id, join, listing
 from .store import location_slug as project_slug
 from .store import read_meta
 from .surfaces import Writer
@@ -234,6 +246,8 @@ from .view import ledger_health, lookup, masked, match, receipt_state
 
 __all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",
            "inbox_listing", "inbox", "join", "admission_epoch", "peer_counts",
+           "event_grammar", "content_types", "EventGrammar", "is_event_id",
+           "EVENT_ID_PATTERN", "REQUEST_ID_PATTERN", "is_request_id",
            "ledger_health", "project_slug",
            "receipt_state", "Writer", "masked", "EXCLUDED_ROWS", "Admitted",
            "admitted_messages", "serializes", "serialize_rows", "SerializeRow",
