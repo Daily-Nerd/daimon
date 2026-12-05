@@ -5,6 +5,14 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.85.0](https://github.com/Daily-Nerd/daimon/compare/v0.84.0...v0.85.0) (2026-12-05)
+
+
+### Features
+
+* **api:** expose the peer message grammar and id shapes ([65e55e8](https://github.com/Daily-Nerd/daimon/commit/65e55e873afec76af6847e5a15bc82d21f478ea7))
+* **api:** read the requests a peer opened, closed fields only ([f7f493e](https://github.com/Daily-Nerd/daimon/commit/f7f493e74db766c79b35650808c7640cbb238c1a))
+
 ## [0.84.0](https://github.com/Daily-Nerd/daimon/compare/v0.83.0...v0.84.0) (2026-12-04)
 
 
