@@ -360,7 +360,8 @@ def test_the_module_is_pure_stdlib_and_never_reads_stores():
             if node.level:
                 imported |= {"." + a.name for a in node.names}
     siblings = {n for n in imported if n.startswith(".")}
-    assert siblings <= {".", ".authority", ".normalize", ".redact", ".requests"}, siblings
+    assert siblings <= {".", ".authority", ".ids", ".normalize", ".redact",
+                        ".requests"}, siblings
     for name in imported - siblings:
         assert name in {"__future__", "base64", "binascii", "dataclasses", "functools", "hashlib",
                         "json", "re", "types", "typing"}, name

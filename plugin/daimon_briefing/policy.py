@@ -30,7 +30,7 @@ import hashlib
 import math
 import re
 
-from . import normalize, redact, schema
+from . import ids, normalize, redact, schema
 
 # The five list sections that hold checkpoint items, from the shared schema
 # (#146 — one definition; serializer/recall/carry derive theirs from the same
@@ -461,7 +461,7 @@ _PUBLISHED_ID_RE = re.compile(r"tr-[0-9a-f]{12}")
 _PUBLISHED_TS_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 _PUBLISHED_EVENT_RE = re.compile(r"[\w-]{1,64}")
 _PUBLISHED_AUTHOR_RE = re.compile(r"[\w.-]{1,128}")
-_PUBLISHER_EVENT_RE = re.compile(r"[0-9a-f]{32}")
+_PUBLISHER_EVENT_RE = re.compile(ids.EVENT_ID_PATTERN)
 
 
 def _published_order(row: dict) -> int:

@@ -5,13 +5,16 @@ import ast
 from pathlib import Path
 
 from daimon_briefing import (api, briefing, display, handoff, heal, heal_host, hostgit, inspector,
-                             loops, marks,
+                             ids, loops, marks,
                              pending, peer_messages, requests, serialize_liveness, store, surfaces,
                              transcript, view)
 
 REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker",
              "withheld_json", "queue", "listing", "inbox_listing", "inbox",
-             "join", "admission_epoch", "peer_counts", "ledger_health", "project_slug", "receipt_state", "Writer",
+             "join", "admission_epoch", "peer_counts",
+             "event_grammar", "content_types", "EventGrammar", "is_event_id",
+             "EVENT_ID_PATTERN", "REQUEST_ID_PATTERN", "is_request_id",
+             "ledger_health", "project_slug", "receipt_state", "Writer",
              "masked", "EXCLUDED_ROWS", "Admitted", "admitted_messages",
              "serializes", "serialize_rows", "SerializeRow", "Serializes",
              "SERIALIZE_STATES", "LIVE_STATES", "HealPlan", "HealReport",
@@ -48,6 +51,13 @@ def test_every_name_is_the_source_object():
     assert api.inbox is requests.inbox
     assert api.join is requests.join
     assert api.admission_epoch is peer_messages.admission_epoch
+    assert api.event_grammar is peer_messages.event_grammar
+    assert api.content_types is peer_messages.content_types
+    assert api.EventGrammar is peer_messages.EventGrammar
+    assert api.is_event_id is peer_messages.is_event_id
+    assert api.EVENT_ID_PATTERN is ids.EVENT_ID_PATTERN
+    assert api.REQUEST_ID_PATTERN is marks.REQUEST_ID_PATTERN
+    assert api.is_request_id is requests.is_request_id
     assert api.ledger_health is view.ledger_health
     assert api.project_slug is store.location_slug
     assert api.receipt_state is view.receipt_state

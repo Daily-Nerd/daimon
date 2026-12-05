@@ -52,6 +52,8 @@ A panel is read as a block from its title to the next blank line, by its title a
 
 `api.peer_counts()` returns `{"taken", "held", "note"}`: how many messages other people's machines sent this one that are in custody here and how many are held at the relay, and the ledger note when the peers ledger is not clean (`None` otherwise). It carries no sender, no id and no text a sender wrote. `api.admission_epoch()` is the constant a transport compares to know when to offer held messages again.
 
+`api.event_grammar(content_type, event)` returns an `EventGrammar` for one event of one content type: the closed and prose field names (`closed`, `closed_optional`, `prose`, `prose_optional`), the character limit of each prose field (`prose_limits`) and the cap on the encoded body (`max_body_bytes`). It is read from the same tables the admission step applies, so a body built from those names is one it accepts. `api.content_types()` is the read-only map of content type to the events it may carry. Both raise `PeerMessageError` for a pair the admission step would not take. `api.is_event_id` and `api.EVENT_ID_PATTERN` are the shape of a message's `event_id` (32 lowercase hex), and `api.is_request_id` and `api.REQUEST_ID_PATTERN` the shape of a request id. They check shape only: an id is an identifier, never a secret and never proof.
+
 ## Embedding hosts: the sealed git surface
 
 A program that embeds daimon and works in directories written by a less trusted
