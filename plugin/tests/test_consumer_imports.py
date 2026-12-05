@@ -81,6 +81,11 @@ PINS = (
     # The peer message grammar and the id shapes: the office builds outward
     # bodies from `event_grammar`, so a body it assembles is one `parse`
     # accepts. `make_id` is the one request id minter.
+    # `received_requests(person)` answers a received opening: the closed
+    # tokens to address an answer, reported and not proven.
+    Pin("peer_reports", "received_requests", CONTRACT, "office received openings, closed tokens"),
+    Pin("peer_reports", "PeerRequestRef", CONTRACT, "office received opening reference"),
+    Pin("peer_reports", "ReceivedRequestsError", CONTRACT, "office received openings refusal"),
     Pin("peer_messages", "event_grammar", CONTRACT, "office outward message fields"),
     Pin("peer_messages", "content_types", CONTRACT, "office outward content types"),
     Pin("peer_messages", "EventGrammar", CONTRACT, "office outward message fields"),
