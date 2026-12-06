@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-# Daimon
+<h1 align="center">Daimon</h1>
 
 <p align="center">
   <a href="https://pypi.org/project/daimon-briefing/"><img src="https://img.shields.io/pypi/v/daimon-briefing?style=flat-square" alt="PyPI version"></a>
