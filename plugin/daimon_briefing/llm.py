@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import NamedTuple
 
 from . import config, redact
 
@@ -645,6 +646,72 @@ def rescue_posture() -> str:
     return "gap"
 
 
+class Readiness(NamedTuple):
+    """Whether a serialize call can reach a model, and by which path (#1502)."""
+    ready: bool
+    backend: str            # resolve_backend()["backend"], the configured primary
+    served_by: str | None   # "primary" | "rescue" | None when not ready
+    reason: str | None      # None when ready; no-api-key | no-model |
+                            # no-command | binary-missing
+    detail: str | None      # the sentence a human reads; None when ready
+
+    def payload(self) -> dict:
+        """The flat JSON shape `configure --check` and `status --json` share."""
+        return {"ready": self.ready, "resolved_backend": self.backend,
+                "served_by": self.served_by, "reason": self.reason,
+                "detail": self.detail}
+
+
+def _rescue_usable() -> bool:
+    """Whether _rescue would actually run a command now: fallback enabled, a
+    rescue resolves, and its binary exists (the same three tests _rescue makes)."""
+    fallback = _resolve_fallback_command()
+    return bool(config.llm_fallback() and fallback is not None
+                and not _missing_binary(fallback[0]))
+
+
+def readiness() -> Readiness:
+    """THE answer to "can chat() serve a call under this config", judged
+    without a model call and without running any program: only env, the env
+    file and PATH lookups are read. The serialize pre-flight, the doctor,
+    `configure --check` and `status --json` all read this, so they cannot
+    disagree (derived from the resolvers chat() dispatches on, never
+    re-derived)."""
+    backend = resolve_backend()["backend"]
+    if is_command_backend(backend):
+        cmd = _resolve_command()
+        if cmd is not None:
+            missing = _missing_binary(cmd[0])
+            if not missing:
+                return Readiness(True, backend, "primary", None, None)
+            reason, detail = "binary-missing", (
+                f"command backend binary not found on PATH: {missing}")
+        else:
+            preset = preset_named(backend)
+            if preset is not None:
+                reason, detail = "binary-missing", (
+                    f"{backend} backend binary not found on PATH: "
+                    f"{preset.program}")
+            else:
+                reason, detail = "no-command", (
+                    "no command backend: set DAIMON_LLM_COMMAND to the CLI "
+                    "that should receive the transcript")
+    else:
+        if config.llm_api_key() and config.llm_model():
+            return Readiness(True, backend, "primary", None, None)
+        if not config.llm_api_key():
+            reason, detail = "no-api-key", (
+                "no LLM API key \u2014 set DAIMON_LLM_API_KEY "
+                "(env or ~/.daimon/env)")
+        else:
+            reason, detail = "no-model", (
+                "no LLM model \u2014 set DAIMON_LLM_MODEL "
+                "(env or ~/.daimon/env)")
+    if _rescue_usable():  # #383: a rescue-only configuration serves the call
+        return Readiness(True, backend, "rescue", None, None)
+    return Readiness(False, backend, None, reason, detail)
+
+
 def _rescue(messages, deadline, exc, primary_label):
     """Hand a failed primary to THE configured fallback command, or re-raise.
 
@@ -1174,8 +1241,11 @@ def _resolve_command():
                          "DAIMON_LLM_COMMAND_INPUT", "command")
     preset = preset_named(config.llm_backend().strip())
     if preset is not None and shutil.which(preset.program):
-        return _Resolved((effective_command(preset.command), preset.output,
-                          preset.input), "DAIMON_LLM_COMMAND_INPUT", preset.name)
+        # The RAW preset command: _chat_command applies _preset_argv at exec
+        # time and effective_command() shows it to the doctor, so resolving
+        # stays free of side effects (no `--help` probe of the program).
+        return _Resolved((preset.command, preset.output, preset.input),
+                         "DAIMON_LLM_COMMAND_INPUT", preset.name)
     return None
 
 

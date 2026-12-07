@@ -231,6 +231,32 @@ def _configure_wizard(args) -> int:
     return rc
 
 
+def _run_check(args) -> int:
+    """#1502: `configure --check [--json]`: can a serialize reach a model under
+    THIS environment. Reads llm.readiness() and nothing else: no prompt, no
+    model call, no write, the configured program never runs. Exit 0 ready, 1
+    not ready, 2 usage."""
+    other = ([("--backend", args.backend)] if args.backend else []) \
+        + _configure_write_flags(args) + _configure_wizard_flags(args)
+    if getattr(args, "init", False):
+        other.append(("--init", True))
+    if getattr(args, "test", False):
+        other.append(("--test", True))
+    if other:
+        names = ", ".join(name for name, _ in other)
+        print(f"error: --check cannot be combined with other flags ({names})",
+              file=sys.stderr)
+        return 2
+    r = llm.readiness()
+    if getattr(args, "json", False):
+        print(json.dumps(r.payload(), indent=2))
+    elif r.ready:
+        print(f"serializer: ready ({r.backend}, {r.served_by})")
+    else:
+        print(f"serializer: NOT ready ({r.backend}): {r.detail}")
+    return 0 if r.ready else 1
+
+
 def _cmd_configure(args) -> int:
     """Detect + report the resolved LLM backend; fill gaps in ~/.daimon/env.
 
@@ -239,6 +265,11 @@ def _cmd_configure(args) -> int:
     not ready, and otherwise just prints guidance — it never blocks.
     `--init` (#368) runs the full guided wizard instead.
     """
+    if getattr(args, "check", False):
+        return _run_check(args)
+    if getattr(args, "json", False):
+        print("error: --json only applies to --check", file=sys.stderr)
+        return 2
     if getattr(args, "init", False):
         return _configure_wizard(args)
     wizard_flags = _configure_wizard_flags(args)
@@ -343,5 +374,16 @@ def register(sub, fmt) -> None:
         "--test", action="store_true",
         help="send one tiny prompt through the resolved backend and report "
              "pass/fail: run this right after configuring (#56)",
+    )
+    p_cfg.add_argument(
+        "--check", action="store_true",
+        help="report whether a serialize can reach a model under this "
+             "environment, without prompting, calling a model, writing or "
+             "running the configured program: exit 0 ready, 1 not ready",
+    )
+    p_cfg.add_argument(
+        "--json", action="store_true",
+        help="--check: print the answer as JSON (ready, resolved_backend, "
+             "served_by, reason, detail)",
     )
     p_cfg.set_defaults(func=_cmd_configure)

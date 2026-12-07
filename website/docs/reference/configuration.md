@@ -333,6 +333,19 @@ the `DAIMON_*` form is unset. The `litellm` backend needs **both**
 what is absent, that line means the config is incomplete, not that the
 endpoint is down.
 
+`daimon configure --check [--json]` answers one question: can a serialize reach
+a model under this environment. It prompts for nothing, calls no model, writes
+nothing and never runs the configured program, so a host can gate on it. Exit
+0 means ready, 1 means not ready, 2 is a usage error. A configuration whose only
+route is the command rescue counts as ready (`served_by` says `rescue`). With
+`--json` it prints `ready`, `resolved_backend`, `served_by` (`primary`,
+`rescue` or null), `reason` (`no-api-key`, `no-model`, `no-command`,
+`binary-missing` or null) and `detail`. The serialize pre-flight, the doctor
+view of `daimon configure` and the `serializer` object of `daimon status
+--json` read the same answer, so a configuration that cannot reach a model
+fails before the detached serialize starts. The check reads the environment of
+the process that runs it: a hook child can see another `PATH`.
+
 | Variable | Default | What it does |
 |---|---|---|
 | `DAIMON_LLM_BACKEND` | `auto` | Transport: `auto` (litellm if credentials exist, else a named command CLI if one resolves), `litellm`, `command`, `claude-cli` or `codex-cli`. `claude-cli` is the zero-config option: it runs a `claude` found on PATH with a built-in preset and needs nothing else set. `codex-cli` does the same for a `codex` on PATH, on the Codex runtime and credential of the calling host; see [Codex](../hosts/codex.md#serialize-on-the-codex-cli). `command` requires `DAIMON_LLM_COMMAND`. |

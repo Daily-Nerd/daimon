@@ -814,7 +814,7 @@ def test_cli_status_json_shape(
                          "rescue_posture",
                          "forget_hits", "requests", "handoff", "checks",
                          "identity", "ledgers", "lost", "serialize_log_cut",
-                         "peers"}
+                         "peers", "serializer"}
     # D1: counts of what other people sent, zero and clean on a fresh store.
     assert data["peers"] == {"taken": 0, "held": 0, "note": None}
     # #694 PR 3: the requests summary — {open_sent, awaiting_you}, always
@@ -1573,6 +1573,13 @@ def _clear_llm_env(monkeypatch):
         monkeypatch.delenv(var, raising=False)
 
 
+def _every_program_on_path(monkeypatch):
+    """Any command name resolves (#1502: readiness checks the binary exists)."""
+    from daimon_briefing import llm
+
+    monkeypatch.setattr(llm.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+
 def _set_claude(monkeypatch, present):
     from daimon_briefing import llm
 
@@ -1633,7 +1640,7 @@ def test_cli_configure_command_flags_write_env(capsys, monkeypatch, tmp_path):
     env_file = tmp_path / "env"
     monkeypatch.setenv("DAIMON_ENV_FILE", str(env_file))
     _clear_llm_env(monkeypatch)
-    _set_claude(monkeypatch, False)
+    _every_program_on_path(monkeypatch)
 
     rc = cli.main([
         "configure", "--backend", "command",
@@ -1654,7 +1661,7 @@ def test_cli_configure_command_input_flag_write_env(capsys, monkeypatch, tmp_pat
     env_file = tmp_path / "env"
     monkeypatch.setenv("DAIMON_ENV_FILE", str(env_file))
     _clear_llm_env(monkeypatch)
-    _set_claude(monkeypatch, False)
+    _every_program_on_path(monkeypatch)
 
     rc = cli.main([
         "configure", "--backend", "command",
@@ -1674,7 +1681,7 @@ def test_cli_configure_status_surfaces_input_spec(capsys, monkeypatch, tmp_path)
     env_file = tmp_path / "env"
     monkeypatch.setenv("DAIMON_ENV_FILE", str(env_file))
     _clear_llm_env(monkeypatch)
-    _set_claude(monkeypatch, False)
+    _every_program_on_path(monkeypatch)
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "devin -p")
     monkeypatch.setenv("DAIMON_LLM_COMMAND_INPUT", "file:--prompt-file")
 
@@ -1775,7 +1782,7 @@ def test_cli_configure_warns_on_cross_backend_flags(capsys, monkeypatch, tmp_pat
     env_file = tmp_path / "env"
     monkeypatch.setenv("DAIMON_ENV_FILE", str(env_file))
     _clear_llm_env(monkeypatch)
-    _set_claude(monkeypatch, False)
+    _every_program_on_path(monkeypatch)
 
     rc = cli.main([
         "configure", "--backend", "command", "--command", "mycli -p",
@@ -1866,11 +1873,13 @@ def test_cli_configure_doctor_names_missing_primary_binary(
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "ghostcli -p")
     _set_claude(monkeypatch, False)  # which() resolves nothing
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
 
     rc = cli.main(["configure"])
-    assert rc == 0  # ready stays ready; the warning is the honest floor
+    assert rc == 0  # the doctor view never fails; readiness is --check's rc
     out = capsys.readouterr().out
     assert "command binary not found: ghostcli" in out
+    assert "not ready" in out
 
 
 def test_cli_configure_interactive_litellm(capsys, monkeypatch, tmp_path):
@@ -8242,6 +8251,7 @@ def test_preflight_passes_for_command_backend_without_key(monkeypatch, tmp_path)
     _clear_llm_env_52(monkeypatch)
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "some-llm-cli")
+    _every_program_on_path(monkeypatch)
     assert cli._preflight_error(Path("/t/x.md")) is None
 
 

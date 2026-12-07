@@ -204,7 +204,7 @@ PRESET_ARGV = ["codex", "exec", "--ephemeral", "--ignore-user-config",
 
 def test_the_preset_command_line_carries_ephemeral_right_after_exec(clean):
     clean.setenv("DAIMON_LLM_BACKEND", "codex-cli")
-    assert shlex.split(llm._resolve_command()[0]) == PRESET_ARGV
+    assert shlex.split(llm.effective_command(llm._resolve_command()[0])) == PRESET_ARGV
 
 
 def test_the_preset_pins_no_model(clean):
@@ -509,7 +509,8 @@ def test_every_site_that_asks_agrees_for_every_preset_name(
         assert configure.status()["ready"] is expected
     # the serialize pre-flight asks for no key from a command backend
     path = __import__("pathlib").Path("/t.jsonl")
-    assert (cli_serialize._preflight_error(path) is None) is expected
+    if name != "command":  # a bare `command` has no command to run (#1502)
+        assert (cli_serialize._preflight_error(path) is None) is expected
     # the prompt-size limits list the primary exactly when it is a command
     primary = [x for x in llm.input_limits() if x["role"] == "primary"]
     assert bool(primary) is (expected and name != "command")

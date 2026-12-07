@@ -51,13 +51,13 @@ def status() -> dict:
     fb_persistence, fb_persistence_by = _session_facts(fb[0] if fb else None)
     unapplied = llm.unapplied_preset(cmd[0]) if cmd else None
     fb_unapplied = llm.unapplied_preset(fb[0]) if fb else None
-    if llm.is_command_backend(rb):
-        ready = cmd is not None
-    else:  # litellm needs BOTH key and model (matches the serialize pre-flight)
-        ready = bool(config.llm_api_key() and config.llm_model())
+    readiness = llm.readiness()  # #1502: the one answer, shared with pre-flight
+    ready = readiness.ready
     return {
         "resolved_backend": rb,
         "ready": ready,
+        "ready_reason": readiness.reason,
+        "served_by": readiness.served_by,
         "claude_on_path": shutil.which("claude") is not None,
         "has_api_key": config.llm_api_key() is not None,
         "has_model": config.llm_model() is not None,

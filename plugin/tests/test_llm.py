@@ -2291,6 +2291,7 @@ def _claude_cli_env(monkeypatch):
 def test_claude_preset_carries_no_session_persistence(monkeypatch):
     _claude_cli_env(monkeypatch)
     cmd, out, inp = llm._resolve_command()
+    cmd = llm.effective_command(cmd)
     assert "--no-session-persistence" in shlex.split(cmd)
     assert "--strict-mcp-config" in shlex.split(cmd)
 
@@ -2299,6 +2300,7 @@ def test_claude_preset_omits_flag_an_older_claude_lacks(monkeypatch):
     _claude_cli_env(monkeypatch)
     monkeypatch.setattr(llm, "_claude_help_text", lambda exe: "Usage: claude\n")
     cmd, _, _ = llm._resolve_command()
+    cmd = llm.effective_command(cmd)
     assert "--no-session-persistence" not in shlex.split(cmd)
     assert llm.claude_session_flag("/usr/bin/claude") == ("unsupported", "")
 
@@ -2310,6 +2312,7 @@ def test_claude_help_probe_failure_leaves_flag_off_and_is_reported(monkeypatch):
         raise FileNotFoundError("no claude")
     monkeypatch.setattr(llm, "_claude_help_text", boom)
     cmd, _, _ = llm._resolve_command()
+    cmd = llm.effective_command(cmd)
     assert "--no-session-persistence" not in shlex.split(cmd)
     state, detail = llm.claude_session_flag("/usr/bin/claude")
     assert state == "unverified" and "FileNotFoundError" in detail
@@ -2321,7 +2324,7 @@ def test_claude_help_probe_runs_once_for_many_resolutions(monkeypatch):
     monkeypatch.setattr(llm, "_claude_help_text",
                         lambda exe: calls.append(exe) or "--no-session-persistence")
     for _ in range(5):
-        llm._resolve_command()
+        llm.effective_command(llm._resolve_command()[0])
     assert calls == ["/usr/bin/claude"]
 
 

@@ -770,7 +770,7 @@ def _status_world(project_arg=None) -> dict:
         "rescue_posture": rescue_posture, "rescue_window_errors": rescue_window_errors,
         "forget_hits": forget_hits, "requests": request_counts,
         "handoff": handoff, "checks": checks_fact, "ledgers": ledgers,
-        "peers": peers,
+        "peers": peers, "serializer": llm.readiness().payload(),
         "lost": len(lost), "serialize_log_cut": log_cut,
         "rc": rc,
     }
@@ -816,6 +816,9 @@ def status_payload(project_arg=None) -> tuple:
         # D1: what other people's machines sent, counted: {taken, held, note},
         # appended at the tail like every field after the contract was set.
         "peers": w["peers"],
+        # #1502: can a serialize reach a model: llm.readiness(), the answer
+        # `configure --check` prints, appended at the tail like the rest.
+        "serializer": w["serializer"],
     }
     return payload, w["rc"]
 

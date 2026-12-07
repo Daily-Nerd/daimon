@@ -589,6 +589,8 @@ DESTS = {
         "author": ("INE", "R6"),
         "team_remote": ("INE", "R6"),
         "test": ("INE", "R6"),
+        "check": ("OUT", "R4"),
+        "json": ("OUT", "R4"),
     },
     "stats": {
         "json": ("OUT", "R4"),
