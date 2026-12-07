@@ -435,7 +435,7 @@ _HANDOFF_TITLE = _re.compile(
 _ARROW = _marks.HANDOFF_LINE_MARK + " "
 _REQUEST_ID = _re.compile(_marks.REQUEST_ID_PATTERN)
 _MORE = _re.compile(r"^\(\+(\d+) more ")
-_CUT = _re.compile(r"^\((\d+) cut for budget, see: ")
+_CUT = _re.compile(r"^\((\d+) cut for budget(?:, see: |\))")
 
 
 def _template(template: str, **groups: str) -> str:
@@ -452,9 +452,12 @@ _ELSEWHERE = "(?:" + _template(_marks.DECISION_ELSEWHERE,
 _COUNT = [_re.compile("^" + _template(t, n=r"(?P<n>\d+)",
                                       elsewhere=_ELSEWHERE) + "$")
           for t in (_marks.DECISION_COUNT_PLURAL,
-                    _marks.DECISION_COUNT_SINGULAR)]
-_PEERS = _re.compile("^" + _template(_marks.PEERS_LINE, taken=r"(?P<t>\d+)",
-                                     held=r"(?P<h>\d+)") + "$")
+                    _marks.DECISION_COUNT_SINGULAR,
+                    _marks.DECISION_COUNT_PLURAL_BARE,
+                    _marks.DECISION_COUNT_SINGULAR_BARE)]
+_PEERS = [_re.compile("^" + _template(t, taken=r"(?P<t>\d+)",
+                                      held=r"(?P<h>\d+)") + "$")
+          for t in (_marks.PEERS_LINE, _marks.PEERS_LINE_BARE)]
 _RESOLVED = _re.compile(r"^(\d+) " + _re.escape(_marks.WITHHELD_RESOLVED))
 _QUARANTINED = _re.compile(r"^(\d+) " + _re.escape(_marks.WITHHELD_QUARANTINED))
 _DRIFT_LINE = _re.compile(
@@ -490,7 +493,8 @@ class _Block:
                 self.more = int(more.group(1))
             elif (cut := _CUT.match(text)):
                 self.cut = int(cut.group(1))
-            elif text != _marks.OWED_CLOSE_LINE and self.cards:
+            elif (text not in (_marks.OWED_CLOSE_LINE, _marks.OWED_CLOSE_BARE)
+                  and self.cards):
                 self.cards[-1][2].append(text)
 
     def panel(self) -> Panel:
@@ -593,11 +597,14 @@ def parse_briefing(text: str) -> Briefing:
                     break
             if decisions is not None:
                 continue
-        if not item_seen and (m := _PEERS.match(stripped)):
+        if not item_seen and (peer_hit := next(
+                (hit for rx in _PEERS if (hit := rx.match(stripped))),
+                None)):
             # Daimon's own line; a repeat is swallowed, so text a peer got
             # into the briefing can neither replace it nor become a header.
             if peers is None:
-                peers = PeerCount(int(m.group("t")), int(m.group("h")))
+                peers = PeerCount(int(peer_hit.group("t")),
+                                  int(peer_hit.group("h")))
             continue
         if resolved is None and (m := _RESOLVED.match(stripped)):
             resolved = int(m.group(1))

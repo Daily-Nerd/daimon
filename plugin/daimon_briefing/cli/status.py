@@ -41,6 +41,7 @@ from .. import (
     worldcheck,
 )
 from ..effects import Effects
+from ..invite import invite
 from ..ledger import (
     _format_age,
     _parse_serialize_log,
@@ -257,14 +258,15 @@ def _status_health(proj, glob, outstanding, siblings, *, now,
         # Only point at heal when it can actually repair something (#29) —
         # "run 'daimon heal'" followed by "nothing to heal" is a contradiction.
         if any(f.get("class") == "healable" for f in failed):
-            msg += " — run 'daimon heal'"
+            msg += invite("daimon heal", " — run '{}'")
         else:
             msg += " (not auto-repairable)"
         warnings.append(msg)
     if refused:
         warnings.append(
             f"{len(refused)} session(s) not serialized: events.jsonl is "
-            f"{refused[0]['state']}; {refused[0]['hint']}, then daimon heal")
+            f"{refused[0]['state']}; {refused[0]['hint']}"
+            + invite("daimon heal", ", then {}"))
 
     # The unbound notice is INFORMATION: a project that moved looks, from
     # here, exactly like one that is new, so the fixed line says so (the same

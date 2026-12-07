@@ -9,11 +9,13 @@ it, and neither may drift from the other.
 """
 
 # Version 7 adds the peers line (`PEERS_LINE`).
+# Version 8 adds the bare wordings a reader that cannot run the command gets
+# (`*_BARE`, `OWED_CLOSE_BARE`); the parser reads both.
 # The version of what `api.parse_briefing` extracts from a briefing, exported
 # as `api.BRIEFING_FORMAT` and never printed into one. Bump it with ANY change
 # to the constants below or to the parser's rules; `test_render_briefing`
 # hashes the constants and fails on a change that did not bump it.
-FORMAT_VERSION = 7
+FORMAT_VERSION = 8
 
 # The first line of every briefing, and what a parser takes as its header
 # once the warnings above it are set aside.
@@ -73,6 +75,8 @@ REQUEST_ID_PATTERN = r"q-[0-9a-f]{12}"
 # The owed panel's closing line: who may close an accepted request.
 OWED_CLOSE_LINE = ("Accepted and owed. Close one now, no human needed: "
                    "`daimon request done <id> --evidence …`")
+# The same line for a reader the host says cannot run the command (#1502).
+OWED_CLOSE_BARE = "Accepted and owed. Close one now, no human needed."
 
 # The standing rulings block's title.
 RULINGS_HEADER = "Standing rulings (human-ratified — honor these):"
@@ -83,6 +87,10 @@ DECISION_COUNT_PLURAL = \
     "{n} decisions waiting on you here{elsewhere} - daimon decide"
 DECISION_COUNT_SINGULAR = \
     "1 decision waiting on you here{elsewhere} - daimon decide"
+# The same two lines for a reader the host says cannot run `daimon decide`
+# (#1502): the count and its scope, without the command.
+DECISION_COUNT_PLURAL_BARE = "{n} decisions waiting on you here{elsewhere}"
+DECISION_COUNT_SINGULAR_BARE = "1 decision waiting on you here{elsewhere}"
 DECISION_ELSEWHERE = " ({n} elsewhere)"
 
 # The peers line (D1): what other people's machines sent this person through
@@ -93,6 +101,10 @@ PEERS_LINE = ("Messages from other people: {taken} taken, {held} held at the "
               "relay (reported through daimon transport, not proven). A human "
               "can read them: daimon request peer list. Answering through "
               "daimon is not available yet.")
+# Without the command, for a reader that cannot run it (#1502).
+PEERS_LINE_BARE = ("Messages from other people: {taken} taken, {held} held at "
+                   "the relay (reported through daimon transport, not "
+                   "proven). Answering through daimon is not available yet.")
 
 # The withheld trailer: what the briefing left out, counted, one line each.
 WITHHELD_RESOLVED = "resolved item(s) withheld"

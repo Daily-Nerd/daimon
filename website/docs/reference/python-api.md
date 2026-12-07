@@ -57,7 +57,7 @@ Each `Blocker(id, kind, state, tier)` has a `kind` of `request`, `loop` or `deci
 
 Reading is not free of bookkeeping here. A host API has no later seam, so the return is the delivery boundary: `render_briefing` marks the request and decision cards its text printed whole as seen by their senders (a `surfaced` row in this project's own ledger), and records the world-evidence rows it ran when `DAIMON_WORLDCHECK` is on. A card the byte budget collapsed to a count is not marked. `api.preview_briefing` takes the same arguments, returns the same text and `printed` cards and writes nothing, for a caller that reads a briefing without handing it to an agent. `api.briefing_text` is the text of `render_briefing`, so it marks cards too.
 
-`api.parse_briefing(text)` reads a briefing back (`api.BRIEFING_FORMAT` is its version, 7). Besides `header`, `standing_rulings`, `items`, `warnings` and `handoff`, it returns the request furniture, each field `None` when the text has no such section:
+`api.parse_briefing(text)` reads a briefing back (`api.BRIEFING_FORMAT` is its version, 8). Besides `header`, `standing_rulings`, `items`, `warnings` and `handoff`, it returns the request furniture, each field `None` when the text has no such section:
 
 | Field | What it holds |
 |---|---|

@@ -29,6 +29,8 @@ import fnmatch
 import re
 from typing import Callable, NamedTuple
 
+from .invite import invite
+
 # rewrite            — forget reaches it by rewriting the file (atomic replace)
 # append-tombstone   — append-only ledger; forget appends a tombstone and the
 #                      ONE ratified carve-out (store.scrub_event_fields)
@@ -987,13 +989,17 @@ def ledger_hint(name: str, state: str, detail: str = "",
     if state == "transient":
         return "retry"
     if str(detail).startswith("fold raised"):
-        return "check the ledger file" if on_status else "run: daimon status"
+        return ("check the ledger file" if on_status
+                else invite("daimon status", "run: {}")
+                or "check the ledger file")
     if state == "unreadable" and unscannable and unscannable != "undecodable":
         hint = f"check permissions ({unscannable})"
-        return hint if on_status else hint + "; run: daimon status"
+        return hint if on_status else hint + invite("daimon status",
+                                                    "; run: {}")
     if name == "trust.jsonl":
-        return "run: daimon trust repair"
-    return f"run: daimon ledger repair {name.removesuffix('.jsonl')}"
+        return invite("daimon trust repair", "run: {}") or "repair the trust ledger"
+    return (invite(f"daimon ledger repair {name.removesuffix('.jsonl')}",
+                   "run: {}") or "repair the ledger")
 
 
 def write_row(name: str) -> Surface:
