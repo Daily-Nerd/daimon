@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from functools import wraps
 from typing import Callable, Iterable, Iterator, ParamSpec, TypeVar
 
-from . import (config, configure, field_table, ledger, llm, marks, normalize,
+from . import (config, configure, fence, field_table, ledger, llm, marks, normalize,
                provenance, schema, scope, tool_context, transcript)
 
 # No handlers/basicConfig here — the library stays silent unless the caller
@@ -415,8 +415,8 @@ def _chunk_tail_contract(system: str | None = None) -> str:
     the only placement measured to work.
     """
     return (
-        "\n\n--- END OF TRANSCRIPT CHUNK ---\n\n"
-        "Now perform the extraction described in the SYSTEM section above. "
+        "\n\n"
+        "The data ended at its end line above. Now perform the extraction described in the SYSTEM section above. "
         "Do NOT continue the conversation. Do NOT reply as the assistant in "
         "that transcript. Your entire response must be the single JSON object "
         "for this chunk, starting with { and nothing before it.\n\n"
@@ -2395,13 +2395,14 @@ def purge_chunk_cache():
 def _merge_messages(session_id: str, group: list, attempt_note: str) -> list:
     """The exact request one merge call sends. Grouping measures this same
     object, so the size it splits on is the size that goes out (#1220)."""
+    data = fence.fence(
+        "PARTIAL CHECKPOINTS (JSON array, one per chunk, in chronological "
+        "order)", json.dumps(group, ensure_ascii=False),
+        what="checkpoints extracted from a session")
     return [
         {"role": "system", "content": _merge_sys()},
         {"role": "user", "content":
-            f"session_id: {session_id}\n\n"
-            f"PARTIAL CHECKPOINTS (JSON array, one per chunk, in chronological order):\n"
-            f"{json.dumps(group, ensure_ascii=False)}"
-            f"{attempt_note}"},
+            f"session_id: {session_id}\n\n{data.block()}{attempt_note}"},
     ]
 
 
@@ -2983,9 +2984,11 @@ def serialize_strict(session_id: str, messages, chat=None, deadline=None,
                          name, i + 1, len(chunks))
                 return cached
             if len(chunks) == 1:
-                body = f"TRANSCRIPT:\n{chunk_text}"
+                label = "TRANSCRIPT"
             else:
-                body = f"TRANSCRIPT (chunk {i + 1} of {len(chunks)}):\n{chunk_text}"
+                label = f"TRANSCRIPT (chunk {i + 1} of {len(chunks)})"
+            body = fence.fence(label, chunk_text,
+                               what="a captured session").block()
             t0 = time.monotonic()
             try:
                 partial = _call_and_parse(
@@ -3021,8 +3024,10 @@ def serialize_strict(session_id: str, messages, chat=None, deadline=None,
             log.info("single-pass serialize: %d lines", len(transcript_text.splitlines()))
             return _call_and_parse(
                 chat, _serialize_sys(),
-                f"session_id: {session_id}\n\nTRANSCRIPT:\n{transcript_text}"
-                f"{_chunk_tail_contract()}{note}",
+                f"session_id: {session_id}\n\n"
+                + fence.fence("TRANSCRIPT", transcript_text,
+                              what="a captured session").block()
+                + f"{_chunk_tail_contract()}{note}",
                 deadline, "transcript",
             )
         if partials is None:
@@ -3050,8 +3055,10 @@ def serialize_strict(session_id: str, messages, chat=None, deadline=None,
                     partial = _call_and_parse(
                         chat, _serialize_sys(),
                         f"session_id: {session_id}\n\n"
-                        f"TRANSCRIPT (chunk {i + 1} of {len(chunks)}):\n{chunk_text}"
-                        f"{_chunk_tail_contract()}",
+                        + fence.fence(
+                            f"TRANSCRIPT (chunk {i + 1} of {len(chunks)})",
+                            chunk_text, what="a captured session").block()
+                        + f"{_chunk_tail_contract()}",
                         deadline, f"chunk {i + 1} of {len(chunks)}",
                     )
                 except OutputParseError as exc:

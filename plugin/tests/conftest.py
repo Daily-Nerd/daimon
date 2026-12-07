@@ -303,6 +303,22 @@ def bare(messages):
             for m in messages]
 
 
+def fenced_parts(content):
+    """(data, text_after_the_end_line) of the one fence in a prompt body: the
+    exact lines between the begin and end markers (`daimon_briefing.fence`)."""
+    import re
+    begin = re.findall(r"^<<<DAIMON-DATA-BEGIN ([0-9a-f]{32}):", content,
+                       re.M)
+    assert len(begin) == 1, "expected exactly one fenced block"
+    end = f"<<<DAIMON-DATA-END {begin[0]}>>>"
+    lines = content.split("\n")
+    assert lines.count(end) == 1
+    first = next(i for i, ln in enumerate(lines)
+                 if ln.startswith(f"<<<DAIMON-DATA-BEGIN {begin[0]}"))
+    last = lines.index(end)
+    return "\n".join(lines[first + 1:last]), "\n".join(lines[last + 1:])
+
+
 def make_messages(n):
     """n alternating user/assistant messages with quotable content."""
     out = []

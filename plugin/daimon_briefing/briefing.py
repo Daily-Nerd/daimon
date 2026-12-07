@@ -26,7 +26,7 @@ from typing import Any, NamedTuple
 # don't apply here). checks_runtime is the #943 stdlib-only runtime module —
 # it imports nothing from this package, so it carries no cycle risk either
 # (#1093: the manifest-derived enforce lines read it directly).
-from . import (anchor, capture, checks_host, checks_runtime, clock, config, display, focus,
+from . import (anchor, capture, checks_host, checks_runtime, clock, config, display, fence, focus,
                hostgit, identity, ledger,
                llm, marks, pending, peer_reports, receipts, refutations, requests, schema,
                scoring, serializer, store)
@@ -3583,7 +3583,9 @@ def _render_llm(checkpoint) -> str | None:
             return llm.chat(
                 [
                     {"role": "system", "content": _RECONSTRUCT_SYS},
-                    {"role": "user", "content": "CHECKPOINT:\n" + json.dumps(checkpoint, indent=2)},
+                    {"role": "user", "content": fence.fence(
+                        "CHECKPOINT", json.dumps(checkpoint, indent=2),
+                        what="a saved session checkpoint").block()},
                 ],
                 # temperature comes from config (default 0.0 for determinism;
                 # DAIMON_LLM_TEMPERATURE overrides).
