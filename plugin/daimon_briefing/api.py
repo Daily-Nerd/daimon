@@ -101,8 +101,8 @@ note under `everywhere=True`.
 
 `api` is read-side with four named exceptions. `heal_all` (design D23) is a
 launcher: it starts daimon's own serialize repair and writes no cognitive
-content; nothing else here starts a process. `write_handoff` and `open_loop`
-are the two content writes, both always agent tier. `render_briefing` records delivery: it stamps `surfaced` on the
+content; nothing else here starts a process. `write_handoff`, `open_loop` and
+`block_loop` are the content writes, all always agent tier. `render_briefing` records delivery: it stamps `surfaced` on the
 request and verdict cards its text printed whole, and writes the world-evidence
 rows it ran (see Render below); `preview_briefing` is the read that writes
 nothing.
@@ -123,9 +123,32 @@ parent with open steps warns and never refuses. A loop already open answers
 `already_open=True` and writes nothing; a closed one raises `LoopClosed`
 (reopen it with `daimon reverify`); `LoopCapReached` means as many loops as
 `DAIMON_CARRY_MAX` wait for a checkpoint; `LoopNotRecorded` means daimon is
-disabled or the project unknown. An agent's open can add work and never
+disabled or the project unknown. An opened loop is owed work and never decays:
+the carry's floor, cap and look-alike collapse skip it until a closing row
+exists, so the bound is at the door (`LoopCapReached` is raised when the
+project already owes `DAIMON_CARRY_MAX` loops, checkpointed or not). An agent's open can add work and never
 closes or verifies anything. A loop is recallable only after the checkpoint
 that absorbs it.
+
+Blockers and state (`loops`, `block_loop`, #1501). `open_loop(..., blocked_by=[...])`
+or `block_loop(project, loop_id, [...])` says what a loop waits on: a request id
+(`q-...`) the project knows, a live loop id (`o-...`) or a decision id
+(`r-...`, `a-...`) waiting in its queue. The last statement wins and an empty
+list clears it. It is one non-lifecycle row, agent tier, and never closes
+anything; `LoopBlockerRefused` names a referent the door will not take (unknown,
+the loop itself, a cycle, more than 8). `loops(project)` is the read: a tuple of
+`LoopRow(loop_id, state, text, opened_at, closed_at, opened_tier, parent,
+blocked_by)`, oldest first, for the project's own bucket only (it takes no
+other bucket and no cross-project form). `state` is derived at read and never
+stored: `ready`, `blocked`, `claimed` (an agent said it is done and nobody
+verified), `done`, `dropped` (opened, not closed, and no longer in the latest
+checkpoint) or `cycle`. Each `Blocker(id, kind, state, tier)` has a closed
+`kind` (`request`, `loop`, `decision`) and `state`; a request releases its
+blocker at `done`, never at `accepted`, and a referent that no longer resolves
+reads `unresolvable` and blocks. `text` is None for a loop the reader may not
+see, and a forgotten loop is not listed. It raises `LoopsUnreadable` when the
+events ledger cannot be read, never an empty tuple for that. There is no MCP
+tool for it.
 
 Handoff (`write_handoff`). `write_handoff(project, text)` leaves the baton the
 next briefing leads with, for a project given as a path. It is ALWAYS agent
@@ -236,9 +259,12 @@ from .handoff import MAX_CHARS as HANDOFF_MAX_CHARS
 from .handoff import HandoffNotRecorded, HandoffTooLong, HandoffUnprintable
 from .handoff import write as write_handoff
 from .heal_host import heal_all, heal_plan
-from .loops import (LoopCapReached, LoopClosed, LoopNotRecorded,
-                    LoopParentRefused, LoopTextRefused)
+from .loops import (LoopBlockerRefused, LoopCapReached, LoopClosed,
+                    LoopNotRecorded, LoopParentRefused, LoopTextRefused)
+from .loops import block_write as block_loop
 from .loops import write as open_loop
+from .loops_read import Blocker, LoopRow, LoopsUnreadable
+from .loops_read import read as loops
 from .hostgit import declare as declare_project
 from .inspector import human_lines as why_lines
 from .inspector import inspect_item as why
@@ -277,7 +303,8 @@ __all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker"
            "HANDOFF_MAX_BYTES", "HandoffTooLong", "HandoffUnprintable",
            "HandoffNotRecorded", "write_handoff", "open_loop", "LoopTextRefused",
            "LoopClosed", "LoopCapReached", "LoopNotRecorded",
-           "LoopParentRefused", "Handoff", "PanelCard",
+           "LoopParentRefused", "LoopBlockerRefused", "block_loop", "loops",
+           "LoopRow", "Blocker", "LoopsUnreadable", "Handoff", "PanelCard",
            "Panel", "DecisionCount", "PeerCount", "Withheld",
            "Drift", "DriftItem",
            "Briefing",

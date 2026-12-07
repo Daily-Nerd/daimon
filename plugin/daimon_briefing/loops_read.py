@@ -1,0 +1,206 @@
+"""The read side of owed loops (#1501): what a host that keeps daimon as its
+ledger of work asks, `api.loops(project)`.
+
+Every state is DERIVED here from the rows and the checkpoint chain and never
+stored (scar 0201): the only stored facts are the opened row and the
+`blocked_by` link row, each written by whoever knew it. A loop is
+
+  done      a closing row stands for it
+  claimed   an agent said it is done and nobody verified (`resolving-candidate`)
+  dropped   opened, not closed, and no copy in the latest checkpoint: lost
+  cycle     its blockers lead back to it (a hand-edited ledger; the door
+            refuses to write one)
+  blocked   a blocker is not released, or does not resolve (fail closed)
+  ready     none of the above
+
+A blocker is released when a request is `done` (not `accepted`), a loop is
+closed, a decision has left the human queue. A read never writes and never
+widens past the project it was asked about.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from . import authority, pending, schema, store, view
+
+STATES = ("ready", "blocked", "claimed", "done", "dropped", "cycle")
+BLOCKER_KINDS = ("request", "loop", "decision")
+BLOCKER_STATES = ("open", "needs-info", "accepted", "rejected", "done",
+                  "claimed", "closed", "pending", "decided", "unresolvable")
+
+_REQUEST_STATES = frozenset({"open", "needs-info", "accepted", "rejected",
+                             "done"})
+
+
+class LoopsUnreadable(RuntimeError):
+    """The events ledger cannot be read, so no state can be derived. Never an
+    empty answer: an unreadable ledger is not a project with no loops."""
+
+
+@dataclass(frozen=True)
+class Blocker:
+    """One thing a loop waits on: its `id`, the `kind` of the referent, its
+    `state` (a closed word) and the `tier` of the link row that named it."""
+
+    id: str
+    kind: str
+    state: str
+    tier: str | None
+
+
+@dataclass(frozen=True)
+class LoopRow:
+    """One owed loop. `text` is None when the reader may not see it (never
+    the value of a withheld loop). `opened_at` and `closed_at` are the `ts` of
+    the opened row and of the standing closing (or claiming) row; `parent` is
+    the id the loop is a step of."""
+
+    loop_id: str
+    state: str
+    text: str | None
+    opened_at: str | None
+    closed_at: str | None
+    opened_tier: str | None
+    parent: str | None
+    blocked_by: tuple = ()
+
+
+def _item_field():
+    return next(f for f in schema.ITEM_FIELDS if f.key == "open_questions")
+
+
+def _opened(rows) -> dict:
+    """`{loop_id: earliest valid opened row}`."""
+    found: dict = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("kind") != store.OPENED_KIND:
+            continue
+        loop_id = row.get("loop_id")
+        if (not isinstance(loop_id, str) or not loop_id
+                or row.get("item_ref") != store.opened_ref(loop_id)
+                or not isinstance(row.get("item_text"), str)):
+            continue
+        if (loop_id not in found
+                or store.order_ns(row) < store.order_ns(found[loop_id])):
+            found[loop_id] = row
+    return found
+
+
+def _cycle_members(edges: dict) -> set:
+    """Every node that can reach itself along `edges`."""
+    out = set()
+    for start in edges:
+        seen, stack = set(), list(edges.get(start, ()))
+        while stack:
+            node = stack.pop()
+            if node == start:
+                out.add(start)
+                break
+            if node in seen:
+                continue
+            seen.add(node)
+            stack.extend(edges.get(node, ()))
+    return out
+
+
+def read(project) -> tuple:
+    """The `LoopRow`s of `project`, oldest opened first. Raises
+    `LoopsUnreadable` when the events ledger cannot be trusted."""
+    snap = view.snapshot(project)
+    health = snap.health.get("events.jsonl")
+    if health is not None and view.unproven(health):
+        raise LoopsUnreadable("the events ledger cannot be read")
+    path = store._events_path(store._resolved(project))
+    rows = store.jsonl_rows(path)
+    opened = _opened(rows)
+    if not opened:
+        return ()
+    resolutions = store.fold_resolutions(rows)
+    links = store.loop_blockers(rows)
+    body = view.with_pending(project, store.read_latest_body(
+        project_dir=project, route=store.Route.OWN, admit=store.Admit.ANY))
+    questions = ((body or {}).get("working_context") or {}).get(
+        "open_questions") or []
+    held = {i.get("id") for i in questions if isinstance(i, dict)}
+    field = _item_field()
+
+    def closing(loop_id):
+        evt = resolutions.get(loop_id)
+        if evt is None or store.is_tombstone_status(evt.get("status")):
+            return None
+        status = str(evt.get("status") or "").lower()
+        if status.startswith("resolving-candidate"):
+            return "claimed", evt
+        return ("done", evt) if store.is_resolved(evt) else None
+
+    edges = {k: tuple(i for i in ids if i.startswith("o-"))
+             for k, (ids, _src) in links.items()}
+    cyclic = _cycle_members(edges)
+    queue = None
+    requests_by_id = None
+
+    def referent(ref, tier):
+        nonlocal queue, requests_by_id
+        if ref.startswith("q-"):
+            if requests_by_id is None:
+                from . import requests
+                requests_by_id = requests.join(project).by_id
+            rec = requests_by_id.get(ref)
+            state = (rec or {}).get("state")
+            return Blocker(ref, "request",
+                           state if state in _REQUEST_STATES
+                           else "unresolvable", tier)
+        if ref.startswith("o-"):
+            hit = closing(ref)
+            if hit:
+                return Blocker(ref, "loop",
+                               "done" if hit[0] == "done" else "claimed", tier)
+            if store.is_resolved(resolutions.get(ref)):
+                return Blocker(ref, "loop", "closed", tier)
+            known = ref in opened or ref in held
+            return Blocker(ref, "loop", "open" if known else "unresolvable",
+                           tier)
+        if queue is None:
+            queue = {r.get("id") for r in pending.queue_typed(
+                project_dir=project, masked=False).rows}
+        return Blocker(ref, "decision",
+                       "pending" if ref in queue else "decided", tier)
+
+    def released(b: Blocker) -> bool:
+        return b.state in ("done", "closed", "decided")
+
+    out = []
+    for loop_id, row in sorted(opened.items(),
+                               key=lambda kv: store.order_ns(kv[1])):
+        if loop_id in snap.forgotten_ids:
+            continue
+        verdict = view.classify(field, {"text": row["item_text"],
+                                        "id": loop_id}, snap)
+        text = (row["item_text"] if isinstance(verdict, view.Visible)
+                else None)
+        if (isinstance(verdict, view.Withheld)
+                and verdict.reason == "forgotten"):
+            continue
+        ids, src = links.get(loop_id, ((), ""))
+        tier = authority.of_channel("events", src) if src else None
+        blockers = tuple(referent(ref, tier) for ref in ids)
+        hit = closing(loop_id)
+        if hit:
+            state, closed_at = hit[0], hit[1].get("ts")
+        else:
+            closed_at = None
+            if loop_id not in held:
+                state = "dropped"
+            elif loop_id in cyclic:
+                state = "cycle"
+            elif any(not released(b) for b in blockers):
+                state = "blocked"
+            else:
+                state = "ready"
+        out.append(LoopRow(
+            loop_id=loop_id, state=state, text=text,
+            opened_at=row.get("ts"), closed_at=closed_at,
+            opened_tier=authority.of_row("events", row),
+            parent=row.get("parent") or None, blocked_by=blockers))
+    return tuple(out)

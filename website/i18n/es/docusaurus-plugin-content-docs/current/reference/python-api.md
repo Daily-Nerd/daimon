@@ -32,6 +32,25 @@ Los campos de fila que lee un host son el id del registro, su estado, asunto, al
 
 Deliberadamente fuera de la promesa: el orden en que vuelven las filas, la redacción de diagnósticos y líneas de log, el texto del mensaje de un error lanzado (usá el tipo de excepción en su lugar), y todo lo que no esté nombrado en esta página. Que se pueda importar no es lo mismo que que esté documentado.
 
+## Loops adeudados
+
+`api.open_loop(project, text, parent=None, blocked_by=None, session=None)` abre un loop a mitad de sesión en el nivel agente y devuelve `Opened(loop_id, already_open)`. Un loop abierto así es trabajo adeudado: el arrastre nunca lo descarta por antigüedad, nunca lo cuenta contra `DAIMON_CARRY_MAX` y nunca lo funde con uno parecido, hasta que exista una fila de cierre. El límite está en la puerta: se lanza `LoopCapReached` cuando el proyecto ya debe `DAIMON_CARRY_MAX` loops.
+
+`api.block_loop(project, loop_id, blocked_by)` dice de qué espera un loop: un id de solicitud (`q-...`) que el proyecto conoce, un id de loop vivo (`o-...`) o un id de decisión que espera en su cola. Gana la última declaración, una lista vacía la borra, y `LoopBlockerRefused` nombra un id que la puerta no acepta (desconocido, el propio loop, un ciclo, más de ocho). Es una fila propia de nivel agente y no cierra nada.
+
+`api.loops(project)` es la lectura: una tupla de `LoopRow(loop_id, state, text, opened_at, closed_at, opened_tier, parent, blocked_by)`, la más antigua primero, solo del bucket propio de ese proyecto. `state` se deriva al leer y nunca se guarda:
+
+| state | significado |
+|---|---|
+| `ready` | abierto, nada lo bloquea |
+| `blocked` | un bloqueo no se liberó, o ya no se resuelve |
+| `claimed` | un agente dijo que está hecho y nadie lo verificó |
+| `done` | hay una fila de cierre vigente |
+| `dropped` | abierto, sin cerrar, y ya no está en el último checkpoint |
+| `cycle` | sus bloqueos vuelven a él (un ledger editado a mano) |
+
+Cada `Blocker(id, kind, state, tier)` tiene un `kind` de `request`, `loop` o `decision`. Una solicitud libera el loop cuando está `done`, no cuando está `accepted`. `text` es None para un loop que el lector no puede ver, y un loop olvidado no se lista. Se lanza `LoopsUnreadable` cuando el ledger de eventos no se puede leer, nunca una tupla vacía. No hay herramienta MCP para loops.
+
 ## Leer un briefing
 
 `api.render_briefing(project_dir, now=None, loops_pointer=False)` devuelve el texto que `daimon_brief` devuelve por MCP: el batón, una advertencia de formato de versión, las reglas vigentes, el conteo de decisiones, los cuatro paneles de pedidos, el cuerpo y el pie de lo retenido, con el mismo compositor que usa `daimon brief`. Devuelve un `RenderedBriefing(text, state, notes, ..., printed)` y nunca lanza; un fallo es el estado `unavailable`. Los paneles pertenecen al proyecto en el que corre el proceso (`DAIMON_PROJECT_DIR`, o el directorio de trabajo): la ruta de cualquier otro proyecto no muestra ninguno y no marca nada como visto, y la parte `(N elsewhere)` del conteo de decisiones solo aparece con `DAIMON_MODEL_CROSS_PROJECT`. El render es siempre el determinista, diga lo que diga `DAIMON_LLM_BRIEFING`.

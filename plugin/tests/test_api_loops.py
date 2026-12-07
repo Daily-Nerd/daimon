@@ -1,0 +1,226 @@
+"""`api.loops` (#1501): the owed loops of a project with a state derived at
+read, never stored; and the `blocked_by` link row that feeds it."""
+import pytest
+
+from daimon_briefing import api, capture, cli, clock, jsonl, loops, requests, store
+from daimon_briefing.surfaces import Writer
+
+PROJECT = "/p/api-loops"
+SENDER = "/p/api-loops-sender"
+TEXT = "wire the retry logic into the uploader module"
+OTHER = "rotate the signing keys before the audit window"
+
+
+def _write(natives=(), sid="S1", carry=True, created=None):
+    cp = {"session_id": sid,
+          "working_context": {
+              "active_topic": "t", "recent_decisions": [],
+              "open_questions": [{"text": t, "trust": "inferred"}
+                                 for t in natives]},
+          "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": []}}
+    if created:
+        cp["created"] = created
+    if carry:
+        cp = capture.carry_forward(cp, PROJECT)
+    assert store.write_checkpoint(sid, cp, project_dir=PROJECT, admit=True,
+                                  writer=Writer.ADMISSION)
+
+
+def _open(text=TEXT, **kw):
+    return api.open_loop(PROJECT, text, **kw)
+
+
+def _states():
+    return {r.loop_id: r.state for r in api.loops(PROJECT)}
+
+
+def _tty(monkeypatch):
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+
+
+def _events_path():
+    return store._events_path(store._resolved(PROJECT))
+
+
+def _owed_request():
+    store.write_checkpoint("S-s", {
+        "session_id": "S-s", "created": "2026-08-01T00:00:00Z",
+        "working_context": {"recent_decisions": [
+            {"text": "x", "trust": "inferred"}]}, "epistemic_snapshot": {}},
+        project_dir=SENDER, writer=Writer.HUMAN)
+    q = requests.open_request(
+        to=store.project_slug(PROJECT), ask="port the model", why="needed",
+        channel="cli-agent", project_dir=SENDER)
+    requests.accept(q, channel="cli-tty", project_dir=PROJECT)
+    return q
+
+
+def _hand_link(loop_id, blocked_by):
+    """A link row as a hand-edited ledger could hold it."""
+    store.write_event(store.loop_link_ref(loop_id), "set",
+                      kind=store.LOOP_LINK_KIND, project_dir=PROJECT,
+                      source="agent", writer=Writer.HUMAN,
+                      extra={"loop_id": loop_id, "blocked_by": blocked_by,
+                             "order": clock.now_ns()})
+
+
+def test_an_opened_loop_reads_ready_with_closed_fields(tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    opened = _open()
+    [row] = api.loops(PROJECT)
+    assert (row.loop_id, row.state, row.text) == (opened.loop_id, "ready", TEXT)
+    assert row.blocked_by == () and row.parent is None
+    assert row.opened_at and row.closed_at is None
+    assert row.opened_tier == "agent"
+
+
+def test_an_agent_resolve_is_claimed_and_a_human_one_is_done(
+        tmp_checkpoint_dir, monkeypatch):
+    _write(["seed"], sid="S0")
+    a, b = _open(), _open(OTHER)
+    assert cli.main(["resolve", a.loop_id, "--by", "agent", "--evidence",
+                     "it is done", "--project", PROJECT]) == 0
+    _tty(monkeypatch)
+    assert cli.main(["resolve", b.loop_id, "--project", PROJECT]) == 0
+    assert _states() == {a.loop_id: "claimed", b.loop_id: "done"}
+    done = [r for r in api.loops(PROJECT) if r.loop_id == b.loop_id][0]
+    assert done.closed_at
+
+
+def test_a_loop_lost_from_the_chain_reads_dropped_with_its_text(
+        tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    opened = _open()
+    # a checkpoint written without carry, as before this change did
+    import time
+    later = store.datetime.fromtimestamp(
+        time.time() + 86400, store.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _write(["something else"], sid="S1", carry=False, created=later)
+    [row] = [r for r in api.loops(PROJECT) if r.loop_id == opened.loop_id]
+    assert row.state == "dropped" and row.text == TEXT
+
+
+def test_a_blocker_request_releases_at_done_not_at_accepted(
+        tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    q = _owed_request()
+    opened = _open(blocked_by=[q])
+    [row] = api.loops(PROJECT)
+    assert row.state == "blocked"
+    assert [(b.id, b.kind, b.state) for b in row.blocked_by] == [
+        (q, "request", "accepted")]
+    requests.done(q, channel="cli-tty", evidence="shipped", project_dir=PROJECT)
+    [row] = api.loops(PROJECT)
+    assert row.loop_id == opened.loop_id and row.state == "ready"
+    assert row.blocked_by[0].state == "done"
+
+
+def test_a_loop_blocker_releases_when_that_loop_closes(
+        tmp_checkpoint_dir, monkeypatch):
+    _write(["seed"], sid="S0")
+    first = _open()
+    second = _open(OTHER, blocked_by=[first.loop_id])
+    assert _states() == {first.loop_id: "ready", second.loop_id: "blocked"}
+    _tty(monkeypatch)
+    assert cli.main(["resolve", first.loop_id, "--project", PROJECT]) == 0
+    assert _states() == {first.loop_id: "done", second.loop_id: "ready"}
+
+
+def test_a_blocker_added_later_is_one_link_row_and_can_be_cleared(
+        tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    first, second = _open(), _open(OTHER)
+    api.block_loop(PROJECT, second.loop_id, [first.loop_id])
+    assert _states()[second.loop_id] == "blocked"
+    api.block_loop(PROJECT, second.loop_id, [])
+    assert _states()[second.loop_id] == "ready"
+
+
+def test_an_unresolvable_referent_blocks_never_readies(tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    opened = _open()
+    _hand_link(opened.loop_id, ["q-0123456789ab"])
+    [row] = api.loops(PROJECT)
+    assert row.state == "blocked"
+    assert row.blocked_by[0].state == "unresolvable"
+
+
+def test_a_cycle_in_a_hand_edited_ledger_reads_cycle(tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    a, b = _open(), _open(OTHER)
+    _hand_link(a.loop_id, [b.loop_id])
+    _hand_link(b.loop_id, [a.loop_id])
+    assert _states() == {a.loop_id: "cycle", b.loop_id: "cycle"}
+
+
+@pytest.mark.parametrize("bad", ["", "nonsense", "q-0123456789ab",
+                                 "o-0123456789ab", "x-0123456789ab"])
+def test_the_door_refuses_an_unknown_or_malformed_blocker(
+        tmp_checkpoint_dir, bad):
+    _write(["seed"], sid="S0")
+    with pytest.raises(loops.LoopBlockerRefused):
+        _open(blocked_by=[bad])
+    assert api.loops(PROJECT) == ()
+
+
+def test_the_door_refuses_a_cycle_and_a_self_block(tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    a = _open()
+    b = _open(OTHER, blocked_by=[a.loop_id])
+    with pytest.raises(loops.LoopBlockerRefused):
+        api.block_loop(PROJECT, a.loop_id, [b.loop_id])
+    with pytest.raises(loops.LoopBlockerRefused):
+        api.block_loop(PROJECT, a.loop_id, [a.loop_id])
+    with pytest.raises(loops.LoopBlockerRefused):
+        api.block_loop(PROJECT, "o-ffffffffffff", [a.loop_id])
+
+
+def test_the_link_row_resolves_nothing_for_an_old_reader(tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    a, b = _open(), _open(OTHER)
+    api.block_loop(PROJECT, b.loop_id, [a.loop_id])
+    rows = jsonl.read(_events_path()).rows
+    link = [r for r in rows if r.get("kind") == store.LOOP_LINK_KIND]
+    assert len(link) == 1 and link[0]["source"] == "agent"
+    assert link[0]["item_ref"] == store.loop_link_ref(b.loop_id)
+    blind = store.fold_resolutions([{**r, "kind": None} for r in link])
+    assert set(blind) == {store.loop_link_ref(b.loop_id)}
+    assert store.fold_resolutions(rows) == {}
+
+
+def test_a_forgotten_loop_is_not_listed(tmp_checkpoint_dir, monkeypatch):
+    _write(["seed"], sid="S0")
+    opened = _open()
+    _open(OTHER)
+    _tty(monkeypatch)
+    assert cli.main(["forget", opened.loop_id, "--project", PROJECT]) == 0
+    assert opened.loop_id not in _states()
+
+
+def test_another_projects_loops_are_never_listed(tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    mine = _open()
+    other = "/p/api-loops-other"
+    api.open_loop(other, "an unrelated owed thing for someone else")
+    assert set(_states()) == {mine.loop_id}
+    assert [r.text for r in api.loops(other)] == [
+        "an unrelated owed thing for someone else"]
+
+
+def test_a_project_with_no_loops_reads_empty(tmp_checkpoint_dir):
+    assert api.loops(PROJECT) == ()
+
+
+def test_the_cli_takes_blocked_by_and_refuses_an_unknown_one(
+        tmp_checkpoint_dir, capsys):
+    _write(["seed"], sid="S0")
+    first = _open()
+    assert cli.main(["loops", "add", OTHER, "--by", "agent",
+                     "--blocked-by", first.loop_id, "--project", PROJECT]) == 0
+    capsys.readouterr()
+    assert sorted(r.state for r in api.loops(PROJECT)) == ["blocked", "ready"]
+    assert cli.main(["loops", "add", "a third thing to do later", "--by",
+                     "agent", "--blocked-by", "q-0123456789ab",
+                     "--project", PROJECT]) == 1
+    assert "not a request this project knows" in capsys.readouterr().err
+    assert len(api.loops(PROJECT)) == 2

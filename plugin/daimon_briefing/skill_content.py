@@ -262,6 +262,8 @@ Owed work you find mid-session and will not finish now: `daimon loops add
 and the next briefing show it before any serialize and the session-end
 checkpoint keeps it; close it with the `resolve <id> --by agent` form above.
 `--parent <q-id or o-id>` files it as a step of an owed request or a live loop.
+`--blocked-by <id>` (repeatable) says what it waits on: a request, a live loop
+or a decision. An opened loop never decays; it stays until someone closes it.
 
 Work also moves stores `resolve` cannot close, and an unclosed store rides
 into the next briefing as work. An item that advanced but did not close

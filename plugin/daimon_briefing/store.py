@@ -4206,6 +4206,40 @@ def pending_opens(rows, *, since_ns: int = 0, upto_ns: int | None = None,
     return items
 
 
+# The `blocked_by` link of an owed loop (#1501): one non-lifecycle row per
+# statement, on a namespaced ref (scar 0025: an older daimon folds kind-blind,
+# and a bare loop id would hide or revive that loop there). The fold above
+# never reads the kind. The row asserts only what the AGENT knows (what it is
+# waiting on); whether the loop is ready, blocked or done is derived at read
+# (scar 0201), never stored.
+LOOP_LINK_KIND = "loop-link"
+LOOP_LINK_REF_PREFIX = "loopblock:"
+
+
+def loop_link_ref(loop_id: str) -> str:
+    return LOOP_LINK_REF_PREFIX + loop_id
+
+
+def loop_blockers(rows) -> dict[str, tuple[tuple[str, ...], str]]:
+    """`{loop_id: (blocked_by, source)}` over the link rows: the latest row of
+    a loop by `order` wins and an empty list clears. A row whose ref does not
+    name its own loop, or whose list is not a list of strings, is skipped."""
+    found: dict[str, tuple[int, tuple[str, ...], str]] = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("kind") != LOOP_LINK_KIND:
+            continue
+        loop_id, ids = row.get("loop_id"), row.get("blocked_by")
+        if (not isinstance(loop_id, str) or not loop_id
+                or row.get("item_ref") != loop_link_ref(loop_id)
+                or not isinstance(ids, list)
+                or not all(isinstance(i, str) and i for i in ids)):
+            continue
+        order = order_ns(row)
+        if loop_id not in found or order >= found[loop_id][0]:
+            found[loop_id] = (order, tuple(ids), str(row.get("source") or ""))
+    return {k: (ids, src) for k, (_, ids, src) in found.items()}
+
+
 def opened_loop_ids(rows) -> frozenset:
     """The id of every loop an `opened` row names, closed or not: the set a
     carry exempts from its noise budget (`carry.merge(explicit=)`). A closing

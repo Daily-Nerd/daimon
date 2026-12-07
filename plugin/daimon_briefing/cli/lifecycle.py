@@ -1219,10 +1219,13 @@ def _cmd_loops_add(args) -> int:
     project = _cli._resolve_project(args.project)
     source = _observe.event_source(agent=getattr(args, "by", None) == "agent")
     try:
-        opened = loops.open_loop(project, args.text, parent=args.parent,
-                                 session=args.session, source=source)
+        opened = loops.open_loop(
+            project, args.text, parent=args.parent,
+            blocked_by=getattr(args, "blocked_by", None) or None,
+            session=args.session, source=source)
     except (loops.LoopTextRefused, loops.LoopParentRefused, loops.LoopClosed,
             loops.LoopCapReached, loops.LoopNotRecorded,
+            loops.LoopBlockerRefused,
             config.ProjectWriteRefused) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -1631,6 +1634,11 @@ def register(sub, fmt) -> None:
     p_loops_add.add_argument(
         "--parent", help="what this step belongs to: a request id (q-...) "
         "this project accepted and still owes, or a live loop id (o-...)")
+    p_loops_add.add_argument(
+        "--blocked-by", action="append", metavar="ID",
+        help="what this loop waits on: a request id (q-...) this project "
+        "knows, a live loop id (o-...) or a decision id (r-.../a-...); "
+        "repeat for several. A request releases it when it is done")
     p_loops_add.add_argument(
         "--session", help="the opening session's id (optional)")
     p_loops_add.add_argument(
