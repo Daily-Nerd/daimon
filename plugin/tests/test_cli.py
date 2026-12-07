@@ -3843,6 +3843,7 @@ def test_run_serialize_too_short_is_skipped(tmp_path, tmp_log_dir, fake_chat_fac
     assert rc == 0
     assert "skipped serialize for S-short" in out
     assert "transcript too short" in out
+    assert out.rstrip().endswith("[skip=too-short]")      # #1494
     log = (tmp_log_dir / "serialize.log").read_text()
     assert "skipped serialize for S-short" in log
     assert "error:" not in log            # NOT an error line
@@ -3865,7 +3866,8 @@ def test_run_serialize_skips_when_transcript_hash_matches_checkpoint(
     rc = cli._run_serialize(tp, "/p")
     assert rc == 0
     out = capsys.readouterr().out
-    assert f"skipped serialize for {sid}: transcript unchanged since checkpoint (hash match)" in out
+    assert (f"skipped serialize for {sid}: transcript unchanged since "
+            "checkpoint (hash match) [skip=unchanged]") in out
     log = (tmp_log_dir / "serialize.log").read_text()
     assert f"skipped serialize for {sid}: transcript unchanged since checkpoint (hash match)" in log
     assert "error:" not in log
@@ -12144,6 +12146,8 @@ def test_run_serialize_kill_switch_skip_line_lands_while_the_stamp_exists(
     events = _stamp_watch(monkeypatch, tmp_log_dir, "sample_transcript")
     assert cli._run_serialize(FIXTURES / "sample_transcript.md", "/p") == 0
     assert ("log", "skipped serialize for sample_transcript", True) in events
+    log = (tmp_log_dir / "serialize.log").read_text(encoding="utf-8")
+    assert log.rstrip().endswith("[skip=disabled]")      # #1494
     assert not (tmp_log_dir / "heartbeats" / "sample_transcript").exists()
 
 

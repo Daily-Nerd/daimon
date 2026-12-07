@@ -50,6 +50,10 @@ class SerializeRow(NamedTuple):
     # other row and every other failure. Trailing and defaulted, so positional
     # consumers keep working.
     cause: str | None = None
+    # #1494: why a `skipped` row was skipped, one of `ledger.SKIP_CODES`
+    # ("too-short", "unchanged", ...); None for every other row, and for a skip
+    # whose prose names none. `reason` stays "result".
+    skip: str | None = None
 
 
 class Serializes(NamedTuple):
@@ -124,9 +128,9 @@ def serialize_rows_core(text, now, *, slug=None, sessions=None, since=None,
         project = project_of(key, hb, entry)
         held = None
 
-        def make(state, reason, cause=None):
+        def make(state, reason, cause=None, skip=None):
             return SerializeRow(key, project, state, reason, hb_age,
-                                spawn_age, retried, cause)
+                                spawn_age, retried, cause, skip)
 
         if fresh:
             return make("repairing" if retried else "running", "heartbeat"), held
@@ -135,7 +139,7 @@ def serialize_rows_core(text, now, *, slug=None, sessions=None, since=None,
             if kind == "success":
                 return make("succeeded", "result"), held
             if kind == "skipped":
-                return make("skipped", "result"), held
+                return make("skipped", "result", skip=entry["skip"]), held
             if kind == "error":
                 got = classify(key, entry, hb_age)
                 cls = got["class"] if got else "unrecoverable"

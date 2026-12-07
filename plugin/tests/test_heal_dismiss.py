@@ -63,7 +63,8 @@ def test_the_log_gains_exactly_one_line_in_the_existing_skip_format(human):
     after = _log().splitlines()
     assert after[:-1] == before and len(after) == len(before) + 1
     assert ledger._LEDGER_SKIP_RE.match(after[-1])
-    assert after[-1] == ledger.skip_line("S-hung", ledger.DISMISS_REASON)
+    assert after[-1] == ledger.skip_line(
+        "S-hung", ledger.DISMISS_REASON, "dismissed")
     entry = ledger._session_ledger(_log(), time.time())["S-hung"]
     assert entry["result_kind"] == "skipped"
 

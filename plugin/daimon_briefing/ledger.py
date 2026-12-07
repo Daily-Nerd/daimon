@@ -154,13 +154,40 @@ def write_host_run_marker(host: str, session_id: str, project: str | None,
 # The reason of the final skip line a person writes with
 # `daimon heal --dismiss`: it ends an outstanding entry no fact can end.
 DISMISS_REASON = "dismissed by a person, heal will not retry it"
+# The reasons of the two skips a capture door decides before it reads anything
+# (#1494): one wording for the CLI door and the Hermes hook, one writer.
+UNCHANGED_REASON = "transcript unchanged since checkpoint (hash match)"
+DISABLED_REASON = "daimon disabled (DAIMON_DISABLE) \u2014 checkpoint not written"
 
 
-def skip_line(session_id: str, reason: str) -> str:
+# #1494: why a session was skipped, as a stable code a host can pin. The
+# writer appends `[skip=<code>]` after the prose; _SKIP_CODE_RE reads it.
+SKIP_CODES = ("too-short", "empty-transcript", "no-conversation",
+              "not-a-transcript", "unchanged", "dismissed", "disabled")
+
+# The prose each code has always been written with. A line from before the
+# token existed has only this, so the reader resolves its code from here.
+_SKIP_PROSE = (
+    ("transcript too short", "too-short"),
+    ("too short", "too-short"),
+    ("empty-transcript:", "empty-transcript"),
+    ("no-conversation:", "no-conversation"),
+    ("not-a-transcript:", "not-a-transcript"),
+    (UNCHANGED_REASON, "unchanged"),
+    (DISMISS_REASON, "dismissed"),
+    ("daimon disabled", "disabled"),
+)
+
+
+def skip_line(session_id: str, reason: str, code: str | None = None) -> str:
     """The final skip line: `skipped serialize for <id>: <reason>`. The fold
     reads it as the result `skipped` (`_LEDGER_SKIP_RE`): never outstanding,
-    never retried. The one place the line is formatted, for every writer."""
-    return f"skipped serialize for {session_id}: {reason}"
+    never retried. The one place the line is formatted, for every writer.
+
+    `code` (#1494) is one of `SKIP_CODES`; it follows the prose as
+    ` [skip=<code>]` so every reader of the prose sees what it always saw."""
+    line = f"skipped serialize for {session_id}: {reason}"
+    return f"{line} [skip={code}]" if code else line
 
 
 def write_host_skip_line(host: str, session_id: str) -> None:
@@ -248,6 +275,21 @@ _RESULT_ERR_RE = re.compile(r"^error: .*?(?: after (\d+)s)?$")
 # _CAUSE_RE reads it, so the grammar has one writer and one reader. Anything
 # after the prefix is the text every existing reader already sees.
 _CAUSE_RE = re.compile(r"^error: \[cause=([a-z-]+)\] ")
+# #1494: the skip twin of the cause prefix. skip_line writes it, this reads it.
+_SKIP_CODE_RE = re.compile(r" \[skip=([a-z-]+)\]$")
+
+
+def _skip_code(line: str) -> str | None:
+    """The code of a skip line: its token, else the code its prose has always
+    meant (a line written before #1494), else None for prose nobody named."""
+    m = _SKIP_CODE_RE.search(line)
+    if m:
+        return m.group(1)
+    prose = line.partition(": ")[2]
+    for needle, code in _SKIP_PROSE:
+        if needle in prose:
+            return code
+    return None
 
 
 def cause_prefix(cause) -> str:
@@ -457,7 +499,7 @@ def _session_ledger(text: str, now: float) -> dict:
             "spawned": False, "spawn_ts": None, "spawn_age": None,
             "project": None, "result_kind": None, "result_line": None,
             "transcript": None, "retried": False, "reason": None,
-            "cause": None,
+            "cause": None, "skip": None,
         })
 
     for line in text.splitlines():
@@ -474,6 +516,7 @@ def _session_ledger(text: str, now: float) -> dict:
             e["result_kind"] = None
             e["result_line"] = None
             e["cause"] = None
+            e["skip"] = None
             try:
                 ts = datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%SZ")
                 e["spawn_ts"] = ts.replace(tzinfo=timezone.utc).timestamp()
@@ -491,6 +534,7 @@ def _session_ledger(text: str, now: float) -> dict:
             e["result_line"] = line
             e["transcript"] = None
             e["cause"] = None
+            e["skip"] = None
             continue
         m = _LEDGER_SKIP_RE.match(line)
         if m:
@@ -498,6 +542,7 @@ def _session_ledger(text: str, now: float) -> dict:
             e["result_kind"] = "skipped"
             e["result_line"] = line
             e["cause"] = None
+            e["skip"] = _skip_code(line)
             continue
         if _RESULT_ERR_RE.match(line):
             tm = _HEAL_TRANSCRIPT_RE.search(line)
@@ -511,6 +556,7 @@ def _session_ledger(text: str, now: float) -> dict:
             e["transcript"] = tm.group(1)
             cm = _CAUSE_RE.match(line)
             e["cause"] = cm.group(1) if cm else None
+            e["skip"] = None
     return sessions
 
 

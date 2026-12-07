@@ -59,6 +59,14 @@ child stamps only after its preflight. State and reason codes are the contract;
 the notes are prose. A successful Hermes capture writes no log line, so pass
 `since` to read it as `succeeded`.
 
+A `skipped` row says why in `SerializeRow.skip` (#1494), a code from
+`ledger.SKIP_CODES`: `too-short` (fewer than `DAIMON_MIN_MESSAGES` text turns
+plus tool results), `empty-transcript`, `no-conversation`, `not-a-transcript`,
+`unchanged` (the transcript is byte-identical to the checkpoint's), `dismissed`
+(a person ran `heal --dismiss`) and `disabled` (`DAIMON_DISABLE`). It is None
+on every other row, and on a skip whose log line names none. `reason` stays
+`result`.
+
 Heal (`heal_plan`, `heal_all`, #1179). `heal_plan` is a pure read: the sessions
 a heal would repair and the ones it cannot, each skip with a stable `reason`
 (`retry-exhausted`, `unrecoverable`, `hung`, `admission-refused`, `repairing`,

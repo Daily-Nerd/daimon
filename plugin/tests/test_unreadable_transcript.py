@@ -208,6 +208,7 @@ def test_hook_door_skips_a_session_store_that_answered_empty(
     logged = _log(tmp_path)
     assert "skipped serialize for S-store" in logged
     assert "empty-transcript" in logged and "error:" not in logged
+    assert "[skip=empty-transcript]" in logged        # #1494
 
 
 def test_plain_text_and_markdown_blob_are_fully_admitted(tmp_path):
@@ -350,7 +351,7 @@ def test_hook_door_still_records_a_genuine_short_session_once(
                          interrupted=False, model="m", platform="cli")
     logged = _log(tmp_path)
     assert logged.count("skipped serialize for S-short") == 1
-    assert "transcript too short (3 < 10 messages)" in logged
+    assert "transcript too short (3 turns + 0 tool results = 3 < 10)" in logged
 
 
 def test_hook_door_without_any_source_is_a_failure_not_silence(
@@ -482,6 +483,7 @@ def test_cli_door_skips_a_file_of_bookkeeping_rows_only(
     assert rc == 0
     assert "skipped serialize" in out and "no-conversation" in out
     assert "session-owner=2" in out
+    assert "[skip=no-conversation]" in out            # #1494
     assert "error:" not in out + _log(tmp_path)
     assert "too short" not in out
 
@@ -498,6 +500,7 @@ def test_hook_door_skips_a_file_of_bookkeeping_rows_only(tmp_path, monkeypatch):
     logged = _log(tmp_path)
     assert "skipped serialize for S-owner" in logged
     assert "no-conversation" in logged
+    assert "[skip=no-conversation]" in logged         # #1494
     assert "error:" not in logged and "too short" not in logged
 
 
