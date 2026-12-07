@@ -1,7 +1,8 @@
 """#1502 part B: look-alike VERIFY BEFORE TRUSTING items collapse to one."""
 import datetime as dt
 
-from daimon_briefing import briefing, capture, carry
+from daimon_briefing import api, briefing, capture, carry, store
+from daimon_briefing.surfaces import Writer
 
 NOW = 1_760_000_000.0
 
@@ -89,15 +90,60 @@ def test_inputs_are_not_mutated():
     assert items == snapshot
 
 
-def test_write_time_step_collapses_the_checkpoint():
-    cp = _cp([_ext(A), _ext(A2), _ext(B), _loop(A, id="o-111111")])
-    out = capture.collapse_external_twins(cp)
-    qs = out["working_context"]["open_questions"]
-    assert len([q for q in qs if q.get("external_state")]) == 2
-    assert [q for q in qs if q.get("id") == "o-111111"]
-
-
 def test_briefing_build_collapses_already_written_twins():
     cp = _cp([_ext(A), _ext(A2), _ext(A3), _ext(B)])
     built = briefing.build(cp, NOW)
     assert len(built["external"]) == 2
+
+
+def test_capture_never_collapses_so_every_id_stays_in_the_store():
+    assert not hasattr(capture, "collapse_external_twins")
+
+
+PROJECT = "/p/twins-project"
+
+
+def _stored(tmp_checkpoint_dir, monkeypatch):
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
+    cp = _cp([_ext(A, days=3), _ext(A2, days=2), _ext(A3, days=1), _ext(B)])
+    store.write_checkpoint("S", cp, project_dir=PROJECT, writer=Writer.HUMAN)
+    body = store.read_latest_body(project_dir=PROJECT, route=store.Route.OWN,
+                                  admit=store.Admit.ANY)
+    return body["working_context"]["open_questions"]
+
+
+def test_every_twin_keeps_its_id_in_the_store(tmp_checkpoint_dir, monkeypatch):
+    qs = _stored(tmp_checkpoint_dir, monkeypatch)
+    assert len([q for q in qs if q.get("external_state")]) == 4
+    assert all(q.get("id") for q in qs)
+
+
+def test_the_brief_shows_the_twins_once(tmp_checkpoint_dir, monkeypatch):
+    _stored(tmp_checkpoint_dir, monkeypatch)
+    text = api.render_briefing(PROJECT).text
+    assert sum(1 for t in (A, A2, A3) if t in text) == 1
+    assert B in text
+
+
+def test_a_resolution_against_a_hidden_twin_closes_the_group(
+        tmp_checkpoint_dir, monkeypatch):
+    qs = _stored(tmp_checkpoint_dir, monkeypatch)
+    shown = api.render_briefing(PROJECT).text
+    hidden = next(q for q in qs if q["text"] in (A, A2, A3)
+                  and q["text"] not in shown)
+    store.append_event(hidden["id"], "resolved", project_dir=PROJECT,
+                       source="cli", writer=Writer.HUMAN)
+    text = api.render_briefing(PROJECT).text
+    assert not any(t in text for t in (A, A2, A3))
+    assert B in text
+
+
+def test_any_resolved_twin_closes_the_group_even_if_it_was_the_shown_one(
+        tmp_checkpoint_dir, monkeypatch):
+    qs = _stored(tmp_checkpoint_dir, monkeypatch)
+    shown = api.render_briefing(PROJECT).text
+    first = next(q for q in qs if q["text"] in shown and q["text"] in (A, A2, A3))
+    store.append_event(first["id"], "resolved", project_dir=PROJECT,
+                       source="cli", writer=Writer.HUMAN)
+    text = api.render_briefing(PROJECT).text
+    assert not any(t in text for t in (A, A2, A3))

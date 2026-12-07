@@ -391,8 +391,9 @@ def build(checkpoint, now=None) -> dict | None:
     wc = checkpoint.get("working_context") or {}
     es = checkpoint.get("epistemic_snapshot") or {}
 
-    # #1502: checkpoints written before the write-time collapse can still hold
-    # look-alike verify items; the same rule runs here, never on loops.
+    # #1502: look-alike verify items are shown once. Display only: the store
+    # keeps every item and id, and `view` closes the group when any member is
+    # resolved. Never applied to loops.
     open_qs = carry.collapse_twins(
         _by_weight([i for i in (wc.get("open_questions") or []) if _nonempty(i)],
                    "open_question", now))

@@ -1241,12 +1241,22 @@ def _filter(raw: dict, snap: Snapshot, live_only: bool):
         if not isinstance(value, list):
             continue
         kept = []
+        # #1502: look-alike verify items are one loop shown once, so a
+        # resolution recorded against ANY of them closes the whole group.
+        closed_twin: set = set()
+        if live_only and (fld.section, fld.key) == (
+                "working_context", "open_questions"):
+            for group in carry.twin_groups(value):
+                members = [value[i] for i in group]
+                if any(not live(m, snap) for m in members):
+                    closed_twin.update(id(m) for m in members)
         for item in value:
             verdict = classify(fld, item, snap)
             if isinstance(verdict, Withheld):
                 withheld.append(dataclasses.replace(
                     verdict, receipt=_projection(item)))
-            elif live_only and not live(item, snap):
+            elif live_only and (not live(item, snap)
+                                or id(item) in closed_twin):
                 suppressed += 1
             else:
                 kept.append(item)
