@@ -8257,6 +8257,7 @@ def test_preflight_passes_for_command_backend_without_key(monkeypatch, tmp_path)
 
 def test_preflight_passes_for_claude_cli_backend_without_key(monkeypatch):
     _clear_llm_env_52(monkeypatch)
+    _every_program_on_path(monkeypatch)  # the binary is declared, not the host's
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "claude-cli")
     assert cli._preflight_error(Path("/t/x.md")) is None
 
@@ -8265,6 +8266,7 @@ def test_preflight_passes_for_auto_when_command_resolves(monkeypatch):
     # The advertised zero-config path: auto backend, claude on PATH, no key.
     from daimon_briefing import llm
     _clear_llm_env_52(monkeypatch)
+    _every_program_on_path(monkeypatch)  # the binary is declared, not the host's
     monkeypatch.setattr(llm, "_resolve_command", lambda: ("claude -p", "text"))
     assert cli._preflight_error(Path("/t/x.md")) is None
 
@@ -11140,6 +11142,7 @@ def test_team_status_routing_names_local_degrade(monkeypatch, capsys,
 def test_preflight_passes_litellm_no_key_when_rescue_resolves(monkeypatch):
     from daimon_briefing import llm
     _clear_llm_env_52(monkeypatch)
+    _every_program_on_path(monkeypatch)  # the binary is declared, not the host's
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
     monkeypatch.setattr(llm, "_resolve_command",
@@ -11150,6 +11153,7 @@ def test_preflight_passes_litellm_no_key_when_rescue_resolves(monkeypatch):
 def test_preflight_passes_litellm_no_model_when_rescue_resolves(monkeypatch):
     from daimon_briefing import llm
     _clear_llm_env_52(monkeypatch)
+    _every_program_on_path(monkeypatch)  # the binary is declared, not the host's
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_API_KEY", "sk-x")  # key but no model
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
