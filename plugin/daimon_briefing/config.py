@@ -1,7 +1,9 @@
 """Env-driven configuration. DAIMON_* takes precedence; LLM vars fall back to LITELLM_*.
 
-Each variable resolves process env first, then `~/.daimon/env` (override the
-file location with DAIMON_ENV_FILE). The file exists because hooks run in
+Each variable resolves process env first, then `<daimon home>/env` (default
+`~/.daimon/env`; DAIMON_HOME moves the home, DAIMON_ENV_FILE the file alone).
+Every directory default below is `<daimon home>/<store>`, resolved by
+`daimon_home`; a per-store variable overrides its own store only. The file exists because hooks run in
 whatever environment the host process happened to inherit — a GUI-launched
 Claude Code has no shell profile, so shell exports are not a reliable channel.
 File format: KEY=VALUE lines; `export ` prefix, surrounding quotes, blank
@@ -20,14 +22,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import overload
 
-from . import hostgit, jsonl, scope
+from . import daimon_home, hostgit, jsonl, scope
 
 log = logging.getLogger(__name__)
 
 
 def _env_file_path() -> Path:
     raw = os.environ.get("DAIMON_ENV_FILE")
-    return Path(raw).expanduser() if raw else Path.home() / ".daimon" / "env"
+    return Path(raw).expanduser() if raw else daimon_home.sub("env")
 
 
 def _file_values() -> dict:
@@ -175,7 +177,7 @@ def checkpoint_dir() -> Path:
     raw = _get("DAIMON_CHECKPOINT_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "checkpoints"
+    return daimon_home.sub("checkpoints")
 
 
 def checkpoint_history() -> int:
@@ -340,14 +342,22 @@ def team_apply_forget() -> bool:
     return _flag("DAIMON_TEAM_APPLY_FORGET")
 
 
+def hooks_dir() -> Path:
+    """Where `daimon hooks install` copies the shared hook scripts for the hosts
+    that do not register their own (everything but Codex and Kimi). Program
+    text, not state, but it sits under the daimon home so two instances do not
+    overwrite each other's copies. No variable of its own."""
+    return daimon_home.sub("hooks")
+
+
 def team_dir() -> Path:
     """Root of the shared team-memory mirror. Sibling of the checkpoint dir under
-    ~/.daimon by default; DAIMON_TEAM_DIR overrides (tests point it under tmp so no
-    test can touch the developer's real ~/.daimon/team)."""
+    the daimon home by default; DAIMON_TEAM_DIR overrides (tests point it under
+    tmp so no test can touch the developer's real team mirror)."""
     raw = _get("DAIMON_TEAM_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "team"
+    return daimon_home.sub("team")
 
 
 def windsurf_state_dir() -> Path:
@@ -356,12 +366,12 @@ def windsurf_state_dir() -> Path:
     this is daimon-authored plaintext and inside the deletion contract —
     unlike Codex rollouts or Claude Code JSONL, which daimon reads by path
     and never copies. DAIMON_WINDSURF_DIR overrides (tests point it under
-    tmp; the hook hardcodes ~/.daimon/windsurf because it must run with no
-    package import at all)."""
+    tmp). The hook resolves the same directory through the shared
+    `daimon_home` module, since it must run with no package import."""
     raw = _get("DAIMON_WINDSURF_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "windsurf"
+    return daimon_home.sub("windsurf")
 
 
 def windsurf_state_days() -> int:
@@ -404,7 +414,7 @@ def explicit_recall_db() -> bool:
 def recall_db() -> Path:
     """Location of the derived recall index (#112). NEVER source of truth —
     safe to delete at any time; recall rebuilds it by scanning the store's
-    checkpoint and team dirs. Lives under the user's own ~/.daimon, not inside
+    checkpoint and team dirs. Lives under the daimon home, not inside
     the checkpoint dir: the flat store's GC / pointer scans own that
     namespace, and a foreign file there is one landmine nobody needs.
 
@@ -422,13 +432,12 @@ def recall_db() -> Path:
     raw = _get("DAIMON_RECALL_DB")
     if raw:
         return Path(raw).expanduser()
-    home = Path.home()
+    root = daimon_home.root()
     ckpt, team = recall_store()
-    key = (ckpt, team, str(home))
+    key = (ckpt, team, str(root))
     hit = _RECALL_DB_MEMO.get(key)
     if hit is not None:
         return hit
-    root = home / ".daimon"
     if (ckpt == str((root / "checkpoints").resolve(strict=False))
             and team == str((root / "team").resolve(strict=False))):
         path = root / "recall.db"
@@ -501,7 +510,7 @@ def recall_seen_dir() -> Path:
     raw = _get("DAIMON_RECALL_SEEN_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "recall_seen"
+    return daimon_home.sub("recall_seen")
 
 
 def team_project() -> str | None:
@@ -729,7 +738,7 @@ def keys_dir() -> Path:
     raw = _get("DAIMON_KEYS_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "keys"
+    return daimon_home.sub("keys")
 
 
 def checks_dir() -> Path:
@@ -743,7 +752,7 @@ def checks_dir() -> Path:
     raw = _get("DAIMON_CHECKS_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "checks"
+    return daimon_home.sub("checks")
 
 
 def check_timeout() -> float:
@@ -790,7 +799,7 @@ def log_dir() -> Path:
     raw = _get("DAIMON_LOG_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "logs"
+    return daimon_home.sub("logs")
 
 
 def recall_delivery_log() -> Path:

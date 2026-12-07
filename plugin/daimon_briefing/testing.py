@@ -43,7 +43,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import NamedTuple
 
-from . import config, refutations, schema, store, teamproject
+from . import config, daimon_home, refutations, schema, store, teamproject
 from .clock import Clock, StepClock, use as deterministic
 from .surfaces import Writer
 
@@ -93,7 +93,9 @@ def _refuse_root(root: Path) -> None:
         if (here / ".git").exists():
             raise ValueError(f"sandbox root {root} is inside a git work tree "
                              f"({here})")
-    configured = (config.checkpoint_dir(), config.log_dir(), config.team_dir(),
+    # The real daimon home, wherever DAIMON_HOME puts it: a sandbox inside it
+    # would be a throwaway store nested in the real one.
+    configured = (daimon_home.root(), config.checkpoint_dir(), config.log_dir(), config.team_dir(),
                   config.recall_db(), config.recall_seen_dir(),
                   config.windsurf_state_dir(), config.keys_dir(),
                   config.checks_dir(), config.claude_projects_dir())

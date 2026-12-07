@@ -142,7 +142,7 @@ def test_provenance_default_matches_the_writer_default(tmp_path, monkeypatch):
     monkeypatch.delenv("DAIMON_WINDSURF_DIR", raising=False)
     monkeypatch.setattr(hook.Path, "home", lambda: tmp_path)
     expected = tmp_path / ".daimon" / "windsurf" / "transcripts"
-    assert provenance._daimon_windsurf_transcripts(tmp_path) == expected
+    assert provenance._daimon_windsurf_transcripts() == expected
     assert hook.transcript_dir() == expected, "reader and writer disagree"
     expected.mkdir(parents=True)
     (expected / "traj-7.md").write_text("**user**: hi\n", encoding="utf-8")
