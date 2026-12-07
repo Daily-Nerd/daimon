@@ -149,7 +149,7 @@ def test_mcp_outputs_invite_no_command_for_a_reader_with_none(
 
 # ---- one door: no model-facing literal carries a command around it ---------
 
-_DOOR_MODULES = ("briefing.py", "display.py", "surfaces.py", "peer_reports.py",
+_DOOR_MODULES = ("briefing.py", "display.py", "peer_reports.py",
                  "cli/status.py")
 # Tables of commands that are PASSED to the door by their reader, and the
 # registered public wordings whose bare twin sits beside them in marks.
@@ -216,3 +216,26 @@ def test_the_parser_reads_every_bare_wording():
     assert (parsed.peers.taken, parsed.peers.held) == (4, 1)
     assert parsed.owed.cut == 2 and len(parsed.owed.cards) == 1
     assert parsed.owed.cards[0].detail == ()
+
+
+def test_the_cli_brief_a_session_start_hook_runs_honors_the_declaration(
+        tmp_checkpoint_dir, monkeypatch, capsys, declared):
+    """Every host's SessionStart hook runs `daimon brief`, the MCP tool and the
+    host API call the same composer: one declaration covers all of them."""
+    seed.seed()
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", seed.PROJECT)
+    declared("none")
+    assert cli.main(["brief"]) == 0
+    out = capsys.readouterr().out
+    assert "decision" in out
+    assert not [ln for ln in out.splitlines() if INVITES.search(ln)]
+
+
+def test_the_ledger_cure_names_no_command_the_reader_cannot_run(declared):
+    from daimon_briefing import display
+    declared("none")
+    for name in ("events.jsonl", "trust.jsonl"):
+        assert not INVITES.search(display.ledger_hint(name, "degraded"))
+    declared("ledger")
+    assert "daimon ledger repair events" in display.ledger_hint(
+        "events.jsonl", "degraded")

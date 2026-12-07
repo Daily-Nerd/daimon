@@ -72,6 +72,7 @@ LAYER: dict[str, str] = {
     "daimon_briefing/briefing.py": "read",  # builds and renders the briefing
     "daimon_briefing/display.py": "read",  # bounded display helpers for foreign text
     "daimon_briefing/fence.py": "read",  # the one wrapper that marks session text as data inside a model prompt; stdlib only, reads no store
+    "daimon_briefing/invite.py": "read",  # the one door for CLI invitations in model-facing text (#1502); asks config what the reader can run
     "daimon_briefing/marks.py": "read",  # the briefing text marks the renderers and api.parse_briefing share; stdlib only
     "daimon_briefing/daimon_home.py": "read",  # where daimon's home is, resolved per call from DAIMON_HOME; stdlib only, mirrored into the hooks (#1495), reads no store
     "daimon_briefing/ids.py": "read",  # the event id shape, a constant; stdlib only, no reads

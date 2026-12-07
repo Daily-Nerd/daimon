@@ -12,10 +12,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import marks, unsafe_text
-from .invite import invite
-from .surfaces import ledger_hint  # noqa: F401 — the cure rule lives in the registry
+from .invite import allows, invite
+from .surfaces import ledger_hint as _ledger_hint
 
 _SPACE_RE = re.compile(r"\s+")
+
+
+def ledger_hint(name: str, state: str, detail: str = "",
+                unscannable: str = "", *, on_status: bool = False) -> str:
+    """The cure rule of the registry (`surfaces.ledger_hint`), with the
+    commands this reader cannot run left out (#1502)."""
+    return _ledger_hint(name, state, detail, unscannable,
+                        on_status=on_status, can_run=allows)
 
 # #1399: the characters that never display (what a terminal acts on, what
 # reorders or hides text) live in `unsafe_text`, the one list. `printable` and
