@@ -47,6 +47,7 @@ def test_serializing_a_tool_log_is_a_final_skip_not_a_failure(
     assert cli._run_serialize(odd, PROJECT) == 0
     logged = _log(tmp_path)
     assert "skipped serialize for memory-index-reads: not-a-transcript" in logged
+    assert "[skip=not-a-transcript]" in logged        # #1494
     assert "error:" not in logged and "too short" not in logged
 
 

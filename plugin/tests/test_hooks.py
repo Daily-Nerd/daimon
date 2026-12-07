@@ -172,17 +172,18 @@ def test_on_session_end_too_short_noop(tmp_checkpoint_dir, fake_chat_factory, mo
     assert store.read_checkpoint("S-end") is None
 
 
-def test_on_session_end_gate_counts_non_tool_rows_like_the_cli_door(
+def test_on_session_end_gate_counts_turns_and_tool_results_like_the_cli_door(
         _isolate_daimon_home, tmp_checkpoint_dir, fake_chat_factory, monkeypatch):
-    # #750: 12 raw rows but only 5 conversation rows — the raw len() gate let
-    # this through, only for serialize_strict's #359 count to refuse it later.
-    # The hook door has no gate of its own (#1292): capture.run's single gate
-    # refuses it, before the model is called, and the hook records the skip.
+    # #750, #1494: the gate counts what the extractor reads, turns plus tool
+    # results, whichever door runs it. 5 turns + 2 tool results is 7, below the
+    # default 10, so capture.run's single gate refuses it before the model is
+    # called and the hook records the skip with the breakdown.
     from daimon_briefing import store, transcript
 
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "10")
     msgs = make_messages(5) + [
         {"role": "tool", "content": "ok", "id": f"t-{i}", "tool_result": True}
-        for i in range(7)
+        for i in range(2)
     ]
     chat = fake_chat_factory(_valid_json("S-end"))
     monkeypatch.setattr(transcript, "from_session", lambda sid: msgs)
@@ -194,7 +195,8 @@ def test_on_session_end_gate_counts_non_tool_rows_like_the_cli_door(
     assert store.read_checkpoint("S-end") is None
     log = _isolate_daimon_home / "logs" / "serialize.log"
     text = log.read_text(encoding="utf-8")
-    assert "skipped serialize for S-end: transcript too short (5 < 10 messages)" in text
+    assert ("skipped serialize for S-end: transcript too short "
+            "(5 turns + 2 tool results = 7 < 10)") in text
     assert "error:" not in text  # a skip, never a lying failure
 
 
@@ -253,7 +255,7 @@ def test_on_session_end_too_short_skip_lands_in_the_ledger(
     )
     log = _isolate_daimon_home / "logs" / "serialize.log"
     text = log.read_text(encoding="utf-8")
-    assert "skipped serialize for S-end: transcript too short (3 < 10 messages)" in text
+    assert "skipped serialize for S-end: transcript too short (3 turns + 0 tool results = 3 < 10)" in text
 
 
 def test_on_session_end_never_raises_when_serializer_explodes(tmp_checkpoint_dir, monkeypatch):
@@ -433,11 +435,11 @@ def test_on_session_end_proceeds_when_no_existing_checkpoint(
     assert len(chat.calls) == 1
 
 
-def test_on_session_end_skip_leaves_no_ledger_entry(
+def test_on_session_end_hash_match_skip_is_ledgered_with_its_code(
     tmp_checkpoint_dir, fake_chat_factory, monkeypatch, tmp_path
 ):
-    # Mirrors the too-short skip: a hash-match skip is a benign no-op, never
-    # written to serialize.log (only in-process FAILURES are ledgered — #142).
+    # #1494: the Hermes-only hash-match skip goes through the one skip writer,
+    # so `serializes` reports it as skipped/unchanged instead of not-found.
     from daimon_briefing import config, store, transcript as transcript_mod
 
     tpath = tmp_path / "S-end.jsonl"
@@ -453,7 +455,43 @@ def test_on_session_end_skip_leaves_no_ledger_entry(
         session_id="S-end", completed=True, interrupted=False, model="m", platform="cli",
         transcript_path=str(tpath),
     )
-    assert not (config.log_dir() / "serialize.log").exists()
+    assert chat.calls == []
+    text = (config.log_dir() / "serialize.log").read_text(encoding="utf-8")
+    assert ("skipped serialize for S-end: transcript unchanged since "
+            "checkpoint (hash match) [skip=unchanged]") in text
+    assert "error:" not in text
+
+
+def test_on_session_end_disabled_skip_is_ledgered_with_its_code(
+    tmp_checkpoint_dir, fake_chat_factory, monkeypatch
+):
+    from daimon_briefing import config, transcript
+
+    monkeypatch.setenv("DAIMON_DISABLE", "1")
+    monkeypatch.setattr(transcript, "from_session", lambda sid: make_messages(20))
+    monkeypatch.setattr(hooks, "_chat", fake_chat_factory(_valid_json("S-end")))
+    hooks.on_session_end(
+        session_id="S-end", completed=True, interrupted=False, model="m", platform="cli"
+    )
+    text = (config.log_dir() / "serialize.log").read_text(encoding="utf-8")
+    assert "skipped serialize for S-end: daimon disabled" in text
+    assert text.rstrip().endswith("[skip=disabled]")
+
+
+def test_on_session_end_too_short_skip_carries_its_code(
+        _isolate_daimon_home, tmp_checkpoint_dir, fake_chat_factory, monkeypatch):
+    from daimon_briefing import transcript
+
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "10")
+    monkeypatch.setattr(transcript, "from_session", lambda sid: make_messages(3))
+    monkeypatch.setattr(hooks, "_chat", fake_chat_factory(_valid_json("S-end")))
+    hooks.on_session_end(
+        session_id="S-end", completed=True, interrupted=False, model="m", platform="cli"
+    )
+    text = (_isolate_daimon_home / "logs" / "serialize.log").read_text(
+        encoding="utf-8")
+    assert text.rstrip().endswith(
+        "(3 turns + 0 tool results = 3 < 10) [skip=too-short]")
 
 
 def test_on_session_end_guard_never_raises_when_transcript_unchanged_raises(

@@ -96,6 +96,10 @@ def on_session_end(session_id, completed=None, interrupted=None, model=None, pla
     lease = contextlib.ExitStack()
     try:
         if config.is_disabled():
+            # #1494: recorded like the CLI door's own kill-switch skip, so
+            # `serializes` answers `skipped/disabled` and not `not-found`.
+            ledger._append_serialize_log(ledger.skip_line(
+                session_id, ledger.DISABLED_REASON, "disabled"))
             return
         lease.enter_context(ledger.heartbeat_lease(session_id, _lease_slug()))
         deadline = start + config.timeout_seconds()
@@ -111,10 +115,11 @@ def on_session_end(session_id, completed=None, interrupted=None, model=None, pla
         if transcript_path:
             transcript_sha = transcript.file_sha256(transcript_path)
             if store.transcript_unchanged(session_id, transcript_sha):
+                ledger._append_serialize_log(ledger.skip_line(
+                    session_id, ledger.UNCHANGED_REASON, "unchanged"))
                 log.info(
-                    "daimon: skipped serialize for session %s: transcript "
-                    "unchanged since checkpoint (hash match)",
-                    session_id,
+                    "daimon: skipped serialize for session %s: %s",
+                    session_id, ledger.UNCHANGED_REASON,
                 )
                 return
         coverage = None
@@ -207,7 +212,7 @@ def on_session_end(session_id, completed=None, interrupted=None, model=None, pla
             # the way the CLI door records its own (#750): a bare return left
             # the session invisible to `daimon stats`.
             ledger._append_serialize_log(
-                ledger.skip_line(session_id, str(exc)))
+                ledger.skip_line(session_id, str(exc), exc.code))
             log.info("daimon: no checkpoint produced for session %s (skip)", session_id)
             return
         if out is None:

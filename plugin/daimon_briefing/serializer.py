@@ -123,13 +123,19 @@ class SerializeError(Exception):
 
 
 class TooShortError(SerializeError):
-    pass
+    """A session with nothing to serialize: a skip, never a failure. `code`
+    (#1494) is the stable skip code the ledger line and `SerializeRow.skip`
+    carry; each subclass names its own."""
+
+    code = "too-short"
 
 
 class EmptyTranscript(TooShortError):
     """A transcript with no rows at all (#1292): a skip with its own code,
     `empty-transcript`, never worded as a short session. A `TooShortError` so
     every door that already treats that as a skip does the same here."""
+
+    code = "empty-transcript"
 
 
 class NoConversation(TooShortError):
@@ -138,12 +144,16 @@ class NoConversation(TooShortError):
     was no conversation to read, so it is a skip with its own code,
     `no-conversation`, never an error `heal` would retry for nothing."""
 
+    code = "no-conversation"
+
 
 class NotATranscript(TooShortError):
     """A file that is not a session transcript at all (#1362): another tool's
     log in the host's project folder, by `session_transcript`'s one rule. A
     skip with its own code, `not-a-transcript`: the answer is final, so it is
     never an error `heal` would retry and never a failure `status` counts."""
+
+    code = "not-a-transcript"
 
 
 class UnreadableTranscript(SerializeError):
@@ -2753,15 +2763,35 @@ def _stamp_run_facts(checkpoint: dict, quotes_downgraded: int,
 
 
 def conversation_message_count(messages) -> int:
-    """Non-tool rows — THE too-short count, for BOTH capture doors (#750).
+    """Non-tool rows: the turns of a conversation (#750).
 
-    #359: tool rows are evidence, not conversation — they never count toward
-    the too-short gate, so surfacing them cannot let a two-turn session sneak
-    past it. hooks.on_session_end gated on raw len() while serialize_strict
-    counted this way, so a tool-heavy transcript passed one door and was
-    refused by the other."""
+    #359: tool rows are evidence, not conversation, so this count never
+    includes them. It answers "is there a conversation at all", which is what
+    `require_readable`, the foreign-source check and the importer's display
+    ask. The too-short gate does not use it: `substance_count` does (#1494)."""
     return sum(1 for m in messages or []
                if not (isinstance(m, dict) and m.get("tool_result")))
+
+
+def _tool_result_count(messages) -> int:
+    """Admitted tool-result rows the extractor reads: every `tool_result` row
+    except daimon's own tool output, which `extraction_messages` blanks."""
+    return sum(1 for m in messages or []
+               if isinstance(m, dict) and m.get("tool_result")
+               and not m.get("daimon_output"))
+
+
+def substance_count(messages) -> int:
+    """What the extractor has to read: text turns plus admitted tool results,
+    minus daimon's own tool output (#1494). THE too-short count, for every
+    capture door.
+
+    An agent session of a few turns and many tool calls used to be skipped as
+    too short while the extractor read all of its tool results (#359). The
+    gate now counts the rows the extractor reads. `require_readable` still
+    refuses a transcript with no conversation rows first, so tool rows alone
+    never qualify."""
+    return conversation_message_count(messages) + _tool_result_count(messages)
 
 
 def require_readable(messages, account, *, foreign: bool = False) -> None:
@@ -2811,10 +2841,12 @@ def require_enough_messages(messages) -> None:
     one gate both `serialize_strict` and the capture preflight (#1132 PR 10b)
     apply, so a too-short session is a skip before anything else is judged and
     can never be reported as a refusal."""
-    n = conversation_message_count(messages)
-    if n < config.min_messages():
+    total = substance_count(messages)
+    if total < config.min_messages():
+        turns = conversation_message_count(messages)
         raise TooShortError(
-            f"transcript too short ({n} < {config.min_messages()} messages)"
+            f"transcript too short ({turns} turns + {total - turns} tool "
+            f"results = {total} < {config.min_messages()})"
         )
 
 

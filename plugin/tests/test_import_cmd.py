@@ -647,7 +647,7 @@ def test_a_too_short_transcript_is_skipped_in_the_plan(
     short = _transcript(tmp_path / "t", "S-short", _STAMPS[0], n=2)
     assert cli.main(_argv([short])) == 0
     out = capsys.readouterr().out
-    assert "skipped S-short: transcript too short (2 < 3 messages)" in out
+    assert "skipped S-short: transcript too short (2 turns + 0 tool results = 2 < 3)" in out
     assert "nothing to import" in out
     assert chat.calls == []
 

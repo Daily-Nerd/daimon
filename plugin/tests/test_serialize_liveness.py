@@ -707,3 +707,66 @@ def test_classifier_survives_an_unlistable_heartbeat_dir(log_dir):
     (log_dir / "heartbeats").write_text("not a dir")
     text = _spawn("abc", CEILING + 600, now=now)
     assert len(ledger._compute_outstanding(text, now)) == 1
+
+
+# ---- #1494: a skip says why, as a code ---------------------------------------
+
+
+def test_skip_line_without_a_code_is_unchanged():
+    assert (ledger.skip_line("abc", "transcript too short (1 < 10)")
+            == "skipped serialize for abc: transcript too short (1 < 10)")
+
+
+def test_skip_line_appends_the_code_after_the_prose():
+    assert (ledger.skip_line("abc", "transcript too short (1 < 10)",
+                             "too-short")
+            == "skipped serialize for abc: transcript too short (1 < 10) "
+               "[skip=too-short]")
+
+
+def test_skip_code_round_trips_to_the_row():
+    line = ledger.skip_line("abc", "whatever the prose says", "unchanged")
+    r = _row(_core(_sp("abc", 600) + "\n" + line, sessions=["abc"]))
+    assert (r.state, r.reason, r.skip) == ("skipped", "result", "unchanged")
+
+
+@pytest.mark.parametrize("prose,code", [
+    ("transcript too short (4 < 10 messages)", "too-short"),
+    ("transcript too short (4 turns + 0 tool results = 4 < 10)", "too-short"),
+    ("too short (3 < 10 messages)", "too-short"),
+    ("empty-transcript: the transcript has no rows", "empty-transcript"),
+    ("no-conversation: 3 rows, all excluded (x=3)", "no-conversation"),
+    ("not-a-transcript: 3 rows, none carries a host marker", "not-a-transcript"),
+    ("transcript unchanged since checkpoint (hash match)", "unchanged"),
+    (ledger.DISMISS_REASON, "dismissed"),
+    ("daimon disabled (DAIMON_DISABLE) — checkpoint not written",
+     "disabled"),
+])
+def test_a_legacy_skip_line_resolves_its_code_from_the_prose(prose, code):
+    line = f"skipped serialize for abc: {prose}"
+    r = _row(_core(_sp("abc", 600) + "\n" + line, sessions=["abc"]))
+    assert (r.state, r.skip) == ("skipped", code)
+
+
+def test_a_skip_line_with_prose_no_code_names_has_no_code():
+    line = "skipped serialize for abc: some future reason"
+    r = _row(_core(_sp("abc", 600) + "\n" + line, sessions=["abc"]))
+    assert (r.state, r.skip) == ("skipped", None)
+
+
+def test_only_a_skipped_row_carries_a_skip_code():
+    ok = _row(_core(_sp("abc", 600)
+                    + "\nwrote checkpoint: /cp/abc.json (took 9s)",
+                    sessions=["abc"]))
+    assert ok.skip is None
+    failed = _row(_core(_sp("abc", 600) + "\n" + _err(), sessions=["abc"]))
+    assert failed.skip is None
+
+
+def test_the_skip_error_family_each_carry_their_own_code():
+    from daimon_briefing import serializer
+
+    assert serializer.TooShortError.code == "too-short"
+    assert serializer.EmptyTranscript.code == "empty-transcript"
+    assert serializer.NoConversation.code == "no-conversation"
+    assert serializer.NotATranscript.code == "not-a-transcript"

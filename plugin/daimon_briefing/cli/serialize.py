@@ -216,8 +216,8 @@ def _run_serialize(transcript_path: Path, project: str | None,
     # gets captured. Checked BEFORE parsing/preflight/LLM so a hash match short-
     # circuits all of it, even with no LLM backend configured at all.
     if store.transcript_unchanged(session_id, transcript_sha):
-        msg = ledger.skip_line(
-            session_id, "transcript unchanged since checkpoint (hash match)")
+        msg = ledger.skip_line(session_id, ledger.UNCHANGED_REASON,
+                               "unchanged")
         print(msg)
         _append_serialize_log(msg)
         return 0
@@ -281,7 +281,7 @@ def _run_serialize(transcript_path: Path, project: str | None,
                               escalate=escalate, coverage=coverage,
                               door=door, account=account)
         except serializer.TooShortError as exc:
-            msg = ledger.skip_line(session_id, str(exc))
+            msg = ledger.skip_line(session_id, str(exc), exc.code)
             print(msg)
             _append_serialize_log(msg)
             return 0
@@ -305,9 +305,8 @@ def _run_serialize(transcript_path: Path, project: str | None,
             # shape as the hash-match short-circuit above — matches neither
             # _RESULT_OK_RE nor _RESULT_ERR_RE, so the ledger never reads it
             # as a lying success.
-            msg = ledger.skip_line(
-                session_id, "daimon disabled (DAIMON_DISABLE) — "
-                "checkpoint not written")
+            msg = ledger.skip_line(session_id, ledger.DISABLED_REASON,
+                                   "disabled")
             print(msg)
             _append_serialize_log(msg)
             return 0
@@ -640,7 +639,7 @@ def _heal_dismiss(args) -> int:
                "it is not an outstanding failure")
         print(f"heal: error: {sid} was not dismissed: {why}", file=sys.stderr)
         return 1
-    _append_serialize_log(ledger.skip_line(sid, ledger.DISMISS_REASON))
+    _append_serialize_log(ledger.skip_line(sid, ledger.DISMISS_REASON, "dismissed"))
     print(f"dismissed {sid}: heal will not retry it, even if its transcript "
           "still exists")
     transcript = entry["transcript"]
