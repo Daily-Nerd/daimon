@@ -224,3 +224,80 @@ def test_the_cli_takes_blocked_by_and_refuses_an_unknown_one(
                      "--project", PROJECT]) == 1
     assert "not a request this project knows" in capsys.readouterr().err
     assert len(api.loops(PROJECT)) == 2
+
+
+class _Queue:
+    def __init__(self, ids):
+        self.rows = [{"id": i} for i in ids]
+
+
+def test_a_decision_blocks_while_it_waits_and_releases_when_it_leaves(
+        tmp_checkpoint_dir, monkeypatch):
+    from daimon_briefing import pending
+    _write(["seed"], sid="S0")
+    ruling = "r-0123456789ab"
+    monkeypatch.setattr(pending, "queue_typed",
+                        lambda **kw: _Queue([ruling]))
+    opened = _open(blocked_by=[ruling])
+    [row] = api.loops(PROJECT)
+    assert (row.state, row.blocked_by[0].kind,
+            row.blocked_by[0].state) == ("blocked", "decision", "pending")
+    monkeypatch.setattr(pending, "queue_typed", lambda **kw: _Queue([]))
+    [row] = api.loops(PROJECT)
+    assert row.loop_id == opened.loop_id and row.state == "ready"
+    assert row.blocked_by[0].state == "decided"
+
+
+def test_a_decision_the_queue_does_not_hold_is_refused(
+        tmp_checkpoint_dir, monkeypatch):
+    from daimon_briefing import pending
+    _write(["seed"], sid="S0")
+    monkeypatch.setattr(pending, "queue_typed", lambda **kw: _Queue([]))
+    with pytest.raises(loops.LoopBlockerRefused):
+        _open(blocked_by=["a-0123456789ab"])
+
+
+def test_the_door_refuses_a_bare_string_and_too_many_blockers(
+        tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    with pytest.raises(loops.LoopBlockerRefused):
+        _open(blocked_by="q-0123456789ab")
+    with pytest.raises(loops.LoopBlockerRefused):
+        _open(blocked_by=[f"o-{n:012x}" for n in range(9)])
+
+
+def test_a_closed_loop_cannot_be_given_a_blocker_or_be_one(
+        tmp_checkpoint_dir, monkeypatch):
+    _write(["seed"], sid="S0")
+    first, second = _open(), _open(OTHER)
+    _tty(monkeypatch)
+    assert cli.main(["resolve", first.loop_id, "--project", PROJECT]) == 0
+    with pytest.raises(loops.LoopBlockerRefused):
+        api.block_loop(PROJECT, second.loop_id, [first.loop_id])
+    with pytest.raises(loops.LoopBlockerRefused):
+        api.block_loop(PROJECT, first.loop_id, [second.loop_id])
+
+
+def test_a_forgotten_blocker_loop_reads_closed_and_releases(
+        tmp_checkpoint_dir, monkeypatch):
+    _write(["seed"], sid="S0")
+    first = _open()
+    second = _open(OTHER, blocked_by=[first.loop_id])
+    _tty(monkeypatch)
+    assert cli.main(["forget", first.loop_id, "--project", PROJECT]) == 0
+    [row] = api.loops(PROJECT)
+    assert row.loop_id == second.loop_id and row.state == "ready"
+    assert row.blocked_by[0].state == "closed"
+
+
+def test_an_unreadable_ledger_raises_never_an_empty_answer(
+        tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    _open()
+    path = _events_path()
+    path.chmod(0)
+    try:
+        with pytest.raises(api.LoopsUnreadable):
+            api.loops(PROJECT)
+    finally:
+        path.chmod(0o600)
