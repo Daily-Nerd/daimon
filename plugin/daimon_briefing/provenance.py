@@ -19,6 +19,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, TypeGuard
 
+from . import config
+
 
 SOURCE_REF_VERSION = 1
 QUOTE_PROVENANCE_VERSION = 1
@@ -90,18 +92,15 @@ def valid_session_id(value) -> TypeGuard[str]:
     return isinstance(value, str) and _SESSION_RE.fullmatch(value) is not None
 
 
-def _daimon_windsurf_transcripts(home: Path) -> Path:
-    """The daimon-authored Windsurf transcript root, resolved the same way
-    the hook that writes it and the purge that deletes it resolve it (#607).
-    Hardcoding home here would put a THIRD component out of step with the
-    other two: with DAIMON_WINDSURF_DIR set, every Windsurf receipt would
-    report absent-local over a transcript sitting on disk. `home` stays a
-    parameter so the injected-home tests keep working when the var is
-    unset."""
-    raw = (os.environ.get("DAIMON_WINDSURF_DIR") or "").strip()
-    if raw:
-        return Path(raw).expanduser() / "transcripts"
-    return home / ".daimon" / "windsurf" / "transcripts"
+def _daimon_windsurf_transcripts() -> Path:
+    """The daimon-authored Windsurf transcript root: `config.windsurf_state_dir()`,
+    the same accessor the purge uses, and the same directory the hook writes
+    (it resolves it through the shared `daimon_home` module). Resolving it any
+    other way would put a THIRD component out of step with the other two:
+    every Windsurf receipt would report absent-local over a transcript sitting
+    on disk (#607). It is daimon state, so it follows DAIMON_HOME and not the
+    host home a caller injects."""
+    return config.windsurf_state_dir() / "transcripts"
 
 
 def _under(path: Path, root: Path) -> bool:
@@ -146,7 +145,7 @@ def infer_host(transcript_path, *, home=None, codex_home=None,
             or _under(path, codex_home / "archived_sessions")):
         return "codex", "managed"
     if (_under(path, home / ".windsurf" / "transcripts")
-            or _under(path, _daimon_windsurf_transcripts(home))):
+            or _under(path, _daimon_windsurf_transcripts())):
         return "windsurf", "managed"
     kimi_home = (Path(kimi_home).expanduser() if kimi_home is not None
                  else _kimi_home())
@@ -493,7 +492,7 @@ class SourceResolver:
                     self.codex_home / "archived_sessions")
         if host == "windsurf":
             return (self.home / ".windsurf" / "transcripts",
-                    _daimon_windsurf_transcripts(self.home))
+                    _daimon_windsurf_transcripts())
         if host == "kimi":
             return (self.kimi_home / "sessions",)
         return None
@@ -558,7 +557,7 @@ class SourceResolver:
             if host == "windsurf":
                 return [
                     self.home / ".windsurf" / "transcripts" / f"{sid}.jsonl",
-                    _daimon_windsurf_transcripts(self.home) / f"{sid}.md",
+                    _daimon_windsurf_transcripts() / f"{sid}.md",
                 ]
             if host == "kimi":
                 # scar 0061: never key this on the host payload id directly

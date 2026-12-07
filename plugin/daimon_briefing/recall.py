@@ -66,8 +66,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import (buckets, config, display, index_locate, jsonl, policy, redact,
-               schema, scoring, scope, store, surfaces, teamproject, view)
+from . import (buckets, config, daimon_home, display, index_locate, jsonl,
+               policy, redact, schema, scoring, scope, store, surfaces, teamproject, view)
 # The term functions moved to `terms` so `view` can sit under both `carry` and
 # `recall`. The three public names stay importable from here for one release.
 from .terms import (  # noqa: F401
@@ -695,15 +695,13 @@ def _snapshot_scopes() -> list[tuple[Path, str]]:
     db = config.recall_db()
     scopes = [(db.parent, db.name + ".*")]
     if not config.explicit_recall_db():
-        root = Path.home() / ".daimon"
-        scopes.append((root, "recall.db.*"))
-        scopes.append((root / "recall", "*.db.*"))
+        scopes.append((daimon_home.root(), "recall.db.*"))
+        scopes.append((daimon_home.sub("recall"), "*.db.*"))
     return scopes
 
 
 def _cache_roots() -> tuple[Path, Path]:
-    root = Path.home() / ".daimon"
-    return root / "recall.db", root / "recall"
+    return daimon_home.sub("recall.db"), daimon_home.sub("recall")
 
 
 def _meta_value(path: Path, key: str) -> str | None:
@@ -749,8 +747,7 @@ def store_caches() -> list[Path]:
     ckpt = config.recall_store()[0]
     live = config.recall_db()
     legacy = _cache_roots()[0]
-    default_ckpt = str((Path.home() / ".daimon" / "checkpoints")
-                       .resolve(strict=False))
+    default_ckpt = str(daimon_home.sub("checkpoints").resolve(strict=False))
     out = []
     for p in _cache_files():
         if p == live:
@@ -773,8 +770,7 @@ def unclaimed_caches() -> list[tuple[Path, str]]:
     DAIMON_RECALL_DB (the pinned file is the whole world)."""
     claimed = set(store_caches())
     legacy = _cache_roots()[0]
-    default_ckpt = str((Path.home() / ".daimon" / "checkpoints")
-                       .resolve(strict=False))
+    default_ckpt = str(daimon_home.sub("checkpoints").resolve(strict=False))
     out = []
     for p in _cache_files():
         if p in claimed:

@@ -12,7 +12,7 @@ from typing import TypedDict
 
 import daimon_briefing.cli as _cli
 
-from .. import __version__
+from .. import __version__, config
 
 
 # ---- hooks: ship host hook scripts from the package (#43) ----
@@ -42,7 +42,8 @@ _HOOK_HOSTS: dict[str, _HookHostSpec] = {
         # scrub secrets at their write sites (#109) without importing the
         # venv-only package. A test keeps it byte-identical to the canonical
         # daimon_briefing/redact.py.
-        "files": ("daimon-windsurf-hooks.py", "_daimon_hook_lib.py", "redact.py"),
+        "files": ("daimon-windsurf-hooks.py", "_daimon_hook_lib.py", "redact.py",
+                  "daimon_home.py"),
         "entry": "daimon-windsurf-hooks.py",
         "events": ("pre_user_prompt", "post_cascade_response",
                    "post_cascade_response_with_transcript"),
@@ -65,7 +66,8 @@ _HOOK_HOSTS: dict[str, _HookHostSpec] = {
                   "daimon-codex-user-prompt-submit.py",
                   "_daimon_hook_lib.py", "checks_runtime.py",
                   "checks_host.py", "session_transcript.py",
-                  "serialize_log_window.py", "daimon-mcp-serve.py"),
+                  "serialize_log_window.py", "daimon_home.py",
+                  "daimon-mcp-serve.py"),
         "events": ("SessionStart", "Stop", "SessionEnd", "PreToolUse",
                    "UserPromptSubmit"),
         "register": "codex",
@@ -86,7 +88,7 @@ _HOOK_HOSTS: dict[str, _HookHostSpec] = {
     "kimi": {
         "files": ("daimon-kimi-user-prompt-submit.py",
                   "daimon-kimi-session-end.py", "daimon-kimi-stop.py",
-                  "_daimon_hook_lib.py", "daimon-mcp-serve.py"),
+                  "_daimon_hook_lib.py", "daimon_home.py", "daimon-mcp-serve.py"),
         "events": ("UserPromptSubmit", "SessionEnd", "Stop"),
         "register": "kimi",
     },
@@ -94,7 +96,7 @@ _HOOK_HOSTS: dict[str, _HookHostSpec] = {
 
 
 def _hooks_target_dir() -> Path:
-    return Path.home() / ".daimon" / "hooks"
+    return config.hooks_dir()
 
 
 def _host_scripts(spec) -> str:
@@ -103,7 +105,8 @@ def _host_scripts(spec) -> str:
     if spec.get("entry"):
         return spec["entry"]
     return ", ".join(n for n in spec["files"]
-                     if n not in ("_daimon_hook_lib.py", "redact.py"))
+                     if n not in ("_daimon_hook_lib.py", "redact.py",
+                                "daimon_home.py"))
 
 
 # ---- hooks status: audit installed copies against the packaged bytes (#266) ----
@@ -117,14 +120,16 @@ def _host_install_dir(spec, home: Path) -> Path:
     """Where a host's hook files live. A host that registers its own scripts
     keeps them inside its own config tree (Codex: ~/.codex/hooks/; Kimi Code:
     ~/.kimi-code/hooks/, or under KIMI_CODE_HOME); everyone else shares the
-    stable ~/.daimon/hooks/ that `hooks install` writes to."""
+    stable `hooks/` directory of the daimon home (`config.hooks_dir()`, by
+    default ~/.daimon/hooks/) that `hooks install` writes to. That one is
+    daimon state, so it follows DAIMON_HOME and not the injected `home`."""
     if spec.get("register") == "codex":
         return home / ".codex" / "hooks"
     if spec.get("register") == "kimi":
         from .. import kimi_hooks
 
         return kimi_hooks.hooks_dir(home)
-    return home / ".daimon" / "hooks"
+    return config.hooks_dir()
 
 
 def _hook_file_status(pkg, install_dir: Path, name: str) -> str:

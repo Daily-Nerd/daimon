@@ -35,6 +35,11 @@ def _copy_without_lib(script: Path, tmp_path) -> Path:
     stray.mkdir(exist_ok=True)
     dst = stray / script.name
     dst.write_text(script.read_text(encoding="utf-8"), encoding="utf-8")
+    # The resolver that tells the fallback breadcrumb where the daimon home
+    # is (#1495) is a separate file: "no library" means no library, and the
+    # breadcrumb still has somewhere to go.
+    (stray / "daimon_home.py").write_bytes(
+        (script.parent / "daimon_home.py").read_bytes())
     return dst
 
 

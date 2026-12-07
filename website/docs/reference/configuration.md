@@ -7,8 +7,9 @@ description: "Every daimon environment variable, how the process environment ove
 
 Daimon is configured entirely through environment variables. Every variable
 resolves in the same order: the **process environment wins**, and anything not
-set there falls back to the env file at `~/.daimon/env`. Override the file's
-location with `DAIMON_ENV_FILE`.
+set there falls back to the env file at `~/.daimon/env` (that is, `env` under
+the [daimon home](#the-daimon-home)). Override the file's location with
+`DAIMON_ENV_FILE`.
 
 The env file exists because hooks run in whatever environment the host process
 happened to inherit, a GUI-launched agent has no shell profile, so shell
@@ -25,12 +26,48 @@ case-insensitively where noted). A handful use different conventions, kill
 switches that are on unless set to `0`, or presence-based flags, and those are
 called out in the "What it does" column.
 
+## The daimon home
+
+Every directory daimon owns (checkpoints, team mirror, logs, keys, checks,
+recall indexes, hook scripts and hook state) lives under one root, `~/.daimon`
+by default. Set `DAIMON_HOME` to an absolute path to move all of them at once,
+for example to keep a work and a personal setup of one OS user apart:
+
+```sh
+export DAIMON_HOME=$HOME/.daimon-work
+```
+
+Each store resolves in this order:
+
+1. its own variable, if set (`DAIMON_CHECKPOINT_DIR`, `DAIMON_LOG_DIR`, and so
+   on), which moves that one store only;
+2. `$DAIMON_HOME/<store>`, if `DAIMON_HOME` is set;
+3. `~/.daimon/<store>`.
+
+`DAIMON_HOME` is read from the process environment only. The env file lives
+under the root, so a root named inside it would be circular. A host launched
+from a desktop session needs the variable in the host's own environment, not in
+the env file. A relative `DAIMON_HOME` is refused: the CLI exits with an error
+naming the value, and hooks do nothing rather than guess a directory. Moving
+the root starts an empty instance, nothing is migrated.
+
+Host directories (`~/.claude`, `~/.codex`, `~/.kimi-code`, `~/.gemini`) are not
+daimon state and do not move. Codex and Kimi Code keep their hook and MCP
+registration in host-wide files, shared by every instance of one OS user. That
+registration names a script path and no daimon home, so two instances do not
+overwrite each other's entries. Which instance a hook serves is decided by the
+`DAIMON_HOME` of the host process that fires it, so start each host with its
+own value. The installed script files are shared too: if the two instances run
+different daimon versions, the last `daimon hooks install` decides which
+version of the scripts both use.
+
 ## Core
 
 | Variable | Default | What it does |
 |---|---|---|
+| `DAIMON_HOME` | `~/.daimon` | Root of every daimon store (see [The daimon home](#the-daimon-home)). Absolute path, `~` is expanded. Read from the process env only. A per-store variable below still wins for its own store. |
 | `DAIMON_DISABLE` | off | Kill switch. When truthy, every hook becomes a no-op, no capture, no briefing. |
-| `DAIMON_ENV_FILE` | `~/.daimon/env` | Path to the env file that backs every other variable. Read from the process env only (it names the file, so it can't live inside it). |
+| `DAIMON_ENV_FILE` | `<daimon home>/env` | Path to the env file that backs every other variable. Read from the process env only (it names the file, so it can't live inside it). |
 | `DAIMON_PROJECT_DIR` | unset | Working directory of the session being briefed or serialized, used to route per-project checkpoints. Hooks pass the host's cwd through it; unset means daimon uses the working directory. A host with no project identity at all (the Hermes in-process hook) gets no briefing: an unknown project reads nothing. |
 | `DAIMON_MODEL_CROSS_PROJECT` | off | When truthy, the MCP tools may read outside this project's own scope: `daimon_recall` and `daimon_brief` accept `slug`, `all_projects` and a `project` path, `daimon_status` and `requests_inbox` accept a `project` path, and `daimon_projects` lists every bucket. Off, any request that leaves the own bucket is refused out loud with a message naming this setting, and `daimon_projects` lists only the own bucket; the tool descriptions then do not offer those arguments. A `project` that resolves to the own bucket is always answered. Read at process start from the process env or the env file, never from prompt content. Under `DAIMON_TENANT_SCOPED` it has no effect and the tenant refusal stands. The CLI is not governed by this setting: off tenant scope a shell can always choose its own directory. `DAIMON_TENANT_SCOPED` closes that for the CLI verbs. |
 | `DAIMON_CAPTURE_HOST` | unset | Host-set hint naming which agent produced a capture (`claude-code`, `codex`, `windsurf`, `kimi`, `gemini`, `hermes`, `manual`), forwarded by installed capture hooks (#594). Not something you set by hand: a hook wires it into the environment it hands to the CLI, for the cases a bare transcript path can't resolve on its own. |

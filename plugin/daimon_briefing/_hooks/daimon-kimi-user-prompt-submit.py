@@ -44,7 +44,6 @@ try:
 except Exception:  # noqa: BLE001 — missing/corrupt lib: silent no-op (see above)
     lib = None
 
-STATE_DIR = Path.home() / ".daimon" / "kimi"
 BRIEF_TIMEOUT = 8   # the host's registered timeout is 10
 RECALL_TIMEOUT = 4
 DELIVERY_TIMEOUT = 1.5
@@ -73,8 +72,9 @@ def _claim_first_prompt(session_id: str) -> bool:
     if not session_id:
         return False
     try:
-        STATE_DIR.mkdir(parents=True, exist_ok=True)
-        with (STATE_DIR / f"{_safe_name(session_id)}.briefed").open("x") as f:
+        state = lib.state_dir("kimi")
+        state.mkdir(parents=True, exist_ok=True)
+        with (state / f"{_safe_name(session_id)}.briefed").open("x") as f:
             f.write(str(int(time.time())))
         return True
     except FileExistsError:

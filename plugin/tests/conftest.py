@@ -25,6 +25,9 @@ def _redirect_home_for_run() -> None:
     os.environ["HOME"] = str(home)
     os.environ["USERPROFILE"] = str(home)  # Path.home() on Windows
     os.environ[_RUN_HOME_MARK] = str(home)
+    # #1495: a developer's own DAIMON_HOME would point every default at their
+    # real instance. Tests that need a root set it themselves.
+    os.environ.pop("DAIMON_HOME", None)
 
 
 _redirect_home_for_run()
@@ -43,6 +46,7 @@ def _isolate_daimon_home(tmp_path, monkeypatch):
     below just expose these paths — so a serialize test that forgets a fixture
     still cannot leak its result line into the real ledger (issue #54)."""
     home = tmp_path / ".daimon"
+    monkeypatch.delenv("DAIMON_HOME", raising=False)
     monkeypatch.setenv("DAIMON_ENV_FILE", str(home / "no-such-env-file"))
     monkeypatch.setenv("DAIMON_CHECKPOINT_DIR", str(home / "checkpoints"))
     monkeypatch.setenv("DAIMON_LOG_DIR", str(home / "logs"))

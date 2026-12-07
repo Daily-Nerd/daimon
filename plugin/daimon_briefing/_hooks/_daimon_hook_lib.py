@@ -111,8 +111,12 @@ def payload() -> dict:
 
 
 def checkpoint_dir() -> Path:
-    raw = os.environ.get("DAIMON_CHECKPOINT_DIR")
-    return Path(raw).expanduser() if raw else Path.home() / ".daimon" / "checkpoints"
+    """Mirror of daimon_briefing.config.checkpoint_dir: process env, then the
+    env file, then `<daimon home>/checkpoints`. Resolved through
+    `_config_get` like log_dir, so a value that only the env file carries (the
+    channel a GUI-launched host uses) reaches the hook as it reaches the CLI."""
+    raw = _config_get("DAIMON_CHECKPOINT_DIR")
+    return Path(raw).expanduser() if raw else home_sub("checkpoints")
 
 
 def created_epoch(created) -> float | None:
@@ -238,8 +242,9 @@ def spawn_heal(cli, cwd) -> None:
 
 
 def team_dir() -> Path:
-    raw = os.environ.get("DAIMON_TEAM_DIR")
-    return Path(raw).expanduser() if raw else Path.home() / ".daimon" / "team"
+    """Mirror of daimon_briefing.config.team_dir, same rule as checkpoint_dir."""
+    raw = _config_get("DAIMON_TEAM_DIR")
+    return Path(raw).expanduser() if raw else home_sub("team")
 
 
 def has_team_remote() -> bool:
@@ -559,6 +564,31 @@ def _sibling_module(filename, alias):
         return None
 
 
+_DAIMON_HOME: list = []
+
+
+def home_sub(name: str) -> Path:
+    """`<daimon home>/<name>`, the one place this library learns where the
+    home is: the shared `daimon_home` module, loaded from beside this file
+    (#1495). Resolved per call; the module itself reads DAIMON_HOME each time.
+
+    Raises OSError when the home cannot be named: a relative DAIMON_HOME
+    (the module refuses it) or an install without `daimon_home.py`. OSError,
+    not the module's own ValueError, because every hook seam already treats
+    "that directory cannot be reached" as OSError and fails open on it, and
+    because a hook must never fall back to a DIFFERENT home to keep working:
+    that would write one instance's state into another's."""
+    if not _DAIMON_HOME:
+        _DAIMON_HOME.append(_sibling_module("daimon_home.py", "_daimon_home"))
+    module = _DAIMON_HOME[0]
+    if module is None:
+        raise OSError("daimon_home.py is missing from this install")
+    try:
+        return module.sub(name)
+    except ValueError as exc:
+        raise OSError(str(exc)) from exc
+
+
 _SESSION_TRANSCRIPT: list = []
 
 
@@ -696,7 +726,7 @@ def sweep_orphans(cli, cwd, session_id, transcript_path, host=None) -> None:
 def _env_file_path() -> Path:
     """Mirror of daimon_briefing.config._env_file_path."""
     raw = os.environ.get("DAIMON_ENV_FILE")
-    return Path(raw).expanduser() if raw else Path.home() / ".daimon" / "env"
+    return Path(raw).expanduser() if raw else home_sub("env")
 
 
 def _env_file_values() -> dict:
@@ -772,7 +802,23 @@ def log_dir() -> Path:
     raw = _config_get("DAIMON_LOG_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "logs"
+    return home_sub("logs")
+
+
+def windsurf_state_dir() -> Path:
+    """Mirror of daimon_briefing.config.windsurf_state_dir: where the Windsurf
+    adapter keeps its raw transcripts and stamps, and where `daimon forget`
+    purges them (#607). No strip, env-file fallback, like every accessor here
+    (scar 0043); the hook used to read the process env alone and strip it."""
+    raw = _config_get("DAIMON_WINDSURF_DIR")
+    return Path(raw).expanduser() if raw else home_sub("windsurf")
+
+
+def state_dir(host: str) -> Path:
+    """A host adapter's own stamp directory under the daimon home
+    (`<home>/kimi`, `<home>/codex`). No variable of its own; resolved per call
+    so a moved home cannot leave a module constant behind."""
+    return home_sub(host)
 
 
 def crash_log_path() -> Path:

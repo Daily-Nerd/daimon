@@ -7,8 +7,9 @@ description: "Todas las variables de entorno de daimon, como el entorno del proc
 
 Daimon se configura por completo con variables de entorno. Cada variable se
 resuelve en el mismo orden: **gana el entorno del proceso**, y todo lo que no
-esté ahí cae al archivo de entorno en `~/.daimon/env`. La ubicación del
-archivo se puede cambiar con `DAIMON_ENV_FILE`.
+esté ahí cae al archivo de entorno en `~/.daimon/env` (es decir, `env` dentro
+del [home de daimon](#el-home-de-daimon)). La ubicación del archivo se puede
+cambiar con `DAIMON_ENV_FILE`.
 
 El archivo de entorno existe porque los hooks corren con el entorno que el
 proceso host haya heredado, un agente lanzado desde la GUI no tiene perfil
@@ -31,12 +32,50 @@ solapamiento, concurrencia, tamaño de grupo de merge) deliberadamente no se
 documentan aquí, son defaults de carga calibrados contra comportamiento
 medido, no configuración de usuario.
 
+## El home de daimon
+
+Todo directorio que daimon posee (checkpoints, espejo de equipo, logs, claves,
+checks, índices de recall, scripts y estado de los hooks) vive bajo una sola
+raíz, `~/.daimon` por defecto. Define `DAIMON_HOME` con una ruta absoluta para
+mover todos a la vez, por ejemplo para mantener separadas una instalación de
+trabajo y otra personal de un mismo usuario del sistema:
+
+```sh
+export DAIMON_HOME=$HOME/.daimon-work
+```
+
+Cada almacén se resuelve en este orden:
+
+1. su propia variable, si está definida (`DAIMON_CHECKPOINT_DIR`,
+   `DAIMON_LOG_DIR`, etcétera), que mueve solo ese almacén;
+2. `$DAIMON_HOME/<almacén>`, si `DAIMON_HOME` está definida;
+3. `~/.daimon/<almacén>`.
+
+`DAIMON_HOME` se lee solo del entorno del proceso. El archivo de entorno vive
+bajo la raíz, así que una raíz nombrada dentro de él sería circular. Un host
+lanzado desde la GUI necesita la variable en su propio entorno, no en el
+archivo de entorno. Un `DAIMON_HOME` relativo se rechaza: la CLI termina con un
+error que nombra el valor, y los hooks no hacen nada en lugar de adivinar un
+directorio. Mover la raíz arranca una instancia vacía, no se migra nada.
+
+Los directorios de los hosts (`~/.claude`, `~/.codex`, `~/.kimi-code`,
+`~/.gemini`) no son estado de daimon y no se mueven. Codex y Kimi Code guardan
+el registro de hooks y de MCP en archivos globales del host, compartidos por
+todas las instancias de un mismo usuario del sistema. Ese registro nombra la
+ruta de un script y ningún home de daimon, así que dos instancias no se pisan
+las entradas. Qué instancia atiende un hook lo decide el `DAIMON_HOME` del
+proceso host que lo dispara, así que arranca cada host con su propio valor.
+Los archivos de script instalados también se comparten: si las dos instancias
+usan versiones distintas de daimon, el último `daimon hooks install` decide
+qué versión de los scripts usan ambas.
+
 ## Núcleo
 
 | Variable | Default | Qué hace |
 |---|---|---|
+| `DAIMON_HOME` | `~/.daimon` | Raíz de todos los almacenes de daimon (mira [El home de daimon](#el-home-de-daimon)). Ruta absoluta, se expande `~`. Se lee solo del entorno del proceso. Una variable por almacén de abajo sigue ganando para su propio almacén. |
 | `DAIMON_DISABLE` | off | Interruptor de apagado. Cuando es verdadero, cada hook se vuelve un no-op, sin captura, sin briefing. |
-| `DAIMON_ENV_FILE` | `~/.daimon/env` | Ruta del archivo de entorno que respalda a todas las demás variables. Se lee solo del entorno del proceso (nombra al archivo, así que no puede vivir dentro de él). |
+| `DAIMON_ENV_FILE` | `<home de daimon>/env` | Ruta del archivo de entorno que respalda a todas las demás variables. Se lee solo del entorno del proceso (nombra al archivo, así que no puede vivir dentro de él). |
 | `DAIMON_PROJECT_DIR` | sin definir | Directorio de trabajo de la sesión que se briefea o serializa, usado para enrutar checkpoints por proyecto. Los hooks pasan el cwd del host a través de ella; sin definir significa que daimon usa el directorio de trabajo. Un host sin identidad de proyecto (el hook en proceso de Hermes) no recibe briefing: un proyecto desconocido no lee nada. |
 | `DAIMON_MODEL_CROSS_PROJECT` | off | Cuando es verdadero, las herramientas MCP pueden leer fuera del alcance propio del proyecto: `daimon_recall` y `daimon_brief` aceptan `slug`, `all_projects` y una ruta `project`, `daimon_status` y `requests_inbox` aceptan una ruta `project`, y `daimon_projects` lista todos los buckets. Apagado, cualquier pedido que salga del bucket propio se rechaza en voz alta con un mensaje que nombra esta variable, y `daimon_projects` lista solo el bucket propio; las descripciones de las herramientas entonces no ofrecen esos argumentos. Un `project` que resuelve al bucket propio siempre se responde. Se lee al arrancar el proceso, del entorno o del archivo env, nunca del contenido de un prompt. Bajo `DAIMON_TENANT_SCOPED` no tiene efecto y se mantiene el rechazo de tenant. Esta variable no gobierna la CLI: sin alcance de inquilino una shell siempre puede elegir su propio directorio. `DAIMON_TENANT_SCOPED` lo cierra para los verbos de la CLI. |
 | `DAIMON_CAPTURE_HOST` | sin definir | Pista puesta por el host indicando qué agente produjo una captura (`claude-code`, `codex`, `windsurf`, `kimi`, `gemini`, `hermes`, `manual`), enviada por los hooks de captura instalados (#594). No es algo que definas a mano: un hook la mete en el entorno que le pasa al CLI, para los casos en que una ruta de transcript sola no alcanza para resolverlo. |

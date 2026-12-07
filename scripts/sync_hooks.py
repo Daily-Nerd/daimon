@@ -49,6 +49,13 @@ SYNC_PAIRS = (
      "plugin/daimon_briefing/_hooks/serialize_log_window.py"),
     ("plugin/daimon_briefing/serialize_log_window.py",
      "hook/serialize_log_window.py"),
+    # #1495: the one definition of "where daimon's home is". The hook library
+    # loads it from beside itself; the package config derives every default
+    # from it. Same direction as serialize_log_window: the PACKAGE file is
+    # canonical, edit plugin/daimon_briefing/daimon_home.py.
+    ("plugin/daimon_briefing/daimon_home.py",
+     "plugin/daimon_briefing/_hooks/daimon_home.py"),
+    ("plugin/daimon_briefing/daimon_home.py", "hook/daimon_home.py"),
     ("hook/daimon-windsurf-hooks.py", "plugin/daimon_briefing/_hooks/daimon-windsurf-hooks.py"),
     ("hook/daimon-codex-session-start.py", "plugin/daimon_briefing/_hooks/daimon-codex-session-start.py"),
     ("hook/daimon-codex-stop.py", "plugin/daimon_briefing/_hooks/daimon-codex-stop.py"),
