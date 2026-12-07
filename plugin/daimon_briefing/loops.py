@@ -142,8 +142,9 @@ def open_loop(project, text: str, *, parent: str | None = None,
     Idempotent: a loop already live (in the checkpoint chain or pending)
     writes nothing and answers `already_open`. Raises what `validate` raises,
     `LoopParentRefused` for a parent that is not owed or not live,
-    `LoopClosed` for the id of a closed loop, `LoopCapReached` past the
-    pending cap, `config.ProjectWriteRefused` for a project that only resolved
+    `LoopClosed` for the id of a closed loop, `LoopCapReached` when the
+    project already owes `carry_max` loops (an opened loop is exempt from the
+    carry's own cap, so the bound is here), `config.ProjectWriteRefused` for a project that only resolved
     elsewhere because home is a git repository, and `LoopNotRecorded` when
     nothing was appended."""
     text = validate(text)
@@ -170,10 +171,12 @@ def open_loop(project, text: str, *, parent: str | None = None,
         resolutions=resolutions)
     if any(i["id"] == loop_id for i in pending):
         return Opened(loop_id, True, parent)
-    if len(pending) >= config.carry_max():
+    owed = store.live_opened_ids(rows, resolutions)
+    if len(owed) >= config.carry_max():
         raise LoopCapReached(
-            f"{len(pending)} opened loops are waiting for a checkpoint; "
-            "resolve some or let a session serialize first")
+            f"{len(owed)} loops are already owed and none is closed; "
+            "an opened loop never decays, so resolve some first "
+            "(`daimon loops` lists them)")
     extra = {"loop_id": loop_id, "session": session or None,
              "parent": parent, "order": clock.now_ns()}
     if not store.write_event(

@@ -4206,6 +4206,25 @@ def pending_opens(rows, *, since_ns: int = 0, upto_ns: int | None = None,
     return items
 
 
+def opened_loop_ids(rows) -> frozenset:
+    """The id of every loop an `opened` row names, closed or not: the set a
+    carry exempts from its noise budget (`carry.merge(explicit=)`). A closing
+    row is the caller's `resolved` set, which still wins."""
+    return frozenset(
+        row["loop_id"] for row in rows
+        if isinstance(row, dict) and row.get("kind") == OPENED_KIND
+        and isinstance(row.get("loop_id"), str) and row["loop_id"]
+        and row.get("item_ref") == opened_ref(row["loop_id"]))
+
+
+def live_opened_ids(rows, resolutions: dict | None = None) -> frozenset:
+    """`opened_loop_ids` minus the loops a closing row (or a forget) took out:
+    the owed loops of a project, derived and never stored."""
+    folded = fold_resolutions(rows) if resolutions is None else resolutions
+    return frozenset(i for i in opened_loop_ids(rows)
+                     if not is_resolved(folded.get(i)))
+
+
 def opened_parents(rows) -> dict[str, str]:
     """`{loop_id: parent}` over every `opened` row that names one: a fact of
     the opening act, immutable, read by id so it survives absorption and

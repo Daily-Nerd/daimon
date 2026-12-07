@@ -317,7 +317,8 @@ def _record_corroboration(observed: list, prev_item: dict, native_item: dict,
 def merge(new_cp: dict, prev_cp: dict | None, now: float,
           floor: float = 0.05, cap: int = 24,
           resolved: frozenset = frozenset(),
-          observed: list | None = None) -> dict:
+          observed: list | None = None,
+          explicit: frozenset = frozenset()) -> dict:
     """Fold prev_cp's carry-eligible items into a COPY of new_cp.
 
     `floor` and `cap` default to the shipping config defaults (carry_floor /
@@ -348,6 +349,12 @@ def merge(new_cp: dict, prev_cp: dict | None, now: float,
     before for everyone who doesn't ask. Observation only: this module still
     writes no ledger, emits no event and renders nothing (that is S3/S4), and
     the merged checkpoint is the same either way.
+
+    `explicit` (#1501): the ids of loops someone OPENED on purpose (an `opened`
+    row). An explicit act is not a noise-budget item, so such an item skips the
+    weight floor, is not collapsed by the look-alike test and is neither
+    counted against nor cut by `cap`, until a closing row puts its id in
+    `resolved`. Passed in like `resolved`; merge still does no I/O.
 
     No-op paths (non-dict inputs, anachronism guard) return new_cp UNCHANGED,
     not a copy — callers reassign the result immediately, so a defensive
@@ -574,12 +581,18 @@ def merge(new_cp: dict, prev_cp: dict | None, now: float,
                 continue
             if item.get("id") in resolved:
                 continue  # world closed this loop (#102) — stop carrying it
-            if scoring.effective_weight(item, item_type, now) < floor:
+            owed = item.get("id") in explicit  # #1501: not a noise-budget item
+            if owed and any(n.get("id") == item["id"] for n in native
+                            if isinstance(n, dict)):
+                continue  # already here under its id (identity beats wording)
+            if not owed and scoring.effective_weight(
+                    item, item_type, now) < floor:
                 continue  # expired — deterministic exit (noise budget)
             # Carry-once covers REWORDED twins too (#31 item 9): a prev item
             # that fuzzy-matches something already carried this call is the
             # same loop reworded — first (prev-order) wording wins.
-            if any(_same_item(text, str(c.get("text") or ""), generic)
+            if any((c.get("id") == item["id"]) if owed else
+                   _same_item(text, str(c.get("text") or ""), generic)
                    for c in carried):
                 continue
             kept = copy.deepcopy(item)
@@ -598,7 +611,13 @@ def merge(new_cp: dict, prev_cp: dict | None, now: float,
             native_texts.add(text)  # two identical prev items must carry once
         carried.sort(key=lambda i: scoring.effective_weight(i, item_type, now),
                      reverse=True)
-        native.extend(carried[:cap])
+        kept_noise = 0
+        for c in carried:
+            if c.get("id") in explicit:
+                native.append(c)  # #1501: owed, never counted against cap
+            elif kept_noise < cap:
+                native.append(c)
+                kept_noise += 1
     return out
 
 

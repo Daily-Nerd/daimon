@@ -597,23 +597,36 @@ def session_end_stamp(path) -> str:
 _session_end_stamp = session_end_stamp
 
 
-def _absorb_opened(checkpoint: dict, project) -> dict:
+def _absorb_opened(checkpoint: dict, project, *,
+                   everything: bool = False) -> dict:
     """The one write-side reader of the `opened` rows: the loops opened since
     the stream's latest was created (inclusive of its second) and no later
     than this checkpoint's own second, folded into `checkpoint`. The window
     only grows forward because `latest` does (`store.regresses_latest`), so a
     row is absorbed by the first write that covers it, and re-feeding one a
-    second time is idempotent by id."""
+    second time is idempotent by id.
+
+    `everything` (#1501) drops the window: every loop with an `opened` row and
+    no closing row that the checkpoint does not already hold by id is folded
+    in. That is the safety net behind a write whose own absorption or carry
+    failed, so an owed loop is owned by its ledger row and a lost copy in the
+    chain is re-made from it."""
     rows = store.jsonl_rows(store._events_path(store._resolved(project)))
     if not any(isinstance(r, dict) and r.get("kind") == store.OPENED_KIND
                for r in rows):
         return checkpoint
     prev = store.read_latest_body(project, route=store.Route.OWN,
                                   admit=store.Admit.ANY)
-    since = store.created_ns((prev or {}).get("created")) or 0
+    since = (0 if everything
+             else store.created_ns((prev or {}).get("created")) or 0)
     upto_epoch = store._created_epoch(checkpoint.get("created"))
     upto = None if upto_epoch is None else (int(upto_epoch) + 1) * 1_000_000_000
     pending = store.pending_opens(rows, since_ns=since, upto_ns=upto)
+    if everything:
+        held = {i.get("id") for i in
+                (checkpoint.get("working_context") or {}).get(
+                    "open_questions") or [] if isinstance(i, dict)}
+        pending = [p for p in pending if p["id"] not in held]
     return carry.absorb(checkpoint, pending)
 
 
@@ -660,6 +673,24 @@ def carry_forward(checkpoint: dict, project) -> dict:
         log.warning("absorbing opened loops failed for %s; checkpoint "
                     "written without them", checkpoint.get("session_id"),
                     exc_info=True)
+    checkpoint = _carry_prev(checkpoint, project)
+    # #1501: an owed loop's liveness is its ledger row, not a copy in the
+    # chain. Whatever happened above (a raise in carry, carry switched off, a
+    # failed absorption, a skipped fold), a loop still open and absent from
+    # this checkpoint is made again from its row.
+    try:
+        return _absorb_opened(checkpoint, project, everything=True)
+    except identity.LOUD:
+        raise
+    except Exception:  # noqa: BLE001 — same advisory stance as the first pass
+        log.warning("re-absorbing owed loops failed for %s",
+                    checkpoint.get("session_id"), exc_info=True)
+        return checkpoint
+
+
+def _carry_prev(checkpoint: dict, project) -> dict:
+    """The advisory fold of the previous checkpoint into `checkpoint`
+    (`carry_forward` documents the whole step)."""
     if not config.carry_enabled():
         return checkpoint
     # Deterministic carry (#33 Phase 2): fold the previous checkpoint's
@@ -698,6 +729,9 @@ def carry_forward(checkpoint: dict, project) -> dict:
         events = store.resolutions(project_dir=project)
         resolved = frozenset(ref for ref, evt in events.items()
                              if store.is_resolved(evt))
+        # #1501: loops someone opened on purpose are not noise-budget items.
+        explicit = store.opened_loop_ids(store.jsonl_rows(
+            store._events_path(store._resolved(project))))
         # #268: merge's observation sink — every prev/native pair that
         # clears the corroboration predicate, as (item_id, origin_session,
         # origin_author). merge only DECIDES; the ledger write is ours.
@@ -706,7 +740,8 @@ def carry_forward(checkpoint: dict, project) -> dict:
                                  floor=config.carry_floor(),
                                  cap=config.carry_max(),
                                  resolved=resolved,
-                                 observed=observed)
+                                 observed=observed,
+                                 explicit=explicit)
         # #14: text-target supersession links bound to prev-item ids ->
         # candidate events, gated so a human verdict is never overridden
         # (see _emit_supersede_candidates). Same fail-open try as merge

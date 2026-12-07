@@ -400,3 +400,89 @@ def test_lookup_and_why_see_a_pending_loop_through_the_view(
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
     assert cli.main(["why", opened.loop_id]) == 0
     assert TEXT in capsys.readouterr().out
+
+
+# ---- #1501: an owed loop is not a noise-budget item ----
+
+def _days_from_now(n):
+    import time
+    return _iso(int(time.time()) + n * 86400)
+
+
+def test_an_owed_loop_survives_hops_past_the_decay_floor(tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    opened = _open()
+    for n, sid in enumerate(("S1", "S2", "S3", "S4"), start=1):
+        _write([f"native {sid} subject{n}"], sid=sid,
+               created=_days_from_now(40 * n))
+    assert [q["id"] for q in _latest_questions()
+            if q["text"] == TEXT] == [opened.loop_id]
+
+
+def test_an_owed_loop_survives_a_pile_of_loops_past_the_cap(
+        tmp_checkpoint_dir, monkeypatch):
+    monkeypatch.setenv("DAIMON_CARRY_MAX", "3")
+    _write(["seed"], sid="S0")
+    ids = [_open(f"owed{n} alpha{n} beta{n} gamma{n} delta{n}").loop_id
+           for n in range(3)]
+    for n, sid in enumerate(("S1", "S2", "S3"), start=1):
+        _write([f"native{n}{m} unrelated{n}{m} words{n}{m} here{n}{m}"
+                for m in range(5)], sid=sid, created=_days_from_now(n))
+    assert set(ids) <= {q["id"] for q in _latest_questions()}
+
+
+def test_a_failed_merge_cannot_drop_an_owed_loop_for_good(
+        tmp_checkpoint_dir, monkeypatch):
+    from daimon_briefing import carry
+    _write(["seed"], sid="S0")
+    opened = _open()
+    _write(["native one"], sid="S1", created=_days_from_now(1))
+    real = carry.merge
+
+    def boom(*a, **k):
+        raise RuntimeError("defect")
+    monkeypatch.setattr(carry, "merge", boom)
+    _write(["native two"], sid="S2",
+           created=_days_from_now(2))     # written, carry swallowed
+    monkeypatch.setattr(carry, "merge", real)
+    _write(["native three"], sid="S3", created=_days_from_now(3))
+    assert opened.loop_id in {q["id"] for q in _latest_questions()}
+
+
+def test_a_failed_absorption_cannot_drop_an_owed_loop_for_good(
+        tmp_checkpoint_dir, monkeypatch):
+    from daimon_briefing import carry
+    _write(["seed"], sid="S0")
+    opened = _open()
+    real = carry.absorb
+
+    def boom(*a, **k):
+        raise RuntimeError("defect")
+    monkeypatch.setattr(carry, "absorb", boom)
+    _write(["native one"], sid="S1", created=_days_from_now(1))  # lost
+    _write(["native two"], sid="S2", created=_days_from_now(2))  # window past
+    monkeypatch.setattr(carry, "absorb", real)
+    _write(["native three"], sid="S3", created=_days_from_now(3))
+    assert opened.loop_id in {q["id"] for q in _latest_questions()}
+
+
+def test_the_door_counts_owed_loops_the_chain_already_holds(
+        tmp_checkpoint_dir, monkeypatch):
+    monkeypatch.setenv("DAIMON_CARRY_MAX", "2")
+    _open("one thing alpha beta")
+    _open("two thing gamma delta")
+    _write(["native"], sid="S1", created=_days_from_now(1))  # none pending
+    with pytest.raises(loops.LoopCapReached):
+        _open("three thing epsilon zeta")
+
+
+def test_closing_an_owed_loop_frees_a_place_at_the_door(
+        tmp_checkpoint_dir, monkeypatch):
+    monkeypatch.setenv("DAIMON_CARRY_MAX", "1")
+    _write(["seed"], sid="S0")
+    first = _open("one thing alpha beta")
+    with pytest.raises(loops.LoopCapReached):
+        _open("two thing gamma delta")
+    _tty(monkeypatch, True)
+    assert cli.main(["resolve", first.loop_id, "--project", PROJECT]) == 0
+    assert _open("two thing gamma delta").already_open is False
