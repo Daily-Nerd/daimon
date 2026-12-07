@@ -1,11 +1,14 @@
 ---
-id: 0
+id: 200
 type: landmine
 title: A daimon store path built from the home directory instead of daimon_home silently splits one instance from another
 severity: high
 confidence: 0.9
 created: 2026-12-07
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: git-config-interactive
+promoted_from: candidates/daimon-state-paths-come-from-daimon-home.md
 anchors:
   - path: plugin/daimon_briefing/daimon_home.py
   - path: plugin/daimon_briefing/config.py
@@ -16,7 +19,7 @@ evidence:
 expires:
   condition: "the home is no longer a directory under which every store lives, or daimon_home.py stops being the single owner"
   review_after: 2027-06-07
-status: candidate
+status: active
 ---
 
 Every store daimon owns is `daimon_home.sub(name)`: `DAIMON_HOME` if set, else
