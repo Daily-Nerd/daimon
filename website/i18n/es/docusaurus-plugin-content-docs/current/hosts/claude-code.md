@@ -190,6 +190,7 @@ códigos:
 | Código | Fila descartada |
 |---|---|
 | `no-role` | la fila no trae un turno que el adaptador lea: sin rol user o assistant, o un tipo de evento que no conoce |
+| `unknown-row-type` | la fila declara un tipo de nivel superior que el adaptador no lee como turno, sea cual sea el rol que traiga |
 | `no-content` | un turno sin texto |
 | `tool-result-without-id` | un resultado de herramienta sin id del anfitrión con el cual citarlo |
 | `tool-use-only` | una fila de llamadas a herramientas y sin texto |

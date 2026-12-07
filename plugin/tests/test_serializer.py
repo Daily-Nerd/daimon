@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import config, serializer
-from tests.conftest import make_messages
+from tests.conftest import fenced_parts, make_messages
 from daimon_briefing.surfaces import Writer
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -519,21 +519,21 @@ def test_hierarchical_merge_9_chunks_k3(fake_chat_factory, monkeypatch):
     # Level-1 merge call 0 (index 9): payload must contain partials 1-3 in order.
     l1g1_user = chat.calls[9]["messages"][1]["content"]
     assert "PARTIAL CHECKPOINTS" in l1g1_user
-    payload1 = json.loads(l1g1_user.split("PARTIAL CHECKPOINTS (JSON array, one per chunk, in chronological order):\n", 1)[1])
+    payload1 = json.loads(fenced_parts(l1g1_user)[0])
     assert [p["working_context"]["active_topic"]["text"] for p in payload1] == [
         "topic-chunk1", "topic-chunk2", "topic-chunk3"
     ]
 
     # Level-1 merge call 1 (index 10): partials 4-6.
     l1g2_user = chat.calls[10]["messages"][1]["content"]
-    payload2 = json.loads(l1g2_user.split("PARTIAL CHECKPOINTS (JSON array, one per chunk, in chronological order):\n", 1)[1])
+    payload2 = json.loads(fenced_parts(l1g2_user)[0])
     assert [p["working_context"]["active_topic"]["text"] for p in payload2] == [
         "topic-chunk4", "topic-chunk5", "topic-chunk6"
     ]
 
     # Level-1 merge call 2 (index 11): partials 7-9.
     l1g3_user = chat.calls[11]["messages"][1]["content"]
-    payload3 = json.loads(l1g3_user.split("PARTIAL CHECKPOINTS (JSON array, one per chunk, in chronological order):\n", 1)[1])
+    payload3 = json.loads(fenced_parts(l1g3_user)[0])
     assert [p["working_context"]["active_topic"]["text"] for p in payload3] == [
         "topic-chunk7", "topic-chunk8", "topic-chunk9"
     ]
@@ -570,7 +570,7 @@ def test_hierarchical_merge_7_chunks_singleton_passthrough(fake_chat_factory, mo
     # Level-2 merge (index 9): its payload must contain 3 elements:
     # merge1-1 result, merge1-2 result, and chunk7 verbatim (never re-merged).
     l2_user = chat.calls[9]["messages"][1]["content"]
-    payload = json.loads(l2_user.split("PARTIAL CHECKPOINTS (JSON array, one per chunk, in chronological order):\n", 1)[1])
+    payload = json.loads(fenced_parts(l2_user)[0])
     assert len(payload) == 3
     assert payload[0]["working_context"]["active_topic"]["text"] == "topic-merge1-1"
     assert payload[1]["working_context"]["active_topic"]["text"] == "topic-merge1-2"
@@ -2724,7 +2724,7 @@ def test_serialize_strict_idless_host_stays_on_todays_path(
     # the restated contract, whose rule 19 spells out `[m12]` as an example.
     # Those examples were always in the system prompt, so the model learns
     # nothing new — but the marker-free claim is about the TRANSCRIPT.
-    rendered = sent.split("TRANSCRIPT:\n", 1)[1].split("--- END OF TRANSCRIPT", 1)[0]
+    rendered = fenced_parts(sent)[0]
     assert "[m" not in rendered  # rendered transcript is marker-free
     item = out["working_context"]["recent_decisions"][0]
     assert "source_message_ids" not in item
@@ -3141,7 +3141,7 @@ def test_escalated_pass_restates_its_own_perspective_contract_after_the_transcri
     for call in chat.calls[:3]:
         system = call["messages"][0]["content"]
         body = call["messages"][1]["content"]
-        tail = body[body.index("TRANSCRIPT:") + len("TRANSCRIPT:"):]
+        tail = fenced_parts(body)[1]
         assert "Do NOT continue the conversation" in tail
         # The tail carries THIS pass's perspective, not a generic reminder.
         perspective = system.split("EXTRACTION PERSPECTIVE", 1)[1]

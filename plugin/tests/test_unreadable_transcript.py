@@ -158,8 +158,8 @@ def test_claude_rows_are_bucketed_by_reason(tmp_path):
     assert dict(account.excluded) == {
         "sidechain": 1, "attachment": 1, "file-history-snapshot": 1}
     assert dict(account.dropped) == {
-        "no-role": 1, "tool-use-only": 1, "tool-result-without-id": 1,
-        "no-content": 1, "unparsable-line": 2}
+        "unknown-row-type": 1, "tool-use-only": 1,
+        "tool-result-without-id": 1, "no-content": 1, "unparsable-line": 2}
 
 
 def test_every_adapter_reports_its_drops_with_the_shared_codes(tmp_path):
@@ -440,9 +440,9 @@ def test_a_known_bookkeeping_row_type_is_a_named_exclusion(kind):
     assert kind in transcript.EXCLUDED_ROWS
 
 
-def test_a_bookkeeping_type_never_hides_a_row_that_carries_a_role():
+def test_a_bookkeeping_type_is_excluded_even_when_it_names_a_role():
     row = {"type": "system", "message": {"role": "user", "content": "hi"}}
-    assert transcript.excluded_reason(row) is None
+    assert transcript.excluded_reason(row) == "system"
     assert transcript.excluded_reason({"type": ["unhashable"]}) is None
     assert transcript.excluded_reason({"type": "something-new"}) is None
 
