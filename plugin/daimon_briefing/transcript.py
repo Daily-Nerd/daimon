@@ -859,9 +859,12 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
             fates[line_no] = f"excluded:{excluded}"
             continue
 
-        role = _role_of(obj)
+        role = admitted_role(obj)
         if role is None:
-            continue  # no fate named: a row with no role (`_row_account`)
+            if _row_kind(obj) is not None:
+                # A declared type the table does not name: never a turn.
+                fates[line_no] = _dropped("unknown-row-type")
+            continue  # else no fate named: no role (`_row_account`)
         # #358: Claude Code rows carry a stable per-message `uuid` —
         # keep it as the message id so verbatim items can bind to the
         # exact transcript entry their quote came from. A discriminating
@@ -977,7 +980,6 @@ _BOOKKEEPING_ROWS = {
     "api-request-blob": "the body of a recorded model API request",
     "api-request-shape": "the shape of a recorded model API request",
 }
-_REQUEST_BLOB_ROW = "api-request-blob"
 EXCLUDED_ROWS = MappingProxyType({
     "sidechain": "a row the host marks isSidechain (a sub-agent exchange)",
     "meta": "a row the host marks isMeta (host-written, not the person)",
@@ -999,6 +1001,8 @@ DROP_REASONS = MappingProxyType({
     "no-role": ("a row that carries no conversational turn for its adapter: "
                 "no user or assistant role, or an event type the adapter "
                 "does not read"),
+    "unknown-row-type": ("a row whose top-level type the adapter does not "
+                         "admit as a turn, whatever role it carries"),
     "no-content": "a row with a turn and no text in it",
     "tool-result-without-id": ("a tool result with no host id to be cited by "
                                "(kept out by design, #359)"),
@@ -1100,17 +1104,10 @@ def excluded_reason(obj: dict) -> str | None:
     if obj.get("isCompactSummary"):
         return "compact-summary"
     kind = obj.get("type")
-    # #1458: a request blob replays a whole model request (skill bodies, hook
-    # context, system reminders) and carries `message.role: "user"` for the
-    # request's shape, not because anyone spoke. Its turns are already in the
-    # transcript as rows of their own, so dropping it cannot hide a turn.
-    if kind == _REQUEST_BLOB_ROW:
-        return kind
-    # #1292: any other bookkeeping type is excluded only while the row
-    # carries no role. A row that names a role keeps whatever the loader
-    # admitted of it before, so naming a type can never hide a turn.
-    if (isinstance(kind, str) and kind in _BOOKKEEPING_ROWS
-            and _role_of(obj) is None):
+    # A named bookkeeping type is excluded unconditionally: its rows are never
+    # turns, even when one carries `message.role` for the shape of a recorded
+    # request (#1458, #1292). Any other type is decided by `admitted_role`.
+    if isinstance(kind, str) and kind in _BOOKKEEPING_ROWS:
         return kind
     return None
 
@@ -1119,7 +1116,7 @@ def _carries_conversation(obj: dict) -> bool:
     """True when the loader would admit `obj` as a message: a role, and either
     text or a tool result under a usable uuid (the two shapes `_from_jsonl`
     keeps)."""
-    if _role_of(obj) is None:
+    if admitted_role(obj) is None:
         return False
     if _content_of(obj):
         return True
@@ -1136,28 +1133,48 @@ def _summary_opens(objects: list[dict]) -> bool:
     for obj in objects:
         reason = excluded_reason(obj)
         if reason == "compact-summary":
-            return _role_of(obj) is not None
+            return admitted_role(obj) is not None
         if reason is None and _carries_conversation(obj):
             return False
     return False
 
 
-def _role_of(obj: dict) -> str | None:
-    """Best-effort role extraction for known JSONL transcript shapes."""
-    for key in ("role", "type"):
-        val = str(obj.get(key) or "").lower()
-        if val in ("user", "assistant"):
-            return val
+# The generic adapter's allow-list: the top-level `type` (or `event`) a row
+# must declare to be a turn, and the role it carries. A row never becomes a
+# turn because it holds a role-shaped field. A type not named here is dropped
+# as `unknown-row-type`; naming one here is how a new host row type is read.
+ADMITTED_ROW_TYPES = MappingProxyType({
+    "user": "user", "assistant": "assistant",
+    "user_input": "user", "user_message": "user", "prompt": "user",
+    "assistant_message": "assistant", "assistant_response": "assistant",
+    "agent_message": "assistant", "response": "assistant",
+})
 
-    typ = str(obj.get("type") or obj.get("event") or "").lower()
-    if typ in ("user_input", "user_message", "prompt"):
-        return "user"
-    if typ in ("assistant_message", "assistant_response", "agent_message", "response"):
-        return "assistant"
 
+def _row_kind(obj: dict) -> str | None:
+    """The type a row declares: its `type`, else its `event`, else None."""
+    for key in ("type", "event"):
+        val = obj.get(key)
+        if val is None or val == "":
+            continue
+        return val.lower() if isinstance(val, str) else "<non-string>"
+    return None
+
+
+def admitted_role(obj: dict) -> str | None:
+    """The role of a row the generic adapter admits as a turn, else None.
+
+    THE single admission rule: the message loop, the coverage sidecar and the
+    conversation checks all call it. A row that declares a type is a turn only
+    when `ADMITTED_ROW_TYPES` names it (the declared type wins over any role
+    field). A row that declares none is a plain Messages row: its top-level
+    `role`, else its `message.role`."""
+    kind = _row_kind(obj)
+    if kind is not None:
+        return ADMITTED_ROW_TYPES.get(kind)
     msg = obj.get("message")
-    if isinstance(msg, dict):
-        val = str(msg.get("role") or "").lower()
+    for holder in (obj, msg if isinstance(msg, dict) else {}):
+        val = str(holder.get("role") or "").lower()
         if val in ("user", "assistant"):
             return val
     return None
@@ -1439,8 +1456,8 @@ def _claude_coverage(text: str, messages: list[dict]) -> dict:
     for obj in objects:
         if excluded_reason(obj) is not None:
             continue
-        role = obj.get("type")
-        if role not in ("user", "assistant"):
+        role = admitted_role(obj)
+        if role is None:
             continue
         raw_uuid = obj.get("uuid")
         message_id = raw_uuid.strip() if isinstance(raw_uuid, str) else ""

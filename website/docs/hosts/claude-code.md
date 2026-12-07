@@ -178,6 +178,7 @@ excluded (a code above), or dropped with one of these codes:
 | Code | Row dropped |
 |---|---|
 | `no-role` | the row carries no turn the adapter reads: no user or assistant role, or an event type it does not know |
+| `unknown-row-type` | the row declares a top-level type the adapter does not read as a turn, whatever role it carries |
 | `no-content` | a turn with no text in it |
 | `tool-result-without-id` | a tool result with no host id to be cited by |
 | `tool-use-only` | a row of tool calls and no text |
