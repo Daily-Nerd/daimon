@@ -5,6 +5,27 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.86.0](https://github.com/Daily-Nerd/daimon/compare/v0.85.0...v0.86.0) (2026-12-07)
+
+
+### Features
+
+* add daimon_home, the one resolver for where daimon's home is ([86f91cc](https://github.com/Daily-Nerd/daimon/commit/86f91cc4c9e68660be43ca8201346d16751bf2ea))
+* **api:** report why a serialize was skipped as SerializeRow.skip ([cf66259](https://github.com/Daily-Nerd/daimon/commit/cf66259ef814515bd35e7822db8c39d7676bbb70)), closes [#1494](https://github.com/Daily-Nerd/daimon/issues/1494)
+* derive every package store default from the daimon home ([fdfee65](https://github.com/Daily-Nerd/daimon/commit/fdfee6510f7f3b9d3348edc4b6bcdc49c3f5848e))
+* standalone hooks resolve every path through daimon_home ([049cbdf](https://github.com/Daily-Nerd/daimon/commit/049cbdf4a63acb4626af15ad7835da98acc62301))
+
+
+### Bug Fixes
+
+* **serialize:** count tool results toward the too-short gate ([9c6d1ff](https://github.com/Daily-Nerd/daimon/commit/9c6d1ffcf3cbc6919a9a88cf2ff76b0ac2d38c1b))
+
+
+### Documentation
+
+* document DAIMON_HOME and the store precedence ([496f6bb](https://github.com/Daily-Nerd/daimon/commit/496f6bbdeeef90aca5ec427988ef0992007efb1a)), closes [#1495](https://github.com/Daily-Nerd/daimon/issues/1495)
+* **readme:** center the title under the logo ([1a0203e](https://github.com/Daily-Nerd/daimon/commit/1a0203e307a711303d42c321f03fcf991cd1ff7d))
+
 ## [0.85.0](https://github.com/Daily-Nerd/daimon/compare/v0.84.0...v0.85.0) (2026-12-05)
 
 
