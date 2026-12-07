@@ -5,6 +5,26 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.87.0](https://github.com/Daily-Nerd/daimon/compare/v0.86.0...v0.87.0) (2026-12-07)
+
+
+### Features
+
+* **api:** api.loops reads owed loops with a derived state and a blocked_by link ([72a23f3](https://github.com/Daily-Nerd/daimon/commit/72a23f33d27f7b1cc983705db9fa0ec8abb7fa6d)), closes [#1501](https://github.com/Daily-Nerd/daimon/issues/1501)
+* **brief:** leave out the CLI commands a host says its reader cannot run ([7bfb6ed](https://github.com/Daily-Nerd/daimon/commit/7bfb6edaaac45451aa48d0cb00170d2e1b037ec9)), closes [#1502](https://github.com/Daily-Nerd/daimon/issues/1502)
+* **carry:** group look-alike verify items so the brief shows each once ([9f8c050](https://github.com/Daily-Nerd/daimon/commit/9f8c0503f7d3736cfd8732c9f588a718fd8db966)), closes [#1502](https://github.com/Daily-Nerd/daimon/issues/1502)
+* **configure:** one serializer readiness answer for the pre-flight, doctor, configure --check and status --json ([937a2ba](https://github.com/Daily-Nerd/daimon/commit/937a2ba44b8d8f975ed983c76380f4f5db21b6f1)), closes [#1502](https://github.com/Daily-Nerd/daimon/issues/1502)
+
+
+### Bug Fixes
+
+* **brief:** keep surfaces a leaf and move the ledger cure's reader check to display ([9d2d16f](https://github.com/Daily-Nerd/daimon/commit/9d2d16f660515c44ed6386608fab1d4437de8393)), closes [#1502](https://github.com/Daily-Nerd/daimon/issues/1502)
+* **brief:** show look-alike verify items once without dropping any id from the store ([68782e3](https://github.com/Daily-Nerd/daimon/commit/68782e346676120b5431fdf8ec569b99886cf990)), closes [#1502](https://github.com/Daily-Nerd/daimon/issues/1502)
+* **loops:** an opened loop skips the carry floor, cap and look-alike collapse until a closing row exists ([9b9ec3e](https://github.com/Daily-Nerd/daimon/commit/9b9ec3ef4a9e725c59bd2bbdf96a327874891f66)), closes [#1501](https://github.com/Daily-Nerd/daimon/issues/1501)
+* **loops:** api.loops reads the checkpoint through the view and the architecture guards know the new sites ([e188083](https://github.com/Daily-Nerd/daimon/commit/e18808302ca7f5f584ed693ceed2e857ef8df69c)), closes [#1501](https://github.com/Daily-Nerd/daimon/issues/1501)
+* **serializer:** wrap session text in every model prompt with a derived data fence ([cd40a55](https://github.com/Daily-Nerd/daimon/commit/cd40a55ec64519aa56764ebdb95f82a94304f13c)), closes [#1503](https://github.com/Daily-Nerd/daimon/issues/1503)
+* **transcript:** admit generic rows by declared type and drop unknown types as unknown-row-type ([1587c90](https://github.com/Daily-Nerd/daimon/commit/1587c904fdfeb8d20dc0d97e3f044f74437c856c)), closes [#1503](https://github.com/Daily-Nerd/daimon/issues/1503)
+
 ## [0.86.0](https://github.com/Daily-Nerd/daimon/compare/v0.85.0...v0.86.0) (2026-12-07)
 
 
