@@ -630,6 +630,24 @@ def _absorb_opened(checkpoint: dict, project, *,
     return carry.absorb(checkpoint, pending)
 
 
+def _absorb_advisory(checkpoint: dict, project, *,
+                     everything: bool = False) -> dict:
+    """`_absorb_opened` that a defect cannot turn into a lost checkpoint: the
+    write goes ahead without the opened loops (the row stays on the ledger).
+    The ledger problems that matter are the admission gate's, which runs
+    inside write_checkpoint and refuses exactly as it always has
+    (`jsonl.read` itself never raises), so the loud ones propagate."""
+    try:
+        return _absorb_opened(checkpoint, project, everything=everything)
+    except identity.LOUD:
+        raise
+    except Exception:  # noqa: BLE001 — a defect here must not cost the write
+        log.warning("absorbing opened loops failed for %s; checkpoint "
+                    "written without them", checkpoint.get("session_id"),
+                    exc_info=True)
+        return checkpoint
+
+
 def carry_forward(checkpoint: dict, project) -> dict:
     """Fold the project's previous checkpoint forward into `checkpoint` and
     emit the ledger rows that decision produces (#33 Phase 2, #14, #268).
@@ -659,33 +677,13 @@ def carry_forward(checkpoint: dict, project) -> dict:
     # swallow. Its only read is events.jsonl, which the admission gate proves
     # before any byte lands (store.admission_gate), so an unproven ledger
     # refuses the write whether or not there is anything to absorb.
-    try:
-        checkpoint = _absorb_opened(checkpoint, project)
-    except identity.LOUD:
-        raise
-    except Exception:  # noqa: BLE001 — see below
-        # The ledger problems that matter are the admission gate's, which
-        # runs inside write_checkpoint and refuses exactly as it always has
-        # (`jsonl.read` itself never raises). A DEFECT here must not be a new
-        # way to lose a session's checkpoint: the write goes ahead without the
-        # opened loops. The row stays on the ledger, and `view.pending_loops`
-        # still shows it until the next checkpoint outdates its window.
-        log.warning("absorbing opened loops failed for %s; checkpoint "
-                    "written without them", checkpoint.get("session_id"),
-                    exc_info=True)
+    checkpoint = _absorb_advisory(checkpoint, project)
     checkpoint = _carry_prev(checkpoint, project)
     # #1501: an owed loop's liveness is its ledger row, not a copy in the
     # chain. Whatever happened above (a raise in carry, carry switched off, a
     # failed absorption, a skipped fold), a loop still open and absent from
     # this checkpoint is made again from its row.
-    try:
-        return _absorb_opened(checkpoint, project, everything=True)
-    except identity.LOUD:
-        raise
-    except Exception:  # noqa: BLE001 — same advisory stance as the first pass
-        log.warning("re-absorbing owed loops failed for %s",
-                    checkpoint.get("session_id"), exc_info=True)
-        return checkpoint
+    return _absorb_advisory(checkpoint, project, everything=True)
 
 
 def _carry_prev(checkpoint: dict, project) -> dict:

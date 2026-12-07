@@ -301,3 +301,81 @@ def test_an_unreadable_ledger_raises_never_an_empty_answer(
             api.loops(PROJECT)
     finally:
         path.chmod(0o600)
+
+
+def test_a_shared_blocker_is_not_a_cycle(tmp_checkpoint_dir):
+    """Two paths to one blocker (a diamond) is not a loop: the door and the
+    read both accept it."""
+    _write(["seed"], sid="S0")
+    base = _open("the shared base work for the diamond")
+    left = _open("the left side of the diamond", blocked_by=[base.loop_id])
+    right = _open("the right side of the diamond", blocked_by=[base.loop_id])
+    top = _open("the top of the diamond",
+                blocked_by=[left.loop_id, right.loop_id])
+    states = _states()
+    assert states[base.loop_id] == "ready"
+    assert {states[i.loop_id] for i in (left, right, top)} == {"blocked"}
+
+
+def test_a_blocker_added_by_hand_with_a_shared_path_is_not_a_cycle(
+        tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    a, b, c, d = (_open(f"owed work number {n} with its own words{n}")
+                  for n in range(4))
+    _hand_link(a.loop_id, [b.loop_id, c.loop_id])
+    _hand_link(b.loop_id, [d.loop_id])
+    _hand_link(c.loop_id, [d.loop_id])
+    assert "cycle" not in _states().values()
+
+
+def test_a_blocked_by_row_that_is_not_a_list_of_ids_says_nothing(
+        tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    opened = _open()
+    _hand_link(opened.loop_id, "q-0123456789ab")
+    assert _states() == {opened.loop_id: "ready"}
+
+
+def test_an_opened_row_that_names_another_ref_is_not_a_loop(
+        tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    store.write_event("opened:o-0123456789ab", "open", kind=store.OPENED_KIND,
+                      project_dir=PROJECT, item_text="a forged loop row",
+                      source="agent", writer=Writer.HUMAN,
+                      extra={"loop_id": "o-ffffffffffff",
+                             "order": clock.now_ns()})
+    assert api.loops(PROJECT) == ()
+
+
+def test_a_loop_whose_value_was_forgotten_is_not_listed(
+        tmp_checkpoint_dir, monkeypatch):
+    _write(["seed"], sid="S0")
+    _open()
+    keep = _open(OTHER)
+    _tty(monkeypatch)
+    assert cli.main(["forget", TEXT, "--project", PROJECT]) == 0
+    assert set(_states()) == {keep.loop_id}
+
+
+def test_blocking_while_daimon_is_disabled_records_nothing(
+        tmp_checkpoint_dir, monkeypatch):
+    _write(["seed"], sid="S0")
+    first, second = _open(), _open(OTHER)
+    monkeypatch.setenv("DAIMON_DISABLE", "1")
+    with pytest.raises(loops.LoopNotRecorded):
+        api.block_loop(PROJECT, second.loop_id, [first.loop_id])
+
+
+def test_a_blocker_that_waits_on_two_paths_to_one_loop_is_walked_once(
+        tmp_checkpoint_dir):
+    _write(["seed"], sid="S0")
+    w = _open("the shared work at the bottom of the walk")
+    y = _open("the first path to the bottom", blocked_by=[w.loop_id])
+    z = _open("the second path to the bottom", blocked_by=[w.loop_id])
+    x = _open("the loop both paths hang from",
+              blocked_by=[y.loop_id, z.loop_id])
+    new = _open("a new loop that waits on the top one",
+                blocked_by=[x.loop_id])
+    assert _states()[new.loop_id] == "blocked"
+    with pytest.raises(loops.LoopBlockerRefused):
+        api.block_loop(PROJECT, w.loop_id, [new.loop_id])

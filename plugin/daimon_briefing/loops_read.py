@@ -177,8 +177,7 @@ def read(project) -> tuple:
     out = []
     for loop_id, row in sorted(opened.items(),
                                key=lambda kv: store.order_ns(kv[1])):
-        if loop_id in snap.forgotten_ids:
-            continue
+        # `classify` is the one owner of "forgotten": by id and by value.
         verdict = view.classify(field, {"text": row["item_text"],
                                         "id": loop_id}, snap)
         text = (row["item_text"] if isinstance(verdict, view.Visible)

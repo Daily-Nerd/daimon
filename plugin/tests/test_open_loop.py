@@ -486,3 +486,13 @@ def test_closing_an_owed_loop_frees_a_place_at_the_door(
     _tty(monkeypatch, True)
     assert cli.main(["resolve", first.loop_id, "--project", PROJECT]) == 0
     assert _open("two thing gamma delta").already_open is False
+
+
+def test_an_owed_loop_survives_with_the_carry_switched_off(
+        tmp_checkpoint_dir, monkeypatch):
+    monkeypatch.setenv("DAIMON_CARRY", "0")
+    _write(["seed"], sid="S0")
+    opened = _open()
+    _write(["native one"], sid="S1", created=_days_from_now(1))
+    _write(["native two"], sid="S2", created=_days_from_now(2))
+    assert opened.loop_id in {q["id"] for q in _latest_questions()}
