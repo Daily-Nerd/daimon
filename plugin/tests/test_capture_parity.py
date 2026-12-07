@@ -266,3 +266,67 @@ def test_import_door_changes_only_the_door_stamp(
     assert len(live_ok) == 1 and len(import_ok) == 1
     assert not live_ok[0].endswith(" [import]")
     assert import_ok[0].endswith(" [import]")
+
+
+def _write_tool_heavy_transcript(tmp_path):
+    """A Claude Code shaped JSONL: 3 text turns and 8 paired tool calls. Every
+    row carries a uuid and every tool_result pairs with a tool_use (scar 0097),
+    so the loader surfaces the tool rows the way a real session does."""
+    rows = [{"type": "user", "uuid": "u-0", "timestamp": _STAMPS[0],
+             "message": {"role": "user", "content": "turn 0: write the file"}}]
+    for i in range(8):
+        rows.append({"type": "assistant", "uuid": f"a-{i}",
+                     "timestamp": _STAMPS[1],
+                     "message": {"role": "assistant", "content": [
+                         {"type": "tool_use", "id": f"TU-{i}", "name": "Bash",
+                          "input": {"command": f"rg -n step{i} src"}}]}})
+        rows.append({"type": "user", "uuid": f"r-{i}", "timestamp": _STAMPS[1],
+                     "message": {"role": "user", "content": [
+                         {"type": "tool_result", "tool_use_id": f"TU-{i}",
+                          "content": f"src/mod.py:{i}: step{i} done"}]}})
+    rows.append({"type": "assistant", "uuid": "a-end", "timestamp": _STAMPS[2],
+                 "message": {"role": "assistant", "content": "wrote it"}})
+    rows.append({"type": "user", "uuid": "u-end", "timestamp": _STAMPS[2],
+                 "message": {"role": "user", "content": "thanks"}})
+    p = tmp_path / f"{SESSION}.jsonl"
+    p.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    os.utime(p, (1782000000, 1782000000))
+    return p
+
+
+def test_both_doors_capture_a_tool_heavy_session_at_the_default_minimum(
+        tmp_path, fake_chat_factory, monkeypatch):
+    """#1494: 3 text turns and 8 tool results is what the extractor reads, so
+    the hook and the CLI both clear the too-short gate at the default minimum
+    of 10 and write the same checkpoint."""
+    from daimon_briefing import serializer
+
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "10")
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
+    tpath = _write_tool_heavy_transcript(tmp_path)
+
+    # The fixture measures what it claims to: tool rows surfaced, not daimon's.
+    msgs = transcript.from_file(tpath)
+    assert serializer.conversation_message_count(msgs) < 10
+    assert serializer.substance_count(msgs) >= 10
+    assert not serializer.daimon_output_ids(msgs)
+
+    home_cli = tmp_path / "home-cli"
+    _seed_home(monkeypatch, home_cli)
+    monkeypatch.setattr(cli, "_chat", fake_chat_factory(_NEW_CP))
+    assert cli.main(["serialize", str(tpath)]) == 0
+
+    home_hook = tmp_path / "home-hook"
+    _seed_home(monkeypatch, home_hook)
+    monkeypatch.setattr(hooks, "_chat", fake_chat_factory(_NEW_CP))
+    monkeypatch.setattr(transcript, "from_session",
+                        lambda sid: transcript.from_file(tpath))
+    hooks.on_session_end(session_id=SESSION, completed=True, interrupted=False,
+                         model="m", platform="cli", transcript_path=str(tpath))
+
+    cli_path = home_cli / "checkpoints" / f"{SESSION}.json"
+    hook_path = home_hook / "checkpoints" / f"{SESSION}.json"
+    assert cli_path.exists(), "CLI door skipped a tool-heavy session"
+    assert hook_path.exists(), "hook door skipped a tool-heavy session"
+    assert (json.loads(hook_path.read_text(encoding="utf-8"))
+            == json.loads(cli_path.read_text(encoding="utf-8")))

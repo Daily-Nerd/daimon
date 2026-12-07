@@ -1253,6 +1253,7 @@ def git_branch(project_dir) -> str | None:
 
 
 def min_messages() -> int:
+    """The too-short gate's floor: text turns plus tool results (#1494)."""
     try:
         return int(_get("DAIMON_MIN_MESSAGES") or "10")
     except ValueError:

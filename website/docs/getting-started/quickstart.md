@@ -115,8 +115,9 @@ tag system is the point of the product — see [Trust classes](../concepts/trust
 You can also read it in a terminal anytime with `daimon brief`.
 
 :::note[Short sessions are skipped by design]
-A session shorter than `DAIMON_MIN_MESSAGES` (default: 10 messages) is not
-serialized — there is nothing worth remembering in a two-message exchange.
+A session with fewer than `DAIMON_MIN_MESSAGES` (default: 10) text turns plus
+tool results is not serialized — there is nothing worth remembering in a
+two-message exchange.
 If you are evaluating daimon and want your short test sessions captured,
 lower the threshold for now:
 

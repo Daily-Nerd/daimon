@@ -9,7 +9,7 @@ Start with `daimon status`. It reports capture health honestly, failures and ski
 
 ## No briefing, nothing captured
 
-- A session shorter than `DAIMON_MIN_MESSAGES` (10 messages by default) is not serialized on purpose. Lower it with `echo 'DAIMON_MIN_MESSAGES=4' >> ~/.daimon/env` if you are testing with short sessions.
+- A session with fewer than `DAIMON_MIN_MESSAGES` (10 by default) text turns plus tool results is not serialized on purpose. The skip line in `serialize.log` shows the split, for example `transcript too short (8 turns + 0 tool results = 8 < 10)`, and ends with `[skip=too-short]`. Lower it with `echo 'DAIMON_MIN_MESSAGES=4' >> ~/.daimon/env` if you are testing with short sessions.
 - Check that the hooks are installed with `daimon hooks status`, and the skills with `daimon skill status`.
 - Check that the backend answers with `daimon configure --test`.
 

@@ -3009,17 +3009,79 @@ def test_serialize_strict_signal_free_host_keeps_todays_behavior(
     assert "grounded" not in item
 
 
-def test_serialize_strict_min_messages_ignores_tool_rows(
+def _tool_rows(n, *, daimon_output=False):
+    out = []
+    for i in range(n):
+        row = {"role": "tool", "content": f"out {i}", "id": f"t-{i}",
+               "tool_result": True}
+        if daimon_output:
+            row["daimon_output"] = True
+        out.append(row)
+    return out
+
+
+def test_serialize_strict_a_two_turn_session_stays_too_short_with_tool_rows(
         fake_chat_factory, monkeypatch):
-    # Tool rows are evidence, not conversation — surfacing them must not let
-    # a 2-turn session sneak past the too-short gate.
-    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "3")
-    msgs = _msgs_with_tool(2)  # 2 conversation turns + 1 tool row
-    msgs.append({"role": "tool", "content": "out", "id": "t-x",
-                 "tool_result": True})
+    # #1494: tool results count toward the gate, but a two-turn session with a
+    # couple of tool rows is still far below the default minimum.
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "10")
+    msgs = make_messages(2) + _tool_rows(2)
     chat = fake_chat_factory(_valid_checkpoint_json("S1"))
     assert serializer.serialize("S1", msgs, chat=chat) is None
     assert chat.calls == []
+
+
+def test_substance_count_counts_turns_and_tool_results():
+    msgs = make_messages(3) + _tool_rows(8)
+    assert serializer.substance_count(msgs) == 11
+
+
+def test_substance_count_leaves_out_daimon_own_tool_output():
+    # The extractor reads daimon_output rows blanked (#577), so they are not
+    # substance for the gate either.
+    msgs = make_messages(3) + _tool_rows(8, daimon_output=True)
+    assert serializer.substance_count(msgs) == 3
+
+
+def test_substance_count_handles_empty_and_none():
+    assert serializer.substance_count([]) == 0
+    assert serializer.substance_count(None) == 0
+
+
+def test_a_tool_heavy_session_clears_the_gate(monkeypatch):
+    # #1494: 3 turns + 8 tool results is what the extractor reads; it must not
+    # be skipped as "too short" at the default minimum of 10.
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "10")
+    serializer.require_enough_messages(make_messages(3) + _tool_rows(8))
+
+
+def test_daimon_output_rows_do_not_carry_a_session_over_the_gate(monkeypatch):
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "10")
+    with pytest.raises(serializer.TooShortError):
+        serializer.require_enough_messages(
+            make_messages(3) + _tool_rows(8, daimon_output=True))
+
+
+def test_too_short_prose_keeps_its_prefix_and_shows_the_breakdown(monkeypatch):
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "10")
+    with pytest.raises(serializer.TooShortError) as exc:
+        serializer.require_enough_messages(make_messages(8))
+    assert str(exc.value) == (
+        "transcript too short (8 turns + 0 tool results = 8 < 10)")
+    with pytest.raises(serializer.TooShortError) as exc:
+        serializer.require_enough_messages(make_messages(4) + _tool_rows(3))
+    assert str(exc.value) == (
+        "transcript too short (4 turns + 3 tool results = 7 < 10)")
+
+
+def test_serialize_strict_gates_on_substance_not_turns(fake_chat_factory,
+                                                       monkeypatch):
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "6")
+    msgs = _msgs_with_tool(4) + _tool_rows(2)  # 4 turns + 3 tool results
+    chat = fake_chat_factory(_valid_checkpoint_json("S1"))
+    out = serializer.serialize_strict("S1", msgs, chat=chat)
+    assert out is not None
+    assert chat.calls
 
 
 def test_conversation_message_count_excludes_tool_rows():
