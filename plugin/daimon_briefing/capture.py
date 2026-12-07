@@ -648,6 +648,21 @@ def _absorb_advisory(checkpoint: dict, project, *,
         return checkpoint
 
 
+def collapse_external_twins(checkpoint: dict) -> dict:
+    """The write-time step of `carry.collapse_twins` (#1502): look-alike
+    VERIFY BEFORE TRUSTING items in the checkpoint about to be written become
+    one. Fail-open and separate from `carry.merge`: a defect here costs the
+    dedupe, never the checkpoint."""
+    try:
+        wc = checkpoint.get("working_context")
+        if isinstance(wc, dict) and isinstance(wc.get("open_questions"), list):
+            wc["open_questions"] = carry.collapse_twins(wc["open_questions"])
+    except Exception:  # noqa: BLE001 - advisory, see above
+        log.warning("collapsing twin verify items failed for %s",
+                    checkpoint.get("session_id"), exc_info=True)
+    return checkpoint
+
+
 def carry_forward(checkpoint: dict, project) -> dict:
     """Fold the project's previous checkpoint forward into `checkpoint` and
     emit the ledger rows that decision produces (#33 Phase 2, #14, #268).
@@ -690,7 +705,7 @@ def _carry_prev(checkpoint: dict, project) -> dict:
     """The advisory fold of the previous checkpoint into `checkpoint`
     (`carry_forward` documents the whole step)."""
     if not config.carry_enabled():
-        return checkpoint
+        return collapse_external_twins(checkpoint)
     # Deterministic carry (#33 Phase 2): fold the previous checkpoint's
     # unresolved items in BEFORE the write rotates it away. Clock = this
     # checkpoint's own stamp (scar: never default to wall clock when a
@@ -722,7 +737,7 @@ def _carry_prev(checkpoint: dict, project) -> dict:
                      "newer than this session; nothing is folded backward",
                      checkpoint.get("session_id"),
                      (prev or {}).get("session_id"))
-            return checkpoint
+            return collapse_external_twins(checkpoint)
         now = store._created_epoch(checkpoint.get("created")) or time.time()
         events = store.resolutions(project_dir=project)
         resolved = frozenset(ref for ref, evt in events.items()
@@ -777,4 +792,4 @@ def _carry_prev(checkpoint: dict, project) -> dict:
         raise
     except Exception:  # keep the unmerged checkpoint, proceed to write
         pass
-    return checkpoint
+    return collapse_external_twins(checkpoint)

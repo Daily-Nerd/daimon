@@ -621,6 +621,69 @@ def merge(new_cp: dict, prev_cp: dict | None, now: float,
     return out
 
 
+def collapse_twins(items):
+    """Collapse look-alike VERIFY BEFORE TRUSTING items (open questions flagged
+    `external_state`) to one each (#1502). Owed loops and every other item
+    pass through untouched: an explicit loop is never a twin of anything.
+
+    The verdict is `_same_item`, with the generic vocabulary counted over the
+    distinct items (see below). A group is the first item plus every later item that twins it. The survivor
+    is the verbatim one, else the one that already has an id, else the oldest
+    by first_seen, else the first; it keeps its position-in-list slot of the
+    group's first member (nothing is reordered) and inherits the group's
+    oldest first_seen and, when it has none, the first id in the group.
+    Inputs are never mutated. The same function runs at write time and, for
+    checkpoints already on disk, when the briefing is built."""
+    if not isinstance(items, list):
+        return items
+    pos = [i for i, it in enumerate(items)
+           if isinstance(it, dict) and it.get("external_state")
+           and str(it.get("text") or "").strip()]
+    if len(pos) < 2:
+        return items
+    groups: list[list[int]] = []
+    for i in pos:
+        text = str(items[i]["text"])
+        # The vocabulary that dedup ignores is counted over the DISTINCT items
+        # seen so far (one text per group): counting every twin would make the
+        # words they share "generic" and hide the very match being asked.
+        generic = _generic_terms(
+            [str(items[g[0]]["text"]) for g in groups] + [text])
+        for g in groups:
+            if _same_item(str(items[g[0]]["text"]), text, generic):
+                g.append(i)
+                break
+        else:
+            groups.append([i])
+    if all(len(g) == 1 for g in groups):
+        return items
+
+    def _born(item):
+        epoch = store._created_epoch(item.get("first_seen"))
+        return float("inf") if epoch is None else epoch
+
+    replace: dict[int, dict] = {}
+    drop: set[int] = set()
+    for g in groups:
+        if len(g) == 1:
+            continue
+        members = [items[i] for i in g]
+        best = min(range(len(g)), key=lambda k: (
+            members[k].get("trust") != "verbatim",
+            not members[k].get("id"), _born(members[k]), k))
+        kept = dict(members[best])
+        oldest = min(members, key=_born)
+        if oldest.get("first_seen"):
+            kept["first_seen"] = oldest["first_seen"]
+        if not kept.get("id"):
+            held = next((m["id"] for m in members if m.get("id")), None)
+            if held:
+                kept["id"] = held
+        replace[g[0]] = kept
+        drop.update(g[1:])
+    return [replace.get(i, it) for i, it in enumerate(items) if i not in drop]
+
+
 def absorb(new_cp: dict, pending: list) -> dict:
     """Fold the loops opened mid-session (`store.pending_opens`) into a COPY of
     `new_cp`, which is the write about to rotate the chain.

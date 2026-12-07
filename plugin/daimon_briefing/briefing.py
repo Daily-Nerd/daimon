@@ -26,7 +26,7 @@ from typing import Any, NamedTuple
 # don't apply here). checks_runtime is the #943 stdlib-only runtime module —
 # it imports nothing from this package, so it carries no cycle risk either
 # (#1093: the manifest-derived enforce lines read it directly).
-from . import (anchor, capture, checks_host, checks_runtime, clock, config, display, fence, focus,
+from . import (anchor, capture, carry, checks_host, checks_runtime, clock, config, display, fence, focus,
                hostgit, identity, ledger,
                llm, marks, pending, peer_reports, receipts, refutations, requests, schema,
                scoring, serializer, store)
@@ -374,8 +374,11 @@ def build(checkpoint, now=None) -> dict | None:
     wc = checkpoint.get("working_context") or {}
     es = checkpoint.get("epistemic_snapshot") or {}
 
-    open_qs = _by_weight([i for i in (wc.get("open_questions") or []) if _nonempty(i)],
-                         "open_question", now)
+    # #1502: checkpoints written before the write-time collapse can still hold
+    # look-alike verify items; the same rule runs here, never on loops.
+    open_qs = carry.collapse_twins(
+        _by_weight([i for i in (wc.get("open_questions") or []) if _nonempty(i)],
+                   "open_question", now))
     decisions = [i for i in (wc.get("recent_decisions") or []) if _nonempty(i)]
     beliefs = _by_weight([i for i in (es.get("strong_beliefs") or []) if _nonempty(i)],
                          "strong_belief", now)
