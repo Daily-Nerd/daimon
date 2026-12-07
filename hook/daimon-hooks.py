@@ -39,8 +39,10 @@ SETTINGS = CLAUDE_DIR / "settings.json"
 LIB = "_daimon_hook_lib.py"
 # #1362: the catch-up sweep loads session_transcript.py from beside the lib,
 # and its failure fold loads serialize_log_window.py the same way.
+# #1495: daimon_home.py is where the library learns the daimon home; without
+# it beside the library every path accessor fails and the hooks fail open.
 MODULES = (LIB, "checks_runtime.py", "checks_host.py", "session_transcript.py",
-           "serialize_log_window.py")
+           "serialize_log_window.py", "daimon_home.py")
 
 HOOKS = [
     {

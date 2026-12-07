@@ -81,16 +81,16 @@ except Exception:  # noqa: BLE001 — missing/corrupt lib must never crash the h
     lib = None
 
 def state_dir() -> Path:
-    """Where this adapter keeps its own state. DAIMON_WINDSURF_DIR overrides
-    the default, and reading it here is load-bearing: `daimon forget` purges
-    this store and `daimon heal` reaps it by age (#607), both resolving the
-    same var through config.windsurf_state_dir(). A hardcoded home here
-    would have the writer filling one directory while the deleter reported
-    cleanly on another — silently, since a zero-file purge says nothing."""
-    raw = os.environ.get("DAIMON_WINDSURF_DIR", "").strip()
-    if raw:
-        return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "windsurf"
+    """Where this adapter keeps its own state: `lib.windsurf_state_dir()`, the
+    mirror of config.windsurf_state_dir(). Reading it through the same rule
+    is load-bearing: `daimon forget` purges this store and `daimon heal`
+    reaps it by age (#607), both resolving it through the package accessor.
+    A different rule here would have the writer filling one directory while
+    the deleter reported cleanly on another, silently, since a zero-file
+    purge says nothing. The mirror carries the accessor's own rules (env
+    file, no strip, DAIMON_HOME default), and with no library there is no
+    state dir: callers all sit behind the `lib is None` guard in main."""
+    return lib.windsurf_state_dir()
 
 
 def transcript_dir() -> Path:
@@ -105,18 +105,22 @@ _PROMPT_KEYS = ("prompt", "user_prompt", "text", "message", "content", "input")
 def _fallback_log(line: str) -> None:
     """Best-effort serialize.log write when the shared lib is unavailable
     (stale/partial install), so a broken install still leaves a breadcrumb
-    instead of a crash. Never raises. The directory is a literal on purpose:
-    lib.log resolves it through DAIMON_LOG_DIR exactly as the CLI does
+    instead of a crash. Never raises. The directory comes from the shared
+    `daimon_home` module beside this script (#1495), the same root the
+    library uses. lib.log resolves DAIMON_LOG_DIR exactly as the CLI does
     (#1234), but this path runs only when that library failed to import, and
-    a process-env-only copy here would be the half-mirror scar 0043 forbids.
+    a process-env-only copy of that logic here would be the half-mirror scar
+    0043 forbids, so it writes to `<home>/logs` and nowhere else. With no
+    resolvable home it writes nothing, rather than into a different home.
     It never writes a spawn line, so it cannot leave a phantom session."""
     try:
-        log_dir = Path.home() / ".daimon" / "logs"
+        import daimon_home
+        log_dir = daimon_home.sub("logs")
         log_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with (log_dir / "serialize.log").open("a", encoding="utf-8") as f:
             f.write(f"{stamp} {line}\n")
-    except OSError:
+    except (OSError, ImportError, ValueError):
         pass
 
 

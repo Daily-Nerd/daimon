@@ -58,7 +58,10 @@ LIB = "_daimon_hook_lib.py"
 # redact.py: like the Codex hooks, these spawn `daimon serialize` and the CLI
 # does the redacting, so a redaction module here would be dead weight. No
 # checks_*.py either, because no pre-action check ships for this host yet.
-MODULES = (LIB,)
+#
+# daimon_home.py (#1495) is the exception that proves the rule: the library
+# loads it to learn where the daimon home is, so every host ships it.
+MODULES = (LIB, "daimon_home.py")
 
 
 class HookSpec(NamedTuple):

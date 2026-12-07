@@ -66,7 +66,8 @@ _HOOK_HOSTS: dict[str, _HookHostSpec] = {
                   "daimon-codex-user-prompt-submit.py",
                   "_daimon_hook_lib.py", "checks_runtime.py",
                   "checks_host.py", "session_transcript.py",
-                  "serialize_log_window.py", "daimon-mcp-serve.py"),
+                  "serialize_log_window.py", "daimon_home.py",
+                  "daimon-mcp-serve.py"),
         "events": ("SessionStart", "Stop", "SessionEnd", "PreToolUse",
                    "UserPromptSubmit"),
         "register": "codex",
@@ -87,7 +88,7 @@ _HOOK_HOSTS: dict[str, _HookHostSpec] = {
     "kimi": {
         "files": ("daimon-kimi-user-prompt-submit.py",
                   "daimon-kimi-session-end.py", "daimon-kimi-stop.py",
-                  "_daimon_hook_lib.py", "daimon-mcp-serve.py"),
+                  "_daimon_hook_lib.py", "daimon_home.py", "daimon-mcp-serve.py"),
         "events": ("UserPromptSubmit", "SessionEnd", "Stop"),
         "register": "kimi",
     },
@@ -104,7 +105,8 @@ def _host_scripts(spec) -> str:
     if spec.get("entry"):
         return spec["entry"]
     return ", ".join(n for n in spec["files"]
-                     if n not in ("_daimon_hook_lib.py", "redact.py"))
+                     if n not in ("_daimon_hook_lib.py", "redact.py",
+                                "daimon_home.py"))
 
 
 # ---- hooks status: audit installed copies against the packaged bytes (#266) ----

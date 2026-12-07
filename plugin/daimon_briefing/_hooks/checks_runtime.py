@@ -24,6 +24,7 @@ what happened is that daimon could not tell.
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -125,10 +126,39 @@ class Unresolved(NamedTuple):
 # ---- config mirrors (scar 0043: copy the QUIRKS, not the intent) ----------
 
 
+def _load_daimon_home():
+    """The shared `daimon_home` resolver (#1495), loaded from beside this file
+    by location: this module runs standalone in a hook and cannot import the
+    package, and the package copy sits next to it too, so one loader serves
+    both. None when the install lacks it (a stale install)."""
+    path = Path(__file__).resolve().parent / "daimon_home.py"
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "_daimon_checks_home", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:  # noqa: BLE001 - a missing or broken sibling must not crash a hook
+        return None
+
+
+_HOME = _load_daimon_home()
+
+
+def _home_sub(name: str) -> Path:
+    """`<daimon home>/<name>`. Raises ValueError when the home cannot be
+    resolved (a relative DAIMON_HOME, or no resolver beside this file); the
+    callers below turn that into the value that says daimon could not tell,
+    never into a path under some other home."""
+    if _HOME is None:
+        raise ValueError("daimon_home.py is missing from this install")
+    return _HOME.sub(name)
+
+
 def _env_file_path() -> Path:
     """Mirror of daimon_briefing.config._env_file_path."""
     raw = os.environ.get("DAIMON_ENV_FILE")
-    return Path(raw).expanduser() if raw else Path.home() / ".daimon" / "env"
+    return Path(raw).expanduser() if raw else _home_sub("env")
 
 
 def _env_file_values() -> dict:
@@ -139,7 +169,7 @@ def _env_file_values() -> dict:
     for line-form."""
     try:
         text = _env_file_path().read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError, ValueError):
         return {}
     values = {}
     for line in text.splitlines():
@@ -182,7 +212,7 @@ def checks_dir() -> Path:
     raw = _config_get("DAIMON_CHECKS_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "checks"
+    return _home_sub("checks")
 
 
 def log_dir() -> Path:
@@ -192,7 +222,7 @@ def log_dir() -> Path:
     raw = _config_get("DAIMON_LOG_DIR")
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".daimon" / "logs"
+    return _home_sub("logs")
 
 
 def check_timeout() -> float:
@@ -226,12 +256,14 @@ def load_manifest(path=None) -> Manifest:
     error. A manifest that exists and cannot be parsed is a different fact
     and gets its own reason: both allow the action, and only one of them
     means daimon wrote something it can no longer read."""
-    target = Path(path) if path is not None else checks_dir() / MANIFEST_NAME
     try:
+        target = Path(path) if path is not None else checks_dir() / MANIFEST_NAME
         raw = target.read_text(encoding="utf-8")
     except FileNotFoundError:
         return Manifest([], "no-manifest")
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError, ValueError):
+        # ValueError: the daimon home could not be resolved (#1495), so there
+        # is no directory to have a manifest in.
         return Manifest([], "manifest-unreadable")
     try:
         data = json.loads(raw)

@@ -110,3 +110,44 @@ def test_the_module_is_shipped_beside_the_hooks_by_the_sync_mechanism():
     "plugin/daimon_briefing/_hooks/daimon_home.py", "hook/daimon_home.py"])
 def test_the_copies_are_byte_identical(rel):
     assert (REPO / rel).read_bytes() == Path(daimon_home.__file__).read_bytes()
+
+
+# ---- every installer ships the resolver beside the library that loads it ----
+
+
+@pytest.mark.parametrize("manager,hooks_dir", [
+    ("daimon-hooks.py", ".claude/hooks"), ("codex-hooks.py", ".codex/hooks"),
+    ("gemini-hooks.py", ".gemini/hooks")])
+def test_a_standalone_manager_installs_the_resolver(tmp_path, manager,
+                                                    hooks_dir):
+    import os
+    import subprocess
+    env = {**os.environ, "HOME": str(tmp_path)}
+    env.pop("DAIMON_HOME", None)
+    proc = subprocess.run(
+        [sys.executable, str(REPO / "hook" / manager), "install"],
+        capture_output=True, text=True, env=env, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    installed = tmp_path / hooks_dir / "daimon_home.py"
+    assert installed.read_bytes() == Path(daimon_home.__file__).read_bytes()
+
+
+@pytest.mark.parametrize("host", ["windsurf", "codex", "kimi"])
+def test_a_packaged_install_ships_the_resolver(tmp_path, monkeypatch, host):
+    from daimon_briefing import cli
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("DAIMON_HOME", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.delenv("KIMI_CODE_HOME", raising=False)
+    assert "daimon_home.py" in cli._HOOK_HOSTS[host]["files"]
+    assert cli.main(["hooks", "install", host]) == 0
+    spec = cli._HOOK_HOSTS[host]
+    installed = cli._host_install_dir(spec, tmp_path) / "daimon_home.py"
+    assert installed.read_bytes() == Path(daimon_home.__file__).read_bytes()
+
+
+@pytest.mark.parametrize("module", ["codex_hooks", "kimi_hooks"])
+def test_the_host_installers_list_the_resolver_as_a_module(module):
+    import importlib
+    mod = importlib.import_module(f"daimon_briefing.{module}")
+    assert "daimon_home.py" in mod.MODULES

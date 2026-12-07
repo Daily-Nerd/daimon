@@ -36,25 +36,28 @@ try:
 except Exception:  # noqa: BLE001 — missing/corrupt lib must never crash the hook
     lib = None
 
-STATE_DIR = Path.home() / ".daimon" / "codex"
 TAG = "codex-session-end"
 
 
 def _fallback_log(line: str) -> None:
     """Best-effort serialize.log write when the shared lib is unavailable
     (stale/partial install), so a broken install still leaves a breadcrumb
-    instead of a crash. Never raises. The directory is a literal on purpose:
-    lib.log resolves it through DAIMON_LOG_DIR exactly as the CLI does
+    instead of a crash. Never raises. The directory comes from the shared
+    `daimon_home` module beside this script (#1495), the same root the
+    library uses. lib.log resolves DAIMON_LOG_DIR exactly as the CLI does
     (#1234), but this path runs only when that library failed to import, and
-    a process-env-only copy here would be the half-mirror scar 0043 forbids.
+    a process-env-only copy of that logic here would be the half-mirror scar
+    0043 forbids, so it writes to `<home>/logs` and nowhere else. With no
+    resolvable home it writes nothing, rather than into a different home.
     It never writes a spawn line, so it cannot leave a phantom session."""
     try:
-        log_dir = Path.home() / ".daimon" / "logs"
+        import daimon_home
+        log_dir = daimon_home.sub("logs")
         log_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with (log_dir / "serialize.log").open("a", encoding="utf-8") as f:
             f.write(f"{stamp} {line}\n")
-    except OSError:
+    except (OSError, ImportError, ValueError):
         pass
 
 
@@ -77,8 +80,9 @@ def _mark_spawned(session_id: str) -> None:
     suppressing a redundant Stop for the same transcript, and that suppression
     has to hold regardless of how the interval is configured."""
     try:
-        STATE_DIR.mkdir(parents=True, exist_ok=True)
-        marker = STATE_DIR / f"{_safe_name(session_id)}.last-stop"
+        state = lib.state_dir("codex")
+        state.mkdir(parents=True, exist_ok=True)
+        marker = state / f"{_safe_name(session_id)}.last-stop"
         marker.write_text(str(int(time.time())), encoding="utf-8")
     except OSError:
         pass

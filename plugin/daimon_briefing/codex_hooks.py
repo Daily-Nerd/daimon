@@ -166,8 +166,9 @@ _PROMPT_SCRIPT = "daimon-codex-user-prompt-submit.py"
 # They are imported and never executed, which is why the +x below skips them.
 # #1362: the catch-up sweep loads session_transcript.py from beside the lib,
 # and its failure fold loads serialize_log_window.py the same way.
+# #1495: daimon_home.py is where the library learns the daimon home.
 MODULES = (LIB, "checks_runtime.py", "checks_host.py", "session_transcript.py",
-           "serialize_log_window.py")
+           "serialize_log_window.py", "daimon_home.py")
 
 # #1045: MCP_SCRIPT joins FILES too. It is not a hook (no event, never in
 # HOOKS) and is never a MODULE either (Codex execs it directly as the MCP

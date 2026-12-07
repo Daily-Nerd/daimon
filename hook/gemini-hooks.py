@@ -31,6 +31,9 @@ SETTINGS = GEMINI_DIR / "settings.json"
 # Shared helper module the hook scripts import by same-dir lookup. Copied
 # alongside them on install; removed on uninstall once no daimon hook remains.
 LIB = "_daimon_hook_lib.py"
+# The library plus the module it loads to learn where the daimon home is
+# (#1495); both are copied beside the scripts and removed together.
+SHARED = (LIB, "daimon_home.py")
 
 # #1036 parity: the read-only MCP server registration. Gemini has no
 # per-prompt recall hook (SessionStart-only host, see the module docstring),
@@ -95,29 +98,31 @@ def is_ours(group, script):
 
 
 def install_lib(dry):
-    src, dst = SRC_DIR / LIB, HOOKS_DIR / LIB
-    same = dst.exists() and src.read_bytes() == dst.read_bytes()
-    action = "up-to-date" if same else ("update" if dst.exists() else "copy")
-    print(f"[{LIB}] library: {action}")
-    if not same and not dry:
-        shutil.copy2(src, dst)
+    for name in SHARED:
+        src, dst = SRC_DIR / name, HOOKS_DIR / name
+        same = dst.exists() and src.read_bytes() == dst.read_bytes()
+        action = "up-to-date" if same else ("update" if dst.exists() else "copy")
+        print(f"[{name}] library: {action}")
+        if not same and not dry:
+            shutil.copy2(src, dst)
 
 
 def uninstall_lib(dry):
     # Remove the shared library only once no daimon hook script remains in the
     # dir. `remaining` excludes THIS manager's scripts (removed above), so it
     # counts only foreign daimon-*.py — correct under --dry-run too.
-    dst = HOOKS_DIR / LIB
-    if not dst.exists():
-        return
     ours = {spec["script"] for spec in HOOKS}
     remaining = [p.name for p in HOOKS_DIR.glob("daimon-*.py") if p.name not in ours]
-    if remaining:
-        print(f"[{LIB}] library: kept ({len(remaining)} other daimon hook(s) present)")
-        return
-    print(f"[{LIB}] library: remove {dst}")
-    if not dry:
-        dst.unlink()
+    for name in SHARED:
+        dst = HOOKS_DIR / name
+        if not dst.exists():
+            continue
+        if remaining:
+            print(f"[{name}] library: kept ({len(remaining)} other daimon hook(s) present)")
+            continue
+        print(f"[{name}] library: remove {dst}")
+        if not dry:
+            dst.unlink()
 
 
 def _install_mcp(settings, dry) -> bool:
@@ -231,11 +236,12 @@ def status():
                  "partial" if script_ok or reg else "not installed")
         extra = "" if not script_ok else (" (current)" if src_same else " (outdated copy)")
         print(f"{spec['script']:34} {spec['event']:13} {state}{extra}")
-    lib_ok = (HOOKS_DIR / LIB).exists()
-    lib_same = lib_ok and \
-        (SRC_DIR / LIB).read_bytes() == (HOOKS_DIR / LIB).read_bytes()
-    lib_extra = "" if not lib_ok else (" (current)" if lib_same else " (outdated copy)")
-    print(f"{LIB:34} {'(shared)':13} {'installed' if lib_ok else 'not installed'}{lib_extra}")
+    for name in SHARED:
+        lib_ok = (HOOKS_DIR / name).exists()
+        lib_same = lib_ok and \
+            (SRC_DIR / name).read_bytes() == (HOOKS_DIR / name).read_bytes()
+        lib_extra = "" if not lib_ok else (" (current)" if lib_same else " (outdated copy)")
+        print(f"{name:34} {'(shared)':13} {'installed' if lib_ok else 'not installed'}{lib_extra}")
 
     mcp_script_ok = (HOOKS_DIR / MCP_SCRIPT).exists()
     mcp_reg = "daimon" in settings.get("mcpServers", {})
