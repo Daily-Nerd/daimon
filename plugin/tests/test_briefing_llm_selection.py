@@ -7,6 +7,7 @@ import pytest
 
 from daimon_briefing import briefing, llm
 
+from .conftest import fenced_parts
 from .test_briefing_select import _fixture_checkpoint
 
 
@@ -22,7 +23,7 @@ def _stub(monkeypatch, reply):
     seen = {}
 
     def fake_chat(messages, **kw):
-        seen["checkpoint"] = json.loads(messages[1]["content"].split("CHECKPOINT:\n", 1)[1])
+        seen["checkpoint"] = json.loads(fenced_parts(messages[1]["content"])[0])
         return reply(seen["checkpoint"])
     monkeypatch.setattr(llm, "chat", fake_chat)
     return seen
