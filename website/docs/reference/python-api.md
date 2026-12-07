@@ -32,6 +32,25 @@ The row fields a host reads are the record id, its state, subject, scope, anchor
 
 Deliberately not covered: the order rows come back in, the wording of diagnostics and log lines, the message text of a raised error (match on the exception type instead), and anything not named on this page. Importable is not the same as documented.
 
+## Owed loops
+
+`api.open_loop(project, text, parent=None, blocked_by=None, session=None)` opens one loop mid-session at the agent tier and returns `Opened(loop_id, already_open)`. A loop opened this way is owed work: the carry never drops it for age, never counts it against `DAIMON_CARRY_MAX` and never folds it into a look-alike, until a closing row exists. The bound is at the door instead: `LoopCapReached` is raised when the project already owes `DAIMON_CARRY_MAX` loops.
+
+`api.block_loop(project, loop_id, blocked_by)` says what a loop waits on: a request id (`q-...`) the project knows, a live loop id (`o-...`) or a decision id waiting in its queue. The last statement wins, an empty list clears it, and `LoopBlockerRefused` names an id the door will not take (unknown, the loop itself, a cycle, more than eight). It is one agent-tier row of its own and closes nothing.
+
+`api.loops(project)` is the read: a tuple of `LoopRow(loop_id, state, text, opened_at, closed_at, opened_tier, parent, blocked_by)`, oldest first, for that project's own bucket only. `state` is derived at read and never stored:
+
+| state | meaning |
+|---|---|
+| `ready` | open, nothing blocks it |
+| `blocked` | a blocker is not released, or no longer resolves |
+| `claimed` | an agent said it is done and nobody has verified it |
+| `done` | a closing row stands for it |
+| `dropped` | opened, not closed, and no longer in the latest checkpoint |
+| `cycle` | its blockers lead back to it (a hand-edited ledger) |
+
+Each `Blocker(id, kind, state, tier)` has a `kind` of `request`, `loop` or `decision`. A request releases the loop when it is `done`, not when it is `accepted`. `text` is None for a loop the reader may not see, and a forgotten loop is not listed. `LoopsUnreadable` is raised when the events ledger cannot be read, never an empty tuple. There is no MCP tool for loops.
+
 ## Reading a briefing
 
 `api.render_briefing(project_dir, now=None, loops_pointer=False)` returns the text `daimon_brief` returns over MCP: the baton, a format-version warning, the standing rulings, the decision count, the four request panels, the body and the withheld trailer, from the same composer `daimon brief` uses. It returns a `RenderedBriefing(text, state, notes, ..., printed)` and never raises; a failure is the `unavailable` state. The panels belong to the project the process runs in (`DAIMON_PROJECT_DIR`, else the working directory): a path of any other project shows none and marks nothing as seen, and the `(N elsewhere)` part of the decision count appears only when `DAIMON_MODEL_CROSS_PROJECT` is set. The render is always the deterministic one, whatever `DAIMON_LLM_BRIEFING` says.

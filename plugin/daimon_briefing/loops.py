@@ -22,7 +22,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from . import clock, config, display, focus, marks, policy, requests, store, view
+from . import (clock, config, display, focus, marks, pending, policy, requests,
+               store, view)
 from .surfaces import Writer
 
 # A loop is a briefing line, not a paragraph: over-cap input is REFUSED, never
@@ -54,6 +55,12 @@ class LoopClosed(ValueError):
 class LoopCapReached(RuntimeError):
     """The project already holds `config.carry_max()` loops that no checkpoint
     has absorbed yet. Nothing was written."""
+
+
+class LoopBlockerRefused(ValueError):
+    """A `blocked_by` referent the door will not take: malformed, unknown to
+    this project, the loop itself, or one that would close a cycle. Nothing
+    was written."""
 
 
 class LoopNotRecorded(RuntimeError):
@@ -134,16 +141,125 @@ def _check_parent(parent: str, project, loop_id: str) -> str:
         "id (o-...)")
 
 
+MAX_BLOCKERS = 8
+
+
+def _live_loop(project, rows, resolutions, loop_id: str) -> bool:
+    """Whether `loop_id` is a loop of this project that is still open: an
+    owed one (an `opened` row) or one a checkpoint holds, and not closed."""
+    if store.is_resolved(resolutions.get(loop_id)):
+        return False
+    return (loop_id in store.opened_loop_ids(rows)
+            or bool(view.match(project, loop_id, how="id").hits))
+
+
+def _reaches(edges: dict, start: str, goal: str) -> bool:
+    seen, stack = set(), [start]
+    while stack:
+        node = stack.pop()
+        if node == goal:
+            return True
+        if node in seen:
+            continue
+        seen.add(node)
+        stack.extend(edges.get(node, ()))
+    return False
+
+
+def _check_blockers(blocked_by, project, rows, resolutions,
+                    loop_id: str) -> tuple[str, ...]:
+    """The blockers as they will be stored, or `LoopBlockerRefused`. Checked
+    once, here, at the one door a link enters by: a request id this project
+    knows (sent or owed), a live loop of this project, or an item waiting in
+    its human queue. A loop never blocks on itself or around a cycle. A later
+    read still fails closed on an id that stops resolving."""
+    if isinstance(blocked_by, str) or not isinstance(blocked_by, (list, tuple)):
+        raise LoopBlockerRefused("blocked_by is a list of ids")
+    ids = tuple(dict.fromkeys(str(b or "").strip() for b in blocked_by))
+    if len(ids) > MAX_BLOCKERS:
+        raise LoopBlockerRefused(f"at most {MAX_BLOCKERS} blockers per loop")
+    edges = {k: v[0] for k, v in store.loop_blockers(rows).items()}
+    queue = None
+    for ref in ids:
+        if ref == loop_id:
+            raise LoopBlockerRefused("a loop cannot block on itself")
+        if _REQUEST_ID.fullmatch(ref):
+            if requests.join(project).by_id.get(ref) is None:
+                raise LoopBlockerRefused(
+                    f"{ref} is not a request this project knows")
+        elif ref.startswith("o-") and _LOOP_ID.fullmatch(ref):
+            if not _live_loop(project, rows, resolutions, ref):
+                raise LoopBlockerRefused(
+                    f"{ref} is not a live loop of this project "
+                    "(`daimon loops` lists them)")
+            if _reaches(edges, ref, loop_id):
+                raise LoopBlockerRefused(
+                    f"{ref} already waits on {loop_id}: that would be a cycle")
+        elif ref[:2] in ("r-", "a-") and _LOOP_ID.fullmatch(ref):
+            if queue is None:
+                queue = {r.get("id") for r in pending.queue_typed(
+                    project_dir=project).rows}
+            if ref not in queue:
+                raise LoopBlockerRefused(
+                    f"{ref} is not waiting in this project's decision queue")
+        else:
+            raise LoopBlockerRefused(
+                "a blocker is a request id (q-...), a live loop id (o-...) "
+                "or a decision id (r-... or a-...)")
+    return ids
+
+
+def _write_link(target, loop_id: str, ids, source: str) -> None:
+    if not store.write_event(
+            store.loop_link_ref(loop_id), "set", kind=store.LOOP_LINK_KIND,
+            project_dir=target, source=source, writer=Writer.HUMAN,
+            extra={"loop_id": loop_id, "blocked_by": list(ids),
+                   "order": clock.now_ns()}):
+        raise LoopNotRecorded(
+            "blocked_by not recorded (daimon disabled or project unknown)")
+
+
+def block(project, loop_id: str, blocked_by, *, source: str) -> tuple:
+    """Say what the loop `loop_id` of `project` is waiting on, replacing any
+    earlier statement (an empty list clears it). Raises `LoopBlockerRefused`
+    for a loop that is not live here or a referent the door refuses."""
+    target = config.resolve_project_dir_for_write(str(project),
+                                                  allow_slug=False)
+    path = store._events_path(store._resolved(target))
+    rows = store.jsonl_rows(path)
+    resolutions = store.fold_resolutions(rows)
+    if (not _LOOP_ID.fullmatch(loop_id or "")
+            or not _live_loop(target, rows, resolutions, loop_id)):
+        raise LoopBlockerRefused(
+            f"{loop_id} is not a live loop of this project")
+    ids = _check_blockers(blocked_by, target, rows, resolutions, loop_id)
+    if store.loop_blockers(rows).get(loop_id, ((), ""))[0] != ids:
+        _write_link(target, loop_id, ids, source)
+    return ids
+
+
+def _link_after(target, loop_id: str, blockers, source: str) -> None:
+    """The `blocked_by` an open names, written once the loop has its row (and
+    only when it differs from what the ledger already says)."""
+    if blockers is None:
+        return
+    rows = store.jsonl_rows(store._events_path(store._resolved(target)))
+    if store.loop_blockers(rows).get(loop_id, ((), ""))[0] != blockers:
+        _write_link(target, loop_id, blockers, source)
+
+
 def open_loop(project, text: str, *, parent: str | None = None,
-              session: str | None = None, source: str) -> Opened:
+              blocked_by=None, session: str | None = None,
+              source: str) -> Opened:
     """Open a loop in `project` (a path) from `text`, with `source` the tier
     of the row.
 
     Idempotent: a loop already live (in the checkpoint chain or pending)
     writes nothing and answers `already_open`. Raises what `validate` raises,
     `LoopParentRefused` for a parent that is not owed or not live,
-    `LoopClosed` for the id of a closed loop, `LoopCapReached` past the
-    pending cap, `config.ProjectWriteRefused` for a project that only resolved
+    `LoopClosed` for the id of a closed loop, `LoopCapReached` when the
+    project already owes `carry_max` loops (an opened loop is exempt from the
+    carry's own cap, so the bound is here), `config.ProjectWriteRefused` for a project that only resolved
     elsewhere because home is a git repository, and `LoopNotRecorded` when
     nothing was appended."""
     text = validate(text)
@@ -153,6 +269,12 @@ def open_loop(project, text: str, *, parent: str | None = None,
     if parent is not None:
         parent = _check_parent(parent, target, loop_id)
     resolutions = store.resolutions(project_dir=target)
+    blockers = None
+    if blocked_by is not None:
+        blockers = _check_blockers(
+            blocked_by, target,
+            store.jsonl_rows(store._events_path(store._resolved(target))),
+            resolutions, loop_id)
     if store.is_resolved(resolutions.get(loop_id)):
         raise LoopClosed(
             f"{loop_id} was closed; `daimon reverify {loop_id} --evidence "
@@ -162,6 +284,7 @@ def open_loop(project, text: str, *, parent: str | None = None,
     held = ((body or {}).get("working_context") or {}).get("open_questions")
     if any(isinstance(i, dict) and i.get("id") == loop_id
            for i in held or []):
+        _link_after(target, loop_id, blockers, source)
         return Opened(loop_id, True, parent)
     path = store._events_path(store._resolved(target))
     rows = store.jsonl_rows(path)
@@ -169,11 +292,14 @@ def open_loop(project, text: str, *, parent: str | None = None,
         rows, since_ns=store.created_ns((body or {}).get("created")) or 0,
         resolutions=resolutions)
     if any(i["id"] == loop_id for i in pending):
+        _link_after(target, loop_id, blockers, source)
         return Opened(loop_id, True, parent)
-    if len(pending) >= config.carry_max():
+    owed = store.live_opened_ids(rows, resolutions)
+    if len(owed) >= config.carry_max():
         raise LoopCapReached(
-            f"{len(pending)} opened loops are waiting for a checkpoint; "
-            "resolve some or let a session serialize first")
+            f"{len(owed)} loops are already owed and none is closed; "
+            "an opened loop never decays, so resolve some first "
+            "(`daimon loops` lists them)")
     extra = {"loop_id": loop_id, "session": session or None,
              "parent": parent, "order": clock.now_ns()}
     if not store.write_event(
@@ -182,16 +308,24 @@ def open_loop(project, text: str, *, parent: str | None = None,
             writer=Writer.HUMAN, extra=extra):
         raise LoopNotRecorded(
             "loop not recorded (daimon disabled or project unknown)")
+    _link_after(target, loop_id, blockers, source)
     return Opened(loop_id, False, parent)
 
 
 def write(project, text: str, *, parent: str | None = None,
-          session: str | None = None) -> Opened:
+          blocked_by=None, session: str | None = None) -> Opened:
     """`open_loop` for a host that holds no person at the keyboard: always the
     agent tier, whatever terminal the process happens to have. It never asks
     the terminal (`api.open_loop`)."""
-    return open_loop(project, text, parent=parent, session=session,
+    return open_loop(project, text, parent=parent, blocked_by=blocked_by,
+                     session=session,
                      source=store.observed_event_source(False))
+
+
+def block_write(project, loop_id: str, blocked_by) -> tuple:
+    """`block` for a host with no person at the keyboard: always agent tier."""
+    return block(project, loop_id, blocked_by,
+                 source=store.observed_event_source(False))
 
 
 def children_json(children) -> list:

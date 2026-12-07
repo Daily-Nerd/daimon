@@ -5,7 +5,7 @@ import ast
 from pathlib import Path
 
 from daimon_briefing import (api, briefing, display, handoff, heal, heal_host, hostgit, inspector,
-                             ids, loops, marks,
+                             ids, loops, loops_read, marks,
                              pending, peer_messages, peer_reports, requests, serialize_liveness, store, surfaces,
                              transcript, view)
 
@@ -26,7 +26,8 @@ REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marke
              "HANDOFF_MAX_BYTES", "HandoffTooLong", "HandoffUnprintable",
              "HandoffNotRecorded", "write_handoff", "open_loop",
              "LoopTextRefused", "LoopClosed", "LoopCapReached",
-             "LoopNotRecorded", "LoopParentRefused")
+             "LoopNotRecorded", "LoopParentRefused", "LoopBlockerRefused",
+             "block_loop", "loops", "LoopRow", "Blocker", "LoopsUnreadable")
 OWNED = ("Handoff", "PanelCard", "Panel", "DecisionCount", "PeerCount",
          "Withheld",
          "Drift", "DriftItem", "Briefing", "parse_briefing")
@@ -82,6 +83,10 @@ def test_every_name_is_the_source_object():
     assert api.LoopCapReached is loops.LoopCapReached
     assert api.LoopNotRecorded is loops.LoopNotRecorded
     assert api.LoopParentRefused is loops.LoopParentRefused
+    assert api.LoopBlockerRefused is loops.LoopBlockerRefused
+    assert api.block_loop is loops.block_write
+    assert api.loops is loops_read.read
+    assert api.LoopRow is loops_read.LoopRow
     assert api.serializes is serialize_liveness.serializes
     assert api.serialize_rows is serialize_liveness.serialize_rows
     assert api.SerializeRow is serialize_liveness.SerializeRow

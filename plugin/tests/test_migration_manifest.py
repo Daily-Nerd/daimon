@@ -24,7 +24,7 @@ LEGACY = {"read_latest", "read_latest_reportable"}
 # for read_own_stream_latest, which takes no policy argument ON PURPOSE (#126:
 # nothing an env var can reach may change what the persist path carries).
 MANIFEST = {
-    ("capture.py", "carry_forward", "read_latest_body",
+    ("capture.py", "_carry_prev", "read_latest_body",
      "store.Route.OWN", "store.Admit.ANY"),
     # #1236: the import plan asks, before any spend, the same prior
     # carry_forward will compare the written checkpoint against, on the same

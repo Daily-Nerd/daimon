@@ -1665,3 +1665,75 @@ def test_observed_default_none_leaves_merge_byte_identical():
                        observed=observed)
     assert plain == sunk
     assert observed == [("o-a1d001", "S-origin", "ada")]
+
+
+# ---- #1501: an owed loop (one with an `opened` row) is not a noise-budget
+# item: it skips the floor, the cap and the look-alike collapse until a
+# closing row exists. The set is passed in like `resolved`; merge does no I/O.
+
+def _owed(text, ident, days=100, **kw):
+    return _item(text, imp=2, days=days, id=ident, **kw)
+
+
+def test_an_explicit_loop_past_the_floor_still_carries():
+    stale = _owed("quorint relay stays owed", "o-aaaaaaaaaaaa")
+    sibling = _owed("plimsol drift also stale", "o-bbbbbbbbbbbb")
+    prev = _cp("S-prev", 1, questions=[stale, sibling])
+    out = carry.merge(_cp("S-new"), prev, NOW,
+                      explicit=frozenset({"o-aaaaaaaaaaaa"}))
+    ids = [q["id"] for q in out["working_context"]["open_questions"]]
+    assert ids == ["o-aaaaaaaaaaaa"]
+
+
+def test_explicit_loops_are_not_cut_by_the_cap():
+    items = [_owed(f"distinct{n} subject{n} matter{n} unique{n}",
+                   f"o-{n:012x}", days=2) for n in range(30)]
+    prev = _cp("S-prev", 1, questions=items)
+    out = carry.merge(_cp("S-new"), prev, NOW, cap=24,
+                      explicit=frozenset(i["id"] for i in items))
+    assert len(out["working_context"]["open_questions"]) == 30
+
+
+def test_the_cap_still_cuts_what_is_not_explicit():
+    owed = [_owed(f"owedloop{n} alpha{n} beta{n} gamma{n}", f"o-{n:012x}",
+                  days=2) for n in range(3)]
+    noise = [_item(f"noise{n} delta{n} theta{n} sigma{n}", days=2,
+                   id=f"o-{n + 100:012x}") for n in range(10)]
+    prev = _cp("S-prev", 1, questions=owed + noise)
+    out = carry.merge(_cp("S-new"), prev, NOW, cap=4,
+                      explicit=frozenset(i["id"] for i in owed))
+    ids = {q["id"] for q in out["working_context"]["open_questions"]}
+    assert {i["id"] for i in owed} <= ids
+    assert len(ids) == 3 + 4
+
+
+def test_two_look_alike_explicit_loops_stay_two():
+    a = _item("ship the uploader retry logic for the billing module",
+              id="o-aaaaaaaaaaaa", days=2)
+    b = _item("ship the uploader retry logic for the billing worker",
+              id="o-bbbbbbbbbbbb", days=2)
+    prev = _cp("S-prev", 1, questions=[a, b])
+    plain = carry.merge(_cp("S-new"), prev, NOW)
+    assert len(plain["working_context"]["open_questions"]) == 1  # the pin
+    out = carry.merge(_cp("S-new"), prev, NOW,
+                      explicit=frozenset({"o-aaaaaaaaaaaa", "o-bbbbbbbbbbbb"}))
+    assert len(out["working_context"]["open_questions"]) == 2
+
+
+def test_a_resolved_explicit_loop_is_not_carried():
+    stale = _owed("quorint relay stays owed", "o-aaaaaaaaaaaa", days=2)
+    prev = _cp("S-prev", 1, questions=[stale])
+    out = carry.merge(_cp("S-new"), prev, NOW,
+                      resolved=frozenset({"o-aaaaaaaaaaaa"}),
+                      explicit=frozenset({"o-aaaaaaaaaaaa"}))
+    assert out["working_context"]["open_questions"] == []
+
+
+def test_an_explicit_loop_already_native_by_id_is_not_doubled():
+    held = _item("quorint relay stays owed", id="o-aaaaaaaaaaaa", days=2)
+    native = _item("a wholly different wording nobody matches",
+                   id="o-aaaaaaaaaaaa", days=2)
+    prev = _cp("S-prev", 1, questions=[held])
+    out = carry.merge(_cp("S-new", questions=[native]), prev, NOW,
+                      explicit=frozenset({"o-aaaaaaaaaaaa"}))
+    assert len(out["working_context"]["open_questions"]) == 1

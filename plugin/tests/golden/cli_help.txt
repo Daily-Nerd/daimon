@@ -424,10 +424,12 @@ the carried items past the staleness budget, the set the briefing may drop Examp
 daimon loops --stale daimon loops --project .
 
 === loops add ===
-usage: daimon loops add [-h] [--parent PARENT] [--session SESSION] [--by {agent}] [--json]
-[--project PROJECT] text positional arguments: text the work still owed: one line, up to 500
-characters options: -h, --help show this help message and exit --parent PARENT what this step
+usage: daimon loops add [-h] [--parent PARENT] [--blocked-by ID] [--session SESSION] [--by {agent}]
+[--json] [--project PROJECT] text positional arguments: text the work still owed: one line, up to
+500 characters options: -h, --help show this help message and exit --parent PARENT what this step
 belongs to: a request id (q-...) this project accepted and still owes, or a live loop id (o-...)
+--blocked-by ID what this loop waits on: a request id (q-...) this project knows, a live loop id
+(o-...) or a decision id (r-.../a-...); repeat for several. A request releases it when it is done
 --session SESSION the opening session's id (optional) --by {agent} write the row at the agent tier
 even at a terminal --json machine-readable output --project PROJECT project directory (default:
 DAIMON_PROJECT_DIR, then cwd) Examples: daimon loops add "wire the retry into the uploader" --by
