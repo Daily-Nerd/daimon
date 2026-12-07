@@ -118,11 +118,15 @@ def read(project) -> tuple:
         return ()
     resolutions = store.fold_resolutions(rows)
     links = store.loop_blockers(rows)
-    body = view.with_pending(project, store.read_latest_body(
-        project_dir=project, route=store.Route.OWN, admit=store.Admit.ANY))
-    questions = ((body or {}).get("working_context") or {}).get(
-        "open_questions") or []
-    held = {i.get("id") for i in questions if isinstance(i, dict)}
+    # No checkpoint yet: every live loop is still pending its first write.
+    no_body = view.open(project, live=False).checkpoint is None
+
+    def in_chain(loop_id) -> bool:
+        """The latest body, with pending loops, holds the id (a withheld copy
+        still counts: the loop is there, only its text is not shown)."""
+        found = view.match(project, loop_id, how="id")
+        return no_body or bool(found.hits) or found.withheld > 0
+
     field = _item_field()
 
     def closing(loop_id):
@@ -158,12 +162,12 @@ def read(project) -> tuple:
                                "done" if hit[0] == "done" else "claimed", tier)
             if store.is_resolved(resolutions.get(ref)):
                 return Blocker(ref, "loop", "closed", tier)
-            known = ref in opened or ref in held
+            known = ref in opened or in_chain(ref)
             return Blocker(ref, "loop", "open" if known else "unresolvable",
                            tier)
         if queue is None:
             queue = {r.get("id") for r in pending.queue_typed(
-                project_dir=project, masked=False).rows}
+                project_dir=project).rows}
         return Blocker(ref, "decision",
                        "pending" if ref in queue else "decided", tier)
 
@@ -190,7 +194,7 @@ def read(project) -> tuple:
             state, closed_at = hit[0], hit[1].get("ts")
         else:
             closed_at = None
-            if loop_id not in held:
+            if not in_chain(loop_id):
                 state = "dropped"
             elif loop_id in cyclic:
                 state = "cycle"

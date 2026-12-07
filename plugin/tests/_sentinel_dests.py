@@ -154,6 +154,7 @@ DESTS = {
     "loops add": {
         "text": ("INE", "R6"),
         "parent": ("INE", "R6"),
+        "blocked_by": ("INE", "R6"),
         "session": ("INE", "R6"),
         "by": ("INE", "X-HUMAN"),
         "json": ("OUT", "R4"),

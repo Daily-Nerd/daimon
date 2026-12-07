@@ -198,7 +198,7 @@ def _check_blockers(blocked_by, project, rows, resolutions,
         elif ref[:2] in ("r-", "a-") and _LOOP_ID.fullmatch(ref):
             if queue is None:
                 queue = {r.get("id") for r in pending.queue_typed(
-                    project_dir=project, masked=False).rows}
+                    project_dir=project).rows}
             if ref not in queue:
                 raise LoopBlockerRefused(
                     f"{ref} is not waiting in this project's decision queue")

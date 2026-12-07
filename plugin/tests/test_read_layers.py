@@ -105,6 +105,7 @@ LAYER: dict[str, str] = {
     "daimon_briefing/configure.py": "write",  # writes ~/.daimon/env
     "daimon_briefing/field_table.py": "write",  # the checkpoint field contract and validator
     "daimon_briefing/loops.py": "write",  # opening a loop mid-session: its limits, its checks and the one `opened` row (api.open_loop)
+    "daimon_briefing/loops_read.py": "read",  # api.loops: derives each owed loop's state from the events rows and the checkpoint through the view; closed fields only, no raw read (#1501)
     "daimon_briefing/handoff.py": "write",  # the baton's size cap and the in-process agent-tier write (api.write_handoff)
     "daimon_briefing/forget.py": "write",  # runs every step of the forget registry in phase order
     "daimon_briefing/harvest.py": "write",  # harvests host memory files into checkpoints
