@@ -18,7 +18,7 @@ Ver también: [Importar sesiones pasadas](../../guides/import-past-sessions.md),
 detect the resolved LLM backend and fill gaps in ~/.daimon/env
 
 ```text
-daimon configure [--backend litellm|command|claude-cli|codex-cli] [--api-key API_KEY] [--model MODEL] [--base-url BASE_URL] [--command COMMAND] [--output OUTPUT] [--input INPUT] [--init] [--timeout TIMEOUT] [--author AUTHOR] [--team-remote TEAM_REMOTE] [--test]
+daimon configure [--backend litellm|command|claude-cli|codex-cli] [--api-key API_KEY] [--model MODEL] [--base-url BASE_URL] [--command COMMAND] [--output OUTPUT] [--input INPUT] [--init] [--timeout TIMEOUT] [--author AUTHOR] [--team-remote TEAM_REMOTE] [--test] [--check] [--json]
 ```
 
 | argumento | valor | por defecto | descripción |
@@ -35,6 +35,8 @@ daimon configure [--backend litellm|command|claude-cli|codex-cli] [--api-key API
 | `--author` | `AUTHOR` |  | --init: DAIMON_AUTHOR for team memory |
 | `--team-remote` | `TEAM_REMOTE` |  | --init: git remote URL: sets DAIMON_TEAM=1 and runs `daimon team init <url>` |
 | `--test` |  |  | send one tiny prompt through the resolved backend and report pass/fail: run this right after configuring (#56) |
+| `--check` |  |  | report whether a serialize can reach a model under this environment, without prompting, calling a model, writing or running the configured program: exit 0 ready, 1 not ready |
+| `--json` |  |  | --check: print the answer as JSON (ready, resolved_backend, served_by, reason, detail) |
 
 ## `daimon hooks`
 

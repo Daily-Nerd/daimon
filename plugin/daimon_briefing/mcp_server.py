@@ -18,6 +18,7 @@ import logging
 
 from . import config, effects_commit, requests
 from .effects import Effects
+from .invite import invite
 
 log = logging.getLogger(__name__)
 
@@ -119,8 +120,9 @@ def _tool_descriptors():
                 "requests; this tool reads all of them, with the severity "
                 "filter. When other people's machines sent messages, a note "
                 "block carries their counts (never their text). Read-only: "
-                "opening, answering, or deciding a request is CLI-only "
-                "(`daimon request ...`)."),
+                "opening, answering, or deciding a request is CLI-only"
+                + (invite("daimon request open", " (`daimon request ...`)")
+                   or " and not offered here") + "."),
             "inputSchema": {
                 "type": "object",
                 "properties": {

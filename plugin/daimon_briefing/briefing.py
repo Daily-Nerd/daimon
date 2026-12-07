@@ -26,7 +26,7 @@ from typing import Any, NamedTuple
 # don't apply here). checks_runtime is the #943 stdlib-only runtime module —
 # it imports nothing from this package, so it carries no cycle risk either
 # (#1093: the manifest-derived enforce lines read it directly).
-from . import (anchor, capture, checks_host, checks_runtime, clock, config, display, fence, focus,
+from . import (anchor, capture, carry, checks_host, checks_runtime, clock, config, display, fence, focus,
                hostgit, identity, ledger,
                llm, marks, pending, peer_reports, receipts, refutations, requests, schema,
                scoring, serializer, store)
@@ -34,6 +34,7 @@ from . import (anchor, capture, checks_host, checks_runtime, clock, config, disp
 from .amendments import CHANGES as _AMEND_CHANGES
 from .amendments import RENDER_STATES as _AMEND_RENDER_STATES
 from .amendments import found_label as _amend_found_label
+from .invite import invite, pick
 from .marks import (GREETING, HANDOFF_LINE_MARK, ITEM_MARKS, RULING_MARK,
                     VERIFY_PHRASE, WARNING_MARK, handoff_title)
 
@@ -54,10 +55,18 @@ _STALE_CARRIED_MARK = "? unverified"
 # may have been edited. Degrade it visibly rather than assert integrity we can't
 # prove. Inferred/untagged never claimed integrity, so they never degrade.
 _DEGRADED_MARK = "⚠ unverified (verbatim)"
-DEGRADE_NOTE = (
+_DEGRADE_HEAD = (
     "⚠ RECEIPT UNVERIFIED — this checkpoint claims signed provenance, but its "
     "receipt is missing or no longer matches the stored bytes. The 'verbatim' "
-    "quotes below are shown UNVERIFIED (run `daimon verify-receipt`).")
+    "quotes below are shown UNVERIFIED")
+DEGRADE_NOTE = _DEGRADE_HEAD + " (run `daimon verify-receipt`)."
+
+
+def degrade_note() -> str:
+    """DEGRADE_NOTE as this reader may read it: the verify command only when
+    the host says the reader can run it (#1502)."""
+    return (_DEGRADE_HEAD
+            + invite("daimon verify-receipt", " (run `{}`)") + ".")
 # #423: a teammate's `verbatim` claim cannot be verified on this machine —
 # receipts resolve against the LOCAL checkpoint dir — so the inbound gate
 # clamps it to inferred and marks it; render states BOTH facts visibly.
@@ -252,9 +261,11 @@ def _line(item, degraded: bool = False, briefable: bool = False,
         # #14: a machine-suggested (unconfirmed) supersession — never
         # withheld, just flagged with a one-command confirm path.
         item_id = item.get("id") or "?"
-        base += (f"\n  ⚠ likely superseded by {candidate} — confirm: "
-                 f"daimon resolve {item_id} --status superseded-by:{candidate}"
-                 f"\n    reject: daimon reverify {item_id}")
+        base += (f"\n  ⚠ likely superseded by {candidate}"
+                 + invite(f"daimon resolve {item_id} --status "
+                          f"superseded-by:{candidate}", " — confirm: {}")
+                 + invite(f"daimon reverify {item_id}",
+                          "\n    reject: {}"))
     wc = item.get("_worldcheck")
     if isinstance(wc, dict) and wc.get("note"):
         # #365: worldcheck contradiction — the world moved off-session. Same
@@ -269,9 +280,11 @@ def _line(item, degraded: bool = False, briefable: bool = False,
         if item_id:
             # Confirming writes a human resolution event (source=cli), which
             # withholds the item from future briefs; rejecting keeps it live.
-            base += (f" — confirm: daimon resolve {item_id} "
-                     f"--status {wc.get('status') or 'resolved'}"
-                     f"\n    reject: daimon reverify {item_id}")
+            base += (invite(f"daimon resolve {item_id} --status "
+                            f"{wc.get('status') or 'resolved'}",
+                            " — confirm: {}")
+                     + invite(f"daimon reverify {item_id}",
+                              "\n    reject: {}"))
     claim = item.get("_agent_claim")
     if claim:
         # #480 slice 4: a still-pending agent resolve candidate (#480 slice
@@ -281,8 +294,10 @@ def _line(item, degraded: bool = False, briefable: bool = False,
         item_id = item.get("id") or "?"
         base += (f'\n  ⚠ agent claims resolved — unverified: '
                  f'"{_truncate_agent_claim(claim)}"'
-                 f"\n    confirm: daimon resolve {item_id} --status resolved"
-                 f"\n    reject: daimon reverify {item_id}")
+                 + invite(f"daimon resolve {item_id} --status resolved",
+                          "\n    confirm: {}")
+                 + invite(f"daimon reverify {item_id}",
+                          "\n    reject: {}"))
     amends = item.get("_amend")
     if isinstance(amends, dict):
         # #691: the item stays open; its state advanced. Two frames, decided
@@ -320,12 +335,14 @@ def _line(item, degraded: bool = False, briefable: bool = False,
                          f'(quote-verified, role: {role}), unconfirmed: '
                          f'"{quote}"'
                          f"\n    found: {_amend_found_label(role)}"
-                         f"\n    confirm: daimon amend ratify {a_id}"
-                         f"\n    reject: daimon amend reject {a_id}")
+                         + invite(f"daimon amend ratify {a_id}",
+                                  "\n    confirm: {}")
+                         + invite(f"daimon amend reject {a_id}",
+                                  "\n    reject: {}"))
         overflow = amends.get("overflow")
         if isinstance(overflow, int) and overflow > 0:
-            base += (f"\n    … {overflow} earlier amendment(s) — "
-                     f"daimon amend list")
+            base += (f"\n    … {overflow} earlier amendment(s)"
+                     + invite("daimon amend list", " — {}"))
     return base
 
 
@@ -374,8 +391,12 @@ def build(checkpoint, now=None) -> dict | None:
     wc = checkpoint.get("working_context") or {}
     es = checkpoint.get("epistemic_snapshot") or {}
 
-    open_qs = _by_weight([i for i in (wc.get("open_questions") or []) if _nonempty(i)],
-                         "open_question", now)
+    # #1502: look-alike verify items are shown once. Display only: the store
+    # keeps every item and id, and `view` closes the group when any member is
+    # resolved. Never applied to loops.
+    open_qs = carry.collapse_twins(
+        _by_weight([i for i in (wc.get("open_questions") or []) if _nonempty(i)],
+                   "open_question", now))
     decisions = [i for i in (wc.get("recent_decisions") or []) if _nonempty(i)]
     beliefs = _by_weight([i for i in (es.get("strong_beliefs") or []) if _nonempty(i)],
                          "strong_belief", now)
@@ -1372,12 +1393,14 @@ def withheld_trailer(own, team=None) -> list:
         note = f"{resolved} {marks.WITHHELD_RESOLVED}"
         if team and team.resolved:
             note += marks.WITHHELD_TEAM.format(n=team.resolved)
-        trailer.append(note + " — `daimon status --suppressed` to list")
+        trailer.append(note + invite("daimon status --suppressed",
+                                     " — `{}` to list"))
     if quarantined:
         note = f"{quarantined} {marks.WITHHELD_QUARANTINED}"
         if team and team.quarantined:
             note += marks.WITHHELD_TEAM.format(n=team.quarantined)
-        trailer.append(note + " — `daimon trust list` shows them")
+        trailer.append(note + invite("daimon trust list",
+                                     " — `{}` shows them"))
     return trailer
 
 
@@ -1740,7 +1763,8 @@ def _check_line(row, check) -> str | None:
     ruling_id = str(row.get("refutation_id") or "").strip()
     if not subject or not ruling_id:
         return None
-    return f"{RULING_MARK} enforced: {subject} (daimon ruling show {ruling_id})"
+    return (f"{RULING_MARK} enforced: {subject}"
+            + invite(f"daimon ruling show {ruling_id}", " ({})"))
 
 
 def _compact_line(row):
@@ -2001,8 +2025,9 @@ def ruling_lines(project_dir=None, *, snap=None) -> list[str]:
     lines.extend(manifest_lines)
     if total_over:
         plural = "s" if total_over != 1 else ""
-        lines.append(f"  (+{total_over} active ruling{plural} over cap — "
-                     "daimon ruling list --inherited shows all)")
+        lines.append(f"  (+{total_over} active ruling{plural} over cap"
+                     + invite("daimon ruling list --inherited",
+                              " — {} shows all") + ")")
     return lines
 
 
@@ -2069,6 +2094,9 @@ def decision_count_line(project_dir=None, *, cross: bool = False) -> str | None:
               if elsewhere else "")
     template = (_DECISION_COUNT_LINE_SINGULAR if here == 1
                 else _DECISION_COUNT_LINE_PLURAL)
+    template = pick(template, (marks.DECISION_COUNT_SINGULAR_BARE if here == 1
+                               else marks.DECISION_COUNT_PLURAL_BARE),
+                    "daimon decide")
     return "\n".join([template.format(n=here, elsewhere=suffix), *notes])
 
 
@@ -2174,8 +2202,8 @@ def request_panel(project_dir=None, *, snap=None):
     overflow = entry.get("overflow") or 0
     if overflow:
         plural = "s" if overflow != 1 else ""
-        lines.append(f"  (+{overflow} more waiting{plural} — "
-                     "daimon request inbox)")
+        lines.append(f"  (+{overflow} more waiting{plural}"
+                     + invite("daimon request inbox", " — {}") + ")")
     lines.extend(notes)
     return lines, tuple(cards)
 
@@ -2232,9 +2260,10 @@ def owed_panel(project_dir=None, *, snap=None):
             lines.append(severity)
     overflow = entry.get("overflow") or 0
     if overflow:
-        lines.append(f"  (+{overflow} more owed — "
-                     "daimon request inbox)")
-    lines.append(f"  {requests.CLOSE_RULE_SHORT}")
+        lines.append(f"  (+{overflow} more owed"
+                     + invite("daimon request inbox", " — {}") + ")")
+    lines.append("  " + pick(requests.CLOSE_RULE_SHORT, marks.OWED_CLOSE_BARE,
+                               "daimon request done"))
     lines.extend(notes)
     return lines, cards
 
@@ -2318,8 +2347,8 @@ def verdict_panel(project_dir=None, *, snap=None):
     overflow = entry.get("overflow") or 0
     if overflow:
         plural = "s" if overflow != 1 else ""
-        lines.append(f"  (+{overflow} more decided{plural} — "
-                     "daimon request list)")
+        lines.append(f"  (+{overflow} more decided{plural}"
+                     + invite("daimon request list", " — {}") + ")")
     lines.extend(notes)
     return lines, tuple(cards)
 
@@ -2374,7 +2403,8 @@ def overdue_panel(project_dir=None, *, snap=None, shown_ids=frozenset(),
                      f"to {_field(row.get('to')) or '?'}]")
     overflow = entry.get("overflow") or 0
     if overflow:
-        lines.append(f"  (+{overflow} more overdue — daimon request list)")
+        lines.append(f"  (+{overflow} more overdue"
+                     + invite("daimon request list", " — {}") + ")")
     lines.extend(notes)
     return lines, cards
 
@@ -2696,7 +2726,7 @@ def _head_lines(degraded: bool, rulings, notes=()) -> list[str]:
         # One header note (#204), embedded in the text so the hook-injected
         # briefing carries it too — not just the human-facing CLI render.
         parts.append("")
-        parts.append(DEGRADE_NOTE)
+        parts.append(degrade_note())
     if notes:
         # Charged with the head like the rulings: never a drop candidate, and
         # a machine reader keeps every line as a warning because each starts
@@ -2967,7 +2997,8 @@ def _collapse_panel(block, pointer) -> list[str]:
     if not block.cards:
         return list(block.lines)
     return [block.lines[0],
-            f"  ({len(block.cards)} cut for budget, see: {pointer})"]
+            f"  ({len(block.cards)} cut for budget"
+            + invite(pointer, ", see: {}") + ")"]
 
 
 def _split_decisions(decisions, cap, now, anchors=frozenset()):
@@ -3242,7 +3273,7 @@ def section_note(sel: Selection, section: str) -> str | None:
     if pointer:
         if stale and not other:
             pointer += _STALE_POINTER_SUFFIX
-        body += f". See: {pointer}"
+        body += invite(pointer, ". See: {}")
     return f"  ({body})"
 
 
@@ -3432,7 +3463,7 @@ def render_body(b: dict, checkpoint: dict, furniture: Furniture, *,
                 # prepended verbatim after the note — never re-narrated,
                 # never trusted to a generative pass. `notes` ride in the
                 # skeleton blocks, first.
-                parts = ([DEGRADE_NOTE] if degraded else [])
+                parts = ([degrade_note()] if degraded else [])
                 parts.extend("\n".join(blk) for blk in
                              skeleton_blocks(snap, notes, furniture))
                 parts.append(rendered)

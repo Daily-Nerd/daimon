@@ -1061,9 +1061,9 @@ def test_status_json_carries_checks_at_the_tail(tmp_path, monkeypatch,
     # that a new key lands at the END, never in the middle of the contract.
     # #1132 appended `ledgers` after that, on the same rule, and the lost
     # count and the log-window flag (#1369) after `ledgers`.
-    # D1 appended `peers` after that, on the same rule.
-    assert list(payload)[-6:] == ["checks", "identity", "ledgers", "lost",
-                                  "serialize_log_cut", "peers"]
+    # D1 appended `peers` after that, on the same rule, and #1502 `serializer`.
+    assert list(payload)[-7:] == ["checks", "identity", "ledgers", "lost",
+                                  "serialize_log_cut", "peers", "serializer"]
     assert payload["checks"]["armed"] == 1
     assert payload["checks"]["last_ts"] == ""
 

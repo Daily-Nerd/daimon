@@ -64,36 +64,15 @@ def _error_line(text: str, path: Path, session: str | None = None,
 
 
 def _preflight_error(path: Path, session: str | None = None) -> str | None:
-    """Credential pre-flight, mirroring llm.chat's routing (#52): an API key
-    and model are required only when the resolved transport is llm-bound.
-    The command backends (is_command_backend) need neither — pre-flight used to demand
-    them anyway, so a command-backend user could never serialize (and the
-    zero-config claude path only worked when a stray gateway key happened to
-    be in env). Error lines carry the transcript suffix (#49) so the ledger
-    attributes the failure to its session and heal can retry once fixed."""
-    backend = config.llm_backend()
-    if llm.is_command_backend(backend):
+    """Pre-flight: refuse before the detached serialize when no model can be
+    reached. The verdict is llm.readiness(), the one answer the doctor and
+    `configure --check` read too (#1502); this only words the failure so the
+    ledger attributes it to its session (#49) and heal can retry once fixed."""
+    r = llm.readiness()
+    if r.ready:
         return None
-    if backend == "auto" and llm._resolve_command() is not None:
-        return None  # llm.chat will route to the command CLI, key-free
-    # #383: an explicit litellm backend missing its key/model still has a
-    # rescue when fallback is enabled (default) and a command backend
-    # resolves — _chat_litellm raises ChatError and llm.chat routes to the
-    # command CLI. Hard-failing here killed the entire no-key error class
-    # (28% of one field install's capture errors, zero rescues attempted)
-    # before the rescue machinery could ever run. Fallback off, or nothing
-    # resolving, keeps the early named error — strictly better than an LLM
-    # failure minutes later inside a detached hook child.
-    if (not (config.llm_api_key() and config.llm_model())
-            and config.llm_fallback() and llm._resolve_command() is not None):
-        return None
-    if not config.llm_api_key():
-        return _error_line("no LLM API key — set DAIMON_LLM_API_KEY "
-                           "(env or ~/.daimon/env)", path, session)
-    if not config.llm_model():
-        return _error_line("no LLM model — set DAIMON_LLM_MODEL "
-                           "(env or ~/.daimon/env)", path, session)
-    return None
+    return _error_line(r.detail or r.reason or "serializer not ready",
+                       path, session)
 
 
 def _attach_serialize_log_handler() -> None:

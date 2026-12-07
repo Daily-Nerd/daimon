@@ -70,6 +70,7 @@ version of the scripts both use.
 | `DAIMON_ENV_FILE` | `<daimon home>/env` | Path to the env file that backs every other variable. Read from the process env only (it names the file, so it can't live inside it). |
 | `DAIMON_PROJECT_DIR` | unset | Working directory of the session being briefed or serialized, used to route per-project checkpoints. Hooks pass the host's cwd through it; unset means daimon uses the working directory. A host with no project identity at all (the Hermes in-process hook) gets no briefing: an unknown project reads nothing. |
 | `DAIMON_MODEL_CROSS_PROJECT` | off | When truthy, the MCP tools may read outside this project's own scope: `daimon_recall` and `daimon_brief` accept `slug`, `all_projects` and a `project` path, `daimon_status` and `requests_inbox` accept a `project` path, and `daimon_projects` lists every bucket. Off, any request that leaves the own bucket is refused out loud with a message naming this setting, and `daimon_projects` lists only the own bucket; the tool descriptions then do not offer those arguments. A `project` that resolves to the own bucket is always answered. Read at process start from the process env or the env file, never from prompt content. Under `DAIMON_TENANT_SCOPED` it has no effect and the tenant refusal stands. The CLI is not governed by this setting: off tenant scope a shell can always choose its own directory. `DAIMON_TENANT_SCOPED` closes that for the CLI verbs. |
+| `DAIMON_READER_VERBS` | unset | Host declaration of the CLI commands the reader of daimon's text can run, a comma list of verbs (`brief,recall,status`) or of verb and subcommand (`request inbox`); a bare verb allows its subcommands. `none` declares a reader with no shell. Every `daimon <verb>` invitation in the briefing and in the MCP tool output (the `confirm:` and `reject:` lines under a flagged item, the pointer in a hidden-items note, `- daimon decide` on the decision count, the owed panel's close line, the peers line, the withheld trailer, status hints) is left out when its verb is not listed; the text around it stays, and `api.parse_briefing` reads both wordings. Unset means every command and the output does not change. Read at process start from the process env or the env file, never from prompt content. |
 | `DAIMON_CAPTURE_HOST` | unset | Host-set hint naming which agent produced a capture (`claude-code`, `codex`, `windsurf`, `kimi`, `gemini`, `hermes`, `manual`), forwarded by installed capture hooks (#594). Not something you set by hand: a hook wires it into the environment it hands to the CLI, for the cases a bare transcript path can't resolve on its own. |
 | `DAIMON_SESSION_SPEAKER` | unset | The one person this session belongs to, declared by the host. Fills an item's `stated_by` when the transcript carries no per-message `said_by`, and only for items bound entirely to user messages; anything citing an assistant or tool message stays unattributed. A pure label, never a key, so it does not touch `DAIMON_AUTHOR`'s namespacing. Set it only where one session is one person for its whole life. A host that serves several people through a single session must leave it unset. |
 | `DAIMON_SPEAKER_LINE` | unset | The delimiter a host writes around its own speaker line at the head of each user message, for a host that serves several people through one session but does not author the transcript. Literal character(s) or the `U+E000` spelling. When set, a user row that starts with `<delim>from=<id> name="<name>"...<delim>` gets `said_by` as `name (id)` and the line is cut from the content before anything reads it; only position zero counts, and only user rows. The value is host-declared, the same honesty as a row's own `said_by`. The host must strip the delimiter from user text before prepending its line, or a user can forge one. Unset means content is never read for attribution. |
@@ -332,6 +333,19 @@ the `DAIMON_*` form is unset. The `litellm` backend needs **both**
 `daimon configure` reports `backend: litellm — missing: ...` naming exactly
 what is absent, that line means the config is incomplete, not that the
 endpoint is down.
+
+`daimon configure --check [--json]` answers one question: can a serialize reach
+a model under this environment. It prompts for nothing, calls no model, writes
+nothing and never runs the configured program, so a host can gate on it. Exit
+0 means ready, 1 means not ready, 2 is a usage error. A configuration whose only
+route is the command rescue counts as ready (`served_by` says `rescue`). With
+`--json` it prints `ready`, `resolved_backend`, `served_by` (`primary`,
+`rescue` or null), `reason` (`no-api-key`, `no-model`, `no-command`,
+`binary-missing` or null) and `detail`. The serialize pre-flight, the doctor
+view of `daimon configure` and the `serializer` object of `daimon status
+--json` read the same answer, so a configuration that cannot reach a model
+fails before the detached serialize starts. The check reads the environment of
+the process that runs it: a hook child can see another `PATH`.
 
 | Variable | Default | What it does |
 |---|---|---|

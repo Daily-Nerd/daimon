@@ -33,7 +33,7 @@ import textwrap
 from dataclasses import dataclass, replace
 from typing import Mapping, NamedTuple
 
-from . import config, marks, peer_messages, requests, transport_ledger, view
+from . import config, invite, marks, peer_messages, requests, transport_ledger, view
 from .display import ledger_note
 from .surfaces import ReadPosture
 
@@ -393,7 +393,9 @@ def count_line(folded: Folded) -> str | None:
     nothing was taken or held."""
     if not folded.taken and not folded.held:
         return None
-    return marks.PEERS_LINE.format(taken=folded.taken, held=len(folded.held))
+    return invite.pick(marks.PEERS_LINE, marks.PEERS_LINE_BARE,
+                       "daimon request peer list").format(
+        taken=folded.taken, held=len(folded.held))
 
 
 def load() -> tuple:
@@ -610,7 +612,8 @@ def _tail(folded: Folded) -> list:
     if folded.markers:
         s = "" if folded.markers == 1 else "s"
         lines.append(f"{folded.markers} unreadable line{s} reduced to a "
-                     "marker: daimon ledger repair peers-inbound")
+                     "marker" + invite.invite(
+                         "daimon ledger repair peers-inbound", ": {}"))
     if folded.unplaced:
         noun = "message" if folded.unplaced == 1 else "messages"
         lines.append(f"{folded.unplaced} {noun} could not be placed "

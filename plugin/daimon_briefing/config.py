@@ -134,6 +134,25 @@ def mcp_tool_available() -> bool:
     return _flag("DAIMON_MCP_TOOL_AVAILABLE")
 
 
+def reader_verbs() -> frozenset | None:
+    """The CLI commands the READER of daimon's text can run, as the host
+    declares them (DAIMON_READER_VERBS, #1502); None when undeclared, which
+    means every command (today's output, unchanged).
+
+    A comma list of verbs (`brief,recall,status`) or of verb and subcommand
+    (`request inbox`): a bare verb allows all its subcommands. `none` declares
+    a reader with no shell at all. Read at process start through the same
+    accessor as every other host declaration (process env or env file), never
+    from prompt content. `daimon_briefing.invite` is the one consumer."""
+    raw = (_get("DAIMON_READER_VERBS") or "").strip().lower()
+    if not raw:
+        return None
+    if raw == "none":
+        return frozenset()
+    return frozenset(" ".join(part.split()) for part in raw.split(",")
+                     if part.strip())
+
+
 def mcp_tool_name() -> str | None:
     """#1062: the host-visible name of the read-only recall tool, set by the
     same hook that set DAIMON_MCP_TOOL_AVAILABLE, next to it — each host's

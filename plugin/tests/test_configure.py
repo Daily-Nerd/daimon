@@ -111,7 +111,7 @@ def test_explicit_backend_overrides_auto(clean_llm_env):
 
 
 def test_explicit_command_source(clean_llm_env):
-    _set_claude(clean_llm_env, False)
+    clean_llm_env.setattr(llm.shutil, "which", lambda b: f"/usr/bin/{b}")
     clean_llm_env.setenv("DAIMON_LLM_COMMAND", "mycli -p")
     st = configure.status()
     assert st["resolved_backend"] == "command"
@@ -250,13 +250,14 @@ def test_status_flag_state_is_none_for_other_programs(clean_llm_env):
 
 def test_status_names_a_missing_primary_command_binary(clean_llm_env):
     # #747 half two: the PRIMARY command backend gets the same existence
-    # check — ready semantics unchanged (that ripples), the field is the
-    # honest floor for the doctor to warn from.
+    # check. #1502: a command that cannot exec is not ready, in the doctor
+    # and the pre-flight alike.
     clean_llm_env.setenv("DAIMON_LLM_BACKEND", "command")
     clean_llm_env.setenv("DAIMON_LLM_COMMAND", "ghostcli -p")
     _set_claude(clean_llm_env, False)  # which() resolves nothing
     st = configure.status()
-    assert st["ready"] is True
+    assert st["ready"] is False
+    assert st["ready_reason"] == "binary-missing"
     assert st["command_missing_binary"] == "ghostcli"
 
 

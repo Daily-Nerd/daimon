@@ -12,9 +12,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import marks, unsafe_text
-from .surfaces import ledger_hint  # noqa: F401 — the cure rule lives in the registry
+from .invite import allows, invite
+from .surfaces import ledger_hint as _ledger_hint
 
 _SPACE_RE = re.compile(r"\s+")
+
+
+def ledger_hint(name: str, state: str, detail: str = "",
+                unscannable: str = "", *, on_status: bool = False) -> str:
+    """The cure rule of the registry (`surfaces.ledger_hint`), with the
+    commands this reader cannot run left out (#1502)."""
+    return _ledger_hint(name, state, detail, unscannable,
+                        on_status=on_status, can_run=allows)
 
 # #1399: the characters that never display (what a terminal acts on, what
 # reorders or hides text) live in `unsafe_text`, the one list. `printable` and
@@ -279,7 +288,8 @@ def forget_incomplete_note() -> str:
     """`forget-incomplete`: some bucket's events ledger cannot be read, so the
     machine-wide forget set may be missing a tombstone."""
     return marks.warning("the forget set is incomplete: an events ledger "
-                         "cannot be read; run: daimon status")
+                         "cannot be read"
+                         + invite("daimon status", "; run: {}"))
 
 
 def projects_closed_note(count: int, scoped: bool) -> str:
@@ -324,8 +334,8 @@ def team_closed_note() -> str:
     teammate's checkpoint is shown (their copy of a value this project forgot
     could not be told from any other)."""
     return marks.warning("this project's events ledger cannot be read; "
-                         "teammates' checkpoints are not shown; "
-                         "run: daimon status")
+                         "teammates' checkpoints are not shown"
+                         + invite("daimon status", "; run: {}"))
 
 
 def sender_degraded_note(count: int, scoped: bool) -> str:
@@ -378,7 +388,10 @@ def pending_serialize_note() -> str:
     The one wording every briefing surface carries."""
     return marks.warning(
         "a serialize is in flight — this briefing may be one session "
-        "behind; re-run `daimon brief` in a few minutes for the fresh one.")
+        "behind"
+        + (invite("daimon brief", "; re-run `{}` in a few minutes for the "
+                                  "fresh one.")
+           or "; a fresher one is ready in a few minutes."))
 
 
 def admission_refused_note(count: int, state: str, hint: str) -> str:
@@ -387,7 +400,7 @@ def admission_refused_note(count: int, state: str, hint: str) -> str:
     count is allowed under tenant scope; it names no id, no path, no slug."""
     return marks.warning(
         f"{count} session(s) of this project not serialized: events.jsonl is "
-        f"{state}; {hint}, then daimon heal")
+        f"{state}; {hint}" + invite("daimon heal", ", then {}"))
 
 
 def serialize_log_unreadable_note() -> str:
@@ -471,7 +484,8 @@ def cap_notes(lines, cap: int = NOTE_CAP) -> "Capped":
     """`lines` limited to `cap`, then `notes-capped` with the rest counted."""
     lines = tuple(lines)
     shown = lines if len(lines) <= cap else lines[:cap] + (marks.warning(
-        f"and {len(lines) - cap} more notes; run: daimon status"),)
+        f"and {len(lines) - cap} more notes"
+        + invite("daimon status", "; run: {}")),)
     out = Capped(shown)
     out.all = lines
     return out
