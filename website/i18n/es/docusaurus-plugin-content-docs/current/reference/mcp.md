@@ -33,8 +33,8 @@ daimon mcp serve   # bloquea y sirve JSON-RPC por stdio hasta EOF
 
 Las filas de `requests_inbox` llevan `severity` y `severity_reason` (una fila `normal` tiene la razón vacía), y el texto en cuarentena u olvidado vuelve como marcador o en blanco. La tabla de arriba lista los argumentos de las herramientas tal como el servidor se los envía a un cliente.
 
-Las cinco llevan `readOnlyHint`. Los verbos por id de item existen en la CLI,
-el visor y la api en proceso; las herramientas MCP no reciben ningún id de item
+Las cinco llevan `readOnlyHint`. Los verbos por id de item existen en la CLI
+y la api en proceso; las herramientas MCP no reciben ningún id de item
 por diseño (fijado por un test). Las fallas a nivel de herramienta
 (argumentos inválidos, FTS5 ausente) vuelven como resultados `isError` que el
 agente puede leer; nunca matan el servidor.

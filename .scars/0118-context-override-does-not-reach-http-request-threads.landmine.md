@@ -13,10 +13,11 @@ anchors:
   - path: plugin/daimon_ui/__main__.py
 evidence:
   - note: tests/ui/test_server_routes.py::test_the_request_thread_sees_the_data_dir_as_the_store and test_a_context_override_set_in_the_main_thread_does_not_reach_a_thread
+  - note: "archived 2026-12-08: expiry met: the local viewer (plugin/daimon_ui) was removed in #1521; the general ContextVar fact moves to a candidate on config.py (by Kibukx, git-config-interactive)"
 expires:
   condition: "the viewer stops using ThreadingHTTPServer, or config scopes the store by something other than a ContextVar"
   review_after: 2027-04-07
-status: active
+status: archived
 ---
 
 `config.checkpoint_dir_override` is a `ContextVar`. A thread started from the

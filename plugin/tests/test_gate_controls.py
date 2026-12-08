@@ -44,10 +44,6 @@ def _declared_gate_constants() -> set[str]:
     # all. It happened to carry a disagreeing pair already (test_cli.py), so
     # the hole cost nothing this time, which is exactly how a discovery scan
     # that reports coverage it does not have stays invisible.
-    #
-    # daimon_ui/ is a sibling package and stays out of scope on purpose: it
-    # declares no gate constant, and it is a separate program reading the
-    # store rather than a threshold this suite renders against.
     found: set[str] = set()
     for path in sorted(_SRC.rglob("*.py")):
         found |= set(_GATE_CONST_RE.findall(path.read_text(encoding="utf-8")))

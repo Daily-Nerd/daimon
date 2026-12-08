@@ -13,7 +13,7 @@ La frontera de autoridad es todo el diseño: **las máquinas pueden proponer, y
 ninguna puede confirmar.** Una decisión requiere una terminal interactiva, y no
 existe flag que lo delegue a un agente. Los candidatos nunca se renderizan en
 la superficie de una entrada — la lista de decisión es el único lugar
-donde son visibles. Una cadena que un lector ve en el panel History del visor
+donde son visibles. Una cadena que un lector ve en una entrada
 es una que una persona avaló.
 
 ## Verbos

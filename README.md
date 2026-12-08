@@ -139,7 +139,7 @@ It is not praise alone. The same summary names the weak half: "The retrieval hal
 | Team memory | shipped, opt-in, early |
 
 Daimon is self-contained at runtime: no external memory backend or required daemon.
-The MCP server and browser viewer are optional local read surfaces. The full evidence
+The MCP server is an optional local read surface. The full evidence
 trail behind every design decision lives in [research/](./research/README.md); the
 current component map is documented in
 [Runtime Architecture](./docs/RUNTIME-ARCHITECTURE.md).

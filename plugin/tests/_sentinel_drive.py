@@ -1,12 +1,10 @@
 """The harness of the read census (#1132 PR 6b): run one invocation of a read
 surface against the fixture world and report what came back.
 
-Four kinds of surface, one result shape:
+Three kinds of surface, one result shape:
   cli   `cli.main(argv)` in-process, stdout/stderr captured, stdin and the
         stdout TTY answer chosen by the case
   mcp   `mcp_tools.HANDLERS[name](arguments)`, the returned ToolResult (text, then notes)
-  http  a `daimon_ui.server._Handler` built without a socket (no port, no
-        thread, no flake), `do_GET()` with `_send` captured
   hook  the callbacks `daimon_briefing.register(FakeCtx)` registers
 
 Every run also diffs the files under the watched root before and after, so
@@ -22,7 +20,6 @@ import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import pytest
 
@@ -208,28 +205,6 @@ def run_mcp(name, arguments, *, env=()):
     return result
 
 
-def run_http(path_query, data_dir: Path, slug: str, *, env=()):
-    from daimon_ui import server
-    handler = object.__new__(server._Handler)
-    handler.data_dir, handler.default_slug = data_dir, slug
-    handler.project_label = slug
-    handler.headers = {"Host": "127.0.0.1"}
-    handler.path = path_query
-    bodies = []
-    handler._send = lambda status, ctype, body: bodies.append((status, body))
-    result = Result()
-    with environment(env):
-        try:
-            handler.do_GET()
-            result.rc = bodies[0][0] if bodies else None
-            result.chunks = [b.decode("utf-8", errors="replace")
-                             for _s, b in bodies]
-        except Exception as exc:  # noqa: BLE001
-            result.rc = "raised"
-            result.error = f"{type(exc).__name__}: {exc}"
-    return result
-
-
 class FakeCtx:
     def __init__(self):
         self.hooks = {}
@@ -255,10 +230,6 @@ def run_hook(name, kwargs, *, env=()):
             result.rc = "raised"
             result.error = f"{type(exc).__name__}: {exc}"
     return result
-
-
-def route_of(case_path: str) -> str:
-    return urlsplit(case_path).path
 
 
 def tree_root() -> Path:

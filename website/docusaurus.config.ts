@@ -84,6 +84,10 @@ const config: Config = {
             from: '/docs/getting-started/configuration',
             to: '/docs/reference/configuration',
           },
+          {
+            from: '/docs/reference/viewer',
+            to: '/docs/reference/cli/check',
+          },
         ],
       },
     ],

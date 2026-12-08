@@ -108,9 +108,10 @@ NOT_AGENT_FACING = {
         "executes before that agent's own shell actions"
     ),
     "serve": (
-        "human-only viewer: opens a local browser UI for a person to read "
-        "memory; an agent reads the same engines through brief/recall/why "
-        "and has no business holding a server open"
+        "removed viewer stub: prints one line saying the local viewer is "
+        "gone and the host that runs daimon provides the interface, then exits "
+        "2; nothing for an "
+        "agent to run"
     ),
     "team": (
         "read side already taught as `daimon brief --team`; the write side "

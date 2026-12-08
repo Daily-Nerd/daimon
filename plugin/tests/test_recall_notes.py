@@ -1,6 +1,6 @@
 """The notes a recall carries reach every recall host through one presenter
-(#1132 PR 9a, D9.5): `daimon recall`, the MCP `daimon_recall` tool and the
-viewer's /api/recall show them; recall-inject and action-recall print none."""
+(#1132 PR 9a, D9.5): `daimon recall` and the MCP `daimon_recall` tool
+show them; recall-inject and action-recall print none."""
 
 import ast
 import json
@@ -10,7 +10,6 @@ import pytest
 
 import daimon_briefing
 from daimon_briefing import cli, config, mcp_tools, recall, store, trust
-from tests import _sentinel_drive as drive
 from daimon_briefing.surfaces import Writer
 
 HOT = "walrusharbor"
@@ -88,16 +87,6 @@ def test_mcp_recall_clean_result_is_the_bare_list(tmp_checkpoint_dir,
     got = mcp_tools.HANDLERS["daimon_recall"]({"query": HOT})
     assert [r["text"] for r in json.loads(got.text)] == [VISIBLE]
     assert got.notes == ()
-
-
-def test_viewer_recall_carries_the_note_field(stale):
-    slug = store.project_slug(PROJECT)
-    res = drive.run_http(f"/api/recall?q={HOT}&project={slug}",
-                        config.checkpoint_dir(), slug)
-    body = json.loads(res.chunks[0])
-    assert body["ok"] is True
-    assert [r["text"] for r in body["rows"]] == [VISIBLE]
-    assert "out of date" in body["note"]
 
 
 def test_a_closed_bucket_note_names_no_project_and_no_count(

@@ -32,7 +32,7 @@ daimon mcp serve   # blocks, serves JSON-RPC on stdio until EOF
 
 `requests_inbox` rows carry `severity` and `severity_reason` (a `normal` row has an empty reason), and quarantined or forgotten text in them comes back as a marker or blank. The table above lists the arguments of the tools as the server sends them to a client.
 
-All five carry `readOnlyHint`. Item-id verbs exist on the CLI, the viewer and
+All five carry `readOnlyHint`. Item-id verbs exist on the CLI and
 the in-process api; the MCP tools take no item id by design (pinned by test).
 Tool-level failures (bad arguments, missing
 FTS5) come back as `isError` results the agent can read; they never kill the

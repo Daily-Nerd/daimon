@@ -130,8 +130,7 @@ CONDITIONS = {
         lambda m, w: _seam(m, _bucket(w.other) / "events.jsonl",
                            jsonl.Read(Health.UNREADABLE, [], detail="EIO")),
         {("cli:brief", "default"): "the forget set is incomplete",
-         ("cli:projects", "default"): "the forget set is incomplete",
-         ("http:/api/projects", "default"): "the forget set is incomplete"}),
+         ("cli:projects", "default"): "the forget set is incomplete"}),
     "admission-refused": (
         _refuse_admissions,
         {("cli:brief", "default"):
@@ -255,11 +254,6 @@ ALLOWED = {
         ("hook:pre_llm_call", "contradiction"),
         ("hook:pre_llm_call", "question"),
         ("hook:pre_llm_call", "topic"),
-        ("http:/api/activity", "contradiction"),
-        ("http:/api/activity", "topic"),
-        ("http:/api/refutations", "contradiction"),
-        ("http:/api/refutations", "question"),
-        ("http:/api/refutations", "topic"),
         ("mcp:daimon_brief", "contradiction"),
         ("mcp:daimon_brief", "question"),
         ("mcp:daimon_brief", "topic"),

@@ -15,7 +15,6 @@ as the literal. Only the outermost literal of a nest is reported.
 import ast
 from pathlib import Path
 
-import daimon_ui
 from daimon_briefing import briefing, schema
 
 import daimon_briefing
@@ -116,12 +115,11 @@ def _hits(node):
 
 
 def _modules():
-    for pkg in (Path(daimon_briefing.__file__).parent,
-                Path(daimon_ui.__file__).parent):
-        for path in sorted(pkg.rglob("*.py")):
-            if "_hooks" in path.parts:
-                continue
-            yield path
+    pkg = Path(daimon_briefing.__file__).parent
+    for path in sorted(pkg.rglob("*.py")):
+        if "_hooks" in path.parts:
+            continue
+        yield path
 
 
 def test_no_module_re_declares_the_item_kind_table():
