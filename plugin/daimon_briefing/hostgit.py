@@ -49,11 +49,15 @@ Two postures, chosen once per process by `configure(posture=...)` or the
   objects/, refs/, no commondir). Anything else is `Refused(code)`:
 
       not-a-dir            the path is not an existing directory
+                           (NO CHECKOUT, see NO_CHECKOUT_CODES)
       outside-ceiling      the path (symlinks resolved) is not below the ceiling
       no-git-below-ceiling no .git entry between the path and the ceiling
+                           (NO CHECKOUT, see NO_CHECKOUT_CODES)
       gitfile              .git is a regular file (a pointer)
       symlink              .git, or the gitdir's config, is a symlink
-      empty-gitdir         .git is not shaped like a main gitdir
+      empty-gitdir         .git is not shaped like a main gitdir, or is an
+                           entry that is neither a directory, a file nor a
+                           symlink
       commondir            the gitdir carries a commondir pointer
       unreadable           an entry could not be inspected
       worktree-config      the gitdir holds a config.worktree file
@@ -239,6 +243,14 @@ class Checkout:
     gitdir: str | None = None
 
 
+# The codes that mean "there is no checkout at this path": hostgit looked and
+# found none, so nothing was refused. Every other code means a checkout exists
+# (or may exist) and hostgit would not vouch for it. `outside-ceiling` is NOT
+# here: hostgit did not look there, so a checkout may exist. `not-a-dir` is
+# only ever produced for the asked path itself (never for a `.git` entry).
+NO_CHECKOUT_CODES = frozenset({"no-git-below-ceiling", "not-a-dir"})
+
+
 @dataclass(frozen=True)
 class Refused:
     """A project read that gave no answer. `reason` is a short stable code
@@ -249,6 +261,13 @@ class Refused:
 
     reason: str
     config: ConfigKey | None = field(default=None, compare=False)
+
+    @property
+    def no_checkout(self) -> bool:
+        """True when the code says there is no checkout at the path (see
+        `NO_CHECKOUT_CODES`): a directory outside any repository, not a
+        refused checkout."""
+        return self.reason in NO_CHECKOUT_CODES
 
     def as_dict(self) -> dict:
         """The JSON shape a host branches on: `{"code", "config"}`, where
@@ -512,7 +531,7 @@ def _inspect(directory: str) -> Checkout | str | None:
     if stat.S_ISREG(st.st_mode):
         return "gitfile"
     if not stat.S_ISDIR(st.st_mode):
-        return "not-a-dir"
+        return "empty-gitdir"
     return _gitdir_problem(dot) or Checkout(root=directory, gitdir=dot)
 
 
