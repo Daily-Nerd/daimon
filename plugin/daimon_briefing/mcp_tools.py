@@ -25,8 +25,9 @@ import json
 import time
 from dataclasses import dataclass
 
-from . import (briefing, config, display, effects_commit, peer_messages,
-               peer_reports, recall, recall_telemetry, requests, view)
+from . import (briefing, config, display, effects_commit, loops_read,
+               peer_messages, peer_reports, recall, recall_telemetry,
+               requests, view)
 from .effects import Effects, Telemetry
 from .terms import salient_terms
 
@@ -222,7 +223,8 @@ def _requests_inbox(arguments: dict, fx) -> ToolResult:
     # Every prose column is judged over the bucket's light snapshot (and the
     # snapshot of each bucket a row names) before it leaves this tool; the
     # fold stays raw. There is no id parameter here, by design.
-    rows = view.masked(project, "requests.jsonl", got.rows)
+    rows = view.masked(project, "requests.jsonl",
+                       loops_read.with_blockers(got.rows, project))
     # A sender left out of the join is said in a block of its own, so the
     # payload stays exactly the JSON array it says it is. What other people's
     # machines sent rides the same way: its counts and ledger note, never a

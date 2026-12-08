@@ -160,6 +160,14 @@ DESTS = {
         "json": ("OUT", "R4"),
         "project": ("OUT", "R1"),
     },
+    "loops block": {
+        "target": ("INE", "R6"),
+        "blocker": ("INE", "R6"),
+        "clear": ("OUT", "R4"),
+        "by": ("INE", "X-HUMAN"),
+        "json": ("OUT", "R4"),
+        "project": ("OUT", "R1"),
+    },
     "decide": {
         "project": ("OUT", "R1"),
         "all_projects": ("OUT", "R4"),

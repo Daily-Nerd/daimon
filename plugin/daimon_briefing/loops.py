@@ -153,6 +153,16 @@ def _live_loop(project, rows, resolutions, loop_id: str) -> bool:
             or bool(view.match(project, loop_id, how="id").hits))
 
 
+def _live_target(project, rows, resolutions, target_id: str) -> bool:
+    """Whether `target_id` is something of this project that can wait: a live
+    loop, or a request this project accepted and still owes. Owed work has
+    those two carriers (#ISSUE4); the link row is the same for both."""
+    if _REQUEST_ID.fullmatch(target_id or ""):
+        return requests.owes(target_id, project_dir=project)
+    return (bool(_LOOP_ID.fullmatch(target_id or ""))
+            and _live_loop(project, rows, resolutions, target_id))
+
+
 def _reaches(edges: dict, start: str, goal: str) -> bool:
     seen, stack = set(), [start]
     while stack:
@@ -187,6 +197,9 @@ def _check_blockers(blocked_by, project, rows, resolutions,
             if requests.join(project).by_id.get(ref) is None:
                 raise LoopBlockerRefused(
                     f"{ref} is not a request this project knows")
+            if _reaches(edges, ref, loop_id):
+                raise LoopBlockerRefused(
+                    f"{ref} already waits on {loop_id}: that would be a cycle")
         elif ref.startswith("o-") and _LOOP_ID.fullmatch(ref):
             if not _live_loop(project, rows, resolutions, ref):
                 raise LoopBlockerRefused(
@@ -228,14 +241,54 @@ def block(project, loop_id: str, blocked_by, *, source: str) -> tuple:
     path = store._events_path(store._resolved(target))
     rows = store.jsonl_rows(path)
     resolutions = store.fold_resolutions(rows)
-    if (not _LOOP_ID.fullmatch(loop_id or "")
-            or not _live_loop(target, rows, resolutions, loop_id)):
+    if not _live_target(target, rows, resolutions, loop_id):
         raise LoopBlockerRefused(
-            f"{loop_id} is not a live loop of this project")
+            f"{loop_id} is not a live loop of this project, nor a request "
+            "it accepted and still owes")
     ids = _check_blockers(blocked_by, target, rows, resolutions, loop_id)
     if store.loop_blockers(rows).get(loop_id, ((), ""))[0] != ids:
         _write_link(target, loop_id, ids, source)
+    if _REQUEST_ID.fullmatch(loop_id):
+        _tell_requester(target, loop_id, ids, source)
     return ids
+
+
+_NOTE_NONE = "no longer waiting on anything"
+_NOTE_PREFIX = "waiting on "
+
+
+def _noted_set(target, request_id: str) -> tuple:
+    """The blocker set named by the LAST blocker note on the request (empty
+    when there is none). The note is what the requester can see, so it, not
+    the link, is what "did the sender hear this set" is compared against."""
+    record = requests.recipient_join(project_dir=target).get(request_id) or {}
+    for reply in reversed(record.get("replies") or []):
+        note = str(reply.get("note") or "")
+        if note == _NOTE_NONE:
+            return ()
+        if note.startswith(_NOTE_PREFIX):
+            return tuple(i.strip() for i in note[len(_NOTE_PREFIX):].split(","))
+    return ()
+
+
+def _tell_requester(target, request_id: str, ids, source: str) -> None:
+    """A recipient-side link is invisible to the requester (it cannot read
+    this project's events ledger, scars 0055 and 0056), so the set is also
+    said in a `replied` note: the one row that already crosses, with no new
+    event type. Written only when the set differs from the one the last
+    blocker note named, so a repeated block is not a second note and a block
+    run again after a failed note write repairs the missed one."""
+    if tuple(ids) == _noted_set(target, request_id):
+        return
+    note = _NOTE_PREFIX + ", ".join(ids) if ids else _NOTE_NONE
+    try:
+        requests.reply(request_id, note,
+                       channel="cli-tty" if source == "cli-tty"
+                       else "cli-agent", project_dir=target)
+    except requests.RequestError as exc:
+        raise LoopNotRecorded(
+            f"blocked_by recorded, but the note to the requester was not: "
+            f"{exc}; run the same command again to send it") from exc
 
 
 def _link_after(target, loop_id: str, blockers, source: str) -> None:

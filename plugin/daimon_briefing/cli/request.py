@@ -18,7 +18,7 @@ import sys
 
 import daimon_briefing.cli as _cli
 
-from .. import (clock, config, loops, peer_reports, recipient_hint, render,
+from .. import (clock, config, loops, loops_read, peer_reports, recipient_hint, render,
                 requests, scope, store, view)
 from . import _observe
 from ._ledger import _snap
@@ -267,6 +267,10 @@ def _inbox_lines(record: dict, project_dir=None) -> list:
         lines.append(f"  Supersedes: {requests.supersedes_label(record)}")
     if record.get("blocking"):
         lines.append("  Blocking: the sender is waiting on this")
+    if record.get("blocked_by"):
+        # #ISSUE4: derived at read (`requests.inbox`); never on a row we fold.
+        lines.append("  Waiting on: " + ", ".join(
+            f"{b['id']} ({b['state']})" for b in record["blocked_by"]))
     if record.get("suppressed"):
         lines.append("  Suppressed from the briefing panel; still listed "
                      "here, and any verdict reverses it")
@@ -290,7 +294,7 @@ def _inbox_lines(record: dict, project_dir=None) -> list:
 def _cmd_request_inbox(args) -> int:
     project = _cli._resolve_project(args.project)
     got = requests.inbox(project, min_severity=args.min_severity)
-    rows = _masked(project, got.rows)
+    rows = _masked(project, loops_read.with_blockers(got.rows, project))
     _cli._note_usage("request:inbox")
     return _print_listing(args, rows, got.notes,
                           "no requests addressed to this project",

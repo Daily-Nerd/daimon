@@ -542,7 +542,7 @@ no_items("writes or migrates; reads names of buckets, never item text",
          "cli:bucket adopt", "cli:bucket remap",
          "cli:team init", "cli:team sync",
          "cli:write-checkpoint", "cli:serialize", "cli:import",
-         "cli:handoff", "cli:loops add",
+         "cli:handoff", "cli:loops add", "cli:loops block",
          "cli:refute add", "cli:ruling propose", "cli:ruling check try")
 no_items("prints only usage counters", "cli:log")
 no_items("prints a constant of the admission grammar, reads no store (#1461)",
