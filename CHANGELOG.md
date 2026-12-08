@@ -5,6 +5,28 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.89.0](https://github.com/Daily-Nerd/daimon/compare/v0.88.0...v0.89.0) (2026-12-08)
+
+
+### Features
+
+* **api:** the library readers that take a project path raise ProjectRefused for a refused sealed checkout ([a74ca25](https://github.com/Daily-Nerd/daimon/commit/a74ca259a9638abe7322365fae84276cfd38ca32)), closes [#1519](https://github.com/Daily-Nerd/daimon/issues/1519)
+* **loops:** an accepted request can wait on blockers, shown in the inbox, the MCP inbox and the owed panel ([07d5ad6](https://github.com/Daily-Nerd/daimon/commit/07d5ad67a996a48e3e634737d7daa5b5065f6fce)), closes [#1516](https://github.com/Daily-Nerd/daimon/issues/1516)
+
+
+### Bug Fixes
+
+* **cli:** a read of a refused sealed checkout exits 2 and names the refusal code instead of answering empty ([b638695](https://github.com/Daily-Nerd/daimon/commit/b638695ff046452024f7df5b355dcec7c72fda1f)), closes [#1512](https://github.com/Daily-Nerd/daimon/issues/1512)
+* **hostgit:** a refusal carries its config key as structure and a failed listing is not memoized ([6666efd](https://github.com/Daily-Nerd/daimon/commit/6666efd76d1d3b42141ab3c76d9c3e852be38a1e))
+* **loops:** the note to a requester takes the channel the caller observed, never one derived from a source string ([cacb7be](https://github.com/Daily-Nerd/daimon/commit/cacb7beb56543eb0451f4b9f8d3d72b9253d2920)), closes [#1516](https://github.com/Daily-Nerd/daimon/issues/1516)
+* **mcp:** each tool call runs in its own refusal scope and brief and status report the refusal in band through it ([c163c16](https://github.com/Daily-Nerd/daimon/commit/c163c162049173fc4f68e8289109e6bbb82f555d)), closes [#1519](https://github.com/Daily-Nerd/daimon/issues/1519)
+* reads of the team dir are gated by DAIMON_TEAM like the writes ([82728ea](https://github.com/Daily-Nerd/daimon/commit/82728ea3d895e038070e3f82ee66444dece81623)), closes [#1513](https://github.com/Daily-Nerd/daimon/issues/1513)
+
+
+### Documentation
+
+* describe request blockers, `loops block` and the replied note, with the Spanish mirror ([f704af4](https://github.com/Daily-Nerd/daimon/commit/f704af493c4dc3e1e22d6c211827c06d2056cc15)), closes [#1516](https://github.com/Daily-Nerd/daimon/issues/1516)
+
 ## [0.88.0](https://github.com/Daily-Nerd/daimon/compare/v0.87.0...v0.88.0) (2026-12-08)
 
 
