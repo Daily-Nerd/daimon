@@ -18,17 +18,15 @@ import ast
 from pathlib import Path
 
 import daimon_briefing
-import daimon_ui
 from daimon_briefing import surfaces
 
 PKG = Path(daimon_briefing.__file__).parent
-UI = Path(daimon_ui.__file__).parent
 
 MODULES = (
     PKG / "cli" / "_ledger.py", PKG / "cli" / "refute.py",
     PKG / "cli" / "ruling.py", PKG / "cli" / "request.py",
     PKG / "cli" / "trust.py", PKG / "cli" / "amend.py",
-    PKG / "pending.py", PKG / "mcp_tools.py", UI / "server.py",
+    PKG / "pending.py", PKG / "mcp_tools.py",
 )
 
 LEDGER_MODULES = {"refutations", "requests", "trust", "amendments"}
@@ -93,7 +91,7 @@ def _is_mask(call):
 
 
 def _rel(path):
-    root = UI.parent
+    root = PKG.parent
     return path.relative_to(root).as_posix().removeprefix("daimon_briefing/")
 
 

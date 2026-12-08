@@ -11,10 +11,8 @@ import ast
 from pathlib import Path
 
 import daimon_briefing
-import daimon_ui
 
-PACKAGES = (Path(daimon_briefing.__file__).parent,
-            Path(daimon_ui.__file__).parent)
+PACKAGES = (Path(daimon_briefing.__file__).parent,)
 
 # Module-qualified appenders that must carry `writer=`.
 WRITER_CALLS = {

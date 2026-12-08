@@ -312,23 +312,6 @@ def test_the_own_published_row_stays_and_is_not_republished(
     assert KEY not in store.foreign_forgotten_content_keys()
 
 
-# ---- the activity feed -------------------------------------------------------------
-
-def test_the_lift_row_reads_as_a_lift_in_the_activity_feed(
-        tmp_checkpoint_dir, tty, capsys):
-    from daimon_ui import reader
-    decision, _ = _forgotten(tty)
-    assert _unforget(decision) == 0
-    capsys.readouterr()
-    slug = store.project_slug(config.resolve_project_dir(PROJECT))
-    rows = reader.project_activity(slug)["rows"]
-    lifts = [r for r in rows if r["kind"] == "lift"]
-    assert lifts and all(r["extra"]["status"] == store.LIFT_STATUS
-                         for r in lifts)
-    assert not [r for r in rows if store.is_key_ref(r["item_ref"] or "")]
-    assert "forgotten-key" not in json.dumps(rows)
-
-
 def test_the_key_of_an_id_is_read_from_its_last_tombstone_row(
         tmp_checkpoint_dir, tty, capsys):
     decision, question = _forgotten(tty)

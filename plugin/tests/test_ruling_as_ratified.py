@@ -151,22 +151,6 @@ def test_the_view_itself_carries_the_bit(tmp_checkpoint_dir):
     assert "as_ratified" not in rows[ref]
 
 
-def test_the_viewer_rulings_lane_carries_the_bit(tmp_checkpoint_dir):
-    from daimon_ui import server
-    full = _ruling(anchors=["issue:1"])
-    short = _ruling(subject="second", anchors=["issue:1", m.FORGOTTEN])
-    refutations.assert_refutation(
-        subject="a refuted idea", verdict=m.VISIBLE, scope="census",
-        evidence=["issue:1"], channel="cli-agent", anchors=[m.FORGOTTEN],
-        project_dir=m.PROJECT)
-    m.forget()
-    payload = server._refutations_payload(m.SLUG)
-    lane = {r["refutation_id"]: r for r in payload["rulings"]}
-    assert lane[full]["as_ratified"] is True
-    assert lane[short]["as_ratified"] is False
-    assert all("as_ratified" not in r for r in payload["rows"])
-
-
 def test_the_briefing_tags_a_ruling_that_is_not_as_ratified(
         tmp_checkpoint_dir, sample_checkpoint):
     from daimon_briefing import briefing

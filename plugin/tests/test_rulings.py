@@ -463,21 +463,6 @@ def test_cli_show_renders_a_retired_ruling_as_retired(
 # --- review round 1 findings ----------------------------------------------
 
 
-def test_viewer_refutations_lane_excludes_rulings(tmp_checkpoint_dir):
-    # The lane renders `refute list`; the polarity parameter exists so the
-    # viewer and the CLI cannot drift apart. PR2 adds a rulings lane; the
-    # FILTER belongs to the commit that shipped the polarity. Asserts on the
-    # ROWS the endpoint payload serves — a source grep passed with the bug
-    # reintroduced (review round 2, mutation-proved).
-    from daimon_ui import server as ui_server
-    ruling_id = _rule(channel="cli-tty", ratified=True)
-    ref_id = _refute()
-    payload = ui_server._refutations_payload(PROJECT)
-    ids = {r["refutation_id"] for r in payload["rows"]}
-    assert ref_id in ids
-    assert ruling_id not in ids
-
-
 def test_cli_ruling_revise_refuses_ratify_on_a_candidate(
         tmp_checkpoint_dir, _tty, capsys):
     # The ratification ceremony (full text, disclosure, confirm, key binding)

@@ -2,8 +2,7 @@
 
 CLI `projects` prints the note after the table (`--json` keeps stdout a JSON
 array and sends the note to stderr), MCP `daimon_projects` keeps its array in
-`text` and carries the note in `notes`, the viewer's `/api/projects` adds
-`notes` beside `projects` and `current`.
+`text` and carries the note in `notes`.
 """
 
 import json
@@ -73,21 +72,6 @@ def test_mcp_keeps_the_array_in_text_and_carries_the_note(closed_store,
     got = mcp_tools.HANDLERS["daimon_projects"]({})
     assert isinstance(json.loads(got.text), list)
     assert got.notes == (NOTE,)
-
-
-def test_the_viewer_adds_notes_beside_projects_and_current(closed_store):
-    from daimon_ui import server
-    handler = type("H", (), {})()
-    handler.default_slug = store.project_slug(OWN)
-    sent = []
-    handler._json = sent.append
-    server._projects(handler, "/api/projects", {})
-    (body,) = sent
-    assert set(body) == {"projects", "current", "notes"}
-    assert body["notes"] == [NOTE]
-    assert body["current"] == store.project_slug(OWN)
-    assert {p["slug"] for p in body["projects"]} == {
-        store.project_slug(OWN), store.project_slug(CLOSED)}
 
 
 @pytest.mark.usefixtures("team_on")

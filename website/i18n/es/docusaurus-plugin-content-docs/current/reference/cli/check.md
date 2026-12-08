@@ -11,7 +11,7 @@ Preguntar por qué se confía en un item y comprobar lo que el store promete.
 Esta página se genera a partir de los parsers de argumentos de la CLI. No la edites: cambiá el flag o su texto de ayuda en el código y corré `UPDATE_DOCS_REFERENCE=1 uv run pytest tests/test_docs_generated.py` desde `plugin/`. El texto de cada flag está en inglés porque es el que imprime la CLI.
 :::
 
-Ver también: [Inspeccionar un item](../../guides/inspect-an-item.md), [Clases de confianza](../../concepts/trust-classes.md), [Recibos](../../concepts/receipts.md), [Visor](../../reference/viewer.md), [Relaciones](../../reference/relations.md).
+Ver también: [Inspeccionar un item](../../guides/inspect-an-item.md), [Clases de confianza](../../concepts/trust-classes.md), [Recibos](../../concepts/receipts.md), [Relaciones](../../reference/relations.md).
 
 ## `daimon why`
 
@@ -177,9 +177,9 @@ daimon audit-quotes [--project PROJECT] [--all] [--top TOP]
 
 ## `daimon serve`
 
-serve the read-only local viewer (localhost only)
+removed: the local viewer is gone, use the host's interface
 
-Serve the read-only local viewer on localhost. Every surface renders an existing engine's output; nothing writes.
+The local viewer was removed in this release. Use the interface of the host that runs daimon. This verb only says so and exits 2; its old flags are still accepted and ignored.
 
 ```text
 daimon serve [--data-dir DATA_DIR] [--project-dir PROJECT_DIR] [--port PORT] [--no-browser]
@@ -191,13 +191,6 @@ daimon serve [--data-dir DATA_DIR] [--project-dir PROJECT_DIR] [--port PORT] [--
 | `--project-dir` | `PROJECT_DIR` |  | project directory to scope to (default: cwd) |
 | `--port` | `PORT` |  | port to bind (default: 7717) |
 | `--no-browser` |  |  | don't open a browser tab |
-
-**Ejemplos**
-
-```text
-daimon serve
-daimon serve --port 7800 --no-browser
-```
 
 ## `daimon relations`
 

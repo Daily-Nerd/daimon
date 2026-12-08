@@ -167,21 +167,13 @@ def _cmd_why(args) -> int:
 
 
 def _cmd_serve(args) -> int:
-    """Front door to the read-only viewer (#670). Delegates to daimon_ui's own
-    argv path so there is exactly one config surface — the CLI never grows its
-    own copy of the flag handling."""
-    _cli._note_usage("serve")
-    import daimon_ui.__main__ as ui_main
-    argv = []
-    if args.data_dir:
-        argv += ["--data-dir", args.data_dir]
-    if args.project_dir:
-        argv += ["--project-dir", args.project_dir]
-    if args.port is not None:
-        argv += ["--port", str(args.port)]
-    if args.no_browser:
-        argv.append("--no-browser")
-    return ui_main.main(argv) or 0
+    """Stub for the removed local viewer. The host that runs daimon provides the
+    interface; the verb stays one more release so an old invocation is told
+    so, not rejected."""
+    print("daimon serve: the local viewer was removed in this release; "
+          "use the interface of the host that runs daimon.",
+          file=sys.stderr)
+    return 2
 
 
 def register(sub, fmt) -> None:
@@ -244,13 +236,10 @@ def register_serve(sub, fmt) -> None:
     """Register this family's parsers on the top-level subparsers."""
     p_serve = sub.add_parser(
         "serve",
-        help="serve the read-only local viewer (localhost only)",
-        description="Serve the read-only local viewer on localhost. Every "
-                    "surface renders an existing engine's output; nothing "
-                    "writes.",
-        epilog="Examples:\n"
-               "  daimon serve\n"
-               "  daimon serve --port 7800 --no-browser\n",
+        help="removed: the local viewer is gone, use the host's interface",
+        description="The local viewer was removed in this release. Use the "
+                    "interface of the host that runs daimon. This verb only says so and exits 2; "
+                    "its old flags are still accepted and ignored.",
     )
     p_serve.add_argument(
         "--data-dir", default=None,
@@ -262,5 +251,4 @@ def register_serve(sub, fmt) -> None:
         "--port", type=int, default=None, help="port to bind (default: 7717)")
     p_serve.add_argument(
         "--no-browser", action="store_true", help="don't open a browser tab")
-    # Lives as long as the process: not one identity operation (see `main`).
-    p_serve.set_defaults(func=_cmd_serve, long_running=True)
+    p_serve.set_defaults(func=_cmd_serve)

@@ -196,14 +196,8 @@ KNOWN_BYPASSES = frozenset({
 # SKIPPED entry, so a skip can never be silent.
 SKIPPED: dict = {
     ("serve",): (
-        "foreground HTTP server: serve_forever() never returns, so the recipe "
-        "harness cannot drive it to completion. Its write surface is bounded "
-        "by construction — the handler defines only do_GET, and its engine "
-        "calls (recall.search, inspector.inspect_item, refutations.listing, "
-        "view.relations) are the same paths the `recall`, "
-        "`refute`, and `relations` recipes already audit "
-        "(tests/ui/test_server_engines.py covers the dispatch). The one "
-        "write is /api/recall refreshing the derived recall index."
+        "the removed viewer's stub: prints one fixed line to stderr and "
+        "exits 2, opens no store (tests/test_serve_stub.py)."
     ),
 }
 

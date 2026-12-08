@@ -907,7 +907,7 @@ def resolve_project_root(raw: str | None) -> str | None:
 
     The contract that buys: within one process, a directory's root is decided the
     first time it is asked for. A directory that BECOMES a git repo while a
-    long-lived host process runs (`daimon serve`, an in-process library host) is
+    long-lived host process runs (an in-process library host) is
     seen at the next process start, or after `resolve_project_root.cache_clear()`,
     which is exported for exactly that case. Nothing is cached on the falsy path
     and no exception is ever cached, because none is ever raised.

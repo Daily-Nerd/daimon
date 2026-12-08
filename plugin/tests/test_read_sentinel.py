@@ -5,7 +5,7 @@ A fixture store (`tests/_sentinel_world.py`, real writers only) holds one
 sentinel per `schema.ITEM_FIELDS` entry: three quarantined by a human, three
 forgotten through the real `daimon forget`. Every read surface is driven
 against it: each CLI leaf (the iterator the write guard uses), every MCP tool,
-every viewer route (found by an AST walk of `do_GET`) and the Hermes hooks.
+and the Hermes hooks.
 A surface leaks when a sentinel token appears in anything it returned or in
 any byte its run wrote.
 
@@ -36,7 +36,6 @@ import pytest
 
 import daimon_briefing
 from daimon_briefing import cli, mcp_tools, refutation_guard, schema, store
-from daimon_ui import server
 from tests import _leaves, _sentinel_drive as drive, _sentinel_world as sw
 from tests._sentinel_dests import DESTS
 
@@ -46,7 +45,7 @@ PYTHON_PLAIN = "DAIMON_PLAIN"
 @dataclass(frozen=True)
 class Case:
     """One invocation of a surface. `args(world)` builds argv (cli), the
-    arguments dict (mcp), the path and query (http) or the hook kwargs.
+    arguments dict (mcp), or the hook kwargs.
     `dests` are the OUTPUT dests it exercises, `axes` the OUTPUT_MODES axes it
     is crossed with, `shows` a visible control string that must appear (so a
     case that errors out cannot pass by saying nothing)."""
@@ -92,16 +91,6 @@ def mcp_surfaces():
     return {"mcp:" + name for name in mcp_tools.HANDLERS}
 
 
-def viewer_routes():
-    """Every route the viewer serves: the keys of `server.ROUTES`, the one
-    dispatch table (#1132 PR 8a)."""
-    return list(server.ROUTES)
-
-
-def http_surfaces():
-    return {"http:" + route for route in viewer_routes()}
-
-
 HOOKS = ("pre_llm_call", "on_session_end")
 
 
@@ -110,8 +99,7 @@ def hook_surfaces():
 
 
 def all_surfaces():
-    return (cli_surfaces() | mcp_surfaces() | http_surfaces()
-            | hook_surfaces())
+    return cli_surfaces() | mcp_surfaces() | hook_surfaces()
 
 
 # ===========================================================================
@@ -553,9 +541,9 @@ no_items("prints what other people's machines sent (a transport ledger, not "
          "cli:request peer list", "cli:request peer show",
          "cli:transport ingest")
 no_items("blocking server loop, skipped like the write guard skips it",
-         "cli:serve", "cli:mcp serve")
-no_items("serves the fixed page or an allowlisted static asset; no store read",
-         "http:/", "http:/static/")
+         "cli:mcp serve")
+no_items("the removed viewer's stub: prints one fixed sentence, reads no store",
+         "cli:serve")
 
 # ---- MCP -------------------------------------------------------------------
 case("mcp:daimon_recall", "query", lambda w: {"query": "sentinel"})
@@ -568,29 +556,6 @@ case("mcp:daimon_brief", "default", lambda w: {"project": w.project},
 case("mcp:daimon_projects", "default", lambda w: {})
 case("mcp:daimon_status", "default", lambda w: {"project": w.project})
 case("mcp:requests_inbox", "default", lambda w: {"project": w.project})
-
-# ---- viewer routes ---------------------------------------------------------
-case("http:/api/projects", "default", lambda w: "/api/projects")
-case("http:/api/checkpoints", "default", lambda w: "/api/checkpoints")
-case("http:/api/checkpoint/", "latest", lambda w: "/api/checkpoint/latest")
-case("http:/api/checkpoint/", "prev", lambda w: "/api/checkpoint/prev-1")
-case("http:/api/checkpoint/", "session", lambda w: "/api/checkpoint/S-1")
-case("http:/api/history", "default", lambda w: "/api/history")
-case("http:/api/diff", "default", lambda w: "/api/diff")
-case("http:/api/diff", "ab", lambda w: "/api/diff?a=S-1&b=S-2")
-case("http:/api/biography", "item", lambda w: f"/api/biography?id={w.ids['question']}")
-case("http:/api/recall", "query", lambda w: "/api/recall?q=sentinel")
-case("http:/api/why", "item", lambda w: f"/api/why?id={w.ids['question']}&source=1")
-case("http:/api/why", "idforgot",
-     lambda w: f"/api/why?id={w.ids['idforgot']}&source=1", shows="forgotten")
-case("http:/api/grid", "default", lambda w: "/api/grid")
-case("http:/api/refutations", "default", lambda w: "/api/refutations")
-case("http:/api/relations", "default", lambda w: "/api/relations")
-case("http:/api/relations", "item",
-     lambda w: f"/api/relations?id={w.ids['question']}")
-case("http:/api/ledger", "item", lambda w: f"/api/ledger?id={w.ids['question']}")
-case("http:/api/session", "sid", lambda w: "/api/session?sid=S-2")
-case("http:/api/activity", "default", lambda w: "/api/activity")
 
 # ---- hooks -----------------------------------------------------------------
 case("hook:pre_llm_call", "first", lambda w: {
@@ -651,9 +616,6 @@ def drive_case(surface, tag, world, pristine, *, tty_override=None,
                                 env=envs)
         elif kind == "mcp":
             res = drive.run_mcp(name, c.args(world), env=envs)
-        elif kind == "http":
-            res = drive.run_http(c.args(world), world.bucket.parent,
-                                 world.bucket.name, env=envs)
         else:
             res = drive.run_hook(name, c.args(world), env=envs)
         # a declared write-carry case keeps withheld bytes in the checkpoint
@@ -706,12 +668,6 @@ def test_surfaces_are_all_classified():
     assert all_surfaces() - have == set(), "surface without a case or reason"
     assert have - all_surfaces() == set(), "case for a surface that is gone"
     assert not ({s for s, _ in CASES} & set(NO_ITEMS))
-
-
-def test_viewer_routes_are_the_table_and_the_owner_less_ones_show_no_items():
-    assert len(viewer_routes()) == 16 == len(set(viewer_routes()))
-    assert {"http:" + k for k, r in server.ROUTES.items()
-            if r.owner is None} == {s for s in NO_ITEMS if s.startswith("http:")}
 
 
 def test_dests_match_the_parser_and_are_classified():
@@ -988,8 +944,7 @@ def test_cases_ran_and_said_what_they_should(world_run):
     for key, results in details.items():
         c = CASES[key]
         for label, res in results:
-            if res.rc not in c.rc and not (key[0].startswith(("http", "mcp",
-                                                              "hook"))):
+            if res.rc not in c.rc and not (key[0].startswith(("mcp", "hook"))):
                 bad.append((key, label, "rc", res.rc, res.error[:80]))
             if c.shows and c.shows not in res.text():
                 bad.append((key, label, "shows"))
@@ -1084,11 +1039,9 @@ def test_llm_briefing_is_an_exemption_not_an_axis_we_drive():
 # `pointers`, `sessions`, `open_sessions`, `events` and `verifications` are
 # the view's own projections.
 # The MCP projects tool reaches `projects` through `cli.projects_rows`, so the
-# module that calls it is cli/projects.py; the viewer's routes reach theirs
-# through `daimon_ui/reader.py`.
+# module that calls it is cli/projects.py.
 PREPARE = frozenset({"prepare", "prepare_view", "_prepared"})
 PEEK = frozenset({"projects", "peek"})
-VIEWER = "../daimon_ui/reader.py"
 CONVERTED = {
     "cli:brief": ("cli/brief.py", PREPARE),
     "cli:loops": ("cli/lifecycle.py", PREPARE),
@@ -1098,21 +1051,10 @@ CONVERTED = {
     "mcp:daimon_brief": ("briefing.py", PREPARE),
     "mcp:daimon_projects": ("cli/projects.py", PEEK),
     "hook:pre_llm_call": ("hooks.py", PREPARE),
-    "http:/api/projects": (VIEWER, frozenset({"projects"})),
-    "http:/api/checkpoints": (VIEWER, frozenset({"pointers", "sessions"})),
-    "http:/api/checkpoint/": (VIEWER, frozenset({"pointers"})),
-    "http:/api/history": (VIEWER, frozenset({"sessions"})),
-    "http:/api/diff": (VIEWER, frozenset({"sessions", "open_sessions"})),
-    "http:/api/biography": (VIEWER, frozenset({"sessions", "open_sessions"})),
-    "http:/api/grid": (VIEWER, frozenset({"sessions", "open_sessions"})),
-    "http:/api/ledger": (VIEWER, frozenset({"sessions", "open_sessions"})),
-    "http:/api/session": (VIEWER, frozenset({"sessions", "open_sessions"})),
-    "http:/api/activity": (VIEWER, frozenset({"sessions", "events"})),
-    # 11a: the exact-id history verbs. `why` and `/api/why` compose
+    # 11a: the exact-id history verbs. `why` composes
     # `inspector.inspect_item` over `view.lineage`; `blame` reads the lineage
     # itself; `diff` judges two pointer generations over one snapshot.
     "cli:why": ("inspector.py", frozenset({"lineage"})),
-    "http:/api/why": ("inspector.py", frozenset({"lineage"})),
     "cli:blame": ("cli/history.py", frozenset({"lineage"})),
     "cli:diff": ("cli/history.py", frozenset({"snapshot", "pointers"})),
     # 11b: the binding verbs bind through `view.match` and nothing else; the
@@ -1130,7 +1072,6 @@ CONVERTED = {
     "cli:audit-quotes": ("cli/audit.py", frozenset({"open_sessions"})),
     "cli:relations list": ("cli/relations_cmd.py", frozenset({"relations"})),
     "cli:relations show": ("cli/relations_cmd.py", frozenset({"relations"})),
-    "http:/api/relations": ("../daimon_ui/server.py", frozenset({"relations"})),
     # 11c: the prose verbs print what they read through `view.masked`. The
     # call sits in the helper the verb modules share, `cli/_ledger.py`.
     **{f"cli:refute {verb}": ("cli/_ledger.py", frozenset({"masked"}))
@@ -1140,7 +1081,6 @@ CONVERTED = {
        for verb in ("list", "show", "ratify", "revise", "retire")},
     "cli:decide": ("pending.py", frozenset({"masked"})),
     "mcp:requests_inbox": ("mcp_tools.py", frozenset({"masked"})),
-    "http:/api/refutations": ("../daimon_ui/server.py", frozenset({"masked"})),
     "cli:amend list": ("cli/amend.py", frozenset({"masked"})),
     "cli:trust list": ("cli/trust.py", frozenset({"masked"})),
     "cli:trust show": ("cli/trust.py", frozenset({"masked"})),
@@ -1166,7 +1106,6 @@ CONVERTED_RECALL = {
     "cli:recall-inject": ("cli/inject.py", frozenset({"suggest"})),
     "cli:action-recall": ("cli/action_recall.py", frozenset({"suggest"})),
     "mcp:daimon_recall": ("mcp_tools.py", frozenset({"query"})),
-    "http:/api/recall": ("../daimon_ui/server.py", frozenset({"query"})),
 }
 
 # Shrink-only: surfaces that do not yet read through the view. Each PR from 7a
@@ -1183,10 +1122,7 @@ NO_PROSE_READ = ({s for s, _ in CASES} - set(CONVERTED)
 # Cases of a converted surface that never read a checkpoint item: the status
 # payload carries counts and health, never an item's text (only the
 # `--suppressed` listing reads items), so there is no view call to fail.
-NO_ITEM_READ = {("cli:status", "default"), ("cli:status", "json"),
-                # `/api/checkpoint/S-1` is not a pointer ref: refused before
-                # any read
-                ("http:/api/checkpoint/", "session")}
+NO_ITEM_READ = {("cli:status", "default"), ("cli:status", "json")}
 # `anchor` without `--attach` prints the resolved anchor block and reads no item
 NO_ITEM_READ |= {(s, t) for (s, t) in CASES
                  if s == "cli:anchor" and t != "attach"}
@@ -1278,8 +1214,6 @@ def test_a_converted_surface_renders_nothing_when_view_open_raises(
                 assert len(lines) == 1, (surface, tag, label)
             elif surface.startswith("mcp:"):
                 assert res.rc == "raised", (surface, tag, label)
-            elif surface.startswith("http:"):
-                assert res.rc == 500, (surface, tag, label, res.rc)
             else:
                 assert res.chunks == ["None"], (surface, tag, label)
 
@@ -1329,7 +1263,7 @@ def test_a_recall_surface_fails_closed_and_uniformly_when_the_judge_raises(
     """The recall surfaces ask `view.judge` for every bucket they touch. A
     judge that fails shows no sentinel and no visible control text, and each
     host fails the way the converted readers do: the CLI rc 2 and one line,
-    the MCP tool a ToolError, the viewer a 500. The two prompt hooks print
+    the MCP tool a ToolError. The two prompt hooks print
     nothing."""
     from daimon_briefing import view
     world, _l, _d = world_run
@@ -1351,8 +1285,6 @@ def test_a_recall_surface_fails_closed_and_uniformly_when_the_judge_raises(
         elif surface.startswith("mcp:"):
             assert res.rc == "raised", where
             assert "ToolError" in res.error or "could not be read" in text, where
-        elif surface.startswith("http:"):
-            assert res.rc == 500, where
         else:   # recall-inject, action-recall: hook backends print nothing
             assert text.strip() == "", where
     assert ran >= 10

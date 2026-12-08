@@ -40,7 +40,7 @@ Two postures, chosen once per process by `configure(posture=...)` or the
   is os.environ (so an ambient GIT_DIR / GIT_WORK_TREE is still honored, which
   the project-root resolver relies on), timeouts are the callers' own, and no
   function raises: a failed read is a value (`Refused`, None, "").
-- SEALED (offices, `daimon serve`, any embedder whose project directories are
+- SEALED (offices, any embedder whose project directories are
   writable by a less trusted party): the checkout is found by hostgit, not by
   git. `project(path)` walks up from `path` with lstat, strictly below a
   `ceiling` (default `Path.home()`, `configure(..., ceiling=...)`), and the

@@ -1,7 +1,7 @@
 """Which layer every module belongs to, and where raw reads may happen
 (#1132 PR 6b).
 
-`LAYER` names every module of `daimon_briefing` and `daimon_ui`. A module in a
+`LAYER` names every module of `daimon_briefing`. A module in a
 `read` or `entry` layer may not read a bucket's bytes itself: every call of a
 raw primitive (the store's pointer/session readers, `jsonl.read`, a JSON parse
 of file content) must be listed in `RAW_READ_SITES` with the reason it is still
@@ -28,7 +28,6 @@ from pathlib import Path
 import pytest
 
 import daimon_briefing
-import daimon_ui
 
 PLUGIN = Path(daimon_briefing.__file__).parent.parent
 LAYERS = ("ledger", "view", "index", "write", "read", "entry")
@@ -165,15 +164,11 @@ LAYER: dict[str, str] = {
     "daimon_briefing/cli/relations_cmd.py": "read",  # relations verbs
     "daimon_briefing/cli/request.py": "read",  # request verbs
     "daimon_briefing/cli/ruling.py": "read",  # ruling verbs
-    "daimon_briefing/cli/search.py": "read",  # recall, why, serve
+    "daimon_briefing/cli/search.py": "read",  # recall, why, serve (stub)
     "daimon_briefing/cli/stats.py": "read",  # stats aggregates
     "daimon_briefing/cli/transport_cmd.py": "entry",  # `daimon transport ingest`: the machine verb a transport client runs (D1, #1350)
     "daimon_briefing/cli/status.py": "read",  # status, verify-receipt, mcp serve
     "daimon_briefing/cli/trust.py": "read",  # trust verbs
-    "daimon_ui/__init__.py": "entry",  # package marker
-    "daimon_ui/__main__.py": "entry",  # viewer entry point
-    "daimon_ui/reader.py": "entry",  # viewer reads: every route answers through the view, no bucket reads
-    "daimon_ui/server.py": "entry",  # viewer HTTP server: routes, no bucket reads
 }
 
 # (module, qualname of the enclosing def, primitive) -> why it is still here.
@@ -231,12 +226,11 @@ RAW_READ_SITES: dict[tuple[str, str, str], str] = {
 def modules():
     """{key: path} for every module the table must cover."""
     found = {}
-    for pkg in (Path(daimon_briefing.__file__).parent,
-                Path(daimon_ui.__file__).parent):
-        for path in sorted(pkg.rglob("*.py")):
-            if "_hooks" in path.parts or "__pycache__" in path.parts:
-                continue
-            found[path.relative_to(PLUGIN).as_posix()] = path
+    pkg = Path(daimon_briefing.__file__).parent
+    for path in sorted(pkg.rglob("*.py")):
+        if "_hooks" in path.parts or "__pycache__" in path.parts:
+            continue
+        found[path.relative_to(PLUGIN).as_posix()] = path
     return found
 
 
@@ -364,9 +358,6 @@ def test_the_raw_read_sites_are_exactly_the_listed_ones():
         f"stale RAW_READ_SITES entries (delete them): {sorted(listed - found)}")
 
 
-VIEWER_READER_MAY_IMPORT = {"view", "schema", "api", "config"}
-
-
 def _daimon_briefing_imports(tree):
     """The `daimon_briefing` submodules a tree imports, by any spelling."""
     found = set()
@@ -384,26 +375,6 @@ def _daimon_briefing_imports(tree):
                 if parts[0] == "daimon_briefing" and len(parts) > 1:
                     found.add(parts[1])
     return found
-
-
-def test_the_viewer_reader_imports_only_the_view_side():
-    """`reader.py` reaches the store through the view (`view`, the `schema`
-    table, the `api` re-exports, `config`), never through a module that owns a
-    ledger or a pointer, so it cannot grow a second judgement of what a reader
-    may see."""
-    tree = ast.parse(modules()["daimon_ui/reader.py"].read_text(
-        encoding="utf-8"))
-    imported = _daimon_briefing_imports(tree)
-    assert imported, "the scan found no daimon_briefing import: it is vacuous"
-    assert imported <= VIEWER_READER_MAY_IMPORT, sorted(
-        imported - VIEWER_READER_MAY_IMPORT)
-
-
-def test_the_viewer_reader_has_no_raw_read_site():
-    """Every viewer read goes through the view: the reader is an `entry`
-    module with no allowlisted raw read."""
-    assert LAYER["daimon_ui/reader.py"] == "entry"
-    assert [k for k in RAW_READ_SITES if k[0] == "daimon_ui/reader.py"] == []
 
 
 def test_the_import_scan_sees_every_spelling():

@@ -72,7 +72,6 @@ CLI_GROUPS = (
            ("concepts/trust-classes.md",
             {"en": "Trust classes", "es": "Clases de confianza"}),
            ("concepts/receipts.md", {"en": "Receipts", "es": "Recibos"}),
-           ("reference/viewer.md", {"en": "Viewer", "es": "Visor"}),
            ("reference/relations.md",
             {"en": "Relations", "es": "Relaciones"}))),
     Group("correct",

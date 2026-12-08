@@ -103,7 +103,7 @@ Corre el check de esa regla contra una línea de comando que vos nombrás e impr
 
 ### `daimon serve`
 
-Abre el [visor local de solo lectura](../viewer.md) en localhost, búsqueda como recall, páginas "why" por entrada, refutaciones, diff, check strip, vista de impresión. Nada escribe.
+Eliminado. El visor local ya no existe; usá la interfaz del host que corre daimon. El verbo todavía acepta sus flags anteriores, imprime una línea que lo dice y sale con 2.
 
 ### `daimon relations list|show|confirm|reject|retract`
 

@@ -103,7 +103,7 @@ Run this ruling's check against a command you name and print the outcome. Resolv
 
 ### `daimon serve`
 
-Open the [read-only local viewer](../viewer.md) on localhost, search as recall, per-entry "why" pages, refutations, diff, check strip, print view. Nothing writes.
+Removed. The local viewer is gone; use the interface of the host that runs daimon. The verb still accepts its old flags, prints one line saying so and exits 2.
 
 ### `daimon relations list|show|confirm|reject|retract`
 
