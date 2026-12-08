@@ -470,13 +470,18 @@ class ModelRead:
         return isinstance(self.scope, All)
 
 
-def _leaves(*, slug, all_projects, project, global_fallback):
+def _leaves(*, slug, all_projects, project, global_fallback,
+            refusal_ok=False):
     """`(own bucket, target, leaves)`: does this request leave the own bucket?
     A request leaves it when it names another `slug`, asks for `all_projects`,
     asks for the global pointer, or points `project` at a directory whose
-    bucket is not the server's own."""
-    own = store.bucket_of(config.resolve_read_project(None))
-    target = config.resolve_read_project(project)
+    bucket is not the server's own.
+
+    The own bucket is only compared against, so it never refuses; the TARGET
+    is what the caller reads, so a checkout hostgit refused raises
+    `config.ProjectRefused` for it unless `refusal_ok`."""
+    own = store.bucket_of(config.resolve_read_project(None, refusal_ok=True))
+    target = config.resolve_read_project(project, refusal_ok=refusal_ok)
     leaves = (bool(all_projects) or bool(global_fallback)
               or bool(slug and slug != own)
               or store.bucket_of(target) != own)
@@ -489,13 +494,14 @@ def host_read(project: str | None = None) -> ModelRead:
     only when the path is the process's own project, and `cross` only with the
     model grant. A path elsewhere is a foreign read: no panel, no stamp."""
     target, leaves = _leaves(slug=None, all_projects=False, project=project,
-                             global_fallback=False)
+                             global_fallback=False, refusal_ok=True)
     return ModelRead(read_scope(target), target, project or None,
                      own=not leaves, cross=config.model_cross_project())
 
 
 def _decide(*, slug: str | None, all_projects: bool, project: str | None,
-            global_fallback: bool, granted: bool, refusal: str) -> ModelRead:
+            global_fallback: bool, granted: bool, refusal: str,
+            refusal_ok: bool = False) -> ModelRead:
     """The one comparison both surfaces make: does this request leave the own
     bucket? A request leaves it when it names another `slug`, asks for
     `all_projects`, asks for the global pointer, or points `project` at a
@@ -503,7 +509,8 @@ def _decide(*, slug: str | None, all_projects: bool, project: str | None,
     without the surface's grant is refused out loud (`ScopeRefused`); one that
     stays inside is answered, whichever argument expressed it."""
     target, leaves = _leaves(slug=slug, all_projects=all_projects,
-                             project=project, global_fallback=global_fallback)
+                             project=project, global_fallback=global_fallback,
+                             refusal_ok=refusal_ok)
     if leaves and not granted:
         raise ScopeRefused(refusal)
     return ModelRead(read_scope(target, slug=slug or None,
@@ -512,7 +519,8 @@ def _decide(*, slug: str | None, all_projects: bool, project: str | None,
 
 
 def model_read(*, slug: str | None = None, all_projects: bool = False,
-               project: str | None = None) -> ModelRead:
+               project: str | None = None,
+               refusal_ok: bool = False) -> ModelRead:
     """THE decision for the model surface (#1223): the host, never the caller,
     chooses a read scope. Every MCP tool hands its selector arguments here.
 
@@ -520,10 +528,15 @@ def model_read(*, slug: str | None = None, all_projects: bool = False,
     DAIMON_MODEL_CROSS_PROJECT, and never under DAIMON_TENANT_SCOPED, where the
     grant has no effect. The refusal is a property of the read, not of an
     argument's name: a selector added to a tool is covered by passing it
-    here."""
+    here.
+
+    A project whose checkout hostgit refused raises `config.ProjectRefused`
+    (a read must never answer for it as an empty project); `refusal_ok=True`
+    is the opt-out for the tools that report it in band (the briefing)."""
     return _decide(slug=slug, all_projects=all_projects, project=project,
                    global_fallback=False, granted=config.model_cross_project(),
-                   refusal=config.model_scope_refusal())
+                   refusal=config.model_scope_refusal(),
+                   refusal_ok=refusal_ok)
 
 
 def cli_read(*, slug: str | None = None, all_projects: bool = False,
@@ -535,11 +548,15 @@ def cli_read(*, slug: str | None = None, all_projects: bool = False,
     On a tenant-scoped home (DAIMON_TENANT_SCOPED) none is: a `--project`
     naming another bucket, `--slug`, `--all-projects` and the global-pointer
     fallback are refused out loud with the tenant refusal. `cli._resolve_project`
-    and `cli._refuses_caller_scope` call this and nothing else decides it."""
+    and `cli._refuses_caller_scope` call this and nothing else decides it.
+
+    This is a SCOPE decision, not a read: it never refuses a checkout.
+    `cli._resolve_project` resolves the project it reads through
+    `config.resolve_read_project`, which does."""
     return _decide(slug=slug, all_projects=all_projects, project=project,
                    global_fallback=global_fallback,
                    granted=not config.tenant_scoped(),
-                   refusal=config.TENANT_SCOPE_REFUSAL)
+                   refusal=config.TENANT_SCOPE_REFUSAL, refusal_ok=True)
 
 
 def machine_sets() -> tuple[frozenset, frozenset]:

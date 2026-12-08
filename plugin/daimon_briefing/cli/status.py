@@ -596,7 +596,7 @@ def _status_ledgers(slug, outstanding=()) -> dict | None:
 def _status_world(project_arg=None) -> dict:
     """Every status fact, computed once — the single source for the plain
     render, `status --json`, and the MCP status tool (#261)."""
-    project = _cli._resolve_project(project_arg)
+    project = _cli._resolve_project(project_arg, refusal_ok=True)
     # #963: the value BEFORE resolution — resolution is exactly what collapses
     # the difference the pre-0.42.0 bucket rule turns on, so the legacy facts
     # below are derived from this and the routing facts from `project`.
@@ -829,7 +829,8 @@ def status_payload(project_arg=None) -> tuple:
 def _cmd_status(args, fx) -> int:
     fx.add(Effects(usage=("status",)))
     if getattr(args, "suppressed", False):
-        return _print_suppressed(_cli._resolve_project(args.project))
+        return _print_suppressed(
+            _cli._resolve_project(args.project, refusal_ok=True))
     if args.json:
         payload, rc = status_payload(args.project)
         print(json.dumps(payload, indent=2))

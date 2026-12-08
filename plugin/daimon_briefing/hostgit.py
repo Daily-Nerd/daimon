@@ -64,9 +64,16 @@ Two postures, chosen once per process by `configure(posture=...)` or the
       config-key:<section>.<name>
                            the config holds a key outside CONFIG_ALLOWLIST (the
                            first such key in file order). Section and name are
-                           lowercased; the subsection is dropped, because it is
-                           repository-written text and a code holds only
-                           hostgit vocabulary
+                           lowercased; the subsection is dropped from the code,
+                           because it is repository-written text and a code
+                           holds only hostgit vocabulary
+
+  `Refused.config` carries the same key as structure (`ConfigKey(section, name,
+  subsection)`) for a host that branches on it. `subsection` is set only when
+  it is a member of CONFIG_SUBSECTIONS (a closed table next to the allowlist,
+  today `filter.lfs`), else None, so no repository text reaches a repr, a log
+  line, `refusals()` or `run()` stderr. A listing that merely failed
+  (`config-unreadable`) is not memoized: it says nothing about the config.
 
   The last three are the CONFIG GATE. A repository's config is data, never
   behaviour: after the shape check, `project()` lists the one file
@@ -121,7 +128,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
@@ -171,14 +178,42 @@ CONFIG_ALLOWLIST_PATTERNS: tuple[str, ...] = tuple(
 _PATTERN_ENDS = tuple(tuple(k.split("<name>")) for k in CONFIG_ALLOWLIST_PATTERNS)
 
 
-def _config_key_code(key: str) -> str:
-    """The refusal code for a config key outside the allowlist. A key is
-    `section[.subsection].name`; section and name are git vocabulary, the
-    subsection is free text the repository wrote (a credential helper or
-    `url.*.insteadOf` subsection can hold a URL with userinfo), so the code
-    keeps the text before the first dot and after the last one."""
+# The subsections a refusal may name, per section: a closed vocabulary of
+# literal names hostgit knows (the git-lfs filter). A subsection is free text
+# the repository wrote (a credential helper or `url.*.insteadOf` subsection can
+# hold a URL with userinfo), so it is reported only on an exact match here and
+# is otherwise dropped. Each entry is a public commitment: add one when a host
+# needs it, never on a guess.
+CONFIG_SUBSECTIONS: dict[str, frozenset[str]] = {"filter": frozenset({"lfs"})}
+
+# Git only admits this vocabulary for a section or a variable name, and prints
+# it lowercased. Anything else is not git's text and is not echoed.
+_KEY_WORD = re.compile(r"[a-z0-9-]+")
+
+
+@dataclass(frozen=True)
+class ConfigKey:
+    """A config key outside the allowlist, as structure: `section` and `name`
+    are git vocabulary, `subsection` is set only from CONFIG_SUBSECTIONS."""
+
+    section: str
+    name: str
+    subsection: str | None = None
+
+
+def _config_refusal(key: str) -> Refused:
+    """The refusal for a config key outside the allowlist. A key is
+    `section[.subsection].name`: the code keeps the text before the first dot
+    and after the last one, and `config` carries the same key as structure
+    when both words are git vocabulary."""
     section, _, rest = key.partition(".")
-    return f"config-key:{section}.{rest.rpartition('.')[2]}"
+    sub, dot, name = rest.rpartition(".")
+    code = f"config-key:{section}.{name}"
+    if not (_KEY_WORD.fullmatch(section) and _KEY_WORD.fullmatch(name)):
+        return Refused(code)
+    allowed = CONFIG_SUBSECTIONS.get(section, frozenset())
+    return Refused(code, ConfigKey(section, name,
+                                   sub if dot and sub in allowed else None))
 
 
 def config_key_allowed(key: str) -> bool:
@@ -207,9 +242,22 @@ class Checkout:
 @dataclass(frozen=True)
 class Refused:
     """A project read that gave no answer. `reason` is a short stable code
-    ("git-failed" in AMBIENT: git missing, slow, or exited non-zero)."""
+    ("git-failed" in AMBIENT: git missing, slow, or exited non-zero). `config`
+    is the offending key as structure when the code is a `config-key:` one and
+    its words are git vocabulary, else None; it is derived from the same key as
+    the code, so equality compares the code alone."""
 
     reason: str
+    config: ConfigKey | None = field(default=None, compare=False)
+
+    def as_dict(self) -> dict:
+        """The JSON shape a host branches on: `{"code", "config"}`, where
+        `config` is `{"section", "name", "subsection"}` or None."""
+        cfg = self.config
+        return {"code": self.reason,
+                "config": None if cfg is None else {
+                    "section": cfg.section, "name": cfg.name,
+                    "subsection": cfg.subsection}}
 
 
 @dataclass(frozen=True)
@@ -403,13 +451,13 @@ def refusals() -> list[tuple[str, str]]:
     return list(_refusal_log)
 
 
-def _refuse(path, code: str) -> Refused:
+def _refuse(path, code: str, config: ConfigKey | None = None) -> Refused:
     key = (os.fspath(path), code)
     if key not in _refusal_log:
         if len(_refusal_log) < _REFUSAL_CAP:
             _refusal_log[key] = None
         log.warning("hostgit: git checkout %s refused (%s)", key[0], code)
-    return Refused(code)
+    return Refused(code, config)
 
 
 def below(child: str, parent: str) -> bool:
@@ -551,8 +599,8 @@ def _sealed_head_branch(co: Checkout) -> str | None:
 # ---- SEALED: the config gate ----------------------------------------------
 
 _CONFIG_MEMO_CAP = 512
-# (gitdir, config mtime_ns, size, inode) -> refusal code, or None for "passed".
-_gate_memo: dict[tuple[str, int, int, int], str | None] = {}
+# (gitdir, config mtime_ns, size, inode) -> the refusal, or None for "passed".
+_gate_memo: dict[tuple[str, int, int, int], Refused | None] = {}
 
 _CONFIG_SIBLINGS = (("config.worktree", "worktree-config"),
                (os.path.join("objects", "info", "alternates"), "alternates"))
@@ -598,51 +646,58 @@ def _listing_env() -> dict[str, str]:
     return env
 
 
-def _listing_verdict(co: Checkout) -> str | None:
+def _listing_verdict(co: Checkout) -> Refused | None:
     """The listing runs OUTSIDE the repository (no GIT_DIR, scratch cwd, ceiling
     at the scratch root) so git never reads the config it is vetting while it
     starts up; a scratch directory that cannot be made fails closed."""
     cwd = _listing_cwd()
     if cwd is None:
-        return "config-unreadable"
+        return Refused("config-unreadable")
     argv = _argv("config", "--file", os.path.join(str(co.gitdir), "config"),
                  "--no-includes", "--list", "-z")
     try:
         done = _spawn(argv, _listing_env(), cwd, PROJECT_TIMEOUT)
     except _SPAWN_FAILURES:
-        return "config-unreadable"
+        return Refused("config-unreadable")
     if done.returncode != 0:
-        return "config-unreadable"
+        return Refused("config-unreadable")
     for entry in done.stdout.split("\0"):
         if not entry:
             continue
         key = entry.split("\n", 1)[0]
         if not config_key_allowed(key):
-            return _config_key_code(key)
+            return _config_refusal(key)
     return None
 
 
-def _config_gate(co: Checkout) -> str | None:
-    """The refusal code for a shape-valid checkout whose config is not data
+def _config_gate(co: Checkout) -> Refused | None:
+    """The refusal for a shape-valid checkout whose config is not data
     only, or None. Runs the one-file listing at most once per config state."""
     git = str(co.gitdir)
     try:
         for rel, code in _CONFIG_SIBLINGS:
             if _present(os.path.join(git, rel)):
-                return code
+                return Refused(code)
         cfg = os.path.join(git, "config")
         try:
             st = os.lstat(cfg)
         except (FileNotFoundError, NotADirectoryError):
             return None  # no config file: nothing to take from it
     except OSError:
-        return "unreadable"
+        return Refused("unreadable")
     key = (git, st.st_mtime_ns, st.st_size, st.st_ino)
-    if key not in _gate_memo:
-        if len(_gate_memo) >= _CONFIG_MEMO_CAP:
-            _gate_memo.clear()
-        _gate_memo[key] = _listing_verdict(co)
-    return _gate_memo[key]
+    if key in _gate_memo:
+        return _gate_memo[key]
+    verdict = _listing_verdict(co)
+    if verdict is not None and verdict.reason == "config-unreadable":
+        # A listing that timed out or failed to spawn says nothing about the
+        # config. Pinning it would refuse a healthy checkout until the file
+        # changes, so the next call asks git again.
+        return verdict
+    if len(_gate_memo) >= _CONFIG_MEMO_CAP:
+        _gate_memo.clear()
+    _gate_memo[key] = verdict
+    return verdict
 
 
 # ---- project checkouts ----------------------------------------------------
@@ -656,8 +711,10 @@ def project(path) -> Checkout | Refused:
         co = _seal(path)
         if isinstance(co, Refused):
             return co
-        code = _config_gate(co)
-        return co if code is None else _refuse(os.fspath(path), code)
+        refused = _config_gate(co)
+        if refused is None:
+            return co
+        return _refuse(os.fspath(path), refused.reason, refused.config)
     out = _read(_argv("rev-parse", "--show-toplevel", path=path),
                 timeout=PROJECT_TIMEOUT)
     top = (out or "").strip()
@@ -830,13 +887,13 @@ def _ask_linked_main(real: str) -> str | None:
     # path or a lock reason carries can open one (NUL cannot be in either).
     entries: list[list] = []  # [path, is_bare]
     current = None
-    for field in out.split("\0"):
-        if not field:
+    for attr in out.split("\0"):
+        if not attr:
             current = None
-        elif field.startswith("worktree "):
-            current = [field[len("worktree "):], False]
+        elif attr.startswith("worktree "):
+            current = [attr[len("worktree "):], False]
             entries.append(current)
-        elif field == "bare" and current is not None:
+        elif attr == "bare" and current is not None:
             current[1] = True
     if len(entries) < 2 or entries[0][1]:
         return None

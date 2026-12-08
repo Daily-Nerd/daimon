@@ -108,7 +108,7 @@ def test_any_later_failure_is_unavailable_too(project, monkeypatch, name):
 
 
 def test_a_project_that_cannot_be_resolved_is_unavailable(project, monkeypatch):
-    def boom(arg=None):
+    def boom(arg=None, **_kw):
         raise OSError("no cwd")
 
     monkeypatch.setattr(config, "resolve_read_project", boom)

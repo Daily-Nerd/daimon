@@ -25,6 +25,7 @@ import argparse
 import contextlib
 import functools
 import getpass  # noqa: F401 — tests patch cli.getpass.getpass
+import json
 import os
 import sys
 import time  # noqa: F401 — tests reach it as cli.time
@@ -105,7 +106,26 @@ def _prompt(question: str) -> str:
     return input(question).strip()
 
 
-def _resolve_project(arg, *, for_write: bool = False) -> str:
+# The verbs that resolve a project through hostgit and do NOT refuse a refused
+# sealed checkout, each for a stated reason. Every other verb that resolves a
+# project raises `config.ProjectRefused` for one, which `main` turns into rc 2
+# (see `_resolve_project`). A call site passes `refusal_ok=True` exactly when
+# its verb is listed here; `tests/test_sealed_read_refusal.py` walks every
+# registered verb against this one constant.
+REFUSAL_OPT_OUT: frozenset[tuple[str, ...]] = frozenset({
+    # They say the refusal in band (a named note), and a briefing or a status
+    # must answer even when git cannot: the session starts on them.
+    ("brief",), ("status",), ("projects",), ("team", "status"),
+    ("hooks", "install"), ("hooks", "status"), ("stats",),
+    # Hook backends: fail-open by contract (rc 0, no host ever blocked), they
+    # read nothing a refusal could make wrong and say nothing they cannot back.
+    ("serialize",), ("heal",), ("recall-inject",), ("request-inject",),
+    ("action-recall",),
+})
+
+
+def _resolve_project(arg, *, for_write: bool = False,
+                     refusal_ok: bool = False) -> str:
     """Project dir for routing: explicit --project, else DAIMON_PROJECT_DIR, else cwd.
 
     Only the PRECEDENCE lives here. The resolution itself is
@@ -126,6 +146,12 @@ def _resolve_project(arg, *, for_write: bool = False) -> str:
     because `Path.home()` is itself a git repository. See
     `config.resolve_project_dir_for_write`'s docstring for why this cannot be
     the default for every call site: it must never touch a read.
+
+    A READ of a checkout hostgit refused (SEALED git posture) raises
+    `config.ProjectRefused`, which `main` prints and turns into exit 2: it is
+    never answered as an empty project. `refusal_ok=True` is the opt-out of
+    the verbs in `REFUSAL_OPT_OUT`, which report the refusal themselves or must
+    stay fail-open.
     """
     # #1223: a project that is another bucket is a caller-chosen scope. The
     # decision is `view.cli_read`'s (refused on a tenant-scoped home, granted
@@ -134,7 +160,7 @@ def _resolve_project(arg, *, for_write: bool = False) -> str:
     if for_write:
         return config.resolve_project_dir_for_write(
             arg or config.project_dir() or os.getcwd(), allow_slug=False)
-    return config.resolve_read_project(arg)
+    return config.resolve_read_project(arg, refusal_ok=refusal_ok)
 
 
 def require_ledger(project, name: str) -> None:
@@ -152,7 +178,7 @@ def loops_lists_project(project: str) -> bool:
     items: the pointer in a briefing note is only honest then. An explicit
     --project (or --slug) that names a different project than the caller's own
     resolution means the reader would be sent to the wrong listing."""
-    return project == _resolve_project(None)
+    return project == _resolve_project(None, refusal_ok=True)
 
 
 def _note_usage(command: str) -> None:
@@ -277,7 +303,8 @@ def guarded(fn=None, *, writes: bool = False):
         def wrapper(*args, **kwargs):
             try:
                 return fn(*args, **kwargs)
-            except (jsonl.Refused, view.ScopeRefused, *identity.LOUD):
+            except (jsonl.Refused, view.ScopeRefused, config.ProjectRefused,
+                    *identity.LOUD):
                 raise
             # reported as one line, never shown around
             except Exception as exc:  # noqa: BLE001
@@ -749,6 +776,18 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _project_refused(exc: config.ProjectRefused, args) -> int:
+    """Exit 2, the code every refused-out-loud read uses (a project hostgit
+    refused is never narrowed to an empty one). stderr names the code and the
+    path; under `--json` stdout carries one object, `{"refused": {"code",
+    "config", "path"}}`, in place of the success shape, so a host checks the
+    exit code first and then branches on the code without parsing text."""
+    print(f"error: project refused ({exc.code}): {exc.path}", file=sys.stderr)
+    if getattr(args, "json", False):
+        print(json.dumps({"refused": exc.as_dict()}, ensure_ascii=False))
+    return 2
+
+
 def main(argv=None) -> int:
     sys.excepthook = _crash_stamp_excepthook  # #92: stamp uncaught crashes
     parser = build_parser()
@@ -787,6 +826,8 @@ def main(argv=None) -> int:
                  else identity.operation())
         with scope, jsonl.surface_refusals():
             return args.func(args)
+    except config.ProjectRefused as exc:
+        return _project_refused(exc, args)
     except (jsonl.Refused, view.ScopeRefused, daimon_home.DaimonHomeError) as exc:
         # A relative DAIMON_HOME is the operator's to fix; say so plainly
         # instead of a traceback (#1495).

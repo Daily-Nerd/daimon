@@ -530,7 +530,7 @@ def _cmd_recall_inject(args, fx) -> int:
             # the pair is the before/after measure of the noise removed (#450).
             fx.add(Effects(usage=("recall-inject:skip-machine",)))
             return 0
-        project = _cli._resolve_project(args.project)
+        project = _cli._resolve_project(args.project, refusal_ok=True)
         session = str(args.session or "")
         # Never re-suggest what the SessionStart briefing already carried.
         # #784: that is ONE checkpoint, and which one depends on the same gate the

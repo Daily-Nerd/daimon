@@ -1012,21 +1012,86 @@ def resolve_project_dir(raw: str | None, *,
     return resolve_project_root(absolute)
 
 
-class ProjectWriteRefused(Exception):
+class ProjectRefused(Exception):
+    """A project path that cannot be used for a read or a write: hostgit
+    refused its checkout (SEALED git posture), or (for a write) it only
+    resolved to `Path.home()`. `path` is the directory refused, `refusal` the
+    `hostgit.Refused` when hostgit said no, and `code` the stable word a host
+    branches on (`Refused.reason`, else a code of this module's own)."""
+
+    def __init__(self, message: str, *, path: str | None = None,
+                 refusal: hostgit.Refused | None = None,
+                 code: str = "project-refused"):
+        super().__init__(message)
+        self.path = path
+        self.refusal = refusal
+        self.code = refusal.reason if refusal is not None else code
+
+    @property
+    def config(self) -> hostgit.ConfigKey | None:
+        return None if self.refusal is None else self.refusal.config
+
+    def as_dict(self) -> dict:
+        """The `--json` shape of a refusal: `{"code", "config", "path"}`."""
+        config_key = self.refusal.as_dict()["config"] if self.refusal else None
+        return {"code": self.code, "config": config_key, "path": self.path}
+
+
+class ProjectWriteRefused(ProjectRefused):
     """Raised by `resolve_project_dir_for_write` (#1092) when an explicit
     write target silently escaped to `Path.home()` because home is itself a
     git working tree, and (SEALED git posture) when hostgit refused the
-    target's checkout."""
+    target's checkout. A `ProjectRefused`, so one handler covers both."""
 
 
-def resolve_read_project(arg: str | None = None) -> str:
+def checkout_refusal(path) -> hostgit.Refused | None:
+    """The refusal hostgit gives the checkout `path` lies in, or None.
+
+    SEALED posture only, and only for an absolute existing directory (a bucket
+    slug or a path naming nothing is not a checkout to refuse). Asks hostgit
+    directly, never `_git_toplevel`: that memo answers a refusal as "this
+    directory is its own root" and would pin the answer in a long-lived host
+    after the config was repaired."""
+    if hostgit.posture() is not hostgit.Posture.SEALED:
+        return None
+    text = str(path) if path else ""
+    if not text or not os.path.isabs(text) or not os.path.isdir(text):
+        return None
+    got = hostgit.project(text)
+    return got if isinstance(got, hostgit.Refused) else None
+
+
+def require_checkout(path) -> None:
+    """Raise `ProjectRefused` when hostgit refused the checkout `path` lies in
+    (see `checkout_refusal`). A read keyed by a project path never answers for
+    such a checkout as though the project had no data."""
+    refusal = checkout_refusal(path)
+    if refusal is not None:
+        raise ProjectRefused(
+            f"{path}: git checkout refused ({refusal.reason}); "
+            "refusing to read a bucket derived from it",
+            path=str(path), refusal=refusal)
+
+
+def resolve_read_project(arg: str | None = None, *,
+                         refusal_ok: bool = False) -> str:
     """The project directory a READ of one project means: `arg`, else
     DAIMON_PROJECT_DIR, else the working directory, resolved by
     `resolve_project_dir` with `allow_slug=False` (a path is never a bucket
     slug here). The precedence lives here once so the CLI and the library
-    readers cannot resolve the same call to two buckets (#948)."""
-    return resolve_project_dir(arg or project_dir() or os.getcwd(),
-                               allow_slug=False)
+    readers cannot resolve the same call to two buckets (#948).
+
+    This is the read boundary: in SEALED posture a checkout hostgit refused
+    raises `ProjectRefused` here, because `resolve_project_dir` (never raises,
+    hooks rely on it) answers such a path as its own root and every reader
+    below would see a project with no data. `refusal_ok=True` is the explicit
+    opt-out for a caller that reports the refusal itself (the briefing, the
+    status, a fail-open hook backend) or only compares buckets."""
+    resolved = resolve_project_dir(arg or project_dir() or os.getcwd(),
+                                   allow_slug=False)
+    if not refusal_ok:
+        require_checkout(resolved)
+    return resolved
 
 
 @overload
@@ -1090,7 +1155,8 @@ def resolve_project_dir_for_write(raw: str | None, *,
         if isinstance(got, hostgit.Refused):
             raise ProjectWriteRefused(
                 f"{raw}: git checkout refused ({got.reason}); "
-                "refusing to write a bucket derived from it")
+                "refusing to write a bucket derived from it",
+                path=requested_abs, refusal=got)
     if resolved == requested_abs:
         return resolved
     try:
@@ -1100,7 +1166,8 @@ def resolve_project_dir_for_write(raw: str | None, *,
     if resolved == home and requested_abs != home:
         raise ProjectWriteRefused(
             f"{raw} resolves to {resolved} (home is a git repository); "
-            "refusing to write another directory's bucket")
+            "refusing to write another directory's bucket",
+            path=requested_abs, code="home-is-git-repository")
     return resolved
 
 

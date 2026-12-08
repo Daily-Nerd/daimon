@@ -3655,7 +3655,7 @@ def test_cmd_status_json_has_health_and_siblings(tmp_checkpoint_dir, capsys, mon
     from daimon_briefing import store
     # a project checkpoint + a newer sibling bucket
     root = str(tmp_checkpoint_dir.parent)  # some real dir; slug derived from it
-    monkeypatch.setattr(cli, "_resolve_project", lambda p: root)
+    monkeypatch.setattr(cli, "_resolve_project", lambda p, **_kw: root)
     slug = store.project_slug(root)
     (tmp_checkpoint_dir / slug).mkdir(parents=True)
     (tmp_checkpoint_dir / slug / "latest.json").write_text('{"session_id": "P"}')

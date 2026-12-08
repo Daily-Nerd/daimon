@@ -109,7 +109,7 @@ def _cmd_action_recall(args, fx) -> int:
         if not session:
             return 0
         query = _action_query_text(command)
-        project = _cli._resolve_project(args.project)
+        project = _cli._resolve_project(args.project, refusal_ok=True)
         # Same exclusion as the prompt surface: whatever the SessionStart
         # briefing already carried is not news (#784 — that is ONE checkpoint,
         # chosen by the same route the injection hook reads).

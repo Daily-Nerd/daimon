@@ -43,6 +43,26 @@ The auditors share one exit contract, so a script can act on the answer:
 `--project <dir>` scopes to one project, `--all` audits every local project
 (each against its own tombstones); the two are mutually exclusive.
 
+## A refused checkout
+
+Under the sealed git posture a project whose checkout is refused is never answered as an empty project. Every command that reads a project's data exits with `2` and says why on stderr:
+
+```
+error: project refused (config-key:core.pager): /path/to/project
+```
+
+With `--json`, stdout carries one object in place of the usual output, so check the exit code first:
+
+```json
+{"refused": {"code": "config-key:core.pager",
+             "config": {"section": "core", "name": "pager", "subsection": null},
+             "path": "/path/to/project"}}
+```
+
+`config` is `null` when the code is not a `config-key:` one. `subsection` is set only for `lfs` under `filter` and is `null` otherwise. A project that has no rulings still exits `0` with `[]`.
+
+`brief`, `status`, `projects`, `stats`, `team status`, `hooks install`, `hooks status` and the hook commands (`serialize`, `heal`, `recall-inject`, `request-inject`, `action-recall`) do not refuse: the briefing and the status say the refusal in band, and a hook never blocks the host. The MCP tools follow the same split: `recall` and `requests_inbox` return a tool error naming the code, `brief` and `status` answer.
+
 ## Behavior notes
 
 The generated pages say what each flag is. What a command does beyond that (refusals, exit codes, what it writes, how the panels behave) is in the [command notes](notes.md) and in the guides and concept pages linked from each group.

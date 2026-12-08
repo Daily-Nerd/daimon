@@ -96,6 +96,10 @@ Códigos de rechazo: `not-a-dir`, `outside-ceiling`, `no-git-below-ceiling`,
 `worktree-config`, `alternates`, `config-unreadable`, `config-key:<section>.<name>` (una
 clave de config fuera de la lista permitida, sin la subsección), `checkout-changed`, `init-failed`.
 
+Un rechazo es `hostgit.Refused(reason, config)`. `reason` es el código de arriba y es lo único que compara la igualdad. `config` es la clave que causó el rechazo como `ConfigKey(section, name, subsection)` cuando el código es uno `config-key:`, y `None` en los demás casos, así un host puede ramificar sin parsear texto. `subsection` se completa solo para un nombre de `hostgit.CONFIG_SUBSECTIONS` (hoy `filter.lfs`) y es `None` para cualquier otra subsección, porque una subsección es texto que escribió el repositorio y puede traer una URL con credenciales. `Refused.as_dict()` da la forma JSON `{"code", "config"}`. Un listado que solo falló (`config-unreadable`, por timeout o error al lanzar git) no se recuerda: la próxima llamada vuelve a preguntarle a git.
+
+Las lecturas también rechazan. Una función que lee los datos de un proyecto por una ruta lanza `config.ProjectRefused` cuando SEALED rechazó ese checkout, nunca una respuesta vacía. Trae `code`, `config` y `path`. `config.checkout_refusal(path)` devuelve el `Refused` de un directorio, o `None`. Los lectores de biblioteca de `daimon_briefing.api` siguen abiertos por ahora.
+
 La lista permite `branch.<name>.vscode-merge-base`, que VS Code usa como
 metadato para seleccionar una rama. Otras claves del editor requieren su propia
 revisión.

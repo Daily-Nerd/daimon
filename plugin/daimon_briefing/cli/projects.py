@@ -60,7 +60,8 @@ def projects_listing(project_arg=None, *, own_only: bool = False) -> tuple:
     own and never opens another. `own_only` narrows the same way without
     tenant scope: the MCP tool lists only its own bucket unless the host
     granted cross-project reads (#1223)."""
-    cur_slug = store.bucket_of(_cli._resolve_project(project_arg))
+    cur_slug = store.bucket_of(
+        _cli._resolve_project(project_arg, refusal_ok=True))
     rows = []
     listed = view.projects(cur_slug, own_only=own_only)
     for b in listed:
@@ -182,6 +183,9 @@ def _cmd_bucket_migrate(args) -> int:
             print(f"error: {message}", file=sys.stderr)
         return 2
     raw = _raw_project(args.project)
+    # A migration derives a bucket from the path, so a checkout hostgit refused
+    # is refused here too (`main` prints it, rc 2) rather than aliased.
+    config.require_checkout(os.path.abspath(os.path.expanduser(raw)))
     try:
         record = buckets.migrate(raw, dry_run=args.dry_run)
     except buckets.MigrationError as exc:

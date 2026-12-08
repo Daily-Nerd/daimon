@@ -51,7 +51,7 @@ def _checks_lines() -> list:
     that gates it (#899, #948)."""
     from .. import checks_sync, config
 
-    project = _cli._resolve_project(None)
+    project = _cli._resolve_project(None, refusal_ok=True)
     report = checks_sync.sync(project, writer=Writer.HUMAN)
     lines = ([f"checks: {report.armed} armed for {report.slug}"] if report.ok
              else [f"checks: {report.reason}"])
@@ -259,7 +259,8 @@ def _cmd_hooks_status(args) -> int:
 
     report = _cli._hooks_status_report(Path.home())
     try:
-        audit = checks_sync.audit(_cli._resolve_project(None))
+        audit = checks_sync.audit(
+            _cli._resolve_project(None, refusal_ok=True))
     except Exception:  # noqa: BLE001
         audit = None
     if getattr(args, "json", False):

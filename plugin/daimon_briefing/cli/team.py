@@ -137,7 +137,8 @@ def _cmd_team_status(args) -> int:
     # status` resolves is the one checked, from its local ledger, through the
     # publisher's own presence test. Each routed remote's JSON row carries the
     # count proven for it, or null plus the reason when nothing is proven.
-    project = _cli._resolve_project(getattr(args, "project", None))
+    project = _cli._resolve_project(getattr(args, "project", None),
+                                    refusal_ok=True)
     unpublished = trust.unpublished(project_dir=project)
     by_remote = _unpublished_by_remote(unpublished)
     for row in rows:
