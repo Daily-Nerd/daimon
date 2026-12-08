@@ -1,5 +1,5 @@
 """The library readers of `api` refuse a refused sealed checkout the way the
-CLI and MCP readers do (#ISSUE2).
+CLI and MCP readers do (#1519).
 
 Invariant: a read keyed by a project path never answers for a checkout hostgit
 refused as though that project had no data. The readers raise

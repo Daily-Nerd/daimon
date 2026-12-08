@@ -614,7 +614,7 @@ def test_the_memo_is_bounded_and_an_evicted_config_is_listed_again(
     assert len(spy.listings) == 4  # evicted, so gated again
 
 
-# ---- a refusal carries its config key as structure (#ISSUE1) ----------------
+# ---- a refusal carries its config key as structure (#1512) ----------------
 
 
 def test_the_closed_subsection_vocabulary_lives_next_to_the_allowlist():

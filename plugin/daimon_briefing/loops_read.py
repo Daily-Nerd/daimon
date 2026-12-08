@@ -108,7 +108,7 @@ class _Ledger:
     """The events ledger of one project, read once, and the one rule that says
     what a blocker id refers to and whether it is released. Loops (`read`) and
     owed requests (`blockers_of`) both derive their blockers here, so there is
-    no second implementation of "waiting" (#ISSUE4)."""
+    no second implementation of "waiting" (#1516)."""
 
     def __init__(self, project):
         self.project = project

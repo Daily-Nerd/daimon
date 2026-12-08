@@ -1,5 +1,5 @@
 """A read through a sealed checkout hostgit refused is refused out loud, never
-answered as an empty project (#ISSUE1).
+answered as an empty project (#1512).
 
 Invariant: a read keyed by a project path never answers for a checkout hostgit
 refused as though that project had no data. The one place a caller's project

@@ -2255,7 +2255,7 @@ def owed_panel(project_dir=None, *, snap=None):
         # #961 slice 2: same marker, same posture as `request_panel_lines`.
         kind_marker = "  [info]" if row.get("kind") == "info" else ""
         marker = "  [blocking]" if row.get("blocking") else ""
-        # #ISSUE4: what this project itself waits on before it can do the
+        # #1516: what this project itself waits on before it can do the
         # ask, derived at read (`requests.owed_renderable`); only the
         # unreleased blockers are named, so a released one leaves no mark.
         waits = [b["id"] for b in row.get("blocked_by") or ()

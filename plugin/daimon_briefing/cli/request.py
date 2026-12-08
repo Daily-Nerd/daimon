@@ -268,7 +268,7 @@ def _inbox_lines(record: dict, project_dir=None) -> list:
     if record.get("blocking"):
         lines.append("  Blocking: the sender is waiting on this")
     if record.get("blocked_by"):
-        # #ISSUE4: derived at read (`requests.inbox`); never on a row we fold.
+        # #1516: derived at read (`requests.inbox`); never on a row we fold.
         lines.append("  Waiting on: " + ", ".join(
             f"{b['id']} ({b['state']})" for b in record["blocked_by"]))
     if record.get("suppressed"):
