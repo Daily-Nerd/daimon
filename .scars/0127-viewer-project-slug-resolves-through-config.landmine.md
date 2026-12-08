@@ -12,10 +12,11 @@ anchors:
   - path: plugin/daimon_ui/__main__.py
 evidence:
   - note: tests/ui/test_main.py::test_the_default_project_is_the_one_the_cli_picks and test_a_slug_shaped_project_dir_is_a_path_not_a_bucket_name
+  - note: "archived 2026-12-08: expiry met: the local viewer (plugin/daimon_ui) was removed in #1521; viewer-only (by Kibukx, git-config-interactive)"
 expires:
   condition: "a single resolver object replaces config.resolve_project_dir plus store.project_slug at every entry point"
   review_after: 2027-04-07
-status: active
+status: archived
 ---
 
 `store.project_slug` is a pure character transform. The bucket a CLI verb opens
