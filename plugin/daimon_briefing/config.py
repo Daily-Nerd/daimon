@@ -10,7 +10,9 @@ File format: KEY=VALUE lines; `export ` prefix, surrounding quotes, blank
 lines, and `#` comments are tolerated. Keep it chmod 600 — it holds API keys.
 """
 
+import functools
 import getpass
+import inspect
 import hashlib
 import logging
 import os
@@ -1082,6 +1084,92 @@ def require_checkout(path) -> None:
             f"{path}: git checkout refused ({refusal.reason}); "
             "refusing to read a bucket derived from it",
             path=str(path), refusal=refusal)
+
+
+# Whether the code running now reports a refused checkout in its own text (the
+# briefing, the status, a fail-open hook backend). The permission belongs to the
+# CALL, so it is a scope, not a property of a path: a path can be rebuilt by
+# any `str` or `Path` operation, a scope cannot be dropped. The value is a
+# one-slot holder so an entry point that learns it late (a CLI verb, once it
+# resolved its project with `refusal_ok`) can flip it for the rest of the call.
+_REPORTED: ContextVar[list[bool] | None] = ContextVar(
+    "daimon_refusal_reported", default=None)
+
+
+@contextmanager
+def refusal_scope(reported: bool = False) -> Iterator[None]:
+    """A call scope for `refuses_checkout`: refusing until `report_refusal`
+    flips it, or reporting from the start (`refusal_reported`). The CLI opens
+    one per verb."""
+    token = _REPORTED.set([reported])
+    try:
+        yield
+    finally:
+        _REPORTED.reset(token)
+
+
+def refusal_reported():
+    """`with config.refusal_reported():` marks the call as one that names a
+    refused checkout in its own text, so the readers it calls
+    (`refuses_checkout`) read the rest of the project instead of refusing it a
+    second time. Entered once at each in-band entry point."""
+    return refusal_scope(True)
+
+
+def report_refusal() -> None:
+    """The running scope reports a refusal in band from here on. A no-op
+    outside a scope (a library caller opens one explicitly)."""
+    holder = _REPORTED.get()
+    if holder is not None:
+        holder[0] = True
+
+
+def reports_refusal(fn):
+    """`fn` run inside `refusal_reported()`: the decorator form for an entry
+    point that is in band for its whole body."""
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        with refusal_reported():
+            return fn(*args, **kwargs)
+
+    return run
+
+
+def require_project_checkout(project) -> None:
+    """`require_checkout` for a library reader's `project` argument, which is a
+    path, a bucket slug, a `BucketRef` or None (no project). Only a path is a
+    checkout: it is resolved like every other project path (`resolve_project_dir`,
+    so a subdirectory is judged by the checkout it lies in) and refused as
+    `require_checkout` refuses it. A slug, a ref or None names a bucket, not a
+    directory, and is left alone."""
+    holder = _REPORTED.get()
+    if (not project or not isinstance(project, (str, os.PathLike))
+            or (holder is not None and holder[0])):
+        return
+    require_checkout(resolve_project_dir(os.fspath(project)))
+
+
+def refuses_checkout(param: str):
+    """Decorator for a reader that takes a project path as `param`: it raises
+    `ProjectRefused` for a checkout hostgit refused (SEALED git posture) before
+    it reads, so no caller can answer for such a project as an empty one. The
+    function itself carries the check, which is what keeps `api.queue` and
+    `pending.queue` the same object for a consumer that imports either. A
+    call that reports the refusal itself runs inside `refusal_reported()`."""
+    def decorate(fn):
+        sig = inspect.signature(fn)
+
+        @functools.wraps(fn)
+        def reader(*args, **kwargs):
+            if hostgit.posture() is hostgit.Posture.SEALED:
+                require_project_checkout(
+                    sig.bind_partial(*args, **kwargs).arguments.get(param))
+            return fn(*args, **kwargs)
+
+        reader.refuses_checkout = param  # type: ignore[attr-defined]
+        return reader
+
+    return decorate
 
 
 def resolve_read_project(arg: str | None = None, *,

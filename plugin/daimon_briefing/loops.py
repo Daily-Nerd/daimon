@@ -156,7 +156,7 @@ def _live_loop(project, rows, resolutions, loop_id: str) -> bool:
 def _live_target(project, rows, resolutions, target_id: str) -> bool:
     """Whether `target_id` is something of this project that can wait: a live
     loop, or a request this project accepted and still owes. Owed work has
-    those two carriers (#ISSUE4); the link row is the same for both."""
+    those two carriers (#1516); the link row is the same for both."""
     if _REQUEST_ID.fullmatch(target_id or ""):
         return requests.owes(target_id, project_dir=project)
     return (bool(_LOOP_ID.fullmatch(target_id or ""))

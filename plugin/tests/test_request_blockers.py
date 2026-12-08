@@ -1,4 +1,4 @@
-"""Request blockers (#ISSUE4): an owed REQUEST can say what it waits on, in the
+"""Request blockers (#1516): an owed REQUEST can say what it waits on, in the
 same `loop-link` row a loop uses, derived by the same one function."""
 import json
 

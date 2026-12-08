@@ -2255,7 +2255,7 @@ def owed_panel(project_dir=None, *, snap=None):
         # #961 slice 2: same marker, same posture as `request_panel_lines`.
         kind_marker = "  [info]" if row.get("kind") == "info" else ""
         marker = "  [blocking]" if row.get("blocking") else ""
-        # #ISSUE4: what this project itself waits on before it can do the
+        # #1516: what this project itself waits on before it can do the
         # ask, derived at read (`requests.owed_renderable`); only the
         # unreleased blockers are named, so a released one leaves no mark.
         waits = [b["id"] for b in row.get("blocked_by") or ()
@@ -2658,6 +2658,7 @@ def machine_brief(target, now, *, loops_pointer: bool, read,
                             printed=composed.printed, **_world(annotated))
 
 
+@config.reports_refusal
 def _read_briefing(project_dir, now, loops_pointer):
     """The shared read of `render_briefing` and `preview_briefing`: the
     resolved target and the machine briefing, never raising."""

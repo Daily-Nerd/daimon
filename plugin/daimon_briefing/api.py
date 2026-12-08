@@ -38,6 +38,19 @@ states a project's root, bucket slug and optional origin URL once per process
 write: the declared root still passes the sealed shape check and the config
 allowlist gate.
 
+Refused checkouts (SEALED git posture). A reader that takes a project path
+(`lookup`, `match`, `why`, `queue`, `listing`, `inbox`, `inbox_listing`, `join`,
+`ledger_health`, `masked`, `loops`) raises `ProjectRefused` for a checkout
+hostgit refused, never an empty answer; the check is in the function itself, so
+a consumer that imports it from its own module gets it too. A subdirectory is
+judged by the checkout it lies in. The writers (`write_handoff`, `open_loop`,
+`block_loop`) raise its write form, also a `ProjectRefused`.
+`checkout_refusal(path)` is the probe: the `hostgit.Refused` for a directory, or
+None. A slug, a `BucketRef` or None names a bucket and is never refused. The
+briefing readers (`render_briefing`, `preview_briefing`, `briefing_text`) answer
+with a state and name the refusal in their note, `serializes`, `serialize_rows`
+and the heal calls stay fail-open.
+
 `project_slug` is `store.location_slug`: the pure character transform that
 seeds a bucket name from a location. Resolving WHICH directory a value means is `config.resolve_project_dir`
 (#948), which the view's functions apply themselves.
@@ -286,11 +299,13 @@ from .store import location_slug as project_slug
 from .store import read_meta
 from .surfaces import Writer
 from .transcript import EXCLUDED_ROWS, Admitted, admitted_messages
+from .config import ProjectRefused, checkout_refusal
 from .view import ledger_health, lookup, masked, match, receipt_state
 
 __all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",
            "inbox_listing", "inbox", "join", "admission_epoch", "peer_counts",
            "received_requests", "PeerRequestRef", "ReceivedRequestsError",
+           "ProjectRefused", "checkout_refusal",
            "event_grammar", "content_types", "EventGrammar", "is_event_id",
            "EVENT_ID_PATTERN", "REQUEST_ID_PATTERN", "is_request_id",
            "ledger_health", "project_slug",

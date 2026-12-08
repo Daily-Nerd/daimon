@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import authority, pending, schema, store, view
+from . import authority, config, pending, schema, store, view
 
 STATES = ("ready", "blocked", "claimed", "done", "dropped", "cycle")
 BLOCKER_KINDS = ("request", "loop", "decision")
@@ -108,7 +108,7 @@ class _Ledger:
     """The events ledger of one project, read once, and the one rule that says
     what a blocker id refers to and whether it is released. Loops (`read`) and
     owed requests (`blockers_of`) both derive their blockers here, so there is
-    no second implementation of "waiting" (#ISSUE4)."""
+    no second implementation of "waiting" (#1516)."""
 
     def __init__(self, project):
         self.project = project
@@ -237,6 +237,7 @@ def with_blockers(rows, project) -> list:
     return out
 
 
+@config.refuses_checkout("project")
 def read(project) -> tuple:
     """The `LoopRow`s of `project`, oldest opened first. Raises
     `LoopsUnreadable` when the events ledger cannot be trusted."""
