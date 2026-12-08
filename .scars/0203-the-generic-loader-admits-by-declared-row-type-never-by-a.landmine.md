@@ -1,11 +1,14 @@
 ---
-id: 0
+id: 203
 type: landmine
 title: The generic loader admits a row only by its declared type, so a role field alone never makes a turn
 severity: medium
 confidence: 0.8
 created: 2026-12-07
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: git-config-interactive
+promoted_from: candidates/the-generic-loader-admits-by-declared-row-type-never-by-a-role-field.md
 anchors:
   - path: plugin/daimon_briefing/transcript.py
   - pattern: "ADMITTED_ROW_TYPES"
@@ -15,7 +18,7 @@ evidence:
 expires:
   condition: "the host's row types are read from a declared host schema instead of a table in transcript.py"
   review_after: 2027-06-07
-status: candidate
+status: active
 ---
 
 `transcript.admitted_role` is the one admission rule of the generic JSONL

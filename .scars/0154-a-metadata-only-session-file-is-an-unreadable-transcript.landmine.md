@@ -14,10 +14,11 @@ anchors:
 evidence:
   - note: issue 1458 (api-request-blob dropped whatever its role, transcript.py excluded_reason).
   - note: issue 1292. Read-only census of 951 Claude Code transcripts on one machine: 6 held no user or assistant row; 5 of them only session-owner rows, 1 only rows with no type at all. Naming the bookkeeping types as excluded codes turns the five into a no-conversation skip; the sixth (unknown shape) stays a failure by design.
+  - note: archived 2026-12-07: superseded by the generic-loader row-type scar (#1503): bookkeeping types are now excluded whatever role they carry and an unknown type with a role is dropped as unknown-row-type, so 0154's 'excluded only while the row names no role' no longer holds (by Kibukx, git-config-interactive)
 expires:
   condition: "the host's bookkeeping row types are read from a declared host schema instead of a list in transcript.py"
   review_after: 2027-05-07
-status: active
+status: archived
 ---
 
 `serializer.require_readable` fails a transcript that has rows and no admitted
