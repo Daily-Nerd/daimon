@@ -169,7 +169,7 @@ def test_drivers_written_straight_into_the_config_refuse_on_the_first_key(
     _ceiling, repo, markers, drivers = lab
     _arm_directly(repo, drivers)
     _clear(markers)
-    assert hostgit.project(repo) == hostgit.Refused("config-key:filter.m.clean")
+    assert hostgit.project(repo) == hostgit.Refused("config-key:filter.clean")
     assert len(spy.calls) == len(spy.listings) == 1
     assert _fired(markers) == []
 
@@ -199,6 +199,8 @@ ACCEPTED = [
     "core.logallrefupdates", "core.ignorecase", "core.precomposeunicode",
     "core.symlinks", "user.name", "user.email", "pull.rebase",
     "init.defaultbranch",
+    "core.fscache", "core.preloadindex", "core.untrackedcache",
+    "feature.manyfiles", "commit.gpgsign", "user.signingkey",
     "remote.origin.url", "remote.origin.fetch", "remote.origin.pushurl",
     "remote.up.stream.url",
     "branch.main.remote", "branch.main.merge", "branch.main.rebase",
@@ -218,7 +220,8 @@ REFUSED = [
     "sequence.editor", "difftool.x.cmd", "mergetool.x.cmd",
     "protocol.ext.allow", "transfer.fsckobjects", "fetch.fsckobjects",
     "http.proxy", "ssh.variant", "branch.main.description", "core.abbrev",
-    "remote.url", "branch.merge", "user.signingkey",
+    "remote.url", "branch.merge", "tag.gpgsign", "gpg.format",
+    "gpg.ssh.program", "commit.template",
 ]
 
 
@@ -255,7 +258,7 @@ def test_the_allowlist_table_is_printed_whole():
     print("CONFIG_ALLOWLIST patterns:")
     for pattern in hostgit.CONFIG_ALLOWLIST_PATTERNS:
         print(f"  {pattern}")
-    assert len(hostgit.CONFIG_ALLOWLIST_EXACT) == 11
+    assert len(hostgit.CONFIG_ALLOWLIST_EXACT) == 17
     assert len(hostgit.CONFIG_ALLOWLIST_PATTERNS) == 7
 
 
@@ -270,8 +273,9 @@ def test_every_listed_key_and_pattern_passes(home, key):
 @pytest.mark.parametrize("key", REFUSED)
 def test_a_key_outside_the_allowlist_is_refused_with_its_code(home, key):
     repo = _repo_with(home, key)
-    assert hostgit.project(repo) == hostgit.Refused(f"config-key:{key}")
-    assert (str(repo), f"config-key:{key}") in hostgit.refusals()
+    code = f"config-key:{key.split('.')[0]}.{key.rsplit('.', 1)[1]}"
+    assert hostgit.project(repo) == hostgit.Refused(code)
+    assert (str(repo), code) in hostgit.refusals()
 
 
 def test_the_matcher_and_the_constant_agree():
@@ -281,6 +285,80 @@ def test_the_matcher_and_the_constant_agree():
         assert not hostgit.config_key_allowed(key), key
     assert not hostgit.config_key_allowed("")
     assert not hostgit.config_key_allowed("core")
+
+
+# ---- the table states why each key is safe ---------------------------------
+
+
+def test_every_allowed_key_states_a_reason_from_the_closed_set():
+    assert set(hostgit.CONFIG_ALLOWLIST_REASONS.values()) == {"inert", "pinned"}
+    assert hostgit.CONFIG_ALLOWLIST == tuple(hostgit.CONFIG_ALLOWLIST_REASONS)
+
+
+def test_a_pinned_key_has_a_matching_override_in_hardening():
+    pinned = [k for k, why in hostgit.CONFIG_ALLOWLIST_REASONS.items()
+              if why == "pinned"]
+    assert pinned, "the table has no pinned key"
+    for sidecar in (False, True):
+        argv = hostgit._hardening(sidecar=sidecar)
+        overrides = {a.split("=", 1)[0].lower()
+                     for i, a in enumerate(argv) if i and argv[i - 1] == "-c"}
+        for key in pinned:
+            assert key in overrides, f"{key} is pinned but not overridden"
+
+
+def test_the_signing_switches_are_pinned_off_for_every_call():
+    argv = hostgit._hardening()
+    assert "commit.gpgsign=false" in argv and "tag.gpgsign=false" in argv
+    assert hostgit.CONFIG_ALLOWLIST_REASONS["commit.gpgsign"] == "pinned"
+    assert hostgit.CONFIG_ALLOWLIST_REASONS["user.signingkey"] == "inert"
+
+
+# ---- a refusal code carries no repository text ---------------------------------
+
+SECRET = "u:TOKEN123"
+TEXT_KEYS = [
+    f"credential.https://{SECRET}@host.helper",
+    f"url.https://{SECRET}@h/.insteadof",
+]
+
+
+@pytest.mark.parametrize("key, code", [
+    ("credential.https://u:T@host.helper", "config-key:credential.helper"),
+    ("url.https://u:T@h/.insteadof", "config-key:url.insteadof"),
+    ("filter.m.clean", "config-key:filter.clean"),
+    ("core.pager", "config-key:core.pager"),
+])
+def test_the_config_code_keeps_section_and_name_only(key, code):
+    assert hostgit._config_key_code(key) == code
+
+
+@needs_git
+@pytest.mark.parametrize("key", TEXT_KEYS)
+def test_no_sink_of_a_refusal_carries_the_subsection(home, caplog, key):
+    repo = _repo_with(home, key)
+    with caplog.at_level("WARNING", logger=hostgit.log.name):
+        got = hostgit.project(repo)
+    assert isinstance(got, hostgit.Refused)
+    sinks = [got.reason, *(c for _, c in hostgit.refusals()),
+             *(r.getMessage() for r in caplog.records)]
+    assert any(got.reason in s for s in sinks)
+    for sink in sinks:
+        assert SECRET not in sink and "TOKEN123" not in sink
+
+
+@needs_git
+@pytest.mark.parametrize("key", TEXT_KEYS)
+def test_run_stderr_of_a_regated_checkout_carries_no_subsection(home, key):
+    repo = fake_repo(home / "r")
+    co = hostgit.project(repo)
+    assert isinstance(co, hostgit.Checkout)
+    cfg = repo / ".git" / "config"
+    cfg.write_text(cfg.read_text(encoding="utf-8") + _config_text(key),
+                   encoding="utf-8")
+    done = hostgit.run(co, "status")
+    assert done.returncode == 125 and "config-key:" in done.stderr
+    assert "TOKEN123" not in done.stderr
 
 
 # ---- files next to the config ------------------------------------------------
@@ -315,9 +393,11 @@ def test_the_listing_runs_outside_the_repository_with_a_pinned_env(home,
     assert isinstance(co, hostgit.Checkout)
     (call,) = rec.calls
     cfg = str(repo.resolve() / ".git" / "config")
-    assert call["argv"][:5] == ["git", "-c", "core.fsmonitor=false", "-c",
-                                f"core.hooksPath={hostgit._hooks_dir()}"]
-    assert call["argv"][5:] == ["config", "--file", cfg, "--no-includes",
+    assert call["argv"][:9] == ["git", "-c", "core.fsmonitor=false", "-c",
+                                f"core.hooksPath={hostgit._hooks_dir()}",
+                                "-c", "commit.gpgsign=false",
+                                "-c", "tag.gpgsign=false"]
+    assert call["argv"][9:] == ["config", "--file", cfg, "--no-includes",
                                 "--list", "-z"]
     scratch = hostgit._scratch_root()
     env = call["env"]
@@ -354,7 +434,7 @@ def test_a_poisoned_ambient_git_dir_cannot_redirect_the_listing(lab, monkeypatch
     elsewhere.mkdir()
     assert _plain(elsewhere, "init", "-q").returncode == 0
     monkeypatch.setenv("GIT_DIR", str(elsewhere / ".git"))
-    assert hostgit.project(repo) == hostgit.Refused("config-key:filter.m.clean")
+    assert hostgit.project(repo) == hostgit.Refused("config-key:filter.clean")
 
 
 @pytest.mark.parametrize("how", ["rc", "timeout", "oserror"])

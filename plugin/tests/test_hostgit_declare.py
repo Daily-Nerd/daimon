@@ -149,7 +149,7 @@ def test_a_declaration_does_not_bypass_the_config_gate(home, spy):  # noqa: F811
     cfg.write_text(cfg.read_text(encoding="utf-8")
                    + '[filter "x"]\n\tclean = /bin/evil\n', encoding="utf-8")
     hostgit.declare(repo, slug="a", origin_url=URL)
-    assert hostgit.project(repo) == hostgit.Refused("config-key:filter.x.clean")
+    assert hostgit.project(repo) == hostgit.Refused("config-key:filter.clean")
     assert hostgit.origin_url(repo) is None  # the URL is data, not a pass
 
 

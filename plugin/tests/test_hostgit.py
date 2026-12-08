@@ -347,8 +347,10 @@ def test_every_git_argv_carries_fsmonitor_and_hooks_off_before_the_subcommand(
     call()
     argv = rec.calls[0]["argv"]
     assert argv[0] == "git"
-    assert argv[1:5] == ["-c", "core.fsmonitor=false", "-c",
-                         f"core.hooksPath={hostgit._hooks_dir()}"]
+    assert argv[1:9] == ["-c", "core.fsmonitor=false", "-c",
+                         f"core.hooksPath={hostgit._hooks_dir()}",
+                         "-c", "commit.gpgsign=false",
+                         "-c", "tag.gpgsign=false"]
     assert ("protocol.ext.allow=never" in argv) is is_sidecar
     first_plain = next(i for i, a in enumerate(argv[1:], 1)
                        if not a.startswith("-") and argv[i - 1] != "-c"
