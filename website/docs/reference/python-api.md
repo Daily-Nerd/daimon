@@ -93,8 +93,8 @@ calls exist only under that posture, except `project`, which answers in both.
 
 Refusal codes: `not-a-dir`, `outside-ceiling`, `no-git-below-ceiling`,
 `gitfile`, `symlink`, `empty-gitdir`, `commondir`, `unreadable`,
-`worktree-config`, `alternates`, `config-unreadable`, `config-key:<key>` (a
-config key outside the allowlist), `checkout-changed`, `init-failed`.
+`worktree-config`, `alternates`, `config-unreadable`, `config-key:<section>.<name>` (a
+config key outside the allowlist, subsection dropped), `checkout-changed`, `init-failed`.
 
 The allowlist includes `branch.<name>.vscode-merge-base`, which VS Code uses
 as branch-selection metadata. Other editor keys require their own review.

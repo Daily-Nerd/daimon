@@ -94,6 +94,33 @@ def test_status_add_commit_fire_nothing_through_hostgit(armed):
     assert _fired(markers) == []
 
 
+def _sign_on(sidecar: Path) -> None:
+    for key, value in (("commit.gpgsign", "true"),
+                       ("user.signingkey", "no-such-key-0000")):
+        assert _git(sidecar, "config", key, value).returncode == 0
+
+
+def test_a_repository_asking_for_signing_fails_under_plain_git(armed):
+    # The control: without it, the commit below succeeding proves nothing.
+    sidecar, _remote, _markers = armed
+    _sign_on(sidecar)
+    (sidecar / "g.txt").write_text("g\n", encoding="utf-8")
+    _git(sidecar, "add", "g.txt")
+    done = _git(sidecar, "commit", "-q", "-m", "g", "--", "g.txt")
+    assert done.returncode != 0, "plain git did not try to sign"
+
+
+def test_a_commit_through_hostgit_is_never_signed(armed):
+    sidecar, _remote, _markers = armed
+    _sign_on(sidecar)
+    (sidecar / "g.txt").write_text("g\n", encoding="utf-8")
+    assert hostgit.sidecar(sidecar, "add", "--", "g.txt").returncode == 0
+    done = hostgit.sidecar(sidecar, "commit", "-m", "g", "--", "g.txt")
+    assert done.returncode == 0, done.stderr
+    raw = _git(sidecar, "cat-file", "commit", "HEAD").stdout
+    assert "gpgsig" not in raw
+
+
 def test_checkout_fetch_push_fire_nothing_through_hostgit(armed):
     sidecar, _remote, markers = armed
     (sidecar / "c.txt").write_text("c\n", encoding="utf-8")

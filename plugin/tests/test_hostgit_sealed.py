@@ -348,11 +348,11 @@ def test_sealed_config_reads_use_the_one_file_and_no_includes(world, rec):
     rec.answer("https://github.com/acme/widget.git\n")
     assert hostgit.origin_url(repo) == "https://github.com/acme/widget.git"
     cfg = str(repo.resolve() / ".git" / "config")
-    assert rec.calls[0]["argv"][5:] == [
+    assert rec.calls[0]["argv"][len(hostgit._hardening()) + 1:] == [
         "config", "--file", cfg, "--no-includes", "--get", "remote.origin.url"]
     rec.answer("remote.origin.url https://github.com/acme/widget.git\n")
     assert "github.com" in hostgit.remote_listing(repo)
-    assert rec.calls[1]["argv"][5:] == [
+    assert rec.calls[1]["argv"][len(hostgit._hardening()) + 1:] == [
         "config", "--file", cfg, "--no-includes", "--get-regexp",
         r"^remote\..*\.url$"]
 

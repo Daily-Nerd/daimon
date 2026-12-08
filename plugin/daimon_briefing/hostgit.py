@@ -61,20 +61,27 @@ Two postures, chosen once per process by `configure(posture=...)` or the
       config-unreadable    the one-file config listing failed or timed out
       checkout-changed     (run) the gitdir is no longer the one held
       init-failed          (init) git init failed
-      config-key:<key>     the config holds <key> (section and name lowercased,
-                           subsection as written), which is not in
-                           CONFIG_ALLOWLIST; the first such key in file order
+      config-key:<section>.<name>
+                           the config holds a key outside CONFIG_ALLOWLIST (the
+                           first such key in file order). Section and name are
+                           lowercased; the subsection is dropped, because it is
+                           repository-written text and a code holds only
+                           hostgit vocabulary
 
   The last three are the CONFIG GATE. A repository's config is data, never
   behaviour: after the shape check, `project()` lists the one file
   (`git config --file <gitdir>/config --no-includes --list -z`, run from a
   private empty directory with no GIT_DIR so git reads nothing of the
-  repository while starting up, hardening options) and refuses on any key outside CONFIG_ALLOWLIST (an
-  allowlist, not a denylist: `include.*`, `filter.*`, `diff.*`, `merge.*`,
-  `core.sshCommand`, `core.fsmonitor`, `alias.*`, `url.*` and the rest are
-  refused by not being listed). No Checkout exists before the gate passed, so
-  no caller can skip it. The verdict is memoized per (gitdir, config mtime,
-  size, inode); a changed config is listed again. AMBIENT runs no gate.
+  repository while starting up, hardening options) and refuses on any key
+  outside CONFIG_ALLOWLIST. It is an allowlist, not a denylist: `include.*`,
+  `filter.*`, `diff.*`, `merge.*`, `core.sshCommand`, `core.fsmonitor`,
+  `alias.*`, `url.*` and the rest are refused by not being listed. Each
+  allowed key states why it is safe in CONFIG_ALLOWLIST_REASONS: `inert` (it
+  runs nothing) or `pinned` (`_hardening` overrides it with a `-c` option, as
+  it does for the commit and tag signing switches). No Checkout exists before
+  the gate passed, so no caller can skip it. The verdict is memoized per
+  (gitdir, config mtime, size, inode); a changed config is listed again.
+  AMBIENT runs no gate.
 
   The ceiling is exclusive: the ceiling directory itself is never adopted as a
   checkout, so a host should pass the directory that CONTAINS its projects, not
@@ -127,23 +134,51 @@ ORIGIN_TIMEOUT = 5       # seconds: remote lookup default (callers may pass thei
 SIDECAR_TIMEOUT = 15     # seconds: local plumbing in a team sidecar
 
 
-# The sealed config gate: the ONLY keys a repository's own config may carry.
-# `<name>` stands for one or more characters (a remote or branch name, which
-# may itself contain dots). Everything not listed is refused.
-CONFIG_ALLOWLIST: tuple[str, ...] = (
-    "core.repositoryformatversion", "core.filemode", "core.bare",
-    "core.logallrefupdates", "core.ignorecase", "core.precomposeunicode",
-    "core.symlinks", "user.name", "user.email", "pull.rebase",
-    "init.defaultbranch",
-    "remote.<name>.url", "remote.<name>.fetch", "remote.<name>.pushurl",
-    "branch.<name>.remote", "branch.<name>.merge", "branch.<name>.rebase",
-    "branch.<name>.vscode-merge-base",
-)
+# The sealed config gate: the ONLY keys a repository's own config may carry,
+# each with the reason it is safe. `<name>` stands for one or more characters
+# (a remote or branch name, which may itself contain dots). Everything not
+# listed is refused.
+#
+#   inert   the key runs nothing: it is data git reads, never a program or a
+#           path git executes.
+#   pinned  the key could change behaviour, so hostgit overrides it with a `-c`
+#           option in `_hardening` that wins over the repository's value. A
+#           pinned key without an override is a bug; a test walks the table.
+#
+# user.signingkey is `inert`, not `pinned`: it is a key id, read only when a
+# signing run starts, and it cannot choose the program (gpg.program and
+# gpg.format stay refused). Signing itself is what is pinned, off, through
+# commit.gpgsign and tag.gpgsign.
+CONFIG_ALLOWLIST_REASONS: dict[str, str] = {
+    **dict.fromkeys((
+        "core.repositoryformatversion", "core.filemode", "core.bare",
+        "core.logallrefupdates", "core.ignorecase", "core.precomposeunicode",
+        "core.symlinks", "core.fscache", "core.preloadindex",
+        "core.untrackedcache", "feature.manyfiles",
+        "user.name", "user.email", "user.signingkey", "pull.rebase",
+        "init.defaultbranch",
+        "remote.<name>.url", "remote.<name>.fetch", "remote.<name>.pushurl",
+        "branch.<name>.remote", "branch.<name>.merge", "branch.<name>.rebase",
+        "branch.<name>.vscode-merge-base",
+    ), "inert"),
+    **dict.fromkeys(("commit.gpgsign",), "pinned"),
+}
+CONFIG_ALLOWLIST: tuple[str, ...] = tuple(CONFIG_ALLOWLIST_REASONS)
 CONFIG_ALLOWLIST_EXACT: frozenset[str] = frozenset(
     k for k in CONFIG_ALLOWLIST if "<name>" not in k)
 CONFIG_ALLOWLIST_PATTERNS: tuple[str, ...] = tuple(
     k for k in CONFIG_ALLOWLIST if "<name>" in k)
 _PATTERN_ENDS = tuple(tuple(k.split("<name>")) for k in CONFIG_ALLOWLIST_PATTERNS)
+
+
+def _config_key_code(key: str) -> str:
+    """The refusal code for a config key outside the allowlist. A key is
+    `section[.subsection].name`; section and name are git vocabulary, the
+    subsection is free text the repository wrote (a credential helper or
+    `url.*.insteadOf` subsection can hold a URL with userinfo), so the code
+    keeps the text before the first dot and after the last one."""
+    section, _, rest = key.partition(".")
+    return f"config-key:{section}.{rest.rpartition('.')[2]}"
 
 
 def config_key_allowed(key: str) -> bool:
@@ -311,9 +346,10 @@ def _hooks_dir() -> str:
 
 def _hardening(*, sidecar: bool = False) -> list[str]:
     """The `-c` options in front of EVERY git subcommand hostgit runs: no
-    filesystem-monitor program, no hooks. Team sidecar calls (which fetch and
-    push) also refuse the `ext::` transport."""
-    out = ["-c", "core.fsmonitor=false", "-c", f"core.hooksPath={_hooks_dir()}"]
+    filesystem-monitor program, no hooks, no commit or tag signing. Team
+    sidecar calls (which fetch and push) also refuse the `ext::` transport."""
+    out = ["-c", "core.fsmonitor=false", "-c", f"core.hooksPath={_hooks_dir()}",
+           "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
     if sidecar:
         out += ["-c", "protocol.ext.allow=never"]
     return out
@@ -582,7 +618,7 @@ def _listing_verdict(co: Checkout) -> str | None:
             continue
         key = entry.split("\n", 1)[0]
         if not config_key_allowed(key):
-            return f"config-key:{key}"
+            return _config_key_code(key)
     return None
 
 

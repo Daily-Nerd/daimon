@@ -81,8 +81,10 @@ def test_run_builds_the_sealed_argv_env_and_cwd(co, rec, sub):
     (call,) = rec.calls
     assert call["argv"] == ["git", *hostgit._hardening(), *fam.options, sub,
                             *fam.flags, "extra"]
-    assert call["argv"][:5] == ["git", "-c", "core.fsmonitor=false", "-c",
-                                f"core.hooksPath={hostgit._hooks_dir()}"]
+    assert call["argv"][:9] == ["git", "-c", "core.fsmonitor=false", "-c",
+                                f"core.hooksPath={hostgit._hooks_dir()}",
+                                "-c", "commit.gpgsign=false",
+                                "-c", "tag.gpgsign=false"]
     assert call["env"] == hostgit._sealed_env(co)
     assert {k for k in call["env"] if k.startswith("GIT_")} == PINS
     assert call["cwd"] == co.root
@@ -168,9 +170,9 @@ def test_a_config_rewritten_after_project_refuses_run(home, spy):  # noqa: F811
     spy.calls.clear()
     done = hostgit.run(co, "status")
     assert done.returncode == 125
-    assert "config-key:filter.m.clean" in done.stderr
+    assert "config-key:filter.clean" in done.stderr
     assert len(spy.calls) == 1 and spy.calls == spy.listings  # the listing only
-    assert (co.root, "config-key:filter.m.clean") in hostgit.refusals()
+    assert (co.root, "config-key:filter.clean") in hostgit.refusals()
 
 
 def test_a_checkout_whose_gitdir_differs_from_the_answer_is_refused(co, rec):
@@ -230,7 +232,7 @@ def test_control_plain_git_fires_what_run_is_never_asked_to_serve(tmp_path, lab)
     assert {"clean", "textconv", "external"} <= set(_fired(markers))
     # ...and run() cannot even be obtained on that repository.
     _clear(markers)
-    assert hostgit.project(repo) == hostgit.Refused("config-key:filter.m.clean")
+    assert hostgit.project(repo) == hostgit.Refused("config-key:filter.clean")
     assert _fired(markers) == []
 
 

@@ -93,8 +93,8 @@ llamadas existen solo bajo esa postura, salvo `project`, que responde en ambas.
 
 Códigos de rechazo: `not-a-dir`, `outside-ceiling`, `no-git-below-ceiling`,
 `gitfile`, `symlink`, `empty-gitdir`, `commondir`, `unreadable`,
-`worktree-config`, `alternates`, `config-unreadable`, `config-key:<key>` (una
-clave de config fuera de la lista permitida), `checkout-changed`, `init-failed`.
+`worktree-config`, `alternates`, `config-unreadable`, `config-key:<section>.<name>` (una
+clave de config fuera de la lista permitida, sin la subsección), `checkout-changed`, `init-failed`.
 
 La lista permite `branch.<name>.vscode-merge-base`, que VS Code usa como
 metadato para seleccionar una rama. Otras claves del editor requieren su propia
