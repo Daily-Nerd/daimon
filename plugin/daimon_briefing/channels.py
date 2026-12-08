@@ -45,6 +45,10 @@ BASE_CHANNEL_AUTHORITY: dict[str, str] = {
     "signed": "human",
 }
 
+# The channel of a write made with no person at the keyboard (`api.*`): the
+# agent tier, named once so a library never spells a channel literal.
+AGENT_CHANNEL = "cli-agent"
+
 # What each channel is allowed to say about itself when rendered. Never
 # "human-ratified" unqualified: the tier is the honest part. `mechanical` is
 # listed even though it is not in `BASE_CHANNEL_AUTHORITY` — it is

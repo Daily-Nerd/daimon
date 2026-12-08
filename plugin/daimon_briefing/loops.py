@@ -22,8 +22,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from . import (clock, config, display, focus, marks, pending, policy, requests,
-               store, view)
+from . import (channels, clock, config, display, focus, marks, pending, policy,
+               requests, store, view)
 from .surfaces import Writer
 
 # A loop is a briefing line, not a paragraph: over-cap input is REFUSED, never
@@ -232,10 +232,14 @@ def _write_link(target, loop_id: str, ids, source: str) -> None:
             "blocked_by not recorded (daimon disabled or project unknown)")
 
 
-def block(project, loop_id: str, blocked_by, *, source: str) -> tuple:
+def block(project, loop_id: str, blocked_by, *, source: str,
+          channel: str) -> tuple:
     """Say what the loop `loop_id` of `project` is waiting on, replacing any
     earlier statement (an empty list clears it). Raises `LoopBlockerRefused`
-    for a loop that is not live here or a referent the door refuses."""
+    for a loop that is not live here or a referent the door refuses. `source` is
+    the tier of the link row and `channel` the one of the note to a requester;
+    the caller observed both (`cli/_observe.write_identity`), this module never
+    derives one from the other."""
     target = config.resolve_project_dir_for_write(str(project),
                                                   allow_slug=False)
     path = store._events_path(store._resolved(target))
@@ -249,7 +253,7 @@ def block(project, loop_id: str, blocked_by, *, source: str) -> tuple:
     if store.loop_blockers(rows).get(loop_id, ((), ""))[0] != ids:
         _write_link(target, loop_id, ids, source)
     if _REQUEST_ID.fullmatch(loop_id):
-        _tell_requester(target, loop_id, ids, source)
+        _tell_requester(target, loop_id, ids, channel)
     return ids
 
 
@@ -271,7 +275,7 @@ def _noted_set(target, request_id: str) -> tuple:
     return ()
 
 
-def _tell_requester(target, request_id: str, ids, source: str) -> None:
+def _tell_requester(target, request_id: str, ids, channel: str) -> None:
     """A recipient-side link is invisible to the requester (it cannot read
     this project's events ledger, scars 0055 and 0056), so the set is also
     said in a `replied` note: the one row that already crosses, with no new
@@ -282,9 +286,7 @@ def _tell_requester(target, request_id: str, ids, source: str) -> None:
         return
     note = _NOTE_PREFIX + ", ".join(ids) if ids else _NOTE_NONE
     try:
-        requests.reply(request_id, note,
-                       channel="cli-tty" if source == "cli-tty"
-                       else "cli-agent", project_dir=target)
+        requests.reply(request_id, note, channel=channel, project_dir=target)
     except requests.RequestError as exc:
         raise LoopNotRecorded(
             f"blocked_by recorded, but the note to the requester was not: "
@@ -378,7 +380,8 @@ def write(project, text: str, *, parent: str | None = None,
 def block_write(project, loop_id: str, blocked_by) -> tuple:
     """`block` for a host with no person at the keyboard: always agent tier."""
     return block(project, loop_id, blocked_by,
-                 source=store.observed_event_source(False))
+                 source=store.observed_event_source(False),
+                 channel=channels.AGENT_CHANNEL)
 
 
 def children_json(children) -> list:

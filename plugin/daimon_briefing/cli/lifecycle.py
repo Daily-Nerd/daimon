@@ -1254,9 +1254,11 @@ def _cmd_loops_block(args) -> int:
               "pass --clear to say it waits on nothing", file=sys.stderr)
         return 2
     project = _cli._resolve_project(args.project)
-    source = _observe.event_source(agent=getattr(args, "by", None) == "agent")
+    source, channel = _observe.write_identity(
+        agent=getattr(args, "by", None) == "agent")
     try:
-        ids = loops.block(project, args.target, blockers, source=source)
+        ids = loops.block(project, args.target, blockers, source=source,
+                          channel=channel)
     except (loops.LoopBlockerRefused, loops.LoopNotRecorded,
             config.ProjectWriteRefused) as exc:
         print(f"error: {exc}", file=sys.stderr)

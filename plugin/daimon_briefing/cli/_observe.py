@@ -38,6 +38,17 @@ def channel(*, agent: bool = False) -> str | None:
     return "cli-tty" if attended() else None
 
 
+def write_identity(*, agent: bool = False) -> tuple[str, str]:
+    """`(event source, request channel)` of one write made from this
+    invocation: the two observations of the same terminal, taken together so
+    a verb that writes an events row AND a request row cannot mix tiers. With
+    no terminal and no `--by agent` the answer is the agent tier, as
+    `event_source` already says."""
+    got = channel(agent=agent or not attended())
+    assert got is not None  # the agent channel is never None
+    return event_source(agent=agent), got
+
+
 def event_source(*, agent: bool = False) -> str:
     """The `source` of an events row written from this invocation. A missing
     or unreadable stdin reads as no terminal: doubt resolves away from the

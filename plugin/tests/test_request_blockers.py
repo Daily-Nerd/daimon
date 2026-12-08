@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from daimon_briefing import api, cli, loops, loops_read, requests, store
+from daimon_briefing import api, channels, cli, loops, loops_read, requests, store
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/req-blockers"
@@ -46,7 +46,8 @@ def _inbox():
 
 
 def _block(target, by, source="agent"):
-    return loops.block(PROJECT, target, by, source=source)
+    return loops.block(PROJECT, target, by, source=source,
+                       channel=channels.AGENT_CHANNEL)
 
 
 def test_a_request_can_be_blocked_on_a_request(world):
@@ -346,3 +347,29 @@ def test_a_missed_note_is_sent_by_running_the_same_block_again(world,
     assert _replies(a) == [f"waiting on {b}"]
     _block(a, [b])
     assert _replies(a) == [f"waiting on {b}"]
+
+
+def _note_channel(q):
+    row = _row(requests.listing(SENDER), q)
+    return row["replies"][-1]["channel"]
+
+
+def test_the_note_carries_the_channel_the_reply_verb_would(world, monkeypatch):
+    """`loops block` takes its channel from the same observation `request
+    reply` does (`_observe.channel`): an agent run is agent, a terminal run is
+    human, and the library never decides it from a source string."""
+    a, b = _owed("ask a"), _owed("ask b")
+    assert _cli(a, "--blocked-by", b, "--by", "agent") == 0
+    assert _note_channel(a) == "cli-agent"
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    assert _cli(a, "--clear") == 0
+    assert _note_channel(a) == "cli-tty"
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False, raising=False)
+    assert _cli(a, "--blocked-by", b) == 0      # no terminal: never human
+    assert _note_channel(a) == "cli-agent"
+
+
+def test_the_api_block_writes_its_note_at_the_agent_channel(world):
+    a, b = _owed("ask a"), _owed("ask b")
+    api.block_loop(PROJECT, a, [b])
+    assert _note_channel(a) == "cli-agent"
