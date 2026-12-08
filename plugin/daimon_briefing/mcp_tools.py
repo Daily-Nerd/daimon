@@ -58,7 +58,10 @@ def _tool(name: str):
         def run(arguments: dict) -> ToolResult:
             fx = effects_commit.Pending(f"mcp:{name}")
             try:
-                got = fn(arguments, fx)
+                # One scope per tool call, like `cli.main` per verb: a tool
+                # that reports a refusal in band flips it through `_read`.
+                with config.refusal_scope():
+                    got = fn(arguments, fx)
                 got = got if isinstance(got, ToolResult) else ToolResult(got)
                 return dataclasses.replace(got, delivered=fx.delivery)
             finally:
@@ -74,6 +77,8 @@ def _read(arguments: dict, *, refusal_ok: bool = False) -> view.ModelRead:
     hostgit refused is a tool error naming the code, never an empty answer;
     the tools that report it in band (the briefing, the status) pass
     `refusal_ok`."""
+    if refusal_ok:
+        config.report_refusal()
     try:
         return view.model_read(
             slug=arguments.get("slug") or None,
@@ -144,7 +149,6 @@ def _recall(arguments: dict, fx) -> ToolResult:
 
 
 @_tool("brief")
-@config.reports_refusal
 def _brief(arguments: dict, fx) -> str:
     slug = arguments.get("slug") or None
     project_arg = arguments.get("project") or None
@@ -199,7 +203,6 @@ def _projects(arguments: dict, fx) -> ToolResult:
 
 
 @_tool("status")
-@config.reports_refusal
 def _status(arguments: dict, fx) -> str:
     from . import cli
     payload, _rc = cli.status_payload(_read(arguments, refusal_ok=True).project_arg)
