@@ -4,6 +4,7 @@ with, and the id rule in `view.classify` (#1132 PR 9a, D9.1 and D9.2).
 Stores are built by the real writers. Reads are counted by wrapping
 `jsonl.read`, the one reader a ledger's health comes from."""
 
+import pytest
 import json
 import time
 
@@ -224,6 +225,7 @@ def test_a_warm_judge_of_three_buckets_reads_no_ledger(tmp_checkpoint_dir,
     assert built == [], f"a warm judge rebuilt the verdict of {built}"
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_forgotten_stamp_follows_a_foreign_tombstone(tmp_checkpoint_dir,
                                                         monkeypatch):
     ledger = config.team_dir() / "remote" / "authors" / "other" / "tombstones.jsonl"

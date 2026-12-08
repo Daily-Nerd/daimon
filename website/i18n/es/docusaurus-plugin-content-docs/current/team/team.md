@@ -76,10 +76,12 @@ cada autor anexa a una ruta disjunta y nada se reescribe, los merges son
 libres de conflictos por construcción. Tus punteros locales de "último
 checkpoint" permanecen privados en tu máquina y nunca se sincronizan.
 
-`DAIMON_TEAM=1` regula **solo las escrituras**. Sin definirla, tus
-checkpoints no se reflejan al sidecar, pero las lecturas del directorio de
-equipo siempre están activas, así que puedes ver la memoria de tus compañeros
-incluso antes de empezar a contribuir la tuya.
+`DAIMON_TEAM=1` regula las escrituras y las lecturas. Sin definirla, tus
+checkpoints no se reflejan al sidecar y nada lee el directorio de equipo:
+ningún briefing, recall, listado de trust ni censo muestra la memoria de un
+compañero, aunque el directorio tenga contenido. Olvidar es la única
+excepción, porque un valor que olvidas debe salir también de un espejo que
+apagaste.
 
 ## Configurar
 

@@ -75,6 +75,7 @@ def _meta():
 # ---- the forgotten stamp and the judge memo ---------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_stamp_follows_a_foreign_quarantine_file(tmp_checkpoint_dir,
                                                      monkeypatch):
     adir = _teammate(monkeypatch)
@@ -86,6 +87,7 @@ def test_the_stamp_follows_a_foreign_quarantine_file(tmp_checkpoint_dir,
     assert store.forgotten_stamp() not in (before, active)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_stamp_includes_the_own_file_and_never_resolves_the_author(
         tmp_checkpoint_dir, monkeypatch):
     own = config.team_dir() / "team-a" / "authors" / "ada"
@@ -107,6 +109,7 @@ def test_the_stamp_skips_the_local_mirror(tmp_checkpoint_dir):
     assert "quarantines.jsonl" not in repr(store.forgotten_stamp())
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_warm_judge_drops_when_a_foreign_quarantine_is_pulled_released_and_rewritten(
         tmp_checkpoint_dir, monkeypatch):
     adir = _teammate(monkeypatch)
@@ -130,6 +133,7 @@ def test_a_warm_judge_drops_when_a_foreign_quarantine_is_pulled_released_and_rew
 # ---- the recall fingerprint and the index -------------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_fingerprint_changes_on_a_pulled_file_and_a_pulled_release(
         tmp_checkpoint_dir, monkeypatch):
     adir = _teammate(monkeypatch)
@@ -141,6 +145,7 @@ def test_the_fingerprint_changes_on_a_pulled_file_and_a_pulled_release(
     assert recall._fingerprint() not in (base, active)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_fingerprint_sees_the_local_mirror_and_the_own_file(
         tmp_checkpoint_dir):
     base = recall._fingerprint()
@@ -150,6 +155,7 @@ def test_the_fingerprint_sees_the_local_mirror_and_the_own_file(
     assert recall._fingerprint() != base
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_activation_removes_the_row_and_a_release_restores_it(
         tmp_checkpoint_dir, monkeypatch):
     adir = _teammate(monkeypatch)
@@ -165,6 +171,7 @@ def test_an_activation_removes_the_row_and_a_release_restores_it(
     assert TEXT in _texts()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_query_before_the_rebuild_still_drops_the_row(tmp_checkpoint_dir,
                                                         monkeypatch):
     adir = _teammate(monkeypatch)
@@ -176,6 +183,7 @@ def test_a_query_before_the_rebuild_still_drops_the_row(tmp_checkpoint_dir,
     assert TEXT not in _texts()          # the dropped row forced the rebuild
 
 
+@pytest.mark.usefixtures("team_on")
 def test_unproven_authors_records_an_author_skipped_for_the_quarantine_file_only(
         tmp_checkpoint_dir, monkeypatch):
     adir = _teammate(monkeypatch)
@@ -191,6 +199,7 @@ def test_unproven_authors_records_an_author_skipped_for_the_quarantine_file_only
     assert "author-skipped" in got.notes
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_newly_unproven_quarantine_file_is_noticed_by_the_query(
         tmp_checkpoint_dir, monkeypatch):
     adir = _teammate(monkeypatch)
@@ -204,6 +213,7 @@ def test_a_newly_unproven_quarantine_file_is_noticed_by_the_query(
 # ---- the machine census ------------------------------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_machine_census_reports_both_team_ledgers(tmp_checkpoint_dir):
     adir = config.team_dir() / "remote-a" / "authors" / "grace"
     adir.mkdir(parents=True)

@@ -1053,6 +1053,7 @@ def test_foreign_tombstone_plaintext_audits_clean_under_findings(
     assert not any(f["content_hash"] == key for f in result["findings"])
 
 
+@pytest.mark.usefixtures("team_on")
 def test_foreign_tombstone_in_active_topic_is_named_suppressed_present(
         tmp_checkpoint_dir):
     """The active_topic singleton sits outside _ITEM_LISTS (#599 class
@@ -1071,6 +1072,7 @@ def test_foreign_tombstone_in_active_topic_is_named_suppressed_present(
     assert any(f["content_hash"] == key for f in result["suppressed_present"])
 
 
+@pytest.mark.usefixtures("team_on")
 def test_foreign_tombstone_plaintext_is_named_suppressed_present(
         tmp_checkpoint_dir):
     _write("S1", CANARY, KEEPER)
@@ -1114,6 +1116,7 @@ def test_suppressed_present_is_absent_with_no_foreign_tombstone(
     assert result["suppressed_present"] == []
 
 
+@pytest.mark.usefixtures("team_on")
 def test_render_privacy_audit_names_suppressed_present(
         tmp_checkpoint_dir, capsys):
     _write("S1", CANARY, KEEPER)

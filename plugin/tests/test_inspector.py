@@ -1125,6 +1125,7 @@ def test_recall_exposes_item_id_in_json_and_human_output(
 # ---- #674: why falls back to the recall index when its own walk misses ----
 
 
+@pytest.mark.usefixtures("team_on")
 def test_why_answers_a_team_mirror_only_item_from_the_index(
     tmp_checkpoint_dir, monkeypatch
 ):
@@ -1360,6 +1361,7 @@ def test_local_surface_answer_is_unperturbed_by_the_index_fallback(
     assert "index_only" not in result
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_locator_does_not_refresh_the_index_so_a_fresh_sync_waits_for_warm(
     tmp_checkpoint_dir, monkeypatch
 ):

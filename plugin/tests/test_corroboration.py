@@ -1482,6 +1482,7 @@ def _local_witness(text=_PREV_TEXT):
             "quote": text, "quote_verified": True}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_synced_teammate_never_produces_a_corroboration_row(
         tmp_checkpoint_dir, monkeypatch):
     """A teammate asserting the same claim buys no corroboration — and the two

@@ -196,7 +196,7 @@ Mirror de memoria compartida opt-in. Mirá [memoria de equipo](../team/team.md) 
 
 | Variable | Default | Qué hace |
 |---|---|---|
-| `DAIMON_TEAM` | off | Cuando es verdadero, refleja cada checkpoint en el directorio de equipo compartido para que `brief --team` pueda mostrar a los compañeros. Regula **escrituras** solamente, las lecturas del directorio de equipo siempre están permitidas. Un remoto sincronizado exige además que el proyecto esté en su allowlist de alcance (mira [team.md](../team/team.md)); los proyectos fuera de alcance se reflejan solo al directorio local. |
+| `DAIMON_TEAM` | off | Cuando es verdadero, refleja cada checkpoint en el directorio de equipo compartido para que `brief --team` pueda mostrar a los compañeros. Regula escrituras y lecturas: apagada, nada lee el directorio de equipo para mostrar a un compañero, salvo olvidar, que sigue alcanzando un espejo apagado. Un remoto sincronizado exige además que el proyecto esté en su allowlist de alcance (mira [team.md](../team/team.md)); los proyectos fuera de alcance se reflejan solo al directorio local. |
 | `DAIMON_AUTHOR` | `user.name` de git, luego el usuario del SO | Identidad de autor de equipo usada para separar tus checkpoints. Cae a `git config user.name`, luego al usuario del SO, luego a `unknown`. |
 | `DAIMON_TEAM_DIR` | `~/.daimon/team` | Raíz del mirror de memoria de equipo compartida. |
 | `DAIMON_TEAM_PROJECT` | sin definir | Ruta lógica de proyecto explícita para las sesiones de esta máquina (relativa, p. ej. `core/api-gateway`). Prevalece sobre el mapeo de `daimon-team.toml` del sidecar y sobre el fallback derivado del origin al enrutar checkpoints bajo `projects/`. |

@@ -339,8 +339,10 @@ def max_briefing_decisions() -> int:
 
 def team_enabled() -> bool:
     """Opt-in (DAIMON_TEAM=1, default OFF): mirror each checkpoint into the shared
-    team dir so `brief --team` can surface teammates. Gates WRITES only — reads of
-    the team dir are always allowed."""
+    team dir so `brief --team` can surface teammates. Gates reads too: with it
+    off nothing reads the team dir to show, recall or suppress anything
+    (`team_read_dir`). Only forgetting still reaches a mirror that is switched
+    off, because a switch must not leave a forgotten value behind."""
     return _flag("DAIMON_TEAM")
 
 
@@ -377,6 +379,15 @@ def team_dir() -> Path:
     if raw:
         return Path(raw).expanduser()
     return daimon_home.sub("team")
+
+
+def team_read_dir() -> Path | None:
+    """The one door a READER goes through to the team mirror: the team dir when
+    DAIMON_TEAM=1, None when team is off. A stray or leftover mirror then
+    surfaces nothing (no teammate line, no recall hit, no foreign tombstone),
+    the same switch that gates the writes. Deletion walkers use `team_dir()`
+    instead, since forgetting must still reach a mirror that is switched off."""
+    return team_dir() if team_enabled() else None
 
 
 def windsurf_state_dir() -> Path:

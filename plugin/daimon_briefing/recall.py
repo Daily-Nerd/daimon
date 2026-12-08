@@ -239,7 +239,7 @@ def _scan_sources():
     posture as retention. The 'local' mirror (this machine's own writes) and
     this author's own synced-back copies stay ungated."""
     seen: set[tuple[str, str]] = set()
-    root = config.team_dir()
+    root = config.team_read_dir()
     cutoff = store.team_retention_cutoff()
     self_author = scope.segment(config.author())
     # #600 slice B: teammates' published tombstones gate the index too — an
@@ -248,7 +248,7 @@ def _scan_sources():
     tombs = store.foreign_tombstones()
     forgotten = store.all_forgotten_content_keys() | tombs.keys
     try:
-        remotes = list(root.iterdir())
+        remotes = list(root.iterdir()) if root is not None else []
     except OSError:
         remotes = []
     # Mirror of _team_write_slugs / read_team (#423): the env grant is
@@ -360,7 +360,9 @@ def _fingerprint() -> str:
     except OSError:
         pass
     try:
-        paths.extend(config.team_dir().rglob("*.json"))
+        team_root = config.team_read_dir()
+        if team_root is not None:
+            paths.extend(team_root.rglob("*.json"))
         # #600 slice B: a teammate's tombstone ledger is index CONTENT for
         # the same reason events.jsonl is — _scan_sources suppresses rows
         # against it — so it must be fingerprint INPUT too. Without this a

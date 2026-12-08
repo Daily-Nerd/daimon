@@ -4268,6 +4268,7 @@ def test_cli_brief_team_withholds_a_teammate_item_the_reader_resolved(
     assert "2 resolved item(s) withheld (1 a teammate's)" in out
 
 
+@pytest.mark.usefixtures("team_on")
 def test_cli_brief_team_header_only_path_withholds_and_says_so(
         tmp_checkpoint_dir, capsys, monkeypatch, tmp_path):
     """The reader has NO checkpoint of their own (the new-teammate case that
@@ -4453,6 +4454,7 @@ def test_cli_brief_team_resolved_item_does_not_take_a_capped_slot(
         "a withheld item must not count against the cap")
 
 
+@pytest.mark.usefixtures("team_on")
 def test_cli_brief_team_labels_foreign_verbatim_claim(tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
     """#423: a teammate's `verbatim` claim renders as a CLAIM — clamped to the
     inferred mark plus a visible 'unverifiable here' label — while the user's

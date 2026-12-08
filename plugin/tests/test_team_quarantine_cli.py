@@ -52,6 +52,7 @@ def test_the_author_notes_name_the_forget_and_quarantine_ledgers():
     assert not hasattr(display, "author_degraded_note")
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_unreadable_quarantine_file_is_the_same_note(tmp_checkpoint_dir):
     adir = config.team_dir() / "team-a" / "authors" / "grace"
     adir.mkdir(parents=True)
@@ -62,6 +63,7 @@ def test_an_unreadable_quarantine_file_is_the_same_note(tmp_checkpoint_dir):
 # ---- the cure line -----------------------------------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_every_refute_verb_refuses_on_every_channel_and_names_the_teammate(
         tmp_checkpoint_dir, capsys, monkeypatch):
     rid = _record(verdict=m.QUARANTINED)
@@ -93,6 +95,7 @@ def test_an_own_quarantine_keeps_its_own_cure(tmp_checkpoint_dir, capsys,
 # ---- trust list --------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_trust_list_has_a_footer_when_teammates_quarantines_are_in_force(
         tmp_checkpoint_dir, capsys, monkeypatch):
     m.human(monkeypatch, tty=False)
@@ -106,6 +109,7 @@ def test_trust_list_has_a_footer_when_teammates_quarantines_are_in_force(
     assert "SECRET" not in out and "grace" not in out
 
 
+@pytest.mark.usefixtures("team_on")
 def test_trust_list_footer_follows_the_own_rows(tmp_checkpoint_dir, capsys,
                                                 monkeypatch):
     m.human(monkeypatch, tty=False)
@@ -132,6 +136,7 @@ def test_trust_list_json_is_unchanged_by_a_teammates_quarantine(
     assert rc == 0 and json.loads(out) == []
 
 
+@pytest.mark.usefixtures("team_on")
 def test_team_listing_off_a_terminal_is_kind_and_count_only(
         tmp_checkpoint_dir, capsys, monkeypatch):
     m.human(monkeypatch, tty=False)
@@ -148,6 +153,7 @@ def test_team_listing_off_a_terminal_is_kind_and_count_only(
                                {"kind": "decision", "count": 2}]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_team_listing_at_a_terminal_adds_author_directory_and_ts(
         tmp_checkpoint_dir, capsys, monkeypatch):
     m.human(monkeypatch, tty=True)
@@ -169,6 +175,7 @@ def test_team_listing_without_claims_says_so(tmp_checkpoint_dir, capsys,
     assert rc == 0 and json.loads(out) == []
 
 
+@pytest.mark.usefixtures("team_on")
 def test_team_quarantines_is_the_views_claims(tmp_checkpoint_dir):
     _publish()
     assert view.team_quarantines() == (
@@ -192,6 +199,7 @@ def _events():
     return (config.checkpoint_dir() / m.SLUG / "events.jsonl")
 
 
+@pytest.mark.usefixtures("team_on")
 @pytest.mark.parametrize("tty", [True, False])
 def test_forget_on_a_teammates_pair_is_refused_on_every_channel(
         tmp_checkpoint_dir, capsys, monkeypatch, tty):
@@ -214,6 +222,7 @@ def test_forget_at_a_terminal_still_works_on_an_own_quarantine(
     assert rc == 0, err
 
 
+@pytest.mark.usefixtures("team_on")
 def test_forget_dry_run_on_a_teammates_pair_is_refused_too(
         tmp_checkpoint_dir, capsys, monkeypatch):
     iid = _item()
@@ -247,6 +256,7 @@ def _no_event_for(item_id):
 @pytest.mark.parametrize("verb,extra", [
     ("resolve", ()), ("reverify", ("--evidence", "checked it")),
     ("forget", ())])
+@pytest.mark.usefixtures("team_on")
 def test_every_exact_id_verb_refuses_a_teammates_pair_on_every_channel(
         tmp_checkpoint_dir, capsys, monkeypatch, tty, verb, extra):
     iid = _item()
@@ -289,6 +299,7 @@ def test_teammate_pair_is_one_helper():
     assert not _ledger.teammate_pair(None)
 
 
+@pytest.mark.usefixtures("team_on")
 @pytest.mark.parametrize("tty", [True, False])
 def test_nothing_from_a_teammates_file_reaches_the_terminal_unvalidated(
         tmp_checkpoint_dir, capsys, monkeypatch, tty):

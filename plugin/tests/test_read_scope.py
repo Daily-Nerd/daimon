@@ -133,6 +133,7 @@ def test_hermes_with_no_project_identity_gets_no_briefing(
 # ---- the team read ---------------------------------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_of_an_unknown_project_reads_nothing(
         tmp_checkpoint_dir, tenant):
     adir = config.team_dir() / "local" / "authors" / "grace"

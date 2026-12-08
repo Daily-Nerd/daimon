@@ -6,6 +6,7 @@ names, states and counts only: every test that plants a forgotten value also
 asserts the value (and its key) is absent from the output.
 """
 
+import pytest
 import json
 
 from daimon_briefing import config, ledger_census, normalize, schema, surfaces
@@ -110,6 +111,7 @@ def test_checkpoint_scan_can_be_skipped():
     assert "checkpoints" not in result
 
 
+@pytest.mark.usefixtures("team_on")
 def test_machine_files_report_health_only():
     cp = config.checkpoint_dir()
     cp.mkdir(parents=True, exist_ok=True)

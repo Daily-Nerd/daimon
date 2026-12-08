@@ -19,6 +19,7 @@ fingerprint INPUT so new evidence rebuilds the index instead of serving
 stale rows (#245's lesson, applied to a second ledger).
 """
 
+import pytest
 import json
 import sqlite3
 
@@ -156,6 +157,7 @@ def test_latest_evidence_wins_by_timestamp_never_line_order(
         "receipt:receipt-invalid@2026-08-29T10:00:00Z"
 
 
+@pytest.mark.usefixtures("team_on")
 def test_machine_local_evidence_never_brands_a_teammates_copy(
         tmp_checkpoint_dir, monkeypatch):
     """#836 review: receipt evidence is about THIS install's checkpoint

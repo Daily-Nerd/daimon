@@ -5,6 +5,7 @@ read across a boundary. When one cannot be proven it is skipped with a code
 (`sender-skipped`, `author-skipped`), never read as empty.
 """
 
+import pytest
 import json
 
 
@@ -230,6 +231,7 @@ def _row(key="k1" * 8):
                         "author": "alice"}) + "\n").encode()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_healthy_foreign_sidecar_contributes_keys_and_no_author_note(
         tmp_checkpoint_dir):
     _sidecar(data=_row())
@@ -238,6 +240,7 @@ def test_a_healthy_foreign_sidecar_contributes_keys_and_no_author_note(
     assert view.team_notes() == ()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_garbage_line_makes_the_author_unproven(tmp_checkpoint_dir):
     _sidecar(data=_row() + b"<<<<<<< HEAD\n")
     assert store.foreign_tombstones().unproven == frozenset({"alice"})
@@ -248,6 +251,7 @@ def test_a_garbage_line_makes_the_author_unproven(tmp_checkpoint_dir):
         "read; their checkpoints are not admitted",)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_torn_tail_skips_the_author_h7(tmp_checkpoint_dir):
     # The torn row is the author's newest claim, so the file cannot be proven
     # complete: stricter than reading around it (PR 13, H7).
@@ -260,12 +264,14 @@ def test_a_torn_tail_skips_the_author_h7(tmp_checkpoint_dir):
         "read; their checkpoints are not admitted",)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_over_cap_sidecar_is_unproven(tmp_checkpoint_dir, monkeypatch):
     monkeypatch.setattr(store, "_MAX_TOMBSTONE_BYTES", 60)
     _sidecar(data=_row() + _row("k2" * 8) + _row("k3" * 8))
     assert store.foreign_tombstones().unproven == frozenset({"alice"})
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_transient_sidecar_is_unproven(tmp_checkpoint_dir, monkeypatch):
     path = _sidecar(data=_row())
     _seam(monkeypatch, path, jsonl.Read(Health.TRANSIENT, [], detail="EBUSY"))
@@ -298,6 +304,7 @@ def _teammate(monkeypatch, author="grace"):
     return adir
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_admits_a_teammate_whose_tombstones_are_proven(
         tmp_checkpoint_dir, monkeypatch):
     adir = _teammate(monkeypatch)
@@ -306,6 +313,7 @@ def test_read_team_admits_a_teammate_whose_tombstones_are_proven(
         "grace"]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_does_not_admit_an_author_with_unproven_tombstones(
         tmp_checkpoint_dir, monkeypatch):
     adir = _teammate(monkeypatch)
@@ -315,6 +323,7 @@ def test_read_team_does_not_admit_an_author_with_unproven_tombstones(
     assert view.team_notes()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_recall_does_not_index_an_author_with_unproven_tombstones(
         tmp_checkpoint_dir, monkeypatch):
     from daimon_briefing import recall

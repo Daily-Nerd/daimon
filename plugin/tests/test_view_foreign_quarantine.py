@@ -56,6 +56,7 @@ def _own_quarantine(project=PROJECT, text=TEXT):
 ITEM = {"text": TEXT, "id": "d-aaaaaa"}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_snapshot_carries_foreign_pairs_and_no_foreign_ids(
         tmp_checkpoint_dir):
     slug = _write()
@@ -66,6 +67,7 @@ def test_the_snapshot_carries_foreign_pairs_and_no_foreign_ids(
     assert snap.quarantined_keys == frozenset({KEY})
 
 
+@pytest.mark.usefixtures("team_on")
 def test_classify_withholds_a_foreign_pair_with_no_id(tmp_checkpoint_dir):
     slug = _write()
     _publish()
@@ -74,6 +76,7 @@ def test_classify_withholds_a_foreign_pair_with_no_id(tmp_checkpoint_dir):
     assert verdict.reason == "quarantine" and verdict.quarantine_id is None
 
 
+@pytest.mark.usefixtures("team_on")
 def test_classification_is_kind_scoped(tmp_checkpoint_dir):
     slug = _write()
     _publish(kind="belief")
@@ -90,6 +93,7 @@ def test_the_own_id_wins_when_both_hold_the_pair(tmp_checkpoint_dir):
     assert verdict.quarantine_id == tid
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_pulled_release_lifts_it(tmp_checkpoint_dir):
     slug = _write()
     _publish()
@@ -100,6 +104,7 @@ def test_a_pulled_release_lifts_it(tmp_checkpoint_dir):
                       view.Visible)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_judge_of_a_bucket_withholds_it(tmp_checkpoint_dir):
     slug = _write()
     _publish()
@@ -108,6 +113,7 @@ def test_the_judge_of_a_bucket_withholds_it(tmp_checkpoint_dir):
     assert judge.empty is False
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_bucket_without_a_trust_ledger_still_withholds_it(
         tmp_checkpoint_dir):
     slug = _write()
@@ -116,6 +122,7 @@ def test_a_bucket_without_a_trust_ledger_still_withholds_it(
     assert ("decision", KEY) in view.judge(slug).snap.quarantined
 
 
+@pytest.mark.usefixtures("team_on")
 @pytest.mark.parametrize("slug", [None, "", "no-such-bucket", "../x"])
 def test_the_slugless_judge_withholds_it(tmp_checkpoint_dir, slug):
     _publish()
@@ -131,6 +138,7 @@ def test_the_judge_is_empty_without_a_foreign_pair(tmp_checkpoint_dir):
     assert view.judge(None).empty is True
 
 
+@pytest.mark.usefixtures("team_on")
 def test_prose_masks_a_whole_string_foreign_value(tmp_checkpoint_dir):
     slug = _write()
     _publish()
@@ -141,6 +149,7 @@ def test_prose_masks_a_whole_string_foreign_value(tmp_checkpoint_dir):
     assert view.prose_verdict("some other prose entirely", snap) is None
 
 
+@pytest.mark.usefixtures("team_on")
 def test_prose_masking_is_any_kind(tmp_checkpoint_dir):
     slug = _write()
     _publish(kind="belief")
@@ -162,6 +171,7 @@ def test_prose_tests_membership_on_a_cached_key_set(tmp_checkpoint_dir):
     assert view.prose_verdict("some other prose entirely", snap) is None
 
 
+@pytest.mark.usefixtures("team_on")
 def test_machine_sets_reads_the_author_once(tmp_checkpoint_dir, monkeypatch):
     _publish()
     calls = []
@@ -257,6 +267,7 @@ def test_a_failure_of_the_local_forget_fold_alone_keeps_the_old_posture(
     assert snap.closed is False
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_failed_local_fold_keeps_the_teammates_pairs_and_forgets(
         tmp_checkpoint_dir, monkeypatch):
     """#103 keeps the snapshot OPEN when the local forget fold raises; the
