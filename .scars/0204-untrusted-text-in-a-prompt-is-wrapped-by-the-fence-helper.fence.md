@@ -1,11 +1,14 @@
 ---
-id: 0
+id: 204
 type: fence
 title: Untrusted text in a model prompt is wrapped by fence.py with a marker derived from the text, never a fixed or random one
 severity: medium
 confidence: 0.8
 created: 2026-12-07
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: git-config-interactive
+promoted_from: candidates/untrusted-text-in-a-prompt-is-wrapped-by-the-fence-helper-with-a-derived-marker.md
 anchors:
   - path: plugin/daimon_briefing/fence.py
   - pattern: "fence[.]fence"
@@ -14,7 +17,7 @@ evidence:
 expires:
   condition: "the llm backends carry data and instructions in separate channels the model cannot confuse"
   review_after: 2027-06-07
-status: candidate
+status: active
 ---
 
 The begin and end markers of `fence.fence` carry a value derived from a

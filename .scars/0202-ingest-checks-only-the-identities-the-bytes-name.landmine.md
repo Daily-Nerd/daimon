@@ -1,11 +1,14 @@
 ---
-id: 0
+id: 202
 type: landmine
 title: Ingest can only cross-check the identities the body names, so an event from the addressee is judged at read time
 severity: medium
 confidence: 0.8
 created: 2026-12-04
 authors: ["claude-code"]
+promoted_by: Kibukx
+promoted_by_source: git-config-interactive
+promoted_from: candidates/ingest-checks-only-the-identities-the-bytes-name.md
 anchors:
   - path: plugin/daimon_briefing/peer_messages.py
   - path: plugin/daimon_briefing/peer_reports.py
@@ -14,7 +17,7 @@ evidence:
 expires:
   condition: "the body of an answer, reply or done names its sender, or admit reads the opening from the ledger"
   review_after: 2027-06-04
-status: candidate
+status: active
 ---
 
 `admit` rejects a daimon body whose org, sender or recipient contradicts what
