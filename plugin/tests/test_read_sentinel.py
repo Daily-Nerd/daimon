@@ -884,6 +884,7 @@ def _in_world(world, monkeypatch):
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_teammates_quarantine_is_planted_and_is_what_withholds(
         world_run, monkeypatch):
     """Anti-vacuity for D6: the value is in every copy of ada's and in grace's
@@ -926,6 +927,7 @@ def test_the_teammates_quarantine_is_planted_and_is_what_withholds(
     assert normalize.content_key(sw.FOREIGNQ_TEXT) == pair[1]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_authors_own_published_pairs_are_not_foreign(world_run,
                                                          monkeypatch):
     """The world's own `trust.propose` calls publish too (DAIMON_TEAM is on):
@@ -1404,6 +1406,7 @@ def test_the_id_forgotten_sentinel_exists_and_is_absent_where_judged(
     assert leaking == set(), sorted(leaking)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_built_index_holds_no_sentinel_byte_after_an_upgrade(
         world_run, monkeypatch, tmp_path):
     """The recall index file is a byte channel of its own. A schema-9 index

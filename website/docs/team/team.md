@@ -66,9 +66,11 @@ sidecar, because every author appends to a disjoint path and nothing is ever
 rewritten, merges are conflict-free by construction. Your local "latest
 checkpoint" pointers stay private on your machine and never sync.
 
-`DAIMON_TEAM=1` gates **writes only**. With it unset, your checkpoints are not
-mirrored into the sidecar, but reads of the team directory are always on, so you
-can still see teammates' memory even before you start contributing your own.
+`DAIMON_TEAM=1` gates writes and reads. With it unset, your checkpoints are not
+mirrored into the sidecar and nothing reads the team directory: no briefing,
+recall, trust listing or census shows a teammate's memory, even if the
+directory is populated. Forgetting is the one exception, because a value you
+forget must go from a mirror you have switched off too.
 
 ## Set up and configure
 

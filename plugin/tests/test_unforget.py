@@ -251,6 +251,7 @@ def _teammate_publishes(key=KEY, author="Grace"):
                                   "author": author}) + "\n").encode())
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_teammates_published_row_keeps_it_withheld(tmp_checkpoint_dir, tty,
                                                      monkeypatch, capsys):
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
@@ -282,6 +283,7 @@ def test_a_ledger_that_cannot_be_proven_is_exit_4_with_no_name(
     assert store.project_slug(OTHER) not in out
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_teammates_unproven_ledger_is_exit_4(tmp_checkpoint_dir, tty,
                                                monkeypatch, capsys):
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")

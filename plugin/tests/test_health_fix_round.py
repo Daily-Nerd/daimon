@@ -73,6 +73,7 @@ def test_the_team_closed_line_is_the_one_text():
 def test_read_team_admits_nobody_while_the_own_events_ledger_is_unproven(
         tmp_checkpoint_dir, monkeypatch):
     _write(OWN, ["our own decision"])
+    monkeypatch.setenv("DAIMON_TEAM", "1")   # after the write: no own mirror copy
     _teammate(monkeypatch)
     assert [a for a, _ in store.read_team(project_dir=OWN)] == ["grace"]
     _seam(monkeypatch, _bucket(OWN) / "events.jsonl",
@@ -94,6 +95,7 @@ def test_a_transient_own_events_ledger_closes_the_team_too(
 def test_a_degraded_own_events_ledger_keeps_the_team(tmp_checkpoint_dir,
                                                      monkeypatch):
     _write(OWN, ["our own decision"])
+    monkeypatch.setenv("DAIMON_TEAM", "1")   # after the write: no own mirror copy
     _teammate(monkeypatch)
     with open(_bucket(OWN) / "events.jsonl", "ab") as handle:
         handle.write(b'{"torn')
@@ -191,6 +193,7 @@ SKIPPED = ("⚠ a teammate's published forget or quarantine ledger cannot be "
            "read; their checkpoints are not admitted")
 
 
+@pytest.mark.usefixtures("team_on")
 def test_recall_carries_the_author_codes(tmp_checkpoint_dir, monkeypatch):
     adir = _teammate(monkeypatch)
     (adir / "tombstones.jsonl").write_bytes(b"<<<<<<< HEAD\n")
@@ -219,6 +222,7 @@ def test_recall_says_nothing_about_authors_when_all_are_proven(
     assert not [n for n in got.notes if n.startswith("author-")]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_no_checkpoint_team_branch_prints_the_author_note(
         tmp_checkpoint_dir, monkeypatch, capsys):
     adir = _teammate(monkeypatch)
@@ -605,6 +609,7 @@ def test_rich_status_prints_the_request_notes_too(monkeypatch, capsys):
 # ---- 10. cap once per surface -----------------------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_brief_caps_all_of_its_notes_once(tmp_checkpoint_dir, monkeypatch,
                                             capsys):
     """Seven ledger notes, forget-incomplete, a skipped sender and an
@@ -772,6 +777,7 @@ def _fresh_limiter():
     recall._forced_at.clear()
 
 
+@pytest.mark.usefixtures("team_on")
 @pytest.mark.skipif(_ROOT, reason="root reads a 000 file")
 def test_a_chmod_alone_changes_the_recall_fingerprint(tmp_checkpoint_dir,
                                                       monkeypatch):
@@ -787,6 +793,7 @@ def test_a_chmod_alone_changes_the_recall_fingerprint(tmp_checkpoint_dir,
         ledger.chmod(0o644)
 
 
+@pytest.mark.usefixtures("team_on")
 @pytest.mark.skipif(_ROOT, reason="root reads a 000 file")
 def test_chmod_on_a_teammates_ledger_drops_their_rows_and_notes_it(
         tmp_checkpoint_dir, monkeypatch, _fresh_limiter):
@@ -805,6 +812,7 @@ def test_chmod_on_a_teammates_ledger_drops_their_rows_and_notes_it(
         ledger.chmod(0o644)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_cleared_read_error_rebuilds_without_a_file_change(
         tmp_checkpoint_dir, monkeypatch, _fresh_limiter):
     adir = _teammate(monkeypatch)
@@ -821,6 +829,7 @@ def test_a_cleared_read_error_rebuilds_without_a_file_change(
     assert _meta("unproven_authors") == []
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_newly_unproven_author_is_dropped_by_a_forced_rebuild(
         tmp_checkpoint_dir, monkeypatch, _fresh_limiter):
     adir = _teammate(monkeypatch)
@@ -833,6 +842,7 @@ def test_a_newly_unproven_author_is_dropped_by_a_forced_rebuild(
     assert _meta("unproven_authors") == ["grace"]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_with_the_window_spent_the_query_says_stale(tmp_checkpoint_dir,
                                                     monkeypatch,
                                                     _fresh_limiter):
@@ -847,6 +857,7 @@ def test_with_the_window_spent_the_query_says_stale(tmp_checkpoint_dir,
     assert _rows() == ["grace"]          # the old index, said to be behind
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_index_without_the_authors_meta_key_is_left_to_the_fingerprint(
         tmp_checkpoint_dir, monkeypatch, _fresh_limiter):
     import sqlite3

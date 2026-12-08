@@ -129,7 +129,7 @@ def census_machine() -> dict:
         f"checkpoints/{_MIGRATIONS}": config.checkpoint_dir() / _MIGRATIONS}
     for name in _LOG_LEDGERS:
         found[f"logs/{name}"] = config.log_dir() / name
-    root = config.team_dir()
+    root = config.team_read_dir()
     for path in sorted(store._team_ledger_paths(
             (store._TOMBSTONE_NAME, store._QUARANTINE_NAME),
             include_own=True, include_local=True)):

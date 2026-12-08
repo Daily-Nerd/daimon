@@ -14,6 +14,7 @@ refused exactly as before, then a planted alias row admits it. A row for an
 unrelated pair changes nothing.
 """
 
+import pytest
 import json
 import time
 
@@ -124,6 +125,7 @@ def test_own_team_files_follow_a_merged_away_stamp_only_through_an_alias(
     assert [p for p, _payload in store._own_team_files(proj)] == [path]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_flat_era_follows_a_merged_away_stamp_only_through_an_alias(
         tmp_path):
     proj = _project(tmp_path)

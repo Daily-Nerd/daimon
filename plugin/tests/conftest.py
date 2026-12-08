@@ -201,6 +201,13 @@ sys.exit(0)
 
 
 @pytest.fixture
+def team_on(monkeypatch):
+    """DAIMON_TEAM=1: the switch that gates team reads as well as writes
+    (`config.team_read_dir`). A test that reads a teammate's files opts in."""
+    monkeypatch.setenv("DAIMON_TEAM", "1")
+
+
+@pytest.fixture
 def fake_cli_src():
     """The fake CLI's source, for tests that need to install it themselves
     (e.g. two distinct binaries to prove a per-binary cache)."""

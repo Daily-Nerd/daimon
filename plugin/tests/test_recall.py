@@ -69,6 +69,7 @@ def test_rebuild_indexes_local_items(tmp_checkpoint_dir, monkeypatch):
     assert hits[0]["kind"] == "decision"
 
 
+@pytest.mark.usefixtures("team_on")
 def test_rebuild_indexes_team_items(tmp_checkpoint_dir, monkeypatch):
     _write_team_file(
         "grace", "S-g",
@@ -98,6 +99,7 @@ def _write_nested_team_file(logical, author_slug, sid, cp, project_dir=None):
     )
 
 
+@pytest.mark.usefixtures("team_on")
 def test_rebuild_indexes_nested_team_items(tmp_checkpoint_dir, monkeypatch):
     # #200: blobs under projects/**/authors/* feed the index too.
     _write_nested_team_file(
@@ -152,6 +154,7 @@ def test_search_indexes_every_cognitive_section(tmp_checkpoint_dir, monkeypatch)
 # ---- project scoping ----
 
 
+@pytest.mark.usefixtures("team_on")
 def test_search_scopes_to_project(tmp_checkpoint_dir, monkeypatch):
     _write_team_file("grace", "S-x", _cp("S-x", decisions=[
         {"text": "pelican decision in x", "trust": "inferred"}]),
@@ -562,6 +565,7 @@ def test_and_semantics_stay_primary_when_terms_cooccur(
     assert [h["text"] for h in hits] == ["osprey harrier combined rework"]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_or_fallback_respects_project_scope(tmp_checkpoint_dir, monkeypatch):
     # Partial matches must not leak across projects: the fallback query keeps
     # the same slug filter as the AND pass.
@@ -628,6 +632,7 @@ def test_search_survives_rebuild_oserror(tmp_checkpoint_dir, monkeypatch):
 # ---- #120: recall honors the team retention window (parity with read_team) ----
 
 
+@pytest.mark.usefixtures("team_on")
 def test_recall_skips_aged_out_teammate_items(tmp_checkpoint_dir, monkeypatch):
     # An aged-out teammate checkpoint is invisible to brief --team (read_team's
     # retention window, #113) — recall must agree, not resurrect it.
@@ -650,6 +655,7 @@ def test_recall_skips_aged_out_teammate_items(tmp_checkpoint_dir, monkeypatch):
     assert "ancient" not in texts  # aged out — matches brief --team
 
 
+@pytest.mark.usefixtures("team_on")
 def test_recall_retention_zero_keeps_all_team_items(tmp_checkpoint_dir, monkeypatch):
     monkeypatch.setenv("DAIMON_TEAM_RETENTION_DAYS", "0")
     _write_team_file(
@@ -677,6 +683,7 @@ def test_recall_own_local_history_not_windowed(tmp_checkpoint_dir, monkeypatch):
     assert len(recall.search("basilisk", all_projects=True)) == 1
 
 
+@pytest.mark.usefixtures("team_on")
 def test_recall_refreshes_when_retention_knob_changes(tmp_checkpoint_dir, monkeypatch):
     # Retention changes index CONTENT without touching any file — the staleness
     # fingerprint must notice the knob change, or a stale index resurrects
@@ -1034,6 +1041,7 @@ def test_suggest_accented_prompt_matches_ascii_item(tmp_checkpoint_dir, monkeypa
     assert out and out[0]["session_id"] == "S-ascii"
 
 
+@pytest.mark.usefixtures("team_on")
 def test_suggest_caps_at_two_distinct_sessions(tmp_checkpoint_dir, monkeypatch):
     for i, sid in enumerate(["S-a", "S-b", "S-c"]):
         _write_team_file(
@@ -1694,6 +1702,7 @@ def test_event_fold_tolerates_hostile_lines(tmp_checkpoint_dir, monkeypatch):
 # ---- --slug: address a bucket by its real identity (#243) ----
 
 
+@pytest.mark.usefixtures("team_on")
 def test_search_slug_scopes_without_a_path(tmp_checkpoint_dir, monkeypatch):
     _write_team_file("grace", "S-x", _cp("S-x", decisions=[
         {"text": "toucan decision in x", "trust": "inferred"}]),
@@ -1705,6 +1714,7 @@ def test_search_slug_scopes_without_a_path(tmp_checkpoint_dir, monkeypatch):
     assert [h["text"] for h in hits] == ["toucan decision in y"]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_search_slug_wins_over_project_dir(tmp_checkpoint_dir, monkeypatch):
     # Callers guard the conflict at the CLI; the library keeps one rule: an
     # explicit slug IS the scope.
@@ -1876,6 +1886,7 @@ def test_search_dedupe_keeps_distinct_items_sharing_words(tmp_checkpoint_dir, mo
     assert len(hits) == 2  # different content, no merge
 
 
+@pytest.mark.usefixtures("team_on")
 def test_search_dedupe_preserves_distinct_authors(tmp_checkpoint_dir, monkeypatch):
     # Two humans stating the same thing is attribution, not duplication.
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
@@ -2208,6 +2219,7 @@ def test_rebuild_skips_out_of_scope_remote_content(tmp_checkpoint_dir, monkeypat
     assert recall.search("pelican", all_projects=True) == []
 
 
+@pytest.mark.usefixtures("team_on")
 def test_rebuild_admits_granted_path_and_redacts(tmp_checkpoint_dir, monkeypatch):
     remote = _clone_remote(toml_text=_GRANT_X)
     _write_clone_team_file(
@@ -2223,6 +2235,7 @@ def test_rebuild_admits_granted_path_and_redacts(tmp_checkpoint_dir, monkeypatch
     assert "[redacted:" in hits[0]["text"]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_rebuild_drops_locally_forgotten_value_from_foreign(tmp_checkpoint_dir, monkeypatch):
     from daimon_briefing import normalize
 
@@ -2241,6 +2254,7 @@ def test_rebuild_drops_locally_forgotten_value_from_foreign(tmp_checkpoint_dir, 
     assert len(recall.search("pelican", all_projects=True)) == 1  # others kept
 
 
+@pytest.mark.usefixtures("team_on")
 def test_rebuild_clamps_foreign_verbatim_to_inferred(tmp_checkpoint_dir, monkeypatch):
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     # Own local verbatim row: the control — must stay verbatim.
@@ -2317,6 +2331,7 @@ def test_rebuild_scrubs_forgotten_value_sibling_id_in_older_session(
     assert t in texts      # liveness control: the never-forgotten twin stays
 
 
+@pytest.mark.usefixtures("team_on")
 def test_rebuild_env_grant_admits_single_clone_path(tmp_checkpoint_dir, monkeypatch):
     # DAIMON_TEAM_PROJECT is explicit machine intent; with a SINGLE clone it
     # grants that logical path inbound too (mirror of _team_write_slugs).
@@ -2703,6 +2718,7 @@ def _two_buckets():
          "trust": "inferred"}]), project_dir="/repo/y")
 
 
+@pytest.mark.usefixtures("team_on")
 def test_extra_read_slugs_reach_search(tmp_checkpoint_dir, monkeypatch):
     _two_buckets()
     assert [h["text"] for h in recall.search("toucan", project_dir="/repo/x")] \
@@ -2727,6 +2743,7 @@ def test_extra_read_slugs_reach_suggest(tmp_checkpoint_dir, monkeypatch):
     assert out[0]["project_slug"] == store.project_slug("/repo/x")
 
 
+@pytest.mark.usefixtures("team_on")
 def test_extra_read_slugs_never_widen_an_explicit_scope(tmp_checkpoint_dir,
                                                         monkeypatch):
     """An explicit slug IS the scope (#243) and all_projects is already

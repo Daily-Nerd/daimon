@@ -20,6 +20,7 @@ local checkpoints from a teammate's hash is opt-in
 than an unattended path, because the shared branch is append-only and a
 deletion that crosses a trust boundary has no undo.
 """
+import pytest
 import json
 
 from daimon_briefing import cli, config, normalize, schema, store, surfaces
@@ -110,11 +111,13 @@ def test_publishing_is_skipped_when_team_mirroring_is_off(
 # ---- reading a teammate's tombstone --------------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_foreign_keys_are_read_from_every_author_dir(tmp_checkpoint_dir):
     _teammate_publishes_a_tombstone()
     assert KEY in store.foreign_forgotten_content_keys()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_foreign_keys_survive_a_corrupt_or_unreadable_row(tmp_checkpoint_dir):
     adir = _teammate_publishes_a_tombstone()
     with (adir / store._TOMBSTONE_NAME).open("a", encoding="utf-8") as f:
@@ -151,6 +154,7 @@ def test_the_local_mirror_is_never_a_foreign_source(tmp_checkpoint_dir):
     assert store.foreign_forgotten_content_keys() == set()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_oversized_ledger_is_bounded(tmp_checkpoint_dir, monkeypatch):
     """One ledger is read on the briefing path, so a teammate publishing a
     huge file must not make every read pay for it."""
@@ -168,6 +172,7 @@ def test_an_oversized_ledger_is_bounded(tmp_checkpoint_dir, monkeypatch):
 # ---- default A: suppress, never rewrite ----------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_teammate_content_under_a_foreign_tombstone_is_withheld_on_read(
         tmp_checkpoint_dir, monkeypatch):
     """Their own copy may not have been scrubbed yet (they have not synced,
@@ -220,6 +225,7 @@ def test_opt_in_is_off_by_default(monkeypatch):
     assert config.team_apply_forget() is False
 
 
+@pytest.mark.usefixtures("team_on")
 def test_opt_in_scrubs_local_copies(tmp_checkpoint_dir, monkeypatch):
     monkeypatch.setenv("DAIMON_TEAM_APPLY_FORGET", "1")
     store.write_checkpoint("S1", _cp("S1", [THEIRS, MINE]),
@@ -269,6 +275,7 @@ def test_heal_never_applies_it(tmp_checkpoint_dir, monkeypatch):
     assert _local_plaintext_present()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_typed_flag_applies_it(tmp_checkpoint_dir, monkeypatch, capsys):
     """The positive half: the flag is the deliberate act, and it reports."""
     _seed_for_apply(monkeypatch)
@@ -320,6 +327,7 @@ def test_a_failed_publish_never_costs_the_local_deletion(
         "the local forget must not be undone by a failed publish"
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_unreadable_ledger_never_hides_the_other_authors(
         tmp_checkpoint_dir):
     """A ledger that cannot be READ — here a directory left where the file
@@ -333,6 +341,7 @@ def test_an_unreadable_ledger_never_hides_the_other_authors(
     assert store.foreign_forgotten_content_keys() == {KEY}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_remote_whose_walk_explodes_costs_only_its_own_keys(
         tmp_checkpoint_dir, monkeypatch):
     """`foreign_forgotten_content_keys` documents that it never raises, and
@@ -376,6 +385,7 @@ def test_a_ledger_planted_inside_dot_git_is_never_read(tmp_checkpoint_dir):
                                     include_local=True) == []
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_enumerator_honours_own_and_local(tmp_checkpoint_dir, monkeypatch):
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     names = (store._TOMBSTONE_NAME,)
@@ -401,6 +411,7 @@ def test_the_enumerator_honours_own_and_local(tmp_checkpoint_dir, monkeypatch):
         "team-a/authors/grace/tombstones.jsonl"]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_enumerator_reads_the_nested_layout(tmp_checkpoint_dir):
     d = (config.team_dir() / "team-a" / "projects" / "squad" / "census"
          / "authors" / "grace")
@@ -410,6 +421,7 @@ def test_the_enumerator_reads_the_nested_layout(tmp_checkpoint_dir):
     assert store.foreign_forgotten_content_keys() == {KEY}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_apply_across_all_projects_survives_a_missing_checkpoint_dir(
         tmp_checkpoint_dir, monkeypatch):
     """`--apply-forget` is machine-wide, and a machine can have pulled the

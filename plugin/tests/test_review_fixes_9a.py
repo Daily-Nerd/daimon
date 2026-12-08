@@ -65,6 +65,7 @@ def _limiter():
 # ---- 1: the listing pays the forgotten stamp once --------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_projects_takes_the_forgotten_stamp_and_set_once(tmp_checkpoint_dir,
                                                          monkeypatch):
     for i in range(6):
@@ -90,6 +91,7 @@ def test_projects_takes_the_forgotten_stamp_and_set_once(tmp_checkpoint_dir,
     assert len(foreign) == 1
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_forgotten_stamp_never_resolves_the_author(tmp_checkpoint_dir,
                                                        monkeypatch):
     ledger = (config.team_dir() / "remote" / "authors" / "someone"

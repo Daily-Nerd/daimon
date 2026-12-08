@@ -902,6 +902,7 @@ def test_read_team_none_resolution_reads_legacy_only(tmp_checkpoint_dir, sample_
     assert [a for a, _ in team] == ["grace"]
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_nested_needs_no_stamp_filter(tmp_checkpoint_dir, monkeypatch):
     # In the nested era the PATH is the project filter — a blob without any
     # project_slug stamp still belongs to the pool it physically lives in.
@@ -969,6 +970,7 @@ def test_read_team_drops_out_of_scope_remote(tmp_checkpoint_dir, sample_checkpoi
     assert store.read_team(project_dir="/repo/x") == []
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_local_mirror_needs_no_grant(tmp_checkpoint_dir, sample_checkpoint):
     # Control for the scope gate: the machine-local mirror is this machine's
     # own withheld writes — always readable, no membership required, ungated
@@ -996,6 +998,7 @@ def test_read_team_multi_remote_env_grant_ignored(tmp_checkpoint_dir, sample_che
     assert store.read_team(project_dir="/repo/x") == []
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_in_scope_foreign_arrives_redacted(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
     # Single clone honors the env grant (mirror of _team_write_slugs). The
     # teammate's older daimon missed a secret shape; the local read side
@@ -1014,6 +1017,7 @@ def test_read_team_in_scope_foreign_arrives_redacted(tmp_checkpoint_dir, sample_
     assert any("[redacted:" in t for t in texts)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_foreign_cannot_reassert_forgotten_value(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
     monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
     forgotten_text = "Adopt the D-007 prompt for the serializer"
@@ -1030,6 +1034,7 @@ def test_read_team_foreign_cannot_reassert_forgotten_value(tmp_checkpoint_dir, s
     assert "Single-pass for Slice 1, chunking is Slice 2" in texts  # others kept
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_foreign_verbatim_clamped_with_marker(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
     # A foreign `verbatim` claim is locally unverifiable (receipts resolve
     # against the LOCAL checkpoint dir) — indexed/returned as inferred, with a
@@ -1046,6 +1051,7 @@ def test_read_team_foreign_verbatim_clamped_with_marker(tmp_checkpoint_dir, samp
     assert "foreign_verbatim_claim" not in inferred  # never claimed — unmarked
 
 
+@pytest.mark.usefixtures("team_on")
 def test_read_team_own_synced_copy_not_clamped(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
     # Your OWN dual-written copy synced back through a clone is not foreign —
     # its verbatim claims ARE locally verifiable, so the clamp must not touch

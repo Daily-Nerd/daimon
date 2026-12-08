@@ -1777,8 +1777,12 @@ def foreign_team() -> ForeignTeam:
     that raises (or sits in a directory that is not a plain name) makes that
     author unproven while every other author still folds."""
     global _FOREIGN_TEAM_MEMO
+    if config.team_read_dir() is None:
+        # Team off: no file is read, so nothing is withheld on a teammate's
+        # word and no memo is keyed on a path that is not being read.
+        return ForeignTeam(frozenset(), frozenset(), (), frozenset())
     names = (_TOMBSTONE_NAME, _QUARANTINE_NAME)
-    key = (str(config.team_dir()), _MAX_TOMBSTONE_BYTES,
+    key = (str(config.team_read_dir()), _MAX_TOMBSTONE_BYTES,
            config._get("DAIMON_AUTHOR"),
            tuple(_stat_entry(p) for p in _team_ledger_paths(
                names, include_own=True)))
@@ -1889,8 +1893,11 @@ def _team_ledger_paths(names, *, include_own: bool = False,
     traversed. A sidecar that cannot be walked costs only its own paths.
     Never raises."""
     out: list = []
+    root = config.team_read_dir()
+    if root is None:
+        return out
     try:
-        remotes = sorted(d for d in config.team_dir().iterdir()
+        remotes = sorted(d for d in root.iterdir()
                          if d.is_dir()
                          and (include_local or d.name != _TEAM_LOCAL_REMOTE))
     except OSError:
@@ -3056,7 +3063,9 @@ def read_team(project_dir=None) -> list[tuple[str, dict]]:
     if want_slug is None:
         return []
     want_stamps = stamp_slugs(want_slug)
-    root = config.team_dir()
+    root = config.team_read_dir()
+    if root is None:
+        return []   # team off: a teammate's files are not read to be shown
     cutoff = team_retention_cutoff()
     candidates = teamproject.read_candidates(project_dir)
     # #600 slice B: a teammate's published tombstone suppresses their value

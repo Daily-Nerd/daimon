@@ -51,6 +51,7 @@ def _put(author, *, q=None, t=None, remote="team-a", nested=False, raw=False):
     return adir
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_published_active_row_is_a_foreign_pair(tmp_checkpoint_dir):
     _put("grace", q=[_row()])
     assert store.foreign_quarantines() == {("decision", KEY)}
@@ -69,6 +70,7 @@ def test_the_local_remote_is_excluded(tmp_checkpoint_dir):
     assert store.foreign_quarantines() == frozenset()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_union_across_two_authors(tmp_checkpoint_dir):
     _put("grace", q=[_row()])
     _put("kay", q=[_row(key=OTHER, tid=TID2)])
@@ -76,6 +78,7 @@ def test_union_across_two_authors(tmp_checkpoint_dir):
                                            ("decision", OTHER)}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_one_authors_release_does_not_lift_anothers_claim(tmp_checkpoint_dir):
     _put("grace", q=[_row()])
     _put("kay", q=[_row(order=1), _row("released", order=2, event_id="e2")])
@@ -87,6 +90,7 @@ def test_a_release_in_the_same_file_lifts_it(tmp_checkpoint_dir):
     assert store.foreign_quarantines() == frozenset()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_same_author_in_two_clones_unions(tmp_checkpoint_dir):
     _put("grace", q=[_row(), _row("released", order=2, event_id="e2")],
          remote="team-a")
@@ -94,6 +98,7 @@ def test_the_same_author_in_two_clones_unions(tmp_checkpoint_dir):
     assert store.foreign_quarantines() == {("decision", KEY)}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_nested_layout_is_read(tmp_checkpoint_dir):
     _put("grace", q=[_row()], nested=True)
     assert store.foreign_quarantines() == {("decision", KEY)}
@@ -107,6 +112,7 @@ def test_a_ledger_planted_in_dot_git_is_never_read(tmp_checkpoint_dir):
     assert store.foreign_quarantines() == frozenset()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_claims_carry_author_kind_and_ts_and_nothing_else(tmp_checkpoint_dir):
     _put("grace", q=[_row(ts="2026-10-09T12:00:00Z")])
     assert store.foreign_team().claims == (
@@ -116,6 +122,7 @@ def test_claims_carry_author_kind_and_ts_and_nothing_else(tmp_checkpoint_dir):
 # ---- one health verdict per author, over both ledgers ------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_garbage_quarantine_file_makes_the_author_unproven_for_both(
         tmp_checkpoint_dir):
     adir = _put("grace", t=[TOMB_KEY])
@@ -128,6 +135,7 @@ def test_a_garbage_quarantine_file_makes_the_author_unproven_for_both(
     assert TOMB_KEY in team.keys
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_garbage_tombstone_file_makes_the_author_unproven_too(
         tmp_checkpoint_dir):
     adir = _put("grace", q=[_row()])
@@ -136,6 +144,7 @@ def test_a_garbage_tombstone_file_makes_the_author_unproven_too(
     assert store.foreign_tombstones().unproven == {"grace"}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_torn_tail_is_unproven_not_degraded_h7(tmp_checkpoint_dir):
     _put("grace", q=_lines(_row()) + b'{"ts": "x", "kind": "dec', raw=True)
     team = store.foreign_team()
@@ -144,11 +153,13 @@ def test_a_torn_tail_is_unproven_not_degraded_h7(tmp_checkpoint_dir):
     assert team.quarantines == {("decision", KEY)}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_torn_tombstone_tail_is_unproven_too(tmp_checkpoint_dir):
     _put("grace", t=_lines({"key": TOMB_KEY}) + b'{"key": "tor', raw=True)
     assert store.foreign_tombstones().unproven == {"grace"}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_over_cap_file_is_unproven_only(tmp_checkpoint_dir, monkeypatch):
     monkeypatch.setattr(store, "_MAX_TOMBSTONE_BYTES", 400)
     rows = [_row(key=f"{i:016x}", tid=f"tr-{i:012x}", event_id=f"e{i}")
@@ -159,6 +170,7 @@ def test_an_over_cap_file_is_unproven_only(tmp_checkpoint_dir, monkeypatch):
     assert 0 < len(team.quarantines) < 10
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_transient_file_is_unproven(tmp_checkpoint_dir, monkeypatch):
     adir = _put("grace", q=[_row()])
     path = adir / "quarantines.jsonl"
@@ -173,6 +185,7 @@ def test_a_transient_file_is_unproven(tmp_checkpoint_dir, monkeypatch):
     assert store.foreign_team().unproven == {"grace"}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_directory_in_place_of_the_file_is_unproven_never_fatal(
         tmp_checkpoint_dir):
     adir = _put("grace", t=[TOMB_KEY])
@@ -187,6 +200,7 @@ def test_an_absent_file_is_open(tmp_checkpoint_dir):
     assert team.unproven == frozenset()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_one_unreadable_author_never_hides_the_others(tmp_checkpoint_dir):
     adir = _put("grace", q=[_row()])
     (adir / "quarantines.jsonl").write_bytes(b"<<<<<<< HEAD\n")
@@ -199,6 +213,7 @@ def test_one_unreadable_author_never_hides_the_others(tmp_checkpoint_dir):
 # ---- the old names are views --------------------------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_foreign_tombstones_keeps_its_shape(tmp_checkpoint_dir):
     _put("grace", t=[TOMB_KEY], q=[_row()])
     got = store.foreign_tombstones()
@@ -213,6 +228,7 @@ def test_foreign_tombstones_keeps_its_shape(tmp_checkpoint_dir):
 # ---- the memo ------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_author_is_resolved_once_per_real_walk_never_on_a_hit(
         tmp_checkpoint_dir, monkeypatch):
     _put("grace", q=[_row()], t=[TOMB_KEY])
@@ -232,6 +248,7 @@ def test_the_author_is_resolved_once_per_real_walk_never_on_a_hit(
     assert len(calls) == 1 and again == first
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_changed_file_drops_the_memo(tmp_checkpoint_dir):
     adir = _put("grace", q=[_row()])
     assert store.foreign_quarantines() == {("decision", KEY)}
@@ -242,6 +259,7 @@ def test_a_changed_file_drops_the_memo(tmp_checkpoint_dir):
     assert store.foreign_quarantines() == {("decision", OTHER)}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_new_author_identity_drops_the_memo(tmp_checkpoint_dir,
                                               monkeypatch):
     _put("grace", q=[_row()])
@@ -251,6 +269,7 @@ def test_a_new_author_identity_drops_the_memo(tmp_checkpoint_dir,
     assert store.foreign_quarantines() == {("decision", OTHER)}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_raised_cap_drops_the_memo(tmp_checkpoint_dir, monkeypatch):
     rows = [_row(key=f"{i:016x}", tid=f"tr-{i:012x}", event_id=f"e{i}")
             for i in range(10)]
@@ -262,6 +281,7 @@ def test_a_raised_cap_drops_the_memo(tmp_checkpoint_dir, monkeypatch):
     assert store.foreign_team().unproven == frozenset()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_transient_walk_is_never_memoised(tmp_checkpoint_dir, monkeypatch):
     adir = _put("grace", q=[_row()])
     path = adir / "quarantines.jsonl"
@@ -291,6 +311,7 @@ def test_no_team_dir_is_empty_and_cheap(tmp_checkpoint_dir, monkeypatch):
     assert team.claims == () and team.unproven == frozenset()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_dangling_link_in_place_of_the_file_reads_as_absent_never_fatal(
         tmp_checkpoint_dir):
     adir = _put("grace", t=[TOMB_KEY])
@@ -303,6 +324,7 @@ def test_a_dangling_link_in_place_of_the_file_reads_as_absent_never_fatal(
 # ---- fix round 1: nothing a teammate writes may raise, print raw or open ----
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_file_with_an_infinite_order_cannot_hide_anyone_elses_claims(
         tmp_checkpoint_dir):
     _put("grace", t=[TOMB_KEY], q=[_row()])
@@ -320,6 +342,7 @@ def test_a_file_with_an_infinite_order_cannot_hide_anyone_elses_claims(
     assert team.unproven == frozenset()
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_author_whose_fold_raises_is_unproven_and_the_rest_still_fold(
         tmp_checkpoint_dir, monkeypatch):
     from daimon_briefing import policy
@@ -340,6 +363,7 @@ def test_an_author_whose_fold_raises_is_unproven_and_the_rest_still_fold(
     assert TOMB_KEY in team.keys
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_raising_author_is_not_kept_by_the_memo(tmp_checkpoint_dir,
                                                   monkeypatch):
     from daimon_briefing import policy
@@ -369,6 +393,7 @@ def test_an_off_shape_ts_reads_as_empty_in_the_claims(tmp_checkpoint_dir):
     assert all("\x1b" not in repr(c) for c in team.claims)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_directory_name_that_is_not_a_plain_name_is_unproven_not_read(
         tmp_checkpoint_dir):
     bad = "gr\x1b[2Jace"
@@ -379,6 +404,7 @@ def test_a_directory_name_that_is_not_a_plain_name_is_unproven_not_read(
     assert team.unproven == {bad}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_the_over_cap_warning_is_logged_once_per_stat_change(
         tmp_checkpoint_dir, monkeypatch, caplog):
     import logging
@@ -398,6 +424,7 @@ def test_the_over_cap_warning_is_logged_once_per_stat_change(
 # ---- round 2: a row version this reader does not know ------------------------
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_unknown_row_version_marks_that_author_unproven_only(
         tmp_checkpoint_dir):
     _put("grace", q=[_row()])
@@ -411,6 +438,7 @@ def test_an_unknown_row_version_marks_that_author_unproven_only(
     assert store.foreign_tombstones().unproven == {"kay"}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_version_one_and_a_text_version_behave_as_before(tmp_checkpoint_dir):
     _put("grace", q=[_row()])
     _put("kay", q=[dict(_row(key=OTHER, tid=TID2, author="kay"),
@@ -420,6 +448,7 @@ def test_version_one_and_a_text_version_behave_as_before(tmp_checkpoint_dir):
     assert team.quarantines == {("decision", KEY)}   # kay's "x" row ignored
 
 
+@pytest.mark.usefixtures("team_on")
 def test_an_unknown_version_note_is_the_author_skipped_one(
         tmp_checkpoint_dir):
     from daimon_briefing import display, view
@@ -427,6 +456,7 @@ def test_an_unknown_version_note_is_the_author_skipped_one(
     assert view.team_notes() == (display.author_skipped_note(),)
 
 
+@pytest.mark.usefixtures("team_on")
 def test_a_directory_in_place_of_a_ledger_is_unreadable_never_over_cap(
         tmp_checkpoint_dir, monkeypatch, caplog):
     """A directory's st_size is 4096 on ext4 and tiny on APFS; with the cap at

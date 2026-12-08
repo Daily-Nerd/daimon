@@ -90,6 +90,7 @@ def test_the_viewer_adds_notes_beside_projects_and_current(closed_store):
         store.project_slug(OWN), store.project_slug(CLOSED)}
 
 
+@pytest.mark.usefixtures("team_on")
 def test_brief_team_trailer_names_an_author_that_is_not_admitted(
         tmp_checkpoint_dir, monkeypatch, capsys):
     monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
