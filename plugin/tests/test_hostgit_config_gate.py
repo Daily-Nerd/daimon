@@ -330,7 +330,7 @@ TEXT_KEYS = [
     ("core.pager", "config-key:core.pager"),
 ])
 def test_the_config_code_keeps_section_and_name_only(key, code):
-    assert hostgit._config_key_code(key) == code
+    assert hostgit._config_refusal(key).reason == code
 
 
 @needs_git
@@ -612,3 +612,104 @@ def test_the_memo_is_bounded_and_an_evicted_config_is_listed_again(
     assert len(hostgit._gate_memo) <= 2
     assert isinstance(hostgit.project(repos[0]), hostgit.Checkout)
     assert len(spy.listings) == 4  # evicted, so gated again
+
+
+# ---- a refusal carries its config key as structure (#ISSUE1) ----------------
+
+
+def test_the_closed_subsection_vocabulary_lives_next_to_the_allowlist():
+    assert hostgit.CONFIG_SUBSECTIONS == {"filter": frozenset({"lfs"})}
+
+
+@pytest.mark.parametrize("key, want", [
+    ("filter.lfs.smudge", hostgit.ConfigKey("filter", "smudge", "lfs")),
+    ("filter.lfs.clean", hostgit.ConfigKey("filter", "clean", "lfs")),
+    ("filter.x.smudge", hostgit.ConfigKey("filter", "smudge", None)),
+    ("core.pager", hostgit.ConfigKey("core", "pager", None)),
+    ("credential.https://u:T@host.helper",
+     hostgit.ConfigKey("credential", "helper", None)),
+    ("url.https://u:T@h/.insteadof",
+     hostgit.ConfigKey("url", "insteadof", None)),
+    ("lfs.https://u:T@h/x.access", hostgit.ConfigKey("lfs", "access", None)),
+])
+def test_a_refusal_names_section_name_and_only_a_vocabulary_subsection(key,
+                                                                       want):
+    got = hostgit._config_refusal(key)
+    assert got.config == want
+    assert got.reason == f"config-key:{want.section}.{want.name}"
+
+
+@pytest.mark.parametrize("key", ["core", "Core.pager", "a b.c", ".pager",
+                                 "core.", "x/y.z"])
+def test_a_key_outside_git_vocabulary_yields_a_code_and_no_structure(key):
+    assert hostgit._config_refusal(key).config is None
+
+
+def test_equality_ignores_the_detail_so_the_code_alone_still_compares():
+    assert (hostgit.Refused("config-key:filter.smudge",
+                            hostgit.ConfigKey("filter", "smudge", "lfs"))
+            == hostgit.Refused("config-key:filter.smudge"))
+    assert hostgit.Refused("symlink").config is None
+
+
+def test_as_dict_is_the_json_shape():
+    got = hostgit.Refused("config-key:filter.smudge",
+                          hostgit.ConfigKey("filter", "smudge", "lfs"))
+    assert got.as_dict() == {"code": "config-key:filter.smudge",
+                             "config": {"section": "filter", "name": "smudge",
+                                        "subsection": "lfs"}}
+    assert hostgit.Refused("symlink").as_dict() == {"code": "symlink",
+                                                    "config": None}
+
+
+@pytest.mark.parametrize("key", TEXT_KEYS)
+def test_no_sink_carries_the_userinfo_subsection_of_a_structured_refusal(
+        home, caplog, key, monkeypatch):
+    repo = fake_repo(home / "r")
+    rec = Recorder()
+    rec.answer(f"{key}\nx\0")
+    monkeypatch.setattr(hostgit, "_spawn", rec)
+    with caplog.at_level("WARNING", logger=hostgit.log.name):
+        got = hostgit.project(repo)
+    assert isinstance(got, hostgit.Refused) and got.config is not None
+    assert got.config.subsection is None
+    sinks = [repr(got), str(got.as_dict()), *(c for _, c in hostgit.refusals()),
+             *(r.getMessage() for r in caplog.records)]
+    for sink in sinks:
+        assert SECRET not in sink and "TOKEN123" not in sink
+
+
+def test_a_lfs_subsection_is_in_the_vocabulary_and_survives_the_gate(home,
+                                                                     monkeypatch):
+    repo = fake_repo(home / "r")
+    rec = Recorder()
+    rec.answer("filter.lfs.smudge\ngit-lfs smudge\0")
+    monkeypatch.setattr(hostgit, "_spawn", rec)
+    got = hostgit.project(repo)
+    assert got.config == hostgit.ConfigKey("filter", "smudge", "lfs")
+    assert got.reason == "config-key:filter.smudge"
+
+
+# ---- a transient listing failure is not a verdict --------------------------------
+
+
+def test_a_failed_listing_is_not_memoized_so_the_next_call_asks_git_again(
+        home, monkeypatch):
+    repo = fake_repo(home / "r")
+    rec = Recorder()
+    rec.answer("", rc=128, stderr="fatal: busy")
+    monkeypatch.setattr(hostgit, "_spawn", rec)
+    assert hostgit.project(repo) == hostgit.Refused("config-unreadable")
+    rec.answer("core.filemode\ntrue\0")
+    assert isinstance(hostgit.project(repo), hostgit.Checkout)
+    assert len(rec.calls) == 2
+
+
+def test_a_timeout_is_not_memoized_either(home, monkeypatch):
+    repo = fake_repo(home / "r")
+    rec = Recorder()
+    rec.raises = subprocess.TimeoutExpired("git", 2)
+    monkeypatch.setattr(hostgit, "_spawn", rec)
+    assert hostgit.project(repo) == hostgit.Refused("config-unreadable")
+    rec.raises = None
+    assert isinstance(hostgit.project(repo), hostgit.Checkout)
