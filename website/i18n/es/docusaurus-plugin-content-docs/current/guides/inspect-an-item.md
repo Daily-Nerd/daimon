@@ -203,10 +203,9 @@ un compañero no borra cómo se capturó el item. El recibo, la fuente y la cita
 sí no se publican. Un id que es solo una lápida no tiene copia que proyectar e
 informa `unknown`.
 
-Forgotten se anuncia solo acá: `daimon why`, `daimon blame` y la página why del
-visor dicen `[withheld: forgotten]` para el único id exacto que preguntaste.
-Todo listado (`daimon diff`, recall, el briefing, `status`, las tablas del
-visor) trata un valor olvidado como ausente: sin fila, sin conteo, sin arista.
+Forgotten se anuncia solo acá: `daimon why`, y `daimon blame` dicen `[withheld: forgotten]` para el único id exacto que preguntaste.
+Todo listado (`daimon diff`, recall, el briefing y `status`)
+trata un valor olvidado como ausente: sin fila, sin conteo, sin arista.
 Preguntar por un id que nunca se almacenó responde `no item`, así que lo único
 que puede aprender una pregunta por id exacto es que ese id se almacenó y luego
 se olvidó, que es el mismo hecho que un compañero ya recibe como lápida.
@@ -219,8 +218,7 @@ imposición (sus anclas, las anclas que coincidieron en un guard, o el match o
 el cuerpo de su check) está retenido por cualquier razón. El bit está en
 `ruling list --json` y `ruling show --json`, y su salida de texto imprime `not
 as ratified: an enforcement value is withheld`. Las reglas vigentes del
-briefing marcan la línea `[not as ratified]`, y el carril de reglas del visor
-muestra la misma marca. La fila igual nunca nombra, cuenta ni ubica el valor.
+briefing marcan la línea `[not as ratified]`. La fila igual nunca nombra, cuenta ni ubica el valor.
 Las filas de refutación no llevan esa clave. El manifiesto de checks armados se
 construye con las mismas filas juzgadas, así que una regla que no está as
 ratified no arma nada, y `check sync` y `hooks install` dicen cuántas se
@@ -307,7 +305,7 @@ permite encontrar un valor oculto de a un carácter.
 | retenido porque el ledger de confianza no se puede leer | rechazado en todo canal con `daimon trust repair` (salida 2) | rechazado en todo canal (salida 2) | se ata en todo canal |
 | olvidado | no se encuentra | no se encuentra | no se encuentra |
 
-Los verbos por id de item existen en la CLI, el visor y la api en proceso; las
+Los verbos por id de item existen en la CLI y la api en proceso; las
 herramientas MCP no reciben ningún id de item por diseño (fijado por un test).
 
 Un id olvidado nunca es objetivo de escritura para `resolve`, `reverify` ni
@@ -384,8 +382,7 @@ posición en el checkpoint almacenado y reescribe el resto como estaba, así que
 un item en cuarentena que el briefing oculta sigue ahí después. El tema es un
 objetivo válido.
 
-**Relaciones y la auditoría de citas.** `daimon relations list` y `show`, y el
-panel de relaciones del visor, leen el texto de cada extremo de una arista por
+**Relaciones y la auditoría de citas.** `daimon relations list` y `show` leen el texto de cada extremo de una arista por
 una sola búsqueda: un extremo visible imprime su texto, uno en cuarentena (o
 cualquiera mientras el ledger de confianza no se puede leer) imprime el
 marcador, y una arista que toca un item olvidado se deja afuera y no se cuenta
@@ -398,8 +395,7 @@ Los ledgers de refutaciones, reglas, solicitudes, enmiendas y confianza guardan
 lo que escribieron personas y agentes, y la frase de una persona puede ser
 exactamente el valor que una cuarentena o un forget retiene. Todo verbo que
 imprime un registro (`refute`, `ruling`, `request`, `amend list`, `trust`,
-`decide`, la herramienta de bandeja de solicitudes y el carril de refutaciones
-del visor), en texto y en `--json`, juzga cada columna de prosa como un valor
+`decide`, y la herramienta de bandeja de solicitudes), en texto y en `--json`, juzga cada columna de prosa como un valor
 entero: un valor olvidado queda en blanco, uno en cuarentena es `[withheld:
 quarantine tr-…]`, y una copia del texto de un item se enmascara mientras el
 ledger de confianza no se puede leer. Lo que escribió una persona sigue

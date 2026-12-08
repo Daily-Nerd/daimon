@@ -198,10 +198,9 @@ was captured. The receipt, the source and the quote themselves are not
 published. An id that is only a tombstone has no copy to project and reports
 `unknown`.
 
-Forgotten is announced only here: `daimon why`, `daimon blame` and the
-viewer's why page say `[withheld: forgotten]` for the one exact id you asked
-about. Every listing (`daimon diff`, recall, the briefing, `status`, the
-viewer's tables) treats a forgotten value as absent: no row, no count, no edge.
+Forgotten is announced only here: `daimon why`, and `daimon blame` say `[withheld: forgotten]` for the one exact id you asked
+about. Every listing (`daimon diff`, recall, the briefing, and `status`)
+treats a forgotten value as absent: no row, no count, no edge.
 Asking about an id that was never stored answers `no item`, so the one thing
 an exact-id question can learn is that this id was stored and later forgotten,
 which is the same fact a teammate already receives as a tombstone.
@@ -213,7 +212,7 @@ enforcement values (its anchors, the anchors a guard matched, or its check's
 match or body) is withheld for any reason. The bit is on `ruling list --json`
 and `ruling show --json`, and their text output prints `not as ratified: an
 enforcement value is withheld`. The briefing's standing rulings tag the line
-`[not as ratified]`, and the viewer's rulings lane shows the same tag. The row still never names, counts or locates the value. Refutation rows
+`[not as ratified]`. The row still never names, counts or locates the value. Refutation rows
 carry no such key. The armed-check manifest is built from the same checked rows, so a ruling that is not as ratified arms nothing, and `check sync` and `hooks install` say how many were skipped. `refute guard` matches the anchors and subjects a reader may see, so a withheld one never fires it. `refute search` likewise matches and ranks only values the reader may see.
 
 An id whose copies are gone but whose lifecycle the ledger still names (a
@@ -294,7 +293,7 @@ value a character at a time.
 | withheld because the trust ledger cannot be read | refused on every channel with `daimon trust repair` (exit 2) | refused on every channel (exit 2) | binds on every channel |
 | forgotten | not found | not found | not found |
 
-Item-id verbs exist on the CLI, the viewer and the in-process api; the MCP
+Item-id verbs exist on the CLI and the in-process api; the MCP
 tools take no item id by design (pinned by test).
 
 A forgotten id is never a write target for `resolve`, `reverify` or
@@ -365,8 +364,7 @@ position in the stored checkpoint and writes the rest back as it was, so a
 quarantined item the briefing hides is still there afterwards. The topic is a
 valid target.
 
-**Relations and the quote audit.** `daimon relations list` and `show`, and the
-viewer's relations panel, read each edge's endpoint text through one lookup: a
+**Relations and the quote audit.** `daimon relations list` and `show` read each edge's endpoint text through one lookup: a
 visible endpoint prints its text, a quarantined one (or any endpoint while the
 trust ledger cannot be read) prints the marker, and an edge that touches a
 forgotten item is left out and counted nowhere. `daimon audit quotes` audits the
@@ -378,8 +376,7 @@ nor printed.
 The refutation, ruling, request, amendment and trust ledgers hold what people
 and agents wrote, and a person's sentence can be exactly the value a
 quarantine or a forget withholds. Every verb that prints a record (`refute`,
-`ruling`, `request`, `amend list`, `trust`, `decide`, the request inbox tool
-and the viewer's refutations lane), in text and in `--json`, checks each prose
+`ruling`, `request`, `amend list`, `trust`, `decide`, and the request inbox tool), in text and in `--json`, checks each prose
 column as a whole value: a forgotten value is blank, a quarantined one is
 `[withheld: quarantine tr-…]`, and a copy of an item's text is masked while the
 trust ledger cannot be read. What a person wrote stays readable then, as the

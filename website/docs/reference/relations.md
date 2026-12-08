@@ -13,7 +13,7 @@ The authority boundary is the whole design: **machines may propose, and none
 may confirm.** A decision requires an interactive terminal, and there is no
 flag that delegates it to an agent. Candidates never render on an entry's
 surface — the decision list is the one place they are visible. A chain a
-reader sees in the viewer's History panel is one a person vouched for.
+reader sees on an entry is one a person vouched for.
 
 ## Verbs
 

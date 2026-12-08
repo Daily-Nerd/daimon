@@ -46,8 +46,9 @@ quote verification, provenance binding, admission, carry, lifecycle state, stora
 ranking, and rendering. The model proposes memory; it does not grant that memory its
 trust class or final authority.
 
-The local viewer and MCP server are optional read surfaces. They do not turn Daimon
-into a required service and they are not remote memory backends.
+The MCP server is an optional read surface. It does not turn Daimon into a required
+service and it is not a remote memory backend. Daimon has no browser UI of its own:
+the host that runs it provides the interface.
 
 ## 2. Integration layer
 
@@ -69,12 +70,10 @@ flowchart TB
         CLI["daimon CLI"]
         Skills["Installed agent skills"]
         MCP["Read-only MCP server"]
-        Viewer["Local HTTP viewer"]
     end
 
     Human["Direct CLI user"]
     MCPClient["MCP client"]
-    Browser["Browser"]
     App["Application services"]
 
     Claude --> Scripts
@@ -90,8 +89,6 @@ flowchart TB
     CLI --> App
     MCPClient --> MCP
     MCP --> App
-    Browser --> Viewer
-    Viewer --> App
 ```
 
 Native hook scripts are standalone and standard-library-only. They cannot assume the
@@ -99,10 +96,7 @@ installed package is importable from the host interpreter, so they locate and ex
 the `daimon` CLI. Host-specific payload handling stays in the adapter; serialization,
 storage, and rendering stay in the runtime.
 
-Hermes is the secondary in-process integration. The MCP surface is read-only. The
-viewer binds locally. Every viewer route that shows project content reads through
-the read view, or through the engine that owns the fold (search, trust inspection,
-refutations and relations); the viewer reads no ledger file directly.
+Hermes is the secondary in-process integration. The MCP surface is read-only.
 
 Host capabilities are not identical. Each adapter implements only the lifecycle
 events its host exposes; the host guides document where capture, start injection, or
@@ -113,7 +107,7 @@ prompt recall is unavailable.
 ```mermaid
 flowchart TB
     WriteEntry["CLI and write-capable hooks"]
-    ReadEntry["CLI, read hooks, MCP, and viewer"]
+    ReadEntry["CLI, read hooks, and MCP"]
 
     subgraph UseCases["Application services"]
         Capture["Capture orchestration"]
@@ -268,62 +262,44 @@ flowchart LR
         Search["Recall search"]
         Inspector["Trust inspector"]
         Folds["Ledger folds"]
-        FileReader["Viewer reader (read view)"]
     end
 
     subgraph Surfaces["Presentation surfaces"]
         Host["Session-start context"]
         CLI["Plain or Rich CLI"]
         MCP["MCP JSON"]
-        API["Local viewer API"]
-        Browser["Browser UI"]
     end
 
     State --> Briefing
     State --> Search
     State --> Inspector
     State --> Folds
-    State --> FileReader
 
     Briefing --> Host
     Briefing --> CLI
     Briefing --> MCP
     Search --> CLI
     Search --> MCP
-    Search --> API
     Inspector --> CLI
-    Inspector --> API
     Folds --> CLI
-    Folds --> API
-    FileReader --> API
-    API --> Browser
 ```
 
 The CLI renderer is the source of truth for human-facing terminal output. Host start
 hooks inject that rendered briefing rather than reimplementing it. MCP returns a
 bounded read-only subset as JSON.
 
-The viewer's project list, pointer window, session list, diff, activity feed,
-ledger, check strip, session page and item biography read through the read view
-(`view.sessions`, `view.open_sessions`, `view.events`, `view.verifications` and the
-snapshot's resolution fold), so a value a reader may not see is absent from every
-payload, counts are counts of visible items, and a trust ledger that cannot be read
-hides items and is named in the payload's `notes`. The activity feed never shows a
-forgotten value or the key that names it: a forget tombstone reads as the bare
-status `forgotten`. A resolution is the kernel's (`store.is_resolved`), the rule
-`daimon diff` applies. An exact id is read by `view.lookup_many` (pointer window,
-then a read-only index locator that never rebuilds the index, then the
+The read view (`view.sessions`, `view.open_sessions`, `view.events`,
+`view.verifications` and the snapshot's resolution fold) answers every read
+surface, so a value a reader may not see is absent from every payload, counts are
+counts of visible items, and a trust ledger that cannot be read hides items and is
+named in the payload's `notes`. A resolution is the kernel's (`store.is_resolved`),
+the rule `daimon diff` applies. An exact id is read by `view.lookup_many` (pointer
+window, then a read-only index locator that never rebuilds the index, then the
 forgotten-id and quarantine hints) and its history by `view.lineage`, which
-`daimon why`, `daimon blame` and the viewer's why page compose. Those three are
-the only places that may say `[withheld: forgotten]`, and only for the one id
-asked about; `daimon diff` and every listing treat a forgotten value as absent. The viewer's reader opens no file and parses no ledger; the
-one file check it needs, the cheap receipt tamper test, is `view.receipt_state`.
-Its server delegates search, trust inspection, refutations and relations to Daimon's
-engines so those semantics do not fork inside the same distribution. Every request
-runs with the store scoped to the viewer's data directory (set inside the request
-thread, the one place the store is set), the store and the default project resolve
-through the same config accessors as the CLI, and bucket listing and tenant scope
-come from `view.buckets`.
+`daimon why` and `daimon blame` compose. Those two are the only places that may say
+`[withheld: forgotten]`, and only for the one id asked about; `daimon diff` and every
+listing treat a forgotten value as absent. Bucket listing and tenant scope come from
+`view.buckets`.
 
 ## 7. End-to-end lifecycle
 
@@ -372,11 +348,11 @@ project's own memory.
 
 | Logical layer | Primary responsibilities | Main implementation areas |
 | --- | --- | --- |
-| Integration | Host lifecycle translation, CLI entry, skills, MCP, local viewer | `hook/`, `hooks.py`, `cli/`, `mcp_server.py`, `mcp_tools.py`, `daimon_ui/` |
+| Integration | Host lifecycle translation, CLI entry, skills, MCP | `hook/`, `hooks.py`, `cli/`, `mcp_server.py`, `mcp_tools.py` |
 | Application | Capture, briefing, recall, lifecycle, knowledge, audit, and team use cases | `capture.py`, `briefing.py`, `recall.py`, `inspector.py`, `pending.py`, CLI command modules |
 | Cognitive integrity | Transcript parsing, extraction, verification, provenance, carry, admission, scoring, and external checks | `transcript.py`, `serializer.py`, `provenance.py`, `carry.py`, `policy.py`, `scoring.py`, `worldcheck.py`, `schema.py`, `normalize.py` |
 | Persistence and trust | Checkpoints, events, domain ledgers, receipts, declared surfaces, and team synchronization | `store.py`, `ledger.py`, `refutations.py`, `amendments.py`, `requests.py`, `relations.py`, `receipts.py`, `surfaces.py`, `teamsync.py`, `teamproject.py` |
-| Read and presentation | Deterministic terminal output, read models, inspection, API responses, and browser presentation | `render.py`, `briefing.py`, `inspector.py`, `mcp_tools.py`, `daimon_ui/reader.py`, `daimon_ui/server.py`, `daimon_ui/static/` |
+| Read and presentation | Deterministic terminal output, read models, inspection, and API responses | `render.py`, `briefing.py`, `inspector.py`, `mcp_tools.py`, `view.py` |
 
 ## Architectural invariants
 
@@ -395,5 +371,5 @@ project's own memory.
   plaintext copy can return through history, logs, indexes, or team state. A
   deleter that is not a registry row, or that returns no reach of its own, is a
   defect.
-- **Optional surfaces stay optional.** The viewer, MCP server, team sidecar, and
+- **Optional surfaces stay optional.** The MCP server, team sidecar, and
   receipt signer do not become required runtime infrastructure.
