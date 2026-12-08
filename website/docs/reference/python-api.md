@@ -36,7 +36,7 @@ Deliberately not covered: the order rows come back in, the wording of diagnostic
 
 `api.open_loop(project, text, parent=None, blocked_by=None, session=None)` opens one loop mid-session at the agent tier and returns `Opened(loop_id, already_open)`. A loop opened this way is owed work: the carry never drops it for age, never counts it against `DAIMON_CARRY_MAX` and never folds it into a look-alike, until a closing row exists. The bound is at the door instead: `LoopCapReached` is raised when the project already owes `DAIMON_CARRY_MAX` loops.
 
-`api.block_loop(project, loop_id, blocked_by)` says what a loop waits on: a request id (`q-...`) the project knows, a live loop id (`o-...`) or a decision id waiting in its queue. The last statement wins, an empty list clears it, and `LoopBlockerRefused` names an id the door will not take (unknown, the loop itself, a cycle, more than eight). It is one agent-tier row of its own and closes nothing.
+`api.block_loop(project, loop_id, blocked_by)` says what a loop, or a request this project accepted and still owes (`q-...`), waits on: a request id (`q-...`) the project knows, a live loop id (`o-...`) or a decision id waiting in its queue. The last statement wins, an empty list clears it, and `LoopBlockerRefused` names an id the door will not take (unknown, the loop itself, a cycle, more than eight). It is one agent-tier row of its own and closes nothing. For a request it also records one `replied` note naming the blockers, only when the set changed.
 
 `api.loops(project)` is the read: a tuple of `LoopRow(loop_id, state, text, opened_at, closed_at, opened_tier, parent, blocked_by)`, oldest first, for that project's own bucket only. `state` is derived at read and never stored:
 

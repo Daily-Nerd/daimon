@@ -60,6 +60,47 @@ este proyecto; los demás proyectos llegan solo como conteos, y
 `--slug` para que igual corra desde donde estás. El briefing lleva el mismo
 conteo en una sola línea, que apunta de vuelta acá.
 
+## Trabajo debido que espera algo
+
+El trabajo que este proyecto aceptó puede decir de qué espera, y un loop
+también. El mismo comando sirve para ambos:
+
+```text
+daimon loops block q-81560f0954c7 --blocked-by q-a6c788474f92
+daimon loops block q-81560f0954c7 --clear
+```
+
+`--blocked-by` toma un id de solicitud que este proyecto conoce, un id de loop vivo o
+un id de decisión, y se repite para varios. El objetivo es un loop debido
+(`o-...`) o una solicitud que este proyecto aceptó y todavía debe; se rechaza
+una solicitud ya hecha, desconocida o enviada por este proyecto, y también un
+bloqueo que esperaría a sí mismo (directo o en ciclo). Gana la última
+declaración. Es una fila en el ledger propio de este proyecto, la misma que
+usa un loop.
+
+Lo bloqueado se deriva al leer, nunca se guarda. `daimon request inbox` y la
+herramienta MCP `requests_inbox` agregan `blocked_by` (cada bloqueo con su
+tipo y una palabra de estado) y `waiting` a una solicitud que tiene bloqueos;
+una solicitud sin ellos conserva exactamente las claves que tenía. El panel de
+lo debido del brief la marca `[waiting on q-...]` hasta que todos los bloqueos
+se liberan: una solicitud se libera cuando está `done` (aceptada no alcanza),
+un loop cuando se cierra, una decisión cuando sale de la cola.
+
+Quien envió la solicitud no puede leer el ledger de este proyecto, así que
+cada cambio del conjunto también registra una nota `replied` que nombra los
+bloqueos. El remitente la ve en su próximo brief. Repetir el mismo conjunto no
+escribe una segunda nota.
+
+Un evento sin id (una firma, un deploy) es un loop: abrí uno con
+`daimon loops add`, bloqueá las solicitudes con él y resolvelo cuando el
+evento ocurra. Eso libera de una vez a todas las solicitudes que esperan.
+
+Límites: un ciclo que cruza proyectos (A espera a B, B a A) no se detecta,
+porque cada proyecto lee solo su propio ledger. Un bloqueo nunca se libera
+solo con eventos de otro proyecto; alguien lo resuelve o lo termina acá.
+`--blocking` en `request open` no tiene relación: es el remitente diciendo que
+no puede seguir hasta que respondas.
+
 ## Enmiendas: el estado avanzó, el pendiente sigue abierto
 
 Una enmienda dice que el estado de un ítem del briefing avanzó mientras el

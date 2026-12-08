@@ -58,6 +58,45 @@ arrive as counts only, and `--all-projects` expands those into full text,
 each command pre-routed with `--slug` so it still runs from where you are.
 The briefing carries the same count on one line, pointing back here.
 
+## Owed work that waits on something
+
+Work this project accepted can say what it waits on, and a loop can too. The
+same command does both:
+
+```text
+daimon loops block q-81560f0954c7 --blocked-by q-a6c788474f92
+daimon loops block q-81560f0954c7 --clear
+```
+
+`--blocked-by` takes a request id this project knows, a live loop id, or a decision
+id, and repeats for several. The target is an owed loop (`o-...`) or a request
+this project accepted and still owes; a request that is done, unknown or sent
+by this project is refused, and so is a blocker that would wait on itself
+(directly or around a cycle). The last statement wins. It is one row in this
+project's own ledger, the same one a loop uses.
+
+What is blocked is derived when you read, never stored. `daimon request inbox`
+and the `requests_inbox` MCP tool add `blocked_by` (each blocker with its kind
+and a state word) and `waiting` to a request that has blockers; a request
+without them keeps exactly the keys it had. The owed panel of the brief marks
+it `[waiting on q-...]` until every blocker is released: a request is released
+when it is `done` (accepted is not enough), a loop when it is closed, a
+decision when it leaves the queue.
+
+The requester cannot read this project's ledger, so each change to the set
+also records a `replied` note naming the blockers. The sender sees it in its
+next brief. Repeating the same set writes no second note.
+
+An event that has no id (a signature, a deploy) is a loop: open one with
+`daimon loops add`, block the requests on it, and resolve it when the event
+happens. That releases every request waiting on it at once.
+
+Limits: a cycle that crosses projects (A waits on B, B on A) is not detected,
+because each project reads only its own ledger. A blocker never releases
+itself from another project's events; someone resolves or finishes it here.
+`--blocking` on `request open` is unrelated: it is the sender saying it cannot
+continue until you answer.
+
 ## Amendments: state moved, the loop is still open
 
 An amendment says a briefed item's state advanced while the item itself

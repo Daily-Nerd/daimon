@@ -72,6 +72,7 @@ daimon loops [--project PROJECT] [--stale] <command>
 | command | what it does |
 | --- | --- |
 | [`add`](#daimon-loops-add) | open one loop now, mid-session: it shows in the next brief and `daimon loops` before any serialize and joins the checkpoint at the next write |
+| [`block`](#daimon-loops-block) | say what an owed loop (o-...) or an accepted request (q-...) waits on, or clear it: the blocker shows in `request inbox`, the owed panel and the requester's next brief |
 
 | argument | value | default | description |
 | --- | --- | --- | --- |
@@ -109,6 +110,32 @@ daimon loops add text [--parent PARENT] [--blocked-by ID] [--session SESSION] [-
 ```text
 daimon loops add "wire the retry into the uploader" --by agent
 daimon loops add "..." --json
+```
+
+### `daimon loops block`
+
+say what an owed loop (o-...) or an accepted request (q-...) waits on, or clear it: the blocker shows in `request inbox`, the owed panel and the requester's next brief
+
+```text
+daimon loops block target [--blocked-by ID] [--clear] [--by agent] [--json] [--project PROJECT]
+```
+
+| argument | value | default | description |
+| --- | --- | --- | --- |
+| `target` |  |  | the loop id (o-...) or request id (q-...) that waits; a request must be one this project accepted and still owes |
+| `--blocked-by` | `ID` |  | what it waits on: a request id (q-...) this project knows, a live loop id (o-...) or a decision id (r-.../a-...); repeat for several. Replaces any earlier statement |
+| `--clear` |  |  | say it waits on nothing |
+| `--by` | `agent` |  | write the row at the agent tier even at a terminal |
+| `--json` |  |  | machine-readable output |
+| `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
+
+**Examples**
+
+```text
+  daimon loops block q-81560f0954c7 --blocked-by q-a6c788474f92
+  daimon loops block q-81560f0954c7 --blocked-by o-3f8a2c --blocked-by o-91b0d4
+  daimon loops block o-3f8a2c --clear
+An event with no id (a signature, a deploy) is a loop: `daimon loops add "handsal founding signed"`, block on it, and resolve it when it happens.
 ```
 
 ## `daimon projects`
