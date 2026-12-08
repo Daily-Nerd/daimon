@@ -294,7 +294,7 @@ def pre_llm_call(session_id=None, user_message=None, conversation_history=None,
         # never on a global-fallback body.
         annotated = briefing.prepare(
             project, time.time(), route=briefing.injection_read_route(project),
-            worldcheck_project=project, read=view.model_read())
+            worldcheck_project=project, read=view.model_read(refusal_ok=True))
         if annotated.worldcheck is not None:
             fx.add(effects_commit.worldcheck_effects(
                 project, project, annotated.worldcheck,

@@ -528,7 +528,7 @@ def _cmd_request_inject(args) -> int:
         return 0
     _cli._note_usage("request-inject")
     try:
-        project = _cli._resolve_project(args.project)
+        project = _cli._resolve_project(args.project, refusal_ok=True)
         entry = requests.deliverable(session, project_dir=project)
         verdicts = requests.verdict_deliverable(session, project_dir=project)
         owed = requests.owed_deliverable(session, project_dir=project)

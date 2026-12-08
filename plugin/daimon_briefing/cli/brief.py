@@ -305,7 +305,7 @@ def _cmd_brief(args, fx) -> int:
                 [f"cross-project briefing — project: {slug}"]))
     # Route like status/serialize: --project, else DAIMON_PROJECT_DIR, else cwd.
     # read_latest still falls back to the global pointer if the project has none.
-    project = _cli._resolve_project(args.project)
+    project = _cli._resolve_project(args.project, refusal_ok=True)
     # #787/#795: whether the fallback fired is what the read DID, not what the
     # filesystem shows — the route fact is READ off the result (`fell_back`,
     # scar 0058's class), never reconstructed from a second look. Under

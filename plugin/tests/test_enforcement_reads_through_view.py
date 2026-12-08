@@ -139,7 +139,7 @@ def test_hooks_install_says_how_many_rulings_were_skipped(
     monkeypatch.setenv("HOME", str(tmp_path))
     capsys.readouterr()
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cli, "_resolve_project", lambda _arg: m.PROJECT)
+    monkeypatch.setattr(cli, "_resolve_project", lambda _arg, **_kw: m.PROJECT)
     rc = cli.main(["hooks", "install", "codex"])
     out = capsys.readouterr().out
     assert rc == 0 and LINE in out and "SECRET" not in out

@@ -398,7 +398,7 @@ def _run_host(args, project: str) -> int:
 
 
 def _cmd_serialize(args) -> int:
-    project = _cli._resolve_project(args.project)
+    project = _cli._resolve_project(args.project, refusal_ok=True)
     project = identity.claim(project) or project
     if getattr(args, "host", None):
         return _run_host(args, project)
@@ -489,7 +489,7 @@ def _cmd_write_checkpoint(args) -> int:
     serializer.downgrade_unverifiable_verbatim(checkpoint)
     checkpoint["source"] = args.source  # provenance: introspection vs reconstruction
     session_id = str(checkpoint["session_id"])
-    project = _cli._resolve_project(args.project)
+    project = _cli._resolve_project(args.project, refusal_ok=True)
     # #811: this write rotates the pointer chain exactly like a serialize, and
     # `brief` reads `latest` alone (never prev-N). Without carry it therefore
     # ENDS the reachable history of whatever it displaces. The docstring above
@@ -687,7 +687,8 @@ def _heal_loop(args, *, dry_run: bool, force: bool) -> int:
     into `repairing`. Exit 1 when any attempted target ended in error, else 0."""
     slug = None
     if getattr(args, "project", None):
-        slug = ledger._slug_of(_cli._resolve_project(args.project))
+        slug = ledger._slug_of(
+            _cli._resolve_project(args.project, refusal_ok=True))
         if not slug:
             print(f"heal: cannot resolve a project for {args.project}",
                   file=sys.stderr)

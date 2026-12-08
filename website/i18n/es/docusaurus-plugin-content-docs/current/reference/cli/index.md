@@ -45,6 +45,26 @@ actuar sobre la respuesta:
 `--project <dir>` acota a un proyecto, `--all` audita cada proyecto local
 (cada uno contra sus propias lápidas); los dos son mutuamente excluyentes.
 
+## Un checkout rechazado
+
+Con la postura git sellada, un proyecto cuyo checkout se rechaza nunca se responde como un proyecto vacío. Todo comando que lee los datos de un proyecto sale con `2` y dice el motivo en stderr:
+
+```
+error: project refused (config-key:core.pager): /path/to/project
+```
+
+Con `--json`, stdout lleva un solo objeto en lugar de la salida habitual, así que mirá primero el código de salida:
+
+```json
+{"refused": {"code": "config-key:core.pager",
+             "config": {"section": "core", "name": "pager", "subsection": null},
+             "path": "/path/to/project"}}
+```
+
+`config` es `null` cuando el código no es uno `config-key:`. `subsection` se completa solo para `lfs` bajo `filter` y es `null` en los demás casos. Un proyecto sin reglas sigue saliendo con `0` y `[]`.
+
+`brief`, `status`, `projects`, `stats`, `team status`, `hooks install`, `hooks status` y los comandos de hooks (`serialize`, `heal`, `recall-inject`, `request-inject`, `action-recall`) no rechazan: el briefing y el status dicen el rechazo en el propio texto, y un hook nunca bloquea al host. Las herramientas MCP siguen la misma división: `recall` y `requests_inbox` devuelven un error de herramienta con el código, `brief` y `status` responden.
+
 ## Notas de comportamiento
 
 Las páginas generadas dicen qué es cada flag. Lo que hace un comando más allá de eso (rechazos, códigos de salida, qué escribe, cómo se comportan los paneles) está en las [notas de comandos](notes.md) y en las guías y páginas de concepto enlazadas desde cada grupo.

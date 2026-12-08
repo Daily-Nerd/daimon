@@ -748,7 +748,7 @@ def _cmd_stats(args) -> int:
     """Aggregate what is already on disk. Nothing is transmitted anywhere —
     sharing the output is a deliberate act (the user pastes it)."""
     usage = _stats_usage()
-    project = _cli._resolve_project(None)
+    project = _cli._resolve_project(None, refusal_ok=True)
     data = {"usage": usage, "capture": _stats_capture(),
             "store": _stats_store(), "retention": _stats_retention(),
             "events": _stats_events(project),

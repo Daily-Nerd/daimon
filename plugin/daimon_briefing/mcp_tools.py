@@ -66,17 +66,23 @@ def _tool(name: str):
     return deco
 
 
-def _read(arguments: dict) -> view.ModelRead:
+def _read(arguments: dict, *, refusal_ok: bool = False) -> view.ModelRead:
     """The ONE place a handler turns its selector arguments into a read scope:
     `view.model_read` decides, and a refusal is a tool error the model reads.
-    No handler tests a selector itself (#1223)."""
+    No handler tests a selector itself (#1223). A project whose checkout
+    hostgit refused is a tool error naming the code, never an empty answer;
+    the tools that report it in band (the briefing, the status) pass
+    `refusal_ok`."""
     try:
         return view.model_read(
             slug=arguments.get("slug") or None,
             all_projects=bool(arguments.get("all_projects")),
-            project=arguments.get("project") or None)
+            project=arguments.get("project") or None,
+            refusal_ok=refusal_ok)
     except view.ScopeRefused as refused:
         raise ToolError(str(refused)) from None
+    except config.ProjectRefused as refused:
+        raise ToolError(f"project refused ({refused.code})") from None
 
 
 @_tool("recall")
@@ -143,7 +149,7 @@ def _brief(arguments: dict, fx) -> str:
     if slug and project_arg:
         raise ToolError('slug and project are two answers to "which bucket" '
                         "— pass one")
-    read = _read({"slug": slug, "project": project_arg})
+    read = _read({"slug": slug, "project": project_arg}, refusal_ok=True)
     from . import cli
     # Strictly scoped read (#94): never the global pointer. A named slug is
     # passed straight through; otherwise the resolved project's own bucket.
@@ -193,7 +199,7 @@ def _projects(arguments: dict, fx) -> ToolResult:
 @_tool("status")
 def _status(arguments: dict, fx) -> str:
     from . import cli
-    payload, _rc = cli.status_payload(_read(arguments).project_arg)
+    payload, _rc = cli.status_payload(_read(arguments, refusal_ok=True).project_arg)
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 

@@ -96,6 +96,22 @@ Refusal codes: `not-a-dir`, `outside-ceiling`, `no-git-below-ceiling`,
 `worktree-config`, `alternates`, `config-unreadable`, `config-key:<section>.<name>` (a
 config key outside the allowlist, subsection dropped), `checkout-changed`, `init-failed`.
 
+A refusal is `hostgit.Refused(reason, config)`. `reason` is the code above and is
+all that equality compares. `config` is the offending key as
+`ConfigKey(section, name, subsection)` when the code is a `config-key:` one, else
+`None`, so a host can branch on it without parsing text. `subsection` is set only
+for a name in `hostgit.CONFIG_SUBSECTIONS` (today `filter.lfs`) and is `None` for
+every other subsection, because a subsection is text the repository wrote and can
+hold a URL with credentials. `Refused.as_dict()` gives the JSON shape
+`{"code", "config"}`. A listing that merely failed (`config-unreadable`, from a
+timeout or a spawn failure) is not remembered: the next call asks git again.
+
+Reads refuse too. A function that reads a project's data through a path raises
+`config.ProjectRefused` when SEALED refused that checkout, never an empty
+answer. It carries `code`, `config` and `path`. `config.checkout_refusal(path)`
+returns the `Refused` for a directory, or `None`. The library readers in
+`daimon_briefing.api` keep their fail-open behaviour for now.
+
 The allowlist includes `branch.<name>.vscode-merge-base`, which VS Code uses
 as branch-selection metadata. Other editor keys require their own review.
 
