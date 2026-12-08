@@ -773,6 +773,7 @@ def ledger_states(project, names=None) -> dict:
     return out
 
 
+@config.refuses_checkout("project")
 def ledger_health(project) -> dict:
     """Each bucket ledger file name of `project` to what `jsonl.read` judges
     it, as the `Health` value word ("ok", "absent", "degraded", "transient",
@@ -1997,6 +1998,7 @@ def lookup_many(project, ids, *, snap: Snapshot | None = None,
     return {i: out[i] for i in wanted}
 
 
+@config.refuses_checkout("project")
 def lookup(project, item_id: str) -> Found | Withheld | Absent:
     """The item with this id: `lookup_many` of one."""
     return lookup_many(project, [item_id])[item_id]
@@ -2113,6 +2115,7 @@ def source_ref(session_id) -> dict | None:
 _MATCH_HOW = ("terms", "id", "substring")
 
 
+@config.refuses_checkout("project")
 def match(project, query: str, *, how: str = "terms") -> Match:
     """The candidates a binding verb would bind a query to, in the live OWN
     body (scar 0063). `how="terms"`: an exact id, else every id-bearing item
@@ -2440,6 +2443,7 @@ def _mask_rows(project, ledger_name: str, rows,
     return result
 
 
+@config.refuses_checkout("project")
 def masked(project, ledger_name: str, rows, *,
            snap: Snapshot | None = None) -> list[dict]:
     """`rows` of a bucket ledger as a reader may see them: every declared prose

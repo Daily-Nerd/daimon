@@ -13,6 +13,7 @@ REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marke
              "withheld_json", "queue", "listing", "inbox_listing", "inbox",
              "join", "admission_epoch", "peer_counts",
              "received_requests", "PeerRequestRef", "ReceivedRequestsError",
+             "ProjectRefused", "checkout_refusal",
              "event_grammar", "content_types", "EventGrammar", "is_event_id",
              "EVENT_ID_PATTERN", "REQUEST_ID_PATTERN", "is_request_id",
              "ledger_health", "project_slug", "receipt_state", "Writer",

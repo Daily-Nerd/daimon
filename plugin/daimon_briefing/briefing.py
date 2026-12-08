@@ -2658,6 +2658,7 @@ def machine_brief(target, now, *, loops_pointer: bool, read,
                             printed=composed.printed, **_world(annotated))
 
 
+@config.reports_refusal
 def _read_briefing(project_dir, now, loops_pointer):
     """The shared read of `render_briefing` and `preview_briefing`: the
     resolved target and the machine briefing, never raising."""

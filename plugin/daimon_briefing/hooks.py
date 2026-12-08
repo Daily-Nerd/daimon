@@ -250,6 +250,9 @@ def on_session_end(session_id, completed=None, interrupted=None, model=None, pla
         lease.close()
 
 
+# The briefing names a refused checkout in its own text, so the readers it calls
+# must not refuse it a second time.
+@config.reports_refusal
 def pre_llm_call(session_id=None, user_message=None, conversation_history=None,
                  is_first_turn=False, model=None, platform=None, **kwargs):
     """First turn of a new session: inject the 'while you were away' briefing.

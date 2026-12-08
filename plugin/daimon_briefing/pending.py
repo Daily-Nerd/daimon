@@ -543,6 +543,7 @@ def queue_typed(*, project_dir=None, masked: bool = True) -> Queue:
     return Queue(result["rows"], notes)
 
 
+@config.refuses_checkout("project_dir")
 def queue(*, project_dir=None, masked: bool = True) -> dict:
     """{"rows": [...], "excluded": {...}} for this project.
 

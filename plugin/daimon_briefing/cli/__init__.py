@@ -157,6 +157,8 @@ def _resolve_project(arg, *, for_write: bool = False,
     # decision is `view.cli_read`'s (refused on a tenant-scoped home, granted
     # otherwise); a raise here is turned into rc 2 by `main`.
     view.cli_read(project=arg)
+    if refusal_ok:
+        config.report_refusal()
     if for_write:
         return config.resolve_project_dir_for_write(
             arg or config.project_dir() or os.getcwd(), allow_slug=False)
@@ -824,7 +826,7 @@ def main(argv=None) -> int:
         scope = (contextlib.nullcontext()
                  if getattr(args, "long_running", False)
                  else identity.operation())
-        with scope, jsonl.surface_refusals():
+        with config.refusal_scope(), scope, jsonl.surface_refusals():
             return args.func(args)
     except config.ProjectRefused as exc:
         return _project_refused(exc, args)

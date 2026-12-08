@@ -2260,6 +2260,7 @@ def get(request_id: str, project_dir=None) -> dict | None:
     return records(project_dir=project_dir).get(request_id)
 
 
+@config.refuses_checkout("project_dir")
 def listing(project_dir=None, *, min_severity=None) -> list[dict]:
     """`listed(project_dir).rows`: the listing for the callers that have no
     use for the notes. See `listed`."""
@@ -3376,6 +3377,7 @@ def recipient_join(project_dir=None) -> dict[str, dict]:
     return join(project_dir).by_id
 
 
+@config.refuses_checkout("project_dir")
 def join(project_dir=None) -> Join:
     """Every request addressed TO this project, joined across every bucket
     that might hold its origin (D0) — this project's own bucket holds only
@@ -3513,6 +3515,7 @@ def join(project_dir=None) -> Join:
         _skipped_notes(skipped, degraded), skipped)
 
 
+@config.refuses_checkout("project_dir")
 def inbox(project_dir=None, *, min_severity=None) -> Inbox:
     """Every request addressed to this project, undecided first — the
     `request inbox` order, and the notes of the join that produced it.
@@ -3524,6 +3527,7 @@ def inbox(project_dir=None, *, min_severity=None) -> Inbox:
     return Inbox(_listing_order(got.by_id.values(), min_severity), got.notes)
 
 
+@config.refuses_checkout("project_dir")
 def inbox_listing(project_dir=None, *, min_severity=None) -> list[dict]:
     """`inbox(project_dir).rows`: the listing for the callers that have no use
     for the notes (anamnesis iterates it in-process)."""

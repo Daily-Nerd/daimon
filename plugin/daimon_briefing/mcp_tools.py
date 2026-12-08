@@ -144,6 +144,7 @@ def _recall(arguments: dict, fx) -> ToolResult:
 
 
 @_tool("brief")
+@config.reports_refusal
 def _brief(arguments: dict, fx) -> str:
     slug = arguments.get("slug") or None
     project_arg = arguments.get("project") or None
@@ -198,6 +199,7 @@ def _projects(arguments: dict, fx) -> ToolResult:
 
 
 @_tool("status")
+@config.reports_refusal
 def _status(arguments: dict, fx) -> str:
     from . import cli
     payload, _rc = cli.status_payload(_read(arguments, refusal_ok=True).project_arg)

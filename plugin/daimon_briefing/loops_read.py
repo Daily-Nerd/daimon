@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import authority, pending, schema, store, view
+from . import authority, config, pending, schema, store, view
 
 STATES = ("ready", "blocked", "claimed", "done", "dropped", "cycle")
 BLOCKER_KINDS = ("request", "loop", "decision")
@@ -237,6 +237,7 @@ def with_blockers(rows, project) -> list:
     return out
 
 
+@config.refuses_checkout("project")
 def read(project) -> tuple:
     """The `LoopRow`s of `project`, oldest opened first. Raises
     `LoopsUnreadable` when the events ledger cannot be trusted."""

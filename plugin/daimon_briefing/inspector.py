@@ -447,6 +447,7 @@ def _events_only_result(item_id: str, lineage, slug, include_source: bool
     return result
 
 
+@config.refuses_checkout("project_dir")
 def inspect_item(project_dir, item_id: str, *, include_source: bool = False,
                  resolver=None, now: float | None = None) -> dict | None:
     """Inspect one exact item inside one explicit project scope.

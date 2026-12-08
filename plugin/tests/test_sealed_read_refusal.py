@@ -242,6 +242,10 @@ def test_every_cli_verb_refuses_a_refused_checkout_or_opts_out_by_name(
             rc = cli.main([*leaf, *_fill(parser)])
         except SystemExit:
             continue  # a verb that cannot run headless (serve, a prompt)
+        except config.ProjectRefused:
+            # Only a verb that opts out can reach here, and it must have said
+            # the refusal in band, never let it escape past `main`.
+            raise AssertionError(f"{leaf} let a refusal escape past main")
         except Exception:  # noqa: BLE001 - a crash is not this test's subject
             rc = None
         seen = capsys.readouterr()
@@ -270,3 +274,90 @@ def test_every_cli_verb_refuses_a_refused_checkout_or_opts_out_by_name(
     assert {("ruling", "list"), ("recall",), ("loops",)} <= refused, sorted(refused)
     assert len(refused) >= 25, sorted(refused)
     assert {("brief",), ("status",)} <= opted
+
+
+@needs_git
+@pytest.mark.parametrize("argv", [["status"], ["status", "--json"],
+                                  ["projects"], ["stats"], ["brief"],
+                                  ["hooks", "status"], ["team", "status"]])
+def test_an_opt_out_verb_answers_on_a_refused_checkout(repo, monkeypatch,
+                                                       capsys, argv):
+    refuse(repo)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", str(repo))
+    monkeypatch.chdir(repo)
+    rc = cli.main(argv)
+    assert rc in (0, 1) and "project refused" not in capsys.readouterr().err
+
+
+# ---- the in-band callers keep reading when the marker could be dropped -------
+
+
+@needs_git
+@pytest.mark.parametrize("argv, stdin", [
+    (["brief"], ""), (["status"], ""), (["status", "--json"], ""),
+    (["recall-inject", "--session", "s1"], "how did we fix the failing build"),
+    (["request-inject", "--session", "s1"], ""),
+    (["action-recall", "--session", "s1"], "pytest -q tests"),
+    (["heal"], ""), (["serialize", "/no/such/transcript.jsonl"], ""),
+])
+def test_no_refusal_is_raised_anywhere_inside_an_in_band_caller(
+        repo, monkeypatch, capsys, argv, stdin):
+    """Run each in-band caller from a SUBDIRECTORY of the refused checkout with
+    DAIMON_PROJECT_DIR set, and watch the gate itself: a
+    refusal raised and swallowed deep inside (a hook backend catches
+    everything) would otherwise be invisible."""
+    refuse(repo)
+    sub = repo / "nested"
+    sub.mkdir()
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", str(repo))
+    monkeypatch.chdir(sub)
+    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+    raised: list = []
+    real = config.require_checkout
+
+    def watch(path):
+        try:
+            real(path)
+        except config.ProjectRefused as exc:
+            raised.append((str(path), exc.code))
+            raise
+
+    monkeypatch.setattr(config, "require_checkout", watch)
+    rc = cli.main(argv)
+    out = capsys.readouterr()
+    assert not raised, raised
+    assert "project refused" not in out.err
+    if argv[0] != "serialize":  # a missing transcript is serialize's own rc 2
+        assert rc in (0, 1)
+    if argv == ["brief"]:
+        assert CODE in out.out
+
+
+@needs_git
+def test_the_mcp_and_hook_in_band_callers_raise_no_refusal_either(
+        repo, monkeypatch):
+    refuse(repo)
+    sub = repo / "nested"
+    sub.mkdir()
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", str(repo))
+    monkeypatch.chdir(sub)
+    raised: list = []
+    real = config.require_checkout
+
+    def watch(path):
+        try:
+            real(path)
+        except config.ProjectRefused as exc:
+            raised.append((str(path), exc.code))
+            raise
+
+    monkeypatch.setattr(config, "require_checkout", watch)
+    assert CODE in mcp_tools.HANDLERS["daimon_brief"]({}).text
+    assert not raised, ("brief", raised)
+    mcp_tools.HANDLERS["daimon_status"]({})
+    assert not raised, ("status", raised)
+    ctx = hooks.pre_llm_call(session_id="new", user_message="hi",
+                             conversation_history=[], is_first_turn=True,
+                             model="m", platform="cli")
+    assert ctx and CODE in ctx["context"]
+    assert not raised, raised

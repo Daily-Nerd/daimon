@@ -110,7 +110,15 @@ Reads refuse too. A function that reads a project's data through a path raises
 `config.ProjectRefused` when SEALED refused that checkout, never an empty
 answer. It carries `code`, `config` and `path`. `config.checkout_refusal(path)`
 returns the `Refused` for a directory, or `None`. The library readers in
-`daimon_briefing.api` keep their fail-open behaviour for now.
+`daimon_briefing.api` that take a project path (`lookup`, `match`, `why`,
+`queue`, `listing`, `inbox`, `inbox_listing`, `join`, `ledger_health`, `masked`,
+`loops`) raise it too, and so do the writers (`write_handoff`, `open_loop`,
+`block_loop`). `api.ProjectRefused` and `api.checkout_refusal` are exported. A
+subdirectory is checked as the checkout it lies in, and a slug, a `BucketRef` or
+`None` is never refused. The briefing readers (`render_briefing`,
+`preview_briefing`, `briefing_text`) answer with a state and name the refusal in
+their note, and `serializes`, `serialize_rows`, `heal_plan` and `heal_all` stay
+fail-open.
 
 The allowlist includes `branch.<name>.vscode-merge-base`, which VS Code uses
 as branch-selection metadata. Other editor keys require their own review.
