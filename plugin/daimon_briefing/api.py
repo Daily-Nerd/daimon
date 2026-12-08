@@ -131,7 +131,8 @@ closes or verifies anything. A loop is recallable only after the checkpoint
 that absorbs it.
 
 Blockers and state (`loops`, `block_loop`, #1501). `open_loop(..., blocked_by=[...])`
-or `block_loop(project, loop_id, [...])` says what a loop waits on: a request id
+or `block_loop(project, loop_id, [...])` says what a loop (or a request id the
+project accepted and still owes) waits on: a request id
 (`q-...`) the project knows, a live loop id (`o-...`) or a decision id
 (`r-...`, `a-...`) waiting in its queue. The last statement wins and an empty
 list clears it. It is one non-lifecycle row, agent tier, and never closes

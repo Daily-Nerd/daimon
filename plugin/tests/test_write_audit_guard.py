@@ -1029,6 +1029,17 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         run(["loops", "add", "wire the retry into the uploader", "--by",
              "agent"], 0)
 
+    def r_loops_block():
+        # A blocker statement appends ONE `loop-link` row on a namespaced ref;
+        # append_event's policy.admit_row is the frame, as for `loops add`.
+        from daimon_briefing import loops
+        a = loops.open_loop(proj, "wire the retry into the uploader",
+                            source="agent")
+        b = loops.open_loop(proj, "rotate the signing keys first",
+                            source="agent")
+        run(["loops", "block", a.loop_id, "--blocked-by", b.loop_id, "--by",
+             "agent"], 0)
+
     def r_decide():
         # #766: pure read — the human's queue, composed over ledgers that
         # already exist. Driven here for the same reason as `loops`, and for
@@ -1227,6 +1238,7 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         ("handoff",): r_handoff,
         ("loops",): r_loops,
         ("loops", "add"): r_loops_add,
+        ("loops", "block"): r_loops_block,
         ("decide",): r_decide,
         ("recall-inject",): r_recall_inject,
         ("action-recall",): r_action_recall,

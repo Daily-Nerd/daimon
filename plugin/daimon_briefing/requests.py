@@ -455,6 +455,8 @@ _PRE_ROLE_RULE_EVENTS = frozenset({
 # indistinguishable from `suppress` from the recipient's side while meaning
 # the opposite thing.
 _RECIPIENT_OWED = frozenset({"accepted"})
+# Public name for readers above this ledger (`loops_read.with_blockers`).
+OWED_STATES = _RECIPIENT_OWED
 
 # #1344: who may close an accepted request, said once. Every text an agent
 # reads before deciding whether to close derives from these three strings: the

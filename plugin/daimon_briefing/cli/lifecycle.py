@@ -1241,6 +1241,37 @@ def _cmd_loops_add(args) -> int:
     return 0
 
 
+def _cmd_loops_block(args) -> int:
+    """`daimon loops block <id> --blocked-by <id> [...] | --clear`: say what
+    an owed loop (o-...) or an accepted request (q-...) waits on. A thin
+    wrapper over `loops.block`; the door refuses what it cannot hold and
+    nothing is written then. `--blocked-by` is the flag `loops add` already
+    uses, and `--by agent` stays the tier flag it is everywhere else."""
+    _cli._note_usage("loops:block")
+    blockers = list(getattr(args, "blocker", None) or [])
+    if bool(blockers) == bool(args.clear):
+        print("error: name what it waits on with --blocked-by ID (repeatable), or "
+              "pass --clear to say it waits on nothing", file=sys.stderr)
+        return 2
+    project = _cli._resolve_project(args.project)
+    source, channel = _observe.write_identity(
+        agent=getattr(args, "by", None) == "agent")
+    try:
+        ids = loops.block(project, args.target, blockers, source=source,
+                          channel=channel)
+    except (loops.LoopBlockerRefused, loops.LoopNotRecorded,
+            config.ProjectWriteRefused) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps({"id": args.target, "blocked_by": list(ids)}))
+    else:
+        render.render_lifecycle_lines(
+            [f"{args.target} waits on {', '.join(ids)}" if ids
+             else f"{args.target} waits on nothing"])
+    return 0
+
+
 # Pinned by tests/test_cli_decide.py, deliberately: this is the string a
 # reader learns to scan for, and the sibling of the brief's already-registered
 # "Decisions on requests you sent:". Change the registration before the string.
@@ -1650,6 +1681,35 @@ def register(sub, fmt) -> None:
         "--project", default=argparse.SUPPRESS,
         help="project directory (default: DAIMON_PROJECT_DIR, then cwd)")
     p_loops_add.set_defaults(func=_cmd_loops_add)
+    p_loops_block = loops_sub.add_parser(
+        "block", help="say what an owed loop (o-...) or an accepted request "
+        "(q-...) waits on, or clear it: the blocker shows in `request inbox`, "
+        "the owed panel and the requester's next brief",
+        epilog="Examples:\n  daimon loops block q-81560f0954c7 "
+               "--blocked-by q-a6c788474f92\n  daimon loops block "
+               "q-81560f0954c7 --blocked-by o-3f8a2c --blocked-by o-91b0d4\n"
+               "  daimon loops block o-3f8a2c --clear\nAn event with no id (a signature, a deploy) is a "
+               "loop: `daimon loops add \"handsal founding signed\"`, block "
+               "on it, and resolve it when it happens.\n")
+    p_loops_block.add_argument(
+        "target", help="the loop id (o-...) or request id (q-...) that waits; "
+        "a request must be one this project accepted and still owes")
+    p_loops_block.add_argument(
+        "--blocked-by", dest="blocker", action="append", metavar="ID",
+        help="what it waits on: a request id (q-...) this project knows, a "
+        "live loop id (o-...) or a decision id (r-.../a-...); repeat for "
+        "several. Replaces any earlier statement")
+    p_loops_block.add_argument(
+        "--clear", action="store_true", help="say it waits on nothing")
+    p_loops_block.add_argument(
+        "--by", choices=["agent"], default=None,
+        help="write the row at the agent tier even at a terminal")
+    p_loops_block.add_argument("--json", action="store_true",
+                               help="machine-readable output")
+    p_loops_block.add_argument(
+        "--project", default=argparse.SUPPRESS,
+        help="project directory (default: DAIMON_PROJECT_DIR, then cwd)")
+    p_loops_block.set_defaults(func=_cmd_loops_block)
 
     p_decide = sub.add_parser(
         "decide", help="list what is waiting on YOU with the command that "

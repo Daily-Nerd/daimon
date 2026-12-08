@@ -28,7 +28,7 @@ from typing import Any, NamedTuple
 # (#1093: the manifest-derived enforce lines read it directly).
 from . import (anchor, capture, carry, checks_host, checks_runtime, clock, config, display, fence, focus,
                hostgit, identity, ledger,
-               llm, marks, pending, peer_reports, receipts, refutations, requests, schema,
+               llm, loops_read, marks, pending, peer_reports, receipts, refutations, requests, schema,
                scoring, serializer, store)
 # Imported as constants, not as the module.
 from .amendments import CHANGES as _AMEND_CHANGES
@@ -2245,12 +2245,23 @@ def owed_panel(project_dir=None, *, snap=None):
     if not rows:
         return notes, ()
     cards = tuple(Card(row["request_id"], False) for row in rows)
+    try:
+        rows = loops_read.with_blockers(rows, project_dir)
+    except Exception:  # fail-open furniture: the panel without the mark
+        pass
     rows = _masked_rows(project_dir, "requests.jsonl", rows, snap)
     lines = [_OWED_PANEL_HEADER]
     for row in rows:
         # #961 slice 2: same marker, same posture as `request_panel_lines`.
         kind_marker = "  [info]" if row.get("kind") == "info" else ""
         marker = "  [blocking]" if row.get("blocking") else ""
+        # #ISSUE4: what this project itself waits on before it can do the
+        # ask, derived at read (`requests.owed_renderable`); only the
+        # unreleased blockers are named, so a released one leaves no mark.
+        waits = [b["id"] for b in row.get("blocked_by") or ()
+                 if b["state"] not in loops_read.RELEASED_STATES]
+        if waits:
+            marker += f"  [waiting on {', '.join(waits)}]"
         lines.append(f"✓ {row['request_id']}  "
                      f"{requests.headline(row)}"
                      f"{kind_marker}{marker}")
