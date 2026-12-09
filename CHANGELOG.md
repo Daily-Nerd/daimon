@@ -5,6 +5,18 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.89.1](https://github.com/Daily-Nerd/daimon/compare/v0.89.0...v0.89.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* a directory that is not a git checkout reads and writes its own bucket under the sealed posture ([765b1bc](https://github.com/Daily-Nerd/daimon/commit/765b1bcb2152cfa9e4d24257397fb06323d5b6c3)), closes [#1524](https://github.com/Daily-Nerd/daimon/issues/1524)
+
+
+### Documentation
+
+* say the local viewer is gone and the host provides the interface ([71ad6ef](https://github.com/Daily-Nerd/daimon/commit/71ad6eff14c57a5a72510688ee303c1a4d86866e)), closes [#1521](https://github.com/Daily-Nerd/daimon/issues/1521)
+
 ## [0.89.0](https://github.com/Daily-Nerd/daimon/compare/v0.88.0...v0.89.0) (2026-12-08)
 
 
