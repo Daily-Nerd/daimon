@@ -11,6 +11,8 @@ from daimon_briefing import (cli, config, inspector, normalize, provenance,
                               transcript)
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 _PROJECT = "/p/A"
 _ITEM_ID = "o-abcdef"

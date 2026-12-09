@@ -124,13 +124,14 @@ def test_a_root_write_is_read_back_from_a_subdir(
 
 
 def test_cli_ruling_list_sees_a_ruling_written_from_a_subdir(
-        repo_and_subdir, tmp_checkpoint_dir, capsys):
+        repo_and_subdir, tmp_checkpoint_dir, capsys, monkeypatch):
     """The reported symptom, end to end: `[]` at exit 0 for a ruling that is
     on disk."""
     repo, subdir = repo_and_subdir
     ruling_id = _write_ruling(subdir)
     refutations.ratify(ruling_id, channel="signed", project_dir=repo)
     capsys.readouterr()
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", repo)
 
     assert cli.main(["ruling", "list", "--json", "--project", subdir]) == 0
     assert ruling_id in capsys.readouterr().out

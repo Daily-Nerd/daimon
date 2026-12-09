@@ -18,6 +18,13 @@ from daimon_briefing.cli import _observe
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/event-source-tier"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
 PACKAGE = Path(store.__file__).parent
 
 

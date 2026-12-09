@@ -5,6 +5,9 @@ exactly — same D2 gate, same D1 post-print stamp timing.
 
 from daimon_briefing import cli, requests, store
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 def _seed_checkpoint(project_dir, session):

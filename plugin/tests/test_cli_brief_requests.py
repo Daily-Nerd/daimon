@@ -9,6 +9,9 @@ is never called on an excluded path.
 
 from daimon_briefing import cli, requests, store
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 def _seed_checkpoint(project_dir, session):

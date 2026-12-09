@@ -16,6 +16,9 @@ fix, and it would be reintroduced for every legacy row by a fix that guessed.
 
 from daimon_briefing import cli, field_table, recall, store
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 def _cp(sid, items):

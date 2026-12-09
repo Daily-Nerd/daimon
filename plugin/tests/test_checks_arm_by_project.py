@@ -23,6 +23,8 @@ from daimon_briefing import (checks_runtime, checks_sync, config, refutations,
                              view)
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PKG = Path(__file__).parents[1] / "daimon_briefing"
 HOST_SRC = PKG / "checks_host.py"
 RUNTIME_SRC = PKG / "checks_runtime.py"

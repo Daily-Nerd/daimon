@@ -8,6 +8,9 @@ Windsurf's 6,000-char global-rules file with the user's own rules — the
 import re
 
 from daimon_briefing import cli, skill_content
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 def test_compact_fits_budget():
@@ -243,10 +246,11 @@ def test_full_teaches_context_switching():
     assert "--slug" in full
 
 
-def test_compact_teaches_context_switching():
+def test_compact_sends_other_project_needs_to_the_user_or_the_owner():
     body = skill_content.render_compact()
-    assert "daimon projects" in body
-    assert "--slug" in body
+    assert "daimon request" in body
+    assert "ask the user" in body.lower()
+    assert "--slug" not in body and "--all-projects" not in body
 
 
 # ---- #257: the skill teaches USING memory, not just reading it ----

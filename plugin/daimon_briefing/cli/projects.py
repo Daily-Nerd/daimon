@@ -12,6 +12,8 @@ import time
 
 import daimon_briefing.cli as _cli
 
+from . import _observe
+
 from .. import (bucket_tools, buckets, config, effects_commit, hostgit, render,
                store, view)
 from ..effects import Effects
@@ -620,7 +622,9 @@ def _cmd_projects(args, fx) -> int:
     stays explicit (`brief --slug` / `recall --slug`), the #94/#95 lesson."""
     fx.add(Effects(usage=("projects",)))
     try:
-        rows, notes = projects_listing(getattr(args, "project", None))
+        rows, notes = projects_listing(
+            getattr(args, "project", None),
+            own_only=not view.cli_grant(_observe.attended()))
     except Exception as exc:  # noqa: BLE001 — reported, never listed around
         print("error: the projects could not be listed "
               f"({type(exc).__name__}); nothing was rendered", file=sys.stderr)

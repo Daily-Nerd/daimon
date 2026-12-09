@@ -15,6 +15,8 @@ from daimon_briefing import (carry, cli, config, normalize, render, schema,
 from daimon_briefing.cli import history
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 _PROJECT = "/p/hist-diff"
 _OTHER = "/p/hist-other"

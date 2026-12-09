@@ -11,6 +11,9 @@ import json
 from daimon_briefing import (api, checks, cli, config, jsonl, pending,
                              refutations, requests, store, view)
 from daimon_briefing.jsonl import Health
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/p/health-rows"
 SENDER = "/p/health-rows-sender"

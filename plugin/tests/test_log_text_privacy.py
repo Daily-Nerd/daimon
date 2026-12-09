@@ -29,6 +29,9 @@ import logging
 from daimon_briefing import (cli, config, normalize, privacy, serializer,
                              store, surfaces)
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/p/616-logs"
 CANARY = "zqxlogcanary6161 the rollout gate is held by the blue worker"

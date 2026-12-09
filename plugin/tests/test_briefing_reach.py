@@ -19,6 +19,8 @@ from daimon_briefing import pending
 from tests import _furniture_seed as seed
 from tests._prepared import annotated_of
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 def _env(monkeypatch, project=seed.PROJECT):
     monkeypatch.setenv("DAIMON_PROJECT_DIR", project)

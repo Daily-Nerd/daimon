@@ -13,6 +13,13 @@ from tests._prepared import render_brief
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/handoff-tier"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
 TS = "2026-08-04T18:09:41Z"
 HUMAN_LABEL = "HANDOFF (left deliberately by previous session, "
 AGENT_LABEL = "HANDOFF (written by an agent, unverified, "

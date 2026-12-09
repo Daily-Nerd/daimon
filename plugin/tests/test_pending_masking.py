@@ -2,6 +2,7 @@
 none (#1132 PR 11c)."""
 
 import json
+import sys
 
 import pytest
 
@@ -11,6 +12,14 @@ from tests import _masking as m
 
 OTHER = "/p/pending-other-bucket"
 OTHER_SLUG = m.store.project_slug(OTHER)
+
+
+@pytest.fixture(autouse=True)
+def _interactive_human_cli(monkeypatch):
+    """These tests model a person at a terminal: a read that leaves the own
+    project is granted to one (`view.cli_read`, #1223). The refusal for a
+    shell without a terminal is tested in test_cli_read_follows_host."""
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
 
 
 def _rows(project=m.PROJECT, **kw):

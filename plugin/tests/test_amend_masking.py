@@ -5,6 +5,9 @@ import json
 from daimon_briefing import amendments, jsonl, view
 from daimon_briefing.jsonl import Health
 from tests import _masking as m
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 def _propose(**kw):

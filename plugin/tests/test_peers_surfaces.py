@@ -305,16 +305,17 @@ def test_the_rich_status_prints_the_peers_lines_too(monkeypatch, capsys):
             seen.append(str(a[0]) if a else "")
     monkeypatch.setattr(render, "supports_rich", lambda: True)
     monkeypatch.setattr("rich.console.Console", Fake)
-    data = _status_data()
+    data = _status_data(monkeypatch)
     data["peers"] = {"taken": 3, "held": 0, "note": None}
     render.render_status(data)
     assert LINE.format(taken=3, held=0) in seen
 
 
-def _status_data():
+def _status_data(monkeypatch):
     import tempfile
     from pathlib import Path
     project = tempfile.mkdtemp()
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     payload = cli.status_payload(str(Path(project)))[0]
     world = cli._status_world(project)
     return {k: world[k] for k in (

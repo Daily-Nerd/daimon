@@ -229,6 +229,15 @@ def fake_cli(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def attended(monkeypatch):
+    """A person at a terminal: the CLI grants a read that leaves the own
+    project to one (`view.cli_read`, #1223). A shell without a terminal, the
+    pytest default, is refused unless the host set the grant."""
+    import sys
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+
+
+@pytest.fixture
 def tmp_checkpoint_dir(tmp_path):
     # The autouse fixture already points DAIMON_CHECKPOINT_DIR here; expose the path.
     return tmp_path / ".daimon" / "checkpoints"

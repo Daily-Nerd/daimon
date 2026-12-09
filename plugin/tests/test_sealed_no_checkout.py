@@ -14,6 +14,8 @@ from tests.test_hostgit_sealed import fake_repo
 
 import shutil
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 needs_git = pytest.mark.skipif(shutil.which("git") is None,
                                reason="git not installed")
 

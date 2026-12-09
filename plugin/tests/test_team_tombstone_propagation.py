@@ -64,6 +64,14 @@ def _teammate_publishes_a_tombstone(remote="team-a", author="grace"):
     return adir
 
 
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for (the hooks do, through
+    `project_env`), so `--project` naming it is the own bucket and a shell
+    without a terminal is answered."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
+
+
 # ---- publishing: hash only, in a path the sync already carries -----------
 
 

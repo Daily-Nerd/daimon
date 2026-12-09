@@ -17,6 +17,13 @@ from daimon_briefing import cli, requests, store, view
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/event-identity"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
 SENDER = "/p/event-identity-sender"
 ITEM = "o-aaaaaaaaaaaa"
 

@@ -122,6 +122,7 @@ def test_a_plain_brief_has_the_greeting_rulings_and_items(
     assert any(KEPT in i for i in got.items)
 
 
+@pytest.mark.usefixtures("attended")
 def test_a_cross_project_brief_keeps_the_greeting_as_header(
         box, capsys):
     _seed(box, project=box.other)
@@ -226,6 +227,7 @@ def test_the_teammate_counts_on_the_header_only_path_are_plain(
     assert api.parse_briefing(out).warnings == ()
 
 
+@pytest.mark.usefixtures("attended")
 def test_a_missing_bucket_line_is_plain(
         box, capsys):
     rc, out = _brief(capsys, "--slug", "-no-such-bucket")

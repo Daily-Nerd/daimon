@@ -263,6 +263,7 @@ def test_status_and_projects_write_their_usage_after_the_output(
 def test_brief_records_usage_when_it_refuses_with_rc_2(
         tmp_checkpoint_dir, monkeypatch, events, capsys):
     events.tap(monkeypatch)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
     monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/ec-x")
     assert cli.main(["brief", "--slug", "a", "--project", "b"]) == 2
     assert ("usage", "brief") in events
@@ -287,6 +288,8 @@ def test_brief_records_usage_when_the_view_cannot_be_built(
 def test_projects_records_usage_when_it_exits_2(tmp_checkpoint_dir,
                                                 monkeypatch, events, capsys):
     events.tap(monkeypatch)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+
     def boom(*a, **k):
         raise RuntimeError("peek")
 

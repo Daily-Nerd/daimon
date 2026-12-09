@@ -4,6 +4,9 @@ import subprocess
 from pathlib import Path
 
 from daimon_briefing import config, store
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 def test_checkpoint_dir_from_env(monkeypatch, tmp_path):

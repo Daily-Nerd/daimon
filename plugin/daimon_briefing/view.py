@@ -539,24 +539,39 @@ def model_read(*, slug: str | None = None, all_projects: bool = False,
                    refusal_ok=refusal_ok)
 
 
-def cli_read(*, slug: str | None = None, all_projects: bool = False,
-             project: str | None = None,
+def cli_grant(attended: bool) -> bool:
+    """Whether the CLI may leave the own bucket in this invocation: a person
+    is at the terminal (`attended`, observed by `cli._observe.attended`, never
+    asked here) or the host set DAIMON_MODEL_CROSS_PROJECT, the flag the model
+    surface answers to. Never on a tenant-scoped home. The one answer the
+    read decision and the project listing share."""
+    return not config.tenant_scoped() and (
+        attended or config.model_cross_project())
+
+
+def cli_read(*, attended: bool, slug: str | None = None,
+             all_projects: bool = False, project: str | None = None,
              global_fallback: bool = False) -> ModelRead:
     """THE decision for the CLI (#1223): the same comparison as `model_read`
-    with a different grant. The CLI is the human's own shell, so off tenant
-    scope every request is granted and the verbs behave as they always did.
-    On a tenant-scoped home (DAIMON_TENANT_SCOPED) none is: a `--project`
-    naming another bucket, `--slug`, `--all-projects` and the global-pointer
-    fallback are refused out loud with the tenant refusal. `cli._resolve_project`
-    and `cli._refuses_caller_scope` call this and nothing else decides it.
+    with a second way to be granted. The host, never the caller, chooses a
+    read scope, and a shell an agent drives has no terminal, so a request that
+    leaves the own bucket (`--project` naming another bucket, `--slug`,
+    `--all-projects`, the global-pointer fallback) is granted only when
+    `attended` (a person at the terminal) or the host set
+    DAIMON_MODEL_CROSS_PROJECT, and never on a tenant-scoped home
+    (DAIMON_TENANT_SCOPED). Otherwise it is refused out loud
+    (`config.cli_scope_refusal`). `attended` is the caller's observation
+    (`cli._observe.attended()`); this module never looks at a terminal.
+    `cli._resolve_project` and `cli._refuses_caller_scope` call this and
+    nothing else decides it.
 
     This is a SCOPE decision, not a read: it never refuses a checkout.
     `cli._resolve_project` resolves the project it reads through
     `config.resolve_read_project`, which does."""
     return _decide(slug=slug, all_projects=all_projects, project=project,
                    global_fallback=global_fallback,
-                   granted=not config.tenant_scoped(),
-                   refusal=config.TENANT_SCOPE_REFUSAL, refusal_ok=True)
+                   granted=cli_grant(attended),
+                   refusal=config.cli_scope_refusal(), refusal_ok=True)
 
 
 def machine_sets() -> tuple[frozenset, frozenset]:

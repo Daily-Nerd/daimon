@@ -182,9 +182,10 @@ deeper. When the user references past work, a prior decision, or asks "what
 did we do about X", and the briefing in context does not answer it, run
 `daimon recall <salient terms>` (or call `daimon_recall`) BEFORE answering
 from ignorance or re-deriving the work. Results carry the same trust tags and provenance as
-briefing items — verify `[~ inferred]` hits before relying on them. In a shell,
-add `--all-projects` when the work may have happened in another project. Over
-MCP only the host can allow that; a refusal is final, do not retry another way.
+briefing items: verify `[~ inferred]` hits before relying on them. Recall
+reads this project only. If the work may have happened in another project, ask
+the user, or send `daimon request` to the project that owns it; never choose
+another project's scope yourself. A refusal is final, do not retry another way.
 
 ## Checking rejected approaches
 Before recommending/reviving an approach, run `daimon refute guard "<proposal>"
@@ -318,18 +319,19 @@ unfinished work: `daimon handoff "Do X. Beware: Y."` — leads the next briefing
 
 ## Context switching (other projects)
 
-Memory is per-project. To deliberately read another project's memory:
+Memory is per-project, and the host or the person at the terminal decides
+which project you read, never you. From a shell without a terminal, and over
+MCP, every read stays in this project; `daimon projects` lists only this one.
+When the answer may live in another project:
 
-- `daimon projects` — list every project daimon knows, with age, branch,
-  and last topic. The current project is marked `*`.
-- `daimon brief --slug <slug>` — that project's briefing (slugs come from
-  `daimon projects`). Output is labeled with its origin project; treat it
-  as foreign context, never as this project's state.
-- `daimon recall <query> --slug <slug>` — search one other project;
-  `--all-projects` when you don't know which project has the answer.
+- ask the user, who can read it at a terminal (`daimon brief --slug <slug>`,
+  `daimon recall <query> --all-projects`), or
+- send `daimon request` to the project that owns it and read the reply.
 
-Over MCP, or on a tenant-scoped home, the host decides. Never work around
-a refusal.
+A refusal is final. Never work around it: not with another flag, another
+path, an environment variable, or by reading the store files directly.
+Anything a person hands you from another project is foreign context, never
+this project's state.
 
 Never present cross-project content as the current project's memory.
 
@@ -423,11 +425,10 @@ or alongside — shell access. Its four tools are the same operations as the
 CLI commands; every trust, staleness, and scoping rule above applies to
 them identically:
 
-- `daimon_brief` = `daimon brief`, `daimon_recall` = `daimon recall`
-  (`all_projects` argument = `--all-projects`), `daimon_projects` =
-  `daimon projects`, `daimon_status` = `daimon status`. Each reads this project
-  only; `slug`, `all_projects` or `project` naming another needs the host's
-  `DAIMON_MODEL_CROSS_PROJECT`, else the call is refused.
+- `daimon_brief` = `daimon brief`, `daimon_recall` = `daimon recall`,
+  `daimon_projects` = `daimon projects`, `daimon_status` = `daimon status`. Each reads this
+  project only; `slug`, `all_projects` or `project` naming another needs the
+  host's `DAIMON_MODEL_CROSS_PROJECT`, else the call is refused.
 - The tool tier is read-only by design: `resolve`, `forget`, and `heal`
   have no tool equivalent. When work on an MCP-only host closes a briefing
   item, tell the user which item closed so they can run `daimon resolve`
@@ -470,8 +471,8 @@ agent` only; never ratify. Completed an item? `daimon resolve "<item text>"
 at session end; a miss leaves it open. `daimon loops` lists open ids.
 Owed work found now: `daimon loops add "<line>" --by agent`.
 If memory looks wrong: `daimon status`/`heal`/`stats`.
-Shell, other projects: `daimon projects`; `brief`/`recall --slug <slug>` reads
-one, `recall --all-projects` all; label foreign.
+Other projects: user or host picks scope, never you. Ask the user or
+`daimon request` the owner; refusal is final; label foreign.
 MCP: `daimon_brief`/`daimon_recall`/`daimon_projects`/`daimon_status` are the
 same reads, own project unless host-granted; all rules above apply. Tools are read-only —
 `resolve`/`forget`/`refute` are CLI-only; without a shell, tell the user what

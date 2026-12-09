@@ -5,6 +5,8 @@ import pytest
 from daimon_briefing import api, capture, cli, clock, jsonl, loops, requests, store
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/api-loops"
 SENDER = "/p/api-loops-sender"
 TEXT = "wire the retry logic into the uploader module"

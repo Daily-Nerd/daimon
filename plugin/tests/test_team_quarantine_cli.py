@@ -13,6 +13,15 @@ from daimon_briefing import config, display, refutations, store, view
 from daimon_briefing.surfaces import Writer
 from tests import _masking as m
 
+pytestmark = pytest.mark.usefixtures("attended")
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", m.PROJECT)
+
 TEAMMATE_CURE = "the withheld text is quarantined by a teammate; they release it"
 
 

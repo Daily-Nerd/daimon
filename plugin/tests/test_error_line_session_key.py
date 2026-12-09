@@ -18,6 +18,8 @@ import pytest
 
 from daimon_briefing import cli, heal, ledger, llm
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 SID = "s1"
 PROJECT = "/work/kimi-proj"
 HOST = "my-runner"

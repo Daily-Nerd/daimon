@@ -21,6 +21,8 @@ from daimon_briefing import (cli, configure, hooks, ledger, llm, render,
 from daimon_briefing.cli import configure_cmd
 from daimon_briefing.cli import serialize as cli_serialize
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 # Captured from Codex 0.171.0 (#1440): the three ways a call fails on a bad
 # credential, with cf-ray, request ids and session ids scrubbed and the line
 # structure kept. Tracing lines (timestamp first) come from background tasks;

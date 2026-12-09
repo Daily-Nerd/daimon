@@ -90,6 +90,11 @@ def heal_all(project_dir=None, *, sessions=None, force=False, everywhere=False,
         argv += ["--presumed-dead-before", repr(float(presumed_dead_before))]
     try:
         env = heal.child_env(settings=config.active_settings())
+        if slug is not None:
+            # The child is told which project it heals with `--project`; it
+            # is also the project the host runs it for, so it is the child's
+            # own and a shell without a terminal answers it (#1223).
+            env["DAIMON_PROJECT_DIR"] = str(project)
         code = heal.launch(argv, env, wait=wait)
     except Exception as exc:    # the contract: a spawn failure is a report
         notes.append(display.heal_launch_failed_note(type(exc).__name__))

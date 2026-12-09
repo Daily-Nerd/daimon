@@ -15,6 +15,8 @@ from daimon_briefing import (api, briefing, cli, display, marks,
                              refutations, render, serializer, store)
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/handoff-terminal"
 AGENT_TITLE = "HANDOFF (written by an agent, unverified, "
 HOSTILE = "a\x1b[2A\x1b[2K\x1b]0;pwn\x07b\rc\x85d e f\x7fg\x00h"

@@ -25,6 +25,8 @@ from tests.test_import_cmd import (
     _valid_json,
 )
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 OTHER = "/p/other"
 STAMPS = [f"2026-0{m}-0{d}T10:00:00Z" for m in (7, 8, 9) for d in (1, 2, 3)]
 

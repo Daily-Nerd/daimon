@@ -18,6 +18,8 @@ from daimon_briefing import (cli, config, jsonl, mcp_tools, normalize, recall,
 from daimon_briefing.jsonl import Health
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 FORGETFUL = "/repo/forgetful"
 OTHER = "/repo/other"
 STILL_HERE = "the pangolinsentinel decision stays"

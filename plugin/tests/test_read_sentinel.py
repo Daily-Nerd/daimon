@@ -173,7 +173,7 @@ case("cli:brief", "team", A("brief", "--team"), shows=VISIBLE,
      dests=("team",))
 case("cli:brief", "slug", A("brief", slug_opt), shows=VISIBLE, dests=("slug",))
 case("cli:brief", "global", A("brief", "--global-fallback"),
-     dests=("global_fallback",))
+     dests=("global_fallback",), tty=True)
 case("cli:brief", "auto", A("brief", "--auto"), dests=("auto",))
 case("cli:brief", "label", A("brief", "--label"), dests=("label",))
 case("cli:anchor", "print", A("anchor", "mod.py", "fn"),
@@ -198,7 +198,7 @@ case("cli:recall", "json", A("recall", "sentinel", "--json"),
 case("cli:recall", "limit", A("recall", "sentinel", "--limit", "1"),
      dests=("limit",))
 case("cli:recall", "all", A("recall", "sentinel", "--all-projects"),
-     dests=("all_projects",))
+     dests=("all_projects",), tty=True)
 case("cli:recall", "project", A("recall", "sentinel", proj_opt),
      dests=("project",))
 case("cli:recall", "slug", A("recall", "sentinel", slug_opt), dests=("slug",))
@@ -248,7 +248,7 @@ case("cli:loops", "stale", A("loops", "--stale"), dests=("stale",))
 case("cli:decide", "default", A("decide"), dests=("project",),
      axes=("DAIMON_PLAIN",))
 case("cli:decide", "all", A("decide", "--all-projects"),
-     dests=("all_projects",))
+     dests=("all_projects",), tty=True)
 case("cli:status", "default", A("status"), dests=("project",),
      axes=("DAIMON_PLAIN", "DAIMON_BRIEF_GLOBAL_FALLBACK"))
 case("cli:status", "json", A("status", "--json"), dests=("json",))
@@ -261,7 +261,7 @@ case("cli:stats", "json", A("stats", "--json"), dests=("json",))
 case("cli:audit privacy", "default", A("audit", "privacy"), rc=(0, 1, 3),
      dests=("project",))
 case("cli:audit privacy", "all", A("audit", "privacy", "--all"),
-     rc=(0, 1, 3), dests=("all_projects",))
+     rc=(0, 1, 3), dests=("all_projects",), tty=True)
 case("cli:audit quotes", "default", A("audit", "quotes"), rc=(0, 1, 3),
      dests=("project", "all", "top", "json"))
 case("cli:audit-quotes", "default", A("audit-quotes"), rc=(0, 1, 3),

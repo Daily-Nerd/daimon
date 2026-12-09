@@ -317,6 +317,7 @@ def test_stdin_write_checkpoint_is_refused_with_rc_2_and_no_log_line(
         "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": []},
     }
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(body)))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
     rc = cli.main(["write-checkpoint", "--project", PROJECT,
                    "--session", "S-in"])
     assert rc == 2

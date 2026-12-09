@@ -15,6 +15,8 @@ from daimon_briefing import (cli, config, normalize, recall, schema, store,
                              trust, view)
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 TEXT = "SENTINEL-teamworld the signing seed lives under the stairs"
 OTHER = "an unrelated decision stays visible in the team world"
 DECISION = next(f for f in schema.ITEM_FIELDS if f.kind == "decision")

@@ -17,6 +17,8 @@ from daimon_briefing import config, normalize, store, trust, view
 from daimon_briefing.jsonl import Health
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 CASES = 80
 
 

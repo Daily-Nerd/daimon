@@ -11,6 +11,9 @@ import json
 
 from daimon_briefing import (cli, config, normalize, store, view)
 from daimon_briefing.cli import stats as cli_stats
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 _A = "/repo/standing-A"
 _VALUE = "the staging password is correct horse battery staple"

@@ -40,6 +40,14 @@ def _checkpoint(session, text, created):
     }
 
 
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for (the hooks do, through
+    `project_env`), so `--project` naming it is the own bucket and a shell
+    without a terminal is answered."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
+
+
 def _seed(project=PROJECT, text=BELIEF):
     store.write_checkpoint("S-old", _checkpoint("S-old", text,
                                                 "2026-06-20T00:00:00Z"),

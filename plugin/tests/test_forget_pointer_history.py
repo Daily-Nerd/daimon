@@ -20,6 +20,8 @@ import pytest
 from daimon_briefing import cli, store
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 PROJECT = "/p/forget-pointers"
 CANARY = "zqxcanary7788 the account migration in a single pass"

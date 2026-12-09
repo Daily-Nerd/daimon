@@ -21,6 +21,8 @@ import pytest
 from daimon_briefing import cli, config, forget, jsonl, normalize, store, surfaces
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/forget-run"
 VALUE = "zqxrunstep4410 the payroll export token lives in vault七"
 KEEPER = "an unrelated decision that must survive"

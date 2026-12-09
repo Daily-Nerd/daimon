@@ -15,6 +15,8 @@ from daimon_briefing.surfaces import Writer
 
 from ._fold import fold_rows
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 ASK = "review the retrieval bar proposal before Friday"
 WHY = "it blocks the release note we owe the team"
 RECIPIENT = "-p-recipient"

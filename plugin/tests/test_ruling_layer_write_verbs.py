@@ -106,6 +106,7 @@ def test_cli_ratify_on_layer_only_id_refuses_with_pointer(
 def test_cli_revise_on_layer_only_id_refuses_with_pointer(
         tmp_path, monkeypatch, capsys):
     tmp_home, work, repo = _setup(tmp_path, monkeypatch)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", str(repo))
     layer_id = _rule_at(work, channel="cli-tty", ratified=True)
     before = _row_count(work)
     rc = cli.main(["ruling", "revise", layer_id, "--verdict", "new text",
@@ -120,6 +121,7 @@ def test_cli_revise_on_layer_only_id_refuses_with_pointer(
 def test_cli_revise_check_attach_on_layer_only_id_refuses(
         tmp_path, monkeypatch, capsys):
     tmp_home, work, repo = _setup(tmp_path, monkeypatch)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", str(repo))
     layer_id = _rule_at(work, channel="cli-tty", ratified=True)
     body = tmp_path / "check.sh"
     body.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
@@ -298,6 +300,7 @@ def test_cli_propose_ratify_refuses_agent_channel(
     channel gate it already had is unchanged — an agent still cannot
     activate, and now cannot even reach the ceremony to try."""
     tmp_home, work, repo = _setup(tmp_path, monkeypatch)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", str(repo))
     rc = cli.main(["ruling", "propose", "--subject", "agent subject",
                    "--verdict", "agent verdict", "--scope", "agent-scope",
                    "--evidence", "issue:1094", "--by", "agent", "--ratify",

@@ -723,6 +723,23 @@ def model_scope_refusal() -> str:
     return TENANT_SCOPE_REFUSAL if tenant_scoped() else MODEL_SCOPE_REFUSAL
 
 
+# The CLI's refusal for a read that leaves the own bucket (#1223): the same
+# comparison as the model surface, with the terminal as a second way out. A
+# shell without a terminal is the model's shell, so the caller never chooses.
+CLI_SCOPE_REFUSAL = (
+    "this command reads this project's own scope only: a caller may not "
+    "choose another project (slug, all_projects, a project path elsewhere) "
+    "from a shell without a terminal. A person can run it at a terminal, or "
+    "the host can allow it with DAIMON_MODEL_CROSS_PROJECT=1")
+
+
+def cli_scope_refusal() -> str:
+    """The one refusal text for a CLI read that leaves the own bucket: the
+    tenant text when tenant scope is on (nothing lifts it), else the one that
+    names both ways out."""
+    return TENANT_SCOPE_REFUSAL if tenant_scoped() else CLI_SCOPE_REFUSAL
+
+
 def extra_read_slugs() -> tuple[str, ...]:
     """Slugs the host lets this session read AMBIENTLY, beside its own
     (DAIMON_EXTRA_READ_SLUGS, comma separated), for a shared scope whose

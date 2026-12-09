@@ -10,6 +10,8 @@ import pytest
 from daimon_briefing import cli, normalize, store, trust
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 GOOD = "adopt the D-007 prompt for the serializer"
 BAD = "this sentence is nowhere in the source transcript"
 HIDDEN_TEXT = "SENTINEL-hidden fabricated decision"

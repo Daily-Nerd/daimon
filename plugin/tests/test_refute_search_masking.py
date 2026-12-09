@@ -11,6 +11,8 @@ import pytest
 from daimon_briefing import refutation_guard, refutations, view
 from tests import _masking as m
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 TERM = "SECRET-F"          # appears only inside the forgotten value
 QTERM = "SECRET-Q"         # appears only inside the quarantined value
 

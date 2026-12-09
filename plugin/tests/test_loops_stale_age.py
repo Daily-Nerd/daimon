@@ -9,6 +9,9 @@ from daimon_briefing import briefing, cli, hooks, mcp_tools, store
 
 from ._prepared import in_hand
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/repo/loops-age"
 OTHER = "/repo/somewhere-else"

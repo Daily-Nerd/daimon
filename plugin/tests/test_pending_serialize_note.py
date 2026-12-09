@@ -201,6 +201,7 @@ def test_nothing_running_is_silent_everywhere(box, entrance):
 # ---- scoping rules ---------------------------------------------------------
 
 
+@pytest.mark.usefixtures("attended")
 def test_the_note_is_about_the_bucket_the_briefing_renders(box, capsys):
     # The own project has a live serialize; the reader named ANOTHER bucket.
     # The checkpoint on screen is the other bucket's, so the note is silent.
@@ -217,6 +218,7 @@ def test_the_note_is_about_the_bucket_the_briefing_renders(box, capsys):
     assert len(_warnings(_cli(capsys, "--slug", _slug(box.other)))) == 1
 
 
+@pytest.mark.usefixtures("attended")
 def test_a_project_arg_to_the_cli_is_the_own_bucket(box, capsys, monkeypatch):
     # `--project X` names the reader's project: its stamp is the own one even
     # when the working directory belongs elsewhere.

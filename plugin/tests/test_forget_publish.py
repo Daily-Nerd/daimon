@@ -13,6 +13,8 @@ import pytest
 from daimon_briefing import cli, normalize, refutations, store
 from daimon_briefing.store import Published
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/forget-publish"
 VALUE = "zqxpublishcanary7741 the signing seed lives in the old vault"
 KEY = normalize.content_key(VALUE)

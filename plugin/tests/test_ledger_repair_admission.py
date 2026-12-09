@@ -5,6 +5,9 @@ decision 3): how many sessions wait for `heal`, and what to review by hand.
 import time
 
 from daimon_briefing import cli, config, ledger, store
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/work/repair-admission"
 HINT = "run: daimon ledger repair events"

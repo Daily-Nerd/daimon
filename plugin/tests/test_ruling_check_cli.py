@@ -8,6 +8,8 @@ import pytest
 from daimon_briefing import cli, refutations
 from daimon_briefing.cli import _ledger
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 PROJECT = "/p/ruling-checks"
 BODY = "#!/bin/sh\nrg -q -- '\\u2014' \"$DAIMON_CHECK_SUBJECT\" && exit 1\nexit 0\n"

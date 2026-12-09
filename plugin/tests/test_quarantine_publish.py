@@ -16,6 +16,13 @@ import pytest
 from daimon_briefing import config, jsonl, policy, store
 
 PROJECT = "/p/quarantine-publish"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
 KEY = "0123456789abcdef"
 OTHER_KEY = "fedcba9876543210"
 TID = "tr-0123456789ab"

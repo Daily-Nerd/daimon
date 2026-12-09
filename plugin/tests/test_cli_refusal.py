@@ -14,6 +14,8 @@ from daimon_briefing import (amendments, cli, jsonl, relations, requests,
                              store, trust)
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/cli-refusal"
 GARBAGE = b"<<<<<<< conflict\n"
 

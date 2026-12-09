@@ -1503,7 +1503,7 @@ def _cmd_decide(args) -> int:
     foreign: dict = {}
     abroad_notes: tuple = ()
     abroad: list = []
-    if not everywhere and not config.tenant_scoped():
+    if not everywhere and view.cli_grant(_observe.attended()):
         counted = pending.foreign_counts_typed(project_dir=project)
         foreign, abroad_notes = counted.counts, counted.notes
     if everywhere:

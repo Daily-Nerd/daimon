@@ -28,6 +28,8 @@ from daimon_briefing import (
 )
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/import-cmd"
 OLD = 1_782_000_000  # a fixed mtime well outside the live window
 

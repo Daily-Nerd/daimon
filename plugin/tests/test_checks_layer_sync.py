@@ -25,6 +25,9 @@ from pathlib import Path
 from daimon_briefing import (checks, checks_runtime, checks_sync, cli, config, normalize,
                            refutations, store)
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 MATCH = "gh pr create"
 BODY = "#!/bin/sh\nexit 0\n"

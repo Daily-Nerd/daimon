@@ -26,8 +26,10 @@ waits on those rows showing the line would have been used. `codex` stays
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
+from unittest import mock
 from pathlib import Path
 
 import pytest
@@ -211,7 +213,10 @@ def real_subprocess(monkeypatch):
         sys.stdin = io.StringIO(input or "")
         sys.stdout = io.StringIO()
         try:
-            rc = real_cli.main(cmd[1:])
+            # The child gets the shim's env (`project_env`: the host names the
+            # project), and a hook backend has no terminal.
+            with mock.patch.dict(os.environ, env or {}):
+                rc = real_cli.main(cmd[1:])
             out = sys.stdout.getvalue()
         finally:
             sys.stdin, sys.stdout = saved_stdin, saved_stdout

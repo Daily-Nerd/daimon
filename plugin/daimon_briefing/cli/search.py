@@ -11,7 +11,9 @@ import time
 
 import daimon_briefing.cli as _cli
 
-from .. import (config, display, effects_commit, inspector, recall, render,
+from . import _observe
+
+from .. import (view, display, effects_commit, inspector, recall, render,
                store)
 from ..effects import Effects, Telemetry
 from ..terms import salient_terms
@@ -68,10 +70,12 @@ def _cmd_recall(args, fx) -> int:
         # crossing would pay. Explicit scopes (--all-projects already
         # searched everything; --slug named its target) get no second-guess.
         # Same doctrine as the AND->OR retry (#25): a narrower scope must
-        # never mean a silent dead end. #899: except on a tenant-scoped
-        # home, where per-slug counts are enumeration and the remedy the
-        # signpost names is the refused flag.
-        if not args.all_projects and not slug and not config.tenant_scoped():
+        # never mean a silent dead end. #899, #1223: except where the read
+        # may not leave the own bucket (tenant scope, a shell without a
+        # terminal and no host grant), where per-slug counts are enumeration
+        # and the remedy the signpost names is the refused flag.
+        if (not args.all_projects and not slug
+                and view.cli_grant(_observe.attended())):
             try:
                 wide = recall.query(query, all_projects=True, limit=50).rows
             except Exception:  # noqa: BLE001 - the probe is best-effort

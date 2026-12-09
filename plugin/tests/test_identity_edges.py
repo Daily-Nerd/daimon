@@ -17,6 +17,8 @@ from daimon_briefing.cli import projects as cli_projects
 
 from tests.test_identity_resolver import _bucket
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 @pytest.fixture
 def where(tmp_path):

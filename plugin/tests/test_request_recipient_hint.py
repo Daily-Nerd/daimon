@@ -14,6 +14,8 @@ from daimon_briefing import (buckets, clock, cli, config, recipient_hint,
                              requests, store)
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PARENT = "/p/work"
 SENDER = "/p/other/sender"
 ASK = "review the retrieval bar proposal before Friday"

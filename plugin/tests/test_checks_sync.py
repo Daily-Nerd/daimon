@@ -15,6 +15,8 @@ import pytest
 from daimon_briefing import checks_runtime, checks_sync, config, normalize, refutations
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/checks-sync"
 OTHER = "/p/checks-other"
 BODY = "#!/bin/sh\ngrep -q FORBIDDEN \"$DAIMON_CHECK_SUBJECT\" && exit 1\nexit 0\n"

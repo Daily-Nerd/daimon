@@ -14,6 +14,8 @@ import pytest
 from daimon_briefing import cli, requests, store
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 SENDER = "/p/claim-sender"
 RECIPIENT = "/p/claim-recipient"
 ANSWER = "the exporter retries three times"

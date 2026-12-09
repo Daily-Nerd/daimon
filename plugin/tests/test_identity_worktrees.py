@@ -20,6 +20,8 @@ from daimon_briefing.store import Writer
 from tests.test_bucket_stamp_tool import _git, _repo
 from tests.test_hostgit_sealed import SEALED
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 @pytest.fixture(autouse=True)
 def _fresh_root_memo():

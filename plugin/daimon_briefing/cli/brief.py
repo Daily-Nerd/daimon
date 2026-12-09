@@ -14,6 +14,8 @@ import time
 
 import daimon_briefing.cli as _cli
 
+from . import _observe
+
 from .. import (
     anchor,
     briefing,
@@ -322,7 +324,8 @@ def _cmd_brief(args, fx) -> int:
     # and stamps nothing, as on the MCP surface.
     annotated = _prepared(project, store.Route.OWN_ELSE_GLOBAL,
                           worldcheck_project=project,
-                          read=view.cli_read(project=args.project))
+                          read=view.cli_read(project=args.project,
+                                             attended=_observe.attended()))
     if annotated is None:
         return 2
     checkpoint = annotated.checkpoint

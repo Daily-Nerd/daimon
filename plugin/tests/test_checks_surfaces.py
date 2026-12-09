@@ -22,6 +22,8 @@ import pytest
 from daimon_briefing import checks, checks_runtime, checks_sync, config, refutations
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 CANONICAL = Path(__file__).parents[1] / "daimon_briefing" / "checks_host.py"
 
 

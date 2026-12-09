@@ -12,6 +12,8 @@ import pytest
 from daimon_briefing import cli, config, mcp_tools, store
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 OWN = "/p/proj-notes-own"
 CLOSED = "/p/proj-notes-closed"
 NOTE = "⚠ 1 project(s) have a trust ledger that cannot be read"

@@ -10,9 +10,19 @@ rewrite) never opt in: they must not strip previously-admitted items.
 
 from daimon_briefing import refutations, store
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 PROJECT = "/p/ruling-echo"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
 VERDICT = "never deploy the payments service on a friday"
 
 

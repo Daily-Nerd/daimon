@@ -9,6 +9,9 @@ surface prints may not.
 from daimon_briefing import cli, config, jsonl, store, trust
 from daimon_briefing.jsonl import Health
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/p/status-postures"
 
