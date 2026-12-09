@@ -512,20 +512,23 @@ def test_probe_branch_is_none_not_missing_for_a_refused_checkout(world):
     assert worldcheck._probe_branch(str(plain), "main") is None
 
 
-def test_reads_keep_raw_on_a_refusal_and_writes_raise(world):
+def test_a_plain_directory_reads_and_writes_its_own_bucket_and_a_refusal_raises(
+        world):
     ceiling, repo = world
     plain = ceiling / "plain"
     plain.mkdir()
     real = str(plain.resolve())
     assert config.resolve_project_root(real) == real  # contract: its own root
     assert config.resolve_project_dir(str(plain)) == real
-    with pytest.raises(config.ProjectWriteRefused,
-                       match="no-git-below-ceiling"):
-        config.resolve_project_dir_for_write(str(plain))
+    # no checkout is not a refused checkout: the literal-path bucket is right
+    assert config.resolve_project_dir_for_write(str(plain)) == real
     # a good checkout still writes, and a subdirectory still folds to its root
     sub = repo / "plugin"
     sub.mkdir()
     assert config.resolve_project_dir_for_write(str(sub)) == str(repo.resolve())
+    # hostgit did not look outside the ceiling: that stays a refusal
+    with pytest.raises(config.ProjectWriteRefused, match="outside-ceiling"):
+        config.resolve_project_dir_for_write(str(ceiling.parent))
 
 
 def test_a_slug_is_not_a_checkout_and_passes_the_write_seam(world):

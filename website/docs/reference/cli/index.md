@@ -45,7 +45,7 @@ The auditors share one exit contract, so a script can act on the answer:
 
 ## A refused checkout
 
-Under the sealed git posture a project whose checkout is refused is never answered as an empty project. Every command that reads a project's data exits with `2` and says why on stderr:
+Under the sealed git posture a project whose checkout is refused is never answered as an empty project. Every command that reads a project's data exits with `2` and says why on stderr. A directory that is not a checkout at all (`no-git-below-ceiling`, `not-a-dir`) is not refused: it reads its own bucket, named by its literal path. A directory outside the ceiling is still refused, because daimon did not look there:
 
 ```
 error: project refused (config-key:core.pager): /path/to/project

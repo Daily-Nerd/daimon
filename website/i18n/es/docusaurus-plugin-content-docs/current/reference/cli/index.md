@@ -47,7 +47,7 @@ actuar sobre la respuesta:
 
 ## Un checkout rechazado
 
-Con la postura git sellada, un proyecto cuyo checkout se rechaza nunca se responde como un proyecto vacío. Todo comando que lee los datos de un proyecto sale con `2` y dice el motivo en stderr:
+Con la postura git sellada, un proyecto cuyo checkout se rechaza nunca se responde como un proyecto vacío. Todo comando que lee los datos de un proyecto sale con `2` y dice el motivo en stderr. Un directorio que no es un checkout (`no-git-below-ceiling`, `not-a-dir`) no se rechaza: lee su propio bucket, nombrado por su ruta literal. Un directorio fuera del techo sí se rechaza, porque daimon no miró ahí:
 
 ```
 error: project refused (config-key:core.pager): /path/to/project

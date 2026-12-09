@@ -1058,7 +1058,9 @@ class ProjectWriteRefused(ProjectRefused):
 
 
 def checkout_refusal(path) -> hostgit.Refused | None:
-    """The refusal hostgit gives the checkout `path` lies in, or None.
+    """The refusal hostgit gives the checkout `path` lies in, or None. A
+    directory that is not in a checkout at all (`Refused.no_checkout`) is not
+    refused: it is its own project, under its literal-path bucket.
 
     SEALED posture only, and only for an absolute existing directory (a bucket
     slug or a path naming nothing is not a checkout to refuse). Asks hostgit
@@ -1071,7 +1073,9 @@ def checkout_refusal(path) -> hostgit.Refused | None:
     if not text or not os.path.isabs(text) or not os.path.isdir(text):
         return None
     got = hostgit.project(text)
-    return got if isinstance(got, hostgit.Refused) else None
+    if isinstance(got, hostgit.Refused) and not got.no_checkout:
+        return got
+    return None
 
 
 def require_checkout(path) -> None:
@@ -1251,7 +1255,7 @@ def resolve_project_dir_for_write(raw: str | None, *,
         # `resolve_project_dir` gave for it is just the directory itself, and
         # a write must not rest on a checkout nobody validated.
         got = hostgit.project(requested_abs)
-        if isinstance(got, hostgit.Refused):
+        if isinstance(got, hostgit.Refused) and not got.no_checkout:
             raise ProjectWriteRefused(
                 f"{raw}: git checkout refused ({got.reason}); "
                 "refusing to write a bucket derived from it",

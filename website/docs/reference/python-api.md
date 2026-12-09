@@ -108,7 +108,10 @@ timeout or a spawn failure) is not remembered: the next call asks git again.
 
 Reads refuse too. A function that reads a project's data through a path raises
 `config.ProjectRefused` when SEALED refused that checkout, never an empty
-answer. It carries `code`, `config` and `path`. `config.checkout_refusal(path)`
+answer. A directory that is not a checkout at all (`Refused.no_checkout`, the codes
+in `hostgit.NO_CHECKOUT_CODES`: `no-git-below-ceiling`, `not-a-dir`) is not
+refused: it reads and writes its own literal-path bucket. `outside-ceiling` stays
+a refusal, because hostgit did not look there. It carries `code`, `config` and `path`. `config.checkout_refusal(path)`
 returns the `Refused` for a directory, or `None`. The library readers in
 `daimon_briefing.api` that take a project path (`lookup`, `match`, `why`,
 `queue`, `listing`, `inbox`, `inbox_listing`, `join`, `ledger_health`, `masked`,
