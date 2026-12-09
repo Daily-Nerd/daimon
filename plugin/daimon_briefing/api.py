@@ -21,6 +21,14 @@ so it takes no project, and it raises `ReceivedRequestsError` on a
 tenant-scoped host, an unclean peers ledger or a fold that raises, never an
 empty tuple that would read as "no requests".
 
+`received_request_text(org, requester, request_id, revision, *, act)` is the
+one programmatic exit of a received opening's prose, for a host that must show
+it to a person. `act` is the host's own reference to the act that authorises
+the read: declared by the host, never labelled human or proven by daimon. A
+`read` receipt naming it is written to the peers ledger before the text is
+returned, and a failed write returns no text. It raises `ReceivedTextError`
+(a `ReceivedRequestsError`) with a closed `reason`, never an empty result.
+
 The peer message grammar is readable, never copied: `event_grammar(content_type,
 event)` is an `EventGrammar` (the closed and prose field names, which are
 optional, `prose_limits`, `max_body_bytes`) derived from the tables
@@ -292,6 +300,7 @@ from .pending import queue
 from .peer_messages import (EventGrammar, admission_epoch, content_types,
                             event_grammar, is_event_id)
 from .peer_reports import (PeerRequestRef, ReceivedRequestsError,
+                           ReceivedText, ReceivedTextError, received_request_text,
                            received_requests)
 from .peer_reports import status_fact as peer_counts
 from .requests import inbox, inbox_listing, is_request_id, join, listing
@@ -305,6 +314,7 @@ from .view import ledger_health, lookup, masked, match, receipt_state
 __all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",
            "inbox_listing", "inbox", "join", "admission_epoch", "peer_counts",
            "received_requests", "PeerRequestRef", "ReceivedRequestsError",
+           "received_request_text", "ReceivedText", "ReceivedTextError",
            "ProjectRefused", "checkout_refusal",
            "event_grammar", "content_types", "EventGrammar", "is_event_id",
            "EVENT_ID_PATTERN", "REQUEST_ID_PATTERN", "is_request_id",

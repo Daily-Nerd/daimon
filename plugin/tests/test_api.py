@@ -13,6 +13,7 @@ REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marke
              "withheld_json", "queue", "listing", "inbox_listing", "inbox",
              "join", "admission_epoch", "peer_counts",
              "received_requests", "PeerRequestRef", "ReceivedRequestsError",
+             "received_request_text", "ReceivedText", "ReceivedTextError",
              "ProjectRefused", "checkout_refusal",
              "event_grammar", "content_types", "EventGrammar", "is_event_id",
              "EVENT_ID_PATTERN", "REQUEST_ID_PATTERN", "is_request_id",
@@ -57,6 +58,9 @@ def test_every_name_is_the_source_object():
     assert api.received_requests is peer_reports.received_requests
     assert api.PeerRequestRef is peer_reports.PeerRequestRef
     assert api.ReceivedRequestsError is peer_reports.ReceivedRequestsError
+    assert api.received_request_text is peer_reports.received_request_text
+    assert api.ReceivedText is peer_reports.ReceivedText
+    assert api.ReceivedTextError is peer_reports.ReceivedTextError
     assert api.event_grammar is peer_messages.event_grammar
     assert api.content_types is peer_messages.content_types
     assert api.EventGrammar is peer_messages.EventGrammar
