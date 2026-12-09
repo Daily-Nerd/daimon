@@ -25,7 +25,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: Daily-Nerd/Scar/.github/workflows/scar.yml@c7216fee0924b28f7bf7eccda76a403f2e60141e # v0.35.0
+    uses: Daily-Nerd/Scar/.github/workflows/scar.yml@dbd7dddd7343666358a0252829ce6f47ee2bcc23 # v0.38.0
     with:
       scar-version: 0.35.0
       review-queue: true
