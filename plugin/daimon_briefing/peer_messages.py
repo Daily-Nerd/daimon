@@ -66,7 +66,7 @@ from . import authority, ids, normalize, redact, requests
 #   * the identity rules (`IDENTITY_BINDINGS`), because a body the old rules
 #     took in custody may now be rejected.
 # The byte vectors pin it: `tests/fixtures/peer_messages_vectors.json`.
-ADMISSION_EPOCH = "peer-admission-3"
+ADMISSION_EPOCH = "peer-admission-4"
 
 # The size bound of each grammar, from the owner of that grammar. A transport
 # may have its own bound on a message; `admit` enforces none, that belongs to
@@ -162,7 +162,7 @@ class Grammar(NamedTuple):
 _BASE = ("v", "type", "org", "request_id", "revision", "requester", "event_id")
 _FULL_REQUEST = Grammar(
     _BASE + ("addressee", "kind_requested", "blocking", "severity"),
-    ("supersedes",), ("ask", "why"), ("title", "severity_reason"))
+    ("supersedes", "subject"), ("ask", "why"), ("title", "severity_reason"))
 _NOTE = Grammar(_BASE, (), (), ("note",))
 _GRAMMARS: Mapping[str, Grammar] = MappingProxyType({
     "opened": _FULL_REQUEST,
@@ -213,6 +213,7 @@ _CLOSED_SHAPE = {
     "addressee": lambda x: _is_str(x, _TOKEN),
     "request_id": requests.is_request_id,
     "supersedes": requests.is_request_id,
+    "subject": is_token,
     "revision": _is_int,
     "event_id": lambda x: _is_str(x, _EVENT_ID),
     "kind_requested": lambda x: isinstance(x, str) and x in requests.KINDS,

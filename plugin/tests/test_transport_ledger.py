@@ -323,7 +323,7 @@ def test_a_hold_offered_again_in_a_new_epoch_is_recorded_again(monkeypatch):
     got = ingest(body)
     assert got.admission_epoch == "peer-admission-9"
     assert [r["admission_epoch"] for r in _rows()] == [
-        "peer-admission-3", "peer-admission-9"]
+        "peer-admission-4", "peer-admission-9"]
 
 
 def test_a_body_once_held_and_later_taken_gets_its_custody_row(monkeypatch):

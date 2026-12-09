@@ -1,5 +1,5 @@
 {
- "admission_epoch": "peer-admission-3",
+ "admission_epoch": "peer-admission-4",
  "vectors": [
   {
    "name": "request opened, clean",
@@ -17,6 +17,51 @@
    "expect": {
     "decision": "custody",
     "outcome": "bytes"
+   }
+  },
+  {
+   "name": "request opened with a subject token",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"severity\":\"normal\",\"subject\":\"retrieval.bar:v2\",\"type\":\"opened\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "expect": {
+    "decision": "custody",
+    "outcome": "bytes"
+   }
+  },
+  {
+   "name": "request revised with a subject token",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":2,\"severity\":\"normal\",\"subject\":\"s-1\",\"type\":\"revised\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "expect": {
+    "decision": "custody",
+    "outcome": "bytes"
+   }
+  },
+  {
+   "name": "request opened with a subject that is not a token",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"severity\":\"normal\",\"subject\":\"not a token\",\"type\":\"opened\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "expect": {
+    "decision": "hold",
+    "reason": "unsupported_body"
+   }
+  },
+  {
+   "name": "request opened with a subject that is not a string",
+   "content_type": "daimon.request/1",
+   "body": "{\"addressee\":\"member-luis\",\"ask\":\"review the retrieval bar proposal\",\"blocking\":false,\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"kind_requested\":\"work\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"severity\":\"normal\",\"subject\":7,\"type\":\"opened\",\"v\":1,\"why\":\"it blocks the release note\"}",
+   "expect": {
+    "decision": "hold",
+    "reason": "unsupported_body"
+   }
+  },
+  {
+   "name": "request withdrawn with a subject",
+   "content_type": "daimon.request/1",
+   "body": "{\"event_id\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"org\":\"org-acme\",\"request_id\":\"q-0123456789ab\",\"requester\":\"member-ana\",\"revision\":1,\"subject\":\"s-1\",\"type\":\"withdrawn\",\"v\":1}",
+   "expect": {
+    "decision": "hold",
+    "reason": "unsupported_body"
    }
   },
   {

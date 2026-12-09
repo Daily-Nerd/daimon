@@ -15,7 +15,7 @@ from daimon_briefing.peer_messages import PeerMessageError
 CLOSED_VALUES = {
     "v": 1, "org": "org-marker", "requester": "member-ana",
     "addressee": "member-luis", "request_id": "q-0123456789ab",
-    "supersedes": "q-ba9876543210", "revision": 1,
+    "supersedes": "q-ba9876543210", "subject": "s-1", "revision": 1,
     "event_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
     "kind_requested": "work", "blocking": False, "severity": "normal",
 }
@@ -162,4 +162,14 @@ def test_api_exports_the_new_names_as_the_module_objects():
 
 
 def test_admission_epoch_is_untouched():
-    assert peer_messages.ADMISSION_EPOCH == "peer-admission-3"
+    assert peer_messages.ADMISSION_EPOCH == "peer-admission-4"
+
+
+def test_subject_is_optional_on_opened_and_revised_only():
+    for event in ("opened", "revised"):
+        grammar = peer_messages.event_grammar("daimon.request/1", event)
+        assert "subject" in grammar.closed_optional
+        assert "subject" not in grammar.closed
+    for event in ("withdrawn", "severity_set"):
+        grammar = peer_messages.event_grammar("daimon.request/1", event)
+        assert "subject" not in grammar.closed + grammar.closed_optional
