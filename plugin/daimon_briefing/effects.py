@@ -37,12 +37,14 @@ class Surfaced:
 class Verification:
     """The worldcheck bookkeeping of one brief: `stats` (counters), `rows`
     (ledger rows for `route`), `project` (the receipt-probe usage scope) and
-    `skips` ("<class>:skipped-<reason>" per skipped claim, #1181)."""
+    `skips` ("<class>:skipped-<reason>" per skipped claim, #1181) and `probe`
+    (the receipt-probe (attempted, eligible) population of the run, #919)."""
     project: str
     route: str
     stats: dict
     rows: tuple
     skips: tuple = ()
+    probe: tuple = (0, 0)
 
 
 @dataclass(frozen=True)

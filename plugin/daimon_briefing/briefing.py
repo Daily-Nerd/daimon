@@ -917,6 +917,9 @@ class Annotated(NamedTuple):
     # `anchor.drifted` returns them, read here once for the caller's OWN
     # checked-out project path (`_drift`). () for every other read.
     drift: tuple = ()
+    # #919: the receipt-probe population of the world check, as (attempted,
+    # eligible); (0, 0) when it did not run. For the CALLER to record.
+    worldcheck_probe: tuple = (0, 0)
 
     @property
     def body_notes(self) -> tuple:
@@ -1122,17 +1125,20 @@ def prepare_view(project, now, *, live: bool = True, worldcheck_project=None,
     wc_stats = None
     ledger_rows: list = []
     skips: list = []
+    probe: dict = {}
     if (isinstance(checkpoint, dict) and worldcheck_project
             and not opened.fell_back and config.worldcheck_enabled()):
         try:
             from . import worldcheck
             wc_stats = dict(worldcheck.check(
-                checkpoint, worldcheck_project, skip_reasons=skips))
+                checkpoint, worldcheck_project, skip_reasons=skips,
+                probe=probe))
             ledger_rows = list(wc_stats.pop(worldcheck.LEDGER_KEY, ()))
         except Exception:
             wc_stats = None
             ledger_rows = []
             skips = []
+            probe = {}
     # D10.4: sessions of THIS project that were refused for an unproven events
     # ledger and are waiting on a repair. Own bucket only; silent once the
     # ledger reads again, when they are ordinary healable failures.
@@ -1210,7 +1216,8 @@ def prepare_view(project, now, *, live: bool = True, worldcheck_project=None,
         checkpoint, opened.withheld, snap.resolutions, stale_items, wc_stats,
         ledger_rows, opened, snap, opened.suppressed,
         sum(1 for w in opened.withheld if w.reason == "quarantine"),
-        notes, opened.fell_back, tuple(skips), note, handoff)
+        notes, opened.fell_back, tuple(skips), note, handoff,
+        worldcheck_probe=(probe.get("attempted", 0), probe.get("eligible", 0)))
 
 
 def prepare(project, now, *, live: bool = True, worldcheck_project=None,
@@ -2505,6 +2512,7 @@ class RenderedBriefing(NamedTuple):
     worldcheck: dict | None = None
     ledger_rows: tuple = ()
     worldcheck_skips: tuple = ()
+    worldcheck_probe: tuple = (0, 0)
     printed: Printed = Printed()
 
 
@@ -2519,7 +2527,8 @@ def _world(annotated) -> dict:
     returned."""
     return {"worldcheck": annotated.worldcheck,
             "ledger_rows": tuple(annotated.ledger_rows),
-            "worldcheck_skips": tuple(annotated.worldcheck_skips)}
+            "worldcheck_skips": tuple(annotated.worldcheck_skips),
+            "worldcheck_probe": tuple(annotated.worldcheck_probe)}
 
 
 def handoff_lines(handoff) -> tuple[str, list[str]]:

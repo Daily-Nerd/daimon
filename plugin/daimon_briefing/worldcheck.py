@@ -457,27 +457,6 @@ def _sample_receipt_targets(eligible: list) -> set:
 
 
 
-# #919: last-run receipt-probe POPULATION, read by the CLI right after
-# check() returns and folded into usage.log there (the same per-project
-# counter convention the outcome counters below already use). Deliberately
-# NOT a key in check()'s own return dict: that dict is asserted by exact
-# equality across dozens of existing tests in this module, and "how many
-# origins were eligible/attempted this run" is a run-level population fact,
-# not a per-item outcome the {class}:{outcome} rollup was built to carry.
-# Reset unconditionally at the top of every check() call (even the early-
-# return paths) so a checkpoint with nothing carried never inherits a stale
-# nonzero reading left behind by a different project's brief earlier in the
-# same process.
-_last_receipt_probe = {"attempted": 0, "eligible": 0}
-
-
-def last_receipt_probe() -> dict:
-    """{"attempted": n, "eligible": m} from the most recent check() call in
-    this process — n the origins `_sample_receipt_targets` picked (probes
-    fired), m the origins `_receipt_eligible` found before that sampling."""
-    return dict(_last_receipt_probe)
-
-
 def _gh_path():
     """Seam for tests; None -> no gh on PATH -> skip everything silently."""
     return hostgit.gh_path()
@@ -861,7 +840,7 @@ def _flag(cls, claim, value):
     return f"{claim.name} {value} not {claim.version}", "changed"
 
 
-def check(checkpoint, project_dir, *, skip_reasons=None) -> dict:
+def check(checkpoint, project_dir, *, skip_reasons=None, probe=None) -> dict:
     """Spot-check the checkpoint's CARRIED claim-bearing items against
     reality, stamping contradicted items with a transient `_worldcheck`
     annotation IN PLACE (the caller owns the in-memory dict; nothing is
@@ -890,15 +869,19 @@ def check(checkpoint, project_dir, *, skip_reasons=None) -> dict:
     `SKIP_REASONS`). It is an out-parameter rather than a key of the returned
     dict because that dict is asserted by exact equality across the suite, and
     rather than module state because the hosts call this from worker threads.
-    The entries of a class add up to that class's "<class>:skipped" count."""
+    The entries of a class add up to that class's "<class>:skipped" count.
+
+    #919: `probe`, an optional caller-owned dict, receives the receipt-probe
+    POPULATION of this run as {"attempted": n, "eligible": m}: n the origins
+    `_sample_receipt_targets` picked (probes fired), m the origins
+    `_receipt_eligible` found before that sampling. Same reasons as
+    `skip_reasons` for an out-parameter: the returned dict is asserted by
+    exact equality across the suite, and module state would leak one run's
+    reading into the next. It reads 0/0 on every early return."""
     # dict, not dict[str, int]: LEDGER_KEY carries list rows (#439).
     stats: dict = {"confirmed": 0, "contradicted": 0, "skipped": 0}
-    # #919: reset the last-run receipt-probe telemetry FIRST, before either
-    # early return below — a checkpoint with nothing carried (or no project)
-    # must read as "0 attempted, 0 eligible" this run, never as whatever a
-    # different project's brief left behind earlier in this same process.
-    _last_receipt_probe["attempted"] = 0
-    _last_receipt_probe["eligible"] = 0
+    if probe is not None:
+        probe.update(attempted=0, eligible=0)
     if not isinstance(checkpoint, dict) or not project_dir:
         return stats
     # Native items were just re-extracted — not in question, for any class.
@@ -915,8 +898,8 @@ def check(checkpoint, project_dir, *, skip_reasons=None) -> dict:
     deadline = time.monotonic() + BUDGET_SECONDS
     eligible = _receipt_eligible(carried, project_dir, deadline)
     origins = _sample_receipt_targets(eligible)
-    _last_receipt_probe["attempted"] = len(origins)
-    _last_receipt_probe["eligible"] = len(eligible)
+    if probe is not None:
+        probe.update(attempted=len(origins), eligible=len(eligible))
     claims = []
     for item in carried:
         found = claim_for(item.get("text"))

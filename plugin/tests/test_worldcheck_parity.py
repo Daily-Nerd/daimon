@@ -72,7 +72,7 @@ ENTRY_POINTS = {"cli": _run_cli, "mcp": _run_mcp, "api": _run_api,
 def recorder(monkeypatch):
     calls: list = []
 
-    def fake_check(checkpoint, project_dir, *, skip_reasons=None):
+    def fake_check(checkpoint, project_dir, *, skip_reasons=None, probe=None):
         calls.append(project_dir)
         return {}
 

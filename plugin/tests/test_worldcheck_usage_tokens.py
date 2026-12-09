@@ -74,7 +74,7 @@ def test_the_commit_writes_class_tokens_with_the_slug_and_aggregates_without(
     monkeypatch.setattr(cli, "_note_usage", seen.append)
     monkeypatch.setattr(cli, "_write_worldcheck_ledger", lambda rows, route: None)
     monkeypatch.setattr(cli, "_write_worldcheck_outcomes", lambda rows, route: None)
-    monkeypatch.setattr(cli, "_note_receipt_probe_usage", lambda p, s: None)
+    monkeypatch.setattr(cli, "_note_receipt_probe_usage", lambda p, s, probe=(0, 0): None)
     slug = store.project_slug("/p/tok")
     effects_commit.commit(effects_commit.worldcheck_effects(
         "/p/tok", "/p/tok",
@@ -93,7 +93,7 @@ def test_the_token_slug_is_the_slug_of_the_outcomes_bucket(
     monkeypatch.setattr(cli, "_note_usage", seen.append)
     monkeypatch.setattr(cli, "_write_worldcheck_ledger", lambda rows, route: None)
     monkeypatch.setattr(cli, "_write_worldcheck_outcomes", lambda rows, route: None)
-    monkeypatch.setattr(cli, "_note_receipt_probe_usage", lambda p, s: None)
+    monkeypatch.setattr(cli, "_note_receipt_probe_usage", lambda p, s, probe=(0, 0): None)
     effects_commit.commit(effects_commit.worldcheck_effects(
         "/p/same", "/p/same", {"pr-state:confirmed": 1}, ()))
     assert seen == ["worldcheck:pr-state:confirmed:"

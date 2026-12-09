@@ -115,10 +115,11 @@ def _skip_reasons_sum_on_every_fixture(monkeypatch):
     violations: list = []
 
     @functools.wraps(real)
-    def wrapped(checkpoint, project_dir, *, skip_reasons=None):
+    def wrapped(checkpoint, project_dir, *, skip_reasons=None, probe=None):
         reasons = skip_reasons if skip_reasons is not None else []
         before = len(reasons)
-        stats = real(checkpoint, project_dir, skip_reasons=reasons)
+        stats = real(checkpoint, project_dir, skip_reasons=reasons,
+                     probe=probe)
         violations.extend(_skip_sum_problems(stats, reasons[before:]))
         return stats
 
@@ -1752,37 +1753,48 @@ def test_last_receipt_probe_counts_eligible_before_sampling_caps_it(
     _signed_origin("S-a", proj)
     _signed_origin("S-b", proj)
     monkeypatch.setattr(worldcheck, "_day_bucket", lambda: 0)
-    worldcheck.check(_cp_origins(["S-a", "S-b"]), proj)
-    assert worldcheck.last_receipt_probe() == {"attempted": 1, "eligible": 2}
+    probe: dict = {}
+    worldcheck.check(_cp_origins(["S-a", "S-b"]), proj, probe=probe)
+    assert probe == {"attempted": 1, "eligible": 2}
 
 
 def test_last_receipt_probe_zero_when_nothing_eligible(receipts_on, proj):
     # No signed origin on disk at all -> nothing eligible, nothing attempted.
-    stats = worldcheck.check(_cp_origins(["S-ghost"]), proj)
+    probe: dict = {}
+    stats = worldcheck.check(_cp_origins(["S-ghost"]), proj, probe=probe)
     assert stats == {"confirmed": 0, "contradicted": 0, "skipped": 0}
-    assert worldcheck.last_receipt_probe() == {"attempted": 0, "eligible": 0}
+    assert probe == {"attempted": 0, "eligible": 0}
 
 
 def test_last_receipt_probe_resets_on_a_checkpoint_with_nothing_carried(
         receipts_on, proj):
-    # A prior brief left a nonzero reading; a later checkpoint with nothing
-    # carried at all (e.g. a different, quieter project in the same process)
-    # must never inherit it.
+    # A dict a caller reuses still holds the last reading; a checkpoint with
+    # nothing carried at all must overwrite it with zeros, never leave it.
+    _signed_origin("S-origin", proj)
+    probe: dict = {}
+    worldcheck.check(_cp_origins(["S-origin"]), proj, probe=probe)
+    assert probe["attempted"] == 1
+    empty_cp = {"session_id": "S-now", "working_context": {}, "epistemic_snapshot": {}}
+    stats = worldcheck.check(empty_cp, proj, probe=probe)
+    assert stats == {"confirmed": 0, "contradicted": 0, "skipped": 0}
+    assert probe == {"attempted": 0, "eligible": 0}
+
+
+def test_receipt_probe_is_not_module_state(receipts_on, proj):
+    # A run that is given no `probe` leaves nothing behind for the next one
+    # (the leak that failed unrelated tests depending on run order).
     _signed_origin("S-origin", proj)
     worldcheck.check(_cp_origins(["S-origin"]), proj)
-    assert worldcheck.last_receipt_probe()["attempted"] == 1
-    empty_cp = {"session_id": "S-now", "working_context": {}, "epistemic_snapshot": {}}
-    stats = worldcheck.check(empty_cp, proj)
-    assert stats == {"confirmed": 0, "contradicted": 0, "skipped": 0}
-    assert worldcheck.last_receipt_probe() == {"attempted": 0, "eligible": 0}
+    assert not hasattr(worldcheck, "last_receipt_probe")
 
 
 def test_last_receipt_probe_zero_when_receipts_disabled(
         receipts_on, proj, monkeypatch):
     monkeypatch.delenv("DAIMON_RECEIPTS", raising=False)
     _signed_origin("S-origin", proj)
-    worldcheck.check(_cp_origins(["S-origin"]), proj)
-    assert worldcheck.last_receipt_probe() == {"attempted": 0, "eligible": 0}
+    probe: dict = {}
+    worldcheck.check(_cp_origins(["S-origin"]), proj, probe=probe)
+    assert probe == {"attempted": 0, "eligible": 0}
 
 
 # ---- #439 fail-open branches ------------------------------------------------

@@ -165,7 +165,7 @@ def test_worldcheck_skip_reasons_ride_the_annotated_result(
     from daimon_briefing import config, worldcheck
     monkeypatch.setattr(config, "worldcheck_enabled", lambda: True)
 
-    def fake_check(cp, project, *, skip_reasons=None):
+    def fake_check(cp, project, *, skip_reasons=None, probe=None):
         skip_reasons.append("pr-state:skipped-cap")
         return {"skipped": 1, "pr-state:skipped": 1}
     monkeypatch.setattr(worldcheck, "check", fake_check)
@@ -464,3 +464,17 @@ def test_a_reopen_event_refreshes_the_stale_age(tmp_checkpoint_dir):
     assert briefing.prepare(PROJECT, time.time()).stale_items
     store.append_event(item_id, "reopened", project_dir=PROJECT, source="cli", writer=Writer.HUMAN)
     assert briefing.prepare(PROJECT, time.time()).stale_items == []
+
+
+def test_worldcheck_probe_population_rides_the_annotated_result(
+        tmp_checkpoint_dir, monkeypatch):
+    from daimon_briefing import config, worldcheck
+    monkeypatch.setattr(config, "worldcheck_enabled", lambda: True)
+
+    def fake_check(cp, project, *, skip_reasons=None, probe=None):
+        probe.update(attempted=1, eligible=2)
+        return {"confirmed": 0}
+    monkeypatch.setattr(worldcheck, "check", fake_check)
+    _write()
+    got = briefing.prepare(PROJECT, NOW, worldcheck_project=PROJECT)
+    assert got.worldcheck_probe == (1, 2)

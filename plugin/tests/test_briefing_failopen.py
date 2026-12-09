@@ -139,7 +139,7 @@ def test_cli_brief_records_worldcheck_counters_and_ledger(
     usage, receipt, ledger = [], [], []
     monkeypatch.setattr(cli, "_note_usage", usage.append)
     monkeypatch.setattr(cli, "_note_receipt_probe_usage",
-                        lambda project, stats: receipt.append(dict(stats)))
+                        lambda project, stats, probe=(0, 0): receipt.append(dict(stats)))
     monkeypatch.setattr(cli, "_write_worldcheck_ledger",
                         lambda rows, route: ledger.append(list(rows)))
     assert cli.main(["brief"]) == 0

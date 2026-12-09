@@ -214,10 +214,11 @@ def _note_usage(command: str) -> None:
 _RECEIPT_PROBE_USAGE_PREFIX = "worldcheck:receipt-probe:"
 
 
-def _note_receipt_probe_usage(project_dir, wc_stats: dict) -> None:
+def _note_receipt_probe_usage(project_dir, wc_stats: dict,
+                              probe=(0, 0)) -> None:
     """Fold this run's receipt-probe telemetry into usage.log, project-scoped
-    (#919). `attempted`/`eligible` come from `worldcheck.last_receipt_probe()`
-    — a module-level record, NOT a key in `wc_stats`, because that dict is
+    (#919). `attempted`/`eligible` are `probe`, the (attempted, eligible) pair
+    `worldcheck.check` reported for THIS run — NOT a key in `wc_stats`, because that dict is
     asserted by exact equality across dozens of worldcheck tests and this is
     a run-level population fact, not a per-item outcome. `confirmed`/
     `contradicted`/`skipped` are read straight off `wc_stats`'s existing
@@ -232,10 +233,10 @@ def _note_receipt_probe_usage(project_dir, wc_stats: dict) -> None:
     slug = store.bucket_of(project_dir)
     if not slug:
         return
-    probe = worldcheck.last_receipt_probe()
+    attempted, eligible = probe
     counts = {
-        "attempted": probe["attempted"],
-        "eligible": probe["eligible"],
+        "attempted": attempted,
+        "eligible": eligible,
         "confirmed": wc_stats.get(f"{worldcheck.RECEIPT_VALIDITY}:confirmed", 0),
         "contradicted": wc_stats.get(f"{worldcheck.RECEIPT_VALIDITY}:contradicted", 0),
         "skipped": wc_stats.get(f"{worldcheck.RECEIPT_VALIDITY}:skipped", 0),
