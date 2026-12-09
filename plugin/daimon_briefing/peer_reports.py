@@ -30,10 +30,12 @@ from __future__ import annotations
 import base64
 import binascii
 import textwrap
+from types import MappingProxyType
 from dataclasses import dataclass, replace
 from typing import Mapping, NamedTuple
 
-from . import config, invite, marks, peer_messages, requests, transport_ledger, view
+from . import (authority, config, invite, marks, peer_messages, requests,
+               transport_ledger, view)
 from .display import ledger_note
 from .surfaces import ReadPosture
 
@@ -511,6 +513,137 @@ def received_requests(person: str) -> tuple[PeerRequestRef, ...]:
             found.append(PeerRequestRef(org, requester, group.addressee,
                                         request_id, max(revisions)))
     return tuple(sorted(found, key=lambda r: (r.org, r.request_id)))
+
+
+# ---- the text of one opening (host API) ---------------------------------------
+
+DECLARED = "declared"
+
+_REFUSALS = {
+    "tenant_scoped": "the peers ledger has no tenant isolation: refused on a "
+                     "tenant-scoped host (DAIMON_TENANT_SCOPED)",
+    "ledger_unreadable": "the peers ledger is not cleanly readable",
+    "no_such_request": "no valid request by that key",
+    "no_such_revision": "no valid opening of that revision",
+    "forgotten": "the text of that opening was forgotten",
+    "conflict": "the request has conflicting verdicts",
+    "ambiguous": "that revision has more than one opening",
+    "bad_act": "the act is not a declarable reference",
+    "receipt_failed": "the read receipt could not be recorded",
+}
+
+
+class ReceivedTextError(ReceivedRequestsError):
+    """`received_request_text` gave no text. `reason` is one closed code:
+    tenant_scoped, ledger_unreadable, no_such_request, no_such_revision,
+    forgotten, conflict, ambiguous, bad_act, receipt_failed. The message
+    never carries what was read."""
+
+    def __init__(self, reason: str):
+        super().__init__(_REFUSALS[reason])
+        self.reason = reason
+
+
+class ReceivedText(NamedTuple):
+    """The prose of one received opening. `fields` holds that opening's prose
+    names only (title, ask, why, severity_reason when present), read-only,
+    never empty. `body_sha256` is the digest of the stored body bytes, which
+    names what was read; it is not recomputable from `fields`, so a host that
+    passes the text on hashes its own serialization of it."""
+    org: str
+    requester: str
+    request_id: str
+    revision: int
+    event: str
+    fields: Mapping[str, str]
+    body_sha256: str
+
+
+def act_claim(act) -> str:
+    """The claim level the receipt records for `act`: always `declared`
+    today, the host's own word. Never "human" and never "proven".
+
+    This is the one place a signed act will be checked. An act whose text
+    begins with a `authority.VERIFIERS` kind and a colon is refused
+    (`bad_act`) until a checker can run, so no declared reference can ever
+    pass for a proof later. When a verifier can run, a signed act passed as
+    this same `act` is checked here and the receipt row's `claim` becomes
+    that proven level; rows written before stay `declared`."""
+    if not peer_messages.is_token(act):
+        raise ReceivedTextError("bad_act")
+    if any(act.startswith(f"{kind}:") for kind in authority.VERIFIERS):
+        raise ReceivedTextError("bad_act")
+    return DECLARED
+
+
+def _opening_of(folded: Folded, key: tuple, revision) -> Report:
+    """The one valid opening of `revision` for `key`, or the refusal."""
+    conflicted = {c.key for c in folded.conflicts}
+    group = next((g for g in folded.groups if g.key == key), None)
+    if group is None:
+        raise ReceivedTextError("no_such_request")
+    if key in conflicted:
+        raise ReceivedTextError("conflict")
+    here = [r for r in group.reports
+            if r.event in _OPENINGS and r.revision == revision
+            and type(revision) is int]
+    valid = [r for r in here if r.state == VALID]
+    if len(valid) > 1 or (not valid and any(
+            r.state == INCONSISTENT for r in here)):
+        raise ReceivedTextError("ambiguous")
+    if not valid:
+        raise ReceivedTextError("no_such_revision")
+    (opening,) = valid
+    if opening.outcome == "forgotten":
+        raise ReceivedTextError("forgotten")
+    if not opening.prose:
+        raise ReceivedTextError("no_such_revision")
+    return opening
+
+
+def received_request_text(org: str, requester: str, request_id: str,
+                          revision: int, *, act: str) -> ReceivedText:
+    """The prose of one received opening, for a host that must show it to a
+    person. The one programmatic exit of remote prose (R7), gated twice.
+
+    `act` is the host's own reference to the act that authorises this read
+    (a token of at most 128 characters of letters, digits and `._:-`). daimon
+    verifies nothing about it: it is declared by the host, never labelled
+    human or proven. It is recorded, with what was read, in a `read` receipt
+    row of the peers ledger that is on disk BEFORE the text is returned; if
+    that write fails, `receipt_failed` is raised and no text leaves. A refusal
+    writes no receipt.
+
+    Raises `ReceivedTextError` (a `ReceivedRequestsError`), never an empty
+    result: see `ReceivedTextError` for the closed reasons. Machine-wide, like
+    `received_requests`. Reported, not proven (R4): the text is what the
+    requester's device said."""
+    if config.tenant_scoped():
+        raise ReceivedTextError("tenant_scoped")
+    claim = act_claim(act)
+    key = (org, requester, request_id)
+
+    def decide(got) -> tuple:
+        try:
+            folded = fold(got.rows)
+            problem = note(got)
+        except Exception:  # noqa: BLE001 - named, never empty text
+            raise ReceivedTextError("ledger_unreadable") from None
+        if problem:
+            raise ReceivedTextError("ledger_unreadable")
+        opening = _opening_of(folded, key, revision)
+        text = ReceivedText(org, requester, request_id, opening.revision,
+                            opening.event, MappingProxyType(dict(opening.prose)),
+                            str(opening.identity[1]))
+        return ({"org": org, "requester": requester,
+                 "request_id": request_id, "revision": opening.revision,
+                 "body_sha256": text.body_sha256, "act": act,
+                 "claim": claim}, text)
+
+    try:
+        return transport_ledger.record_read(decide)
+    except transport_ledger.ReceiptNotWritten:
+        raise ReceivedTextError("receipt_failed") from None
 
 
 # ---- the display ------------------------------------------------------------

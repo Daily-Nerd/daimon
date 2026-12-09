@@ -79,7 +79,12 @@ def _calls(tree, owner, names):
             yield node
 
 
-def test_remote_prose_is_rendered_only_by_the_two_human_verbs():
+def test_remote_prose_leaves_only_by_the_two_human_verbs_and_the_gated_host_api():
+    """R7, widened by the owner on 2026-12-08: remote prose reaches
+    (a) a person at a terminal through the two CLI verbs, and (b) a host
+    through `received_request_text`, the one programmatic exit, which takes a
+    declared `act` and leaves a durable read receipt before returning. Exactly
+    these three exits exist: a fourth is a new decision, not a drive-by."""
     sites = set()
     for rel, tree in _modules():
         for fn in ast.walk(tree):
@@ -94,6 +99,28 @@ def test_remote_prose_is_rendered_only_by_the_two_human_verbs():
                 sites.add((rel, fn.name))
     assert sites == {("cli/request.py", "_cmd_request_peer_list"),
                      ("cli/request.py", "_cmd_request_peer_show")}
+
+
+def test_the_one_programmatic_prose_exit_is_received_request_text():
+    """Inside the peers fold's module, the functions that read a report's
+    prose are the two renderers' helpers (reached only from the two human
+    verbs, above) and the host exit. No other module of the package calls the
+    host exit; `api` only re-exports it."""
+    readers = set()
+    for fn in ast.parse((PKG / "peer_reports.py").read_text()).body:
+        if isinstance(fn, ast.FunctionDef) and any(
+                isinstance(n, ast.Attribute) and n.attr == "prose"
+                and isinstance(n.ctx, ast.Load) for n in ast.walk(fn)):
+            readers.add(fn.name)
+    assert readers == {"_report_lines", "_title", "_opening_of",
+                       "received_request_text"}, readers
+    for rel, tree in _modules():
+        if rel in ("peer_reports.py", "api.py"):
+            continue
+        for node in ast.walk(tree):
+            name = (node.attr if isinstance(node, ast.Attribute)
+                    else node.id if isinstance(node, ast.Name) else "")
+            assert name != "received_request_text", rel
 
 
 def test_the_transport_ledger_reads_only_the_forget_set_and_its_completeness_from_the_store():
@@ -112,6 +139,7 @@ def test_every_write_of_the_transport_ledger_says_it_is_durable():
               and c.func.value.id == "jsonl"
               and c.func.attr in {"append", "append_lines", "replace",
                                   "rewrite"}]
-    assert len(writes) == 2
+    # ingest, the forget/repair rewrite, and the read receipt (R7, 2026-12-08).
+    assert len(writes) == 3
     for call in writes:
         assert "durable" in {k.arg for k in call.keywords}, call.lineno

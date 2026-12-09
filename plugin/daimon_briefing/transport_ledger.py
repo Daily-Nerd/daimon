@@ -19,7 +19,9 @@ and `repair` are its three entry points, and all three take the `.peers/` lock
 and refuse when they cannot (a rewrite that raced an append would lose the
 row an acknowledgement was just sent for).
 
-Two rows are ever written. A custody row (`received`) holds the body whole,
+Three rows are ever written. A read receipt (`read`, `record_read`) names who
+was shown which stored body and under which act the host declared; it holds no
+prose. A custody row (`received`) holds the body whole,
 base64, or, for the outcome `forgotten`, only the closed fields. A hold row
 (`held`) holds no bytes and no prose: that the message was offered, by whom,
 and why it was not taken. A line that cannot be parsed is never kept as text:
@@ -200,6 +202,40 @@ def _land(path, common: dict, content_type, body, refuse) -> Result:
     if isinstance(decision, Custody):
         return Result(envelope_id, ACK, epoch, outcome=decision.outcome)
     return refuse(HOLD, decision.reason)
+
+
+class ReceiptNotWritten(RuntimeError):
+    """A read receipt could not be made durable: nothing was recorded."""
+
+
+def record_read(decide: Callable[[jsonl.Read], tuple]):
+    """Run `decide` on the ledger as read under the `.peers/` lock and append
+    the receipt row it returns, durably, before answering.
+
+    `decide(got)` returns `(row, result)` or raises to refuse. It sees the
+    ledger as it is under the lock, so a forget that waits on the lock cannot
+    land between the decision and the receipt. The receipt is written before
+    `result` is handed back; a lock that cannot be taken, a ledger the INGEST
+    writer must not append to, or a failed write raises `ReceiptNotWritten`
+    and `result` is dropped (fail closed). Nothing is written on a refusal."""
+    path = ledger_path()
+    try:
+        jsonl.ensure_dir_durable(path.parent)
+        with jsonl.dir_lock(path.parent) as held:
+            if not held:
+                raise ReceiptNotWritten("busy")
+            row, result = decide(jsonl.read(path))
+            # INGEST by intent: the same posture as ingest, which refuses an
+            # unproven peers ledger, applies to a receipt appended to it.
+            judged = jsonl.posture(path, LEDGER, Writer.INGEST)
+            if judged.write is WritePosture.REFUSE:
+                raise ReceiptNotWritten("ledger_unreadable")
+            jsonl.append(path, {"event": "read", **row,
+                                "ts": _received_at()}, posture=judged,
+                         lock=False, durable=surfaces.ledger(LEDGER).durable)
+            return result
+    except OSError:
+        raise ReceiptNotWritten("io_error") from None
 
 
 def _custody_held(rows, envelope_id: str, digest: str) -> bool:
