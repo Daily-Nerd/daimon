@@ -1126,6 +1126,7 @@ def test_cli_brief_class_tokens_name_the_project(monkeypatch, tmp_path, capsys):
     assert all(len(ln.split()) == 2 for ln in usage)
 
 
+@pytest.mark.usefixtures("attended")
 def test_cli_brief_slug_path_never_probes(monkeypatch, capsys):
     _write_claim_checkpoint(project="/p/A")
     slug = store.project_slug("/p/A")

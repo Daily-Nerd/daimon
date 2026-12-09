@@ -11,6 +11,9 @@ from datetime import datetime, timezone
 from daimon_briefing import (briefing, cli, display, forget, normalize,
                              recall, store)
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 _NOW = datetime(2026, 8, 1, tzinfo=timezone.utc).timestamp()
 PROJECT = "/p/forget-key-display"

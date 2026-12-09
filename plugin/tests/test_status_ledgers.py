@@ -8,6 +8,8 @@ import pytest
 
 from daimon_briefing import cli, config, normalize, schema, store
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 SECRET = "a forgotten value status must never echo"
 
 

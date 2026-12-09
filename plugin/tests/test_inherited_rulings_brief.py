@@ -20,6 +20,9 @@ from pathlib import Path
 from daimon_briefing import (briefing, checks_sync, clock, config, refutations,
                              store)
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 def _init_git_repo(path: Path) -> None:

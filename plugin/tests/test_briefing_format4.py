@@ -15,6 +15,8 @@ import pytest
 from daimon_briefing import api, briefing, cli, marks, store
 from tests import _furniture_seed as seed
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 HEADERS = {
     "request": "Requests waiting on you (from other projects):",
     "verdict": "Decisions on requests you sent:",

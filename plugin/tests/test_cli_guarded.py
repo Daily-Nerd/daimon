@@ -9,6 +9,8 @@ from daimon_briefing import cli, jsonl, store, view
 from daimon_briefing.cli import history, search
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/guarded"
 
 

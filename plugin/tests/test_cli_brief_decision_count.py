@@ -12,6 +12,9 @@ test_cli_brief_requests.py's fixture shape.
 from daimon_briefing import briefing, cli, pending, render, requests, store
 from tests._prepared import render_brief, rendered
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 def _seed_checkpoint(project_dir, session):

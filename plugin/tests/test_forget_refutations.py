@@ -20,6 +20,8 @@ import pytest
 from daimon_briefing import cli, jsonl, normalize, refutations, store
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 PROJECT = "/repo/forget-refutations"
 SUBJECT = "rewriting the account migration in a single pass"

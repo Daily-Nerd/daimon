@@ -11,6 +11,8 @@ from daimon_briefing import (amendments, briefing, cli, hooks, mcp_tools,
 from tests._prepared import render_brief
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/hosts"
 SENDER = "/p/hosts-sender"
 Q = "SENTINEL-quarantined ship the migration on Friday"

@@ -16,6 +16,8 @@ from daimon_briefing import api, briefing, cli, marks, render, store
 from tests._prepared import own_read
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/imported-history"
 NEWEST = "2026-10-14T10:00:00Z"
 DAY = 86400.0

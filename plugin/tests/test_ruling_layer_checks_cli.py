@@ -16,6 +16,8 @@ import pytest
 
 from daimon_briefing import briefing, cli, config, refutations
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 MATCH = "gh pr create"
 NO_SCRIPT = ("host-relay has no hook script to install: it calls the "
              "check core itself")

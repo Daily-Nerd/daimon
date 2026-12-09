@@ -5,6 +5,9 @@ import json
 
 from daimon_briefing import cli, requests, store, view
 from tests import _masking as m
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PEER = "/p/" + m.QUARANTINED          # a sender whose directory name is a value
 OTHER_PEER = "/p/another-sender"

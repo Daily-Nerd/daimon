@@ -13,6 +13,9 @@ from pathlib import Path
 from daimon_briefing import checks_sync, cli, config, refutation_guard, refutations
 from daimon_briefing.surfaces import Writer
 from tests import _masking as m
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 BODY = "#!/bin/sh\nexit 0\n"
 LINE = "checks: 1 ruling(s) not as ratified, not armed; see daimon ruling list"

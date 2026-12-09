@@ -12,6 +12,13 @@ from daimon_briefing import cli, config, jsonl, normalize, store
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/forget-resume"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
 VALUE = "zqxresume5512 the on-call rotation moves to the west coast team"
 OTHER_VALUE = "zqxresume5513 the data retention window is ninety days"
 KEEPER = "an unrelated decision that must survive"

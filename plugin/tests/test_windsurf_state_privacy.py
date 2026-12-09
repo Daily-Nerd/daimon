@@ -25,6 +25,9 @@ import time
 
 from daimon_briefing import cli, config, normalize, privacy, store, surfaces
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/p/windsurf-state"
 CANARY = "zqxwindsurfcanary8841 the staging token rotates on fridays"

@@ -10,6 +10,9 @@ import json
 from daimon_briefing import (cli, config, forget, jsonl, normalize, policy,
                              relations, store, view)
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/p/forget-tombstones"
 VALUE = "zqxtombstone8821 the signing key rotates on the first of the month"

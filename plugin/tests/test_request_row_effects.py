@@ -15,6 +15,8 @@ import pytest
 from daimon_briefing import cli, mcp_tools, requests, store
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 SENDER = "/p/effects-sender"
 OTHER = "/p/effects-recipient"
 ASK = "bump the tag"

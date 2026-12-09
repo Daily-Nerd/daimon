@@ -15,6 +15,8 @@ import pytest
 from daimon_briefing import config, schema, store, trust, view
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 DECISION = next(f for f in schema.ITEM_FIELDS if f.kind == "decision")
 BELIEF = next(f for f in schema.ITEM_FIELDS if f.kind == "belief")
 TEXT = "the signing seed lives in the old vault under the stairs"

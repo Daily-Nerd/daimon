@@ -27,6 +27,13 @@ from daimon_briefing.surfaces import Writer
 PROJECT = "/p/rulings"
 
 
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
+
+
 def _rule(*, channel="cli-agent", ratified=False, **overrides):
     values = {
         "subject": "public posts",
@@ -286,6 +293,8 @@ def test_forget_doomed_set_derives_from_raw_lines(
 # --- CLI surface -----------------------------------------------------------
 
 from daimon_briefing import cli  # noqa: E402
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 
 @pytest.fixture

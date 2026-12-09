@@ -8,6 +8,9 @@ them once cannot change what the CLI prints. Ids and the overdue age are
 normalized (`_furniture_seed.normalize`); everything else is verbatim."""
 from daimon_briefing import briefing, cli, requests, serializer, store
 from tests import _furniture_seed as seed
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 NOTE = (f"⚠ checkpoint format 0.0.1 != current {serializer.PROMPT_VERSION} "
         "— schema changed; some sections may render partially.")

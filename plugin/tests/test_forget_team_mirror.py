@@ -25,6 +25,9 @@ import json
 
 from daimon_briefing import cli, config, normalize, privacy, store
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/p/team-mirror-forget"
 CANARY = "zqxteamcanary5527 the payroll export token lives in vault七"

@@ -11,6 +11,8 @@ import pytest
 from daimon_briefing import cli, config, store
 from daimon_briefing.cli import status as status_cmd
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 HINT = "run: daimon ledger repair events"
 
 

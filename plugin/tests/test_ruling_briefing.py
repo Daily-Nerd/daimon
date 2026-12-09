@@ -13,6 +13,8 @@ import pytest
 from daimon_briefing import briefing, clock, config, refutations, store
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 PROJECT = "/p/ruling-brief"
 

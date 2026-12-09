@@ -33,6 +33,15 @@ def tmp_log_dir(tmp_path):
 
 
 PROJECT = "/repo/k8s"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The hook names the project the CLI runs for (`project_env` sets
+    DAIMON_PROJECT_DIR beside `--project`), so a shell without a terminal
+    answers it."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
+
 BELIEF = ("argocd selfHeal reverts any manual kubectl edit to the gateway "
           "deployment in prod")
 ACTION = "kubectl exec -it deploy/gateway -n prod -- sh"
@@ -77,6 +86,7 @@ def _seed(text=BELIEF, project=PROJECT, session="S-old",
 def _run(monkeypatch, capsys, command, session="S-now", project=PROJECT,
          record_only=False):
     monkeypatch.setattr("sys.stdin", io.StringIO(command))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     argv = ["action-recall", "--project", project, "--session", session]
     if record_only:
         argv.append("--record-only")

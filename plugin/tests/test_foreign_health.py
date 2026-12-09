@@ -13,6 +13,8 @@ from daimon_briefing import (api, config, jsonl, requests, store, surfaces,
                              view)
 from daimon_briefing.jsonl import Health
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 SENDER = "/p/sender-health"
 RECIPIENT = "/p/recipient-health"
 ASK = "review the retrieval bar proposal before Friday"

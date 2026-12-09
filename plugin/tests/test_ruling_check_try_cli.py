@@ -13,7 +13,16 @@ import pytest
 
 from daimon_briefing import checks, cli, config, refutations
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/check-try"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
 CLEAN = "#!/bin/sh\nexit 0\n"
 DIRTY = ("#!/bin/sh\ngrep -q FORBIDDEN \"$DAIMON_CHECK_SUBJECT\" "
          "&& { echo 'the subject says FORBIDDEN' >&2; exit 1; }\nexit 0\n")

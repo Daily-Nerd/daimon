@@ -19,6 +19,8 @@ import pytest
 from daimon_briefing import cli, heal, ledger, llm, store
 from tests.conftest import FIXTURES  # noqa: F401  (conftest import keeps isolation)
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 HOST = "my-runner"
 SID = "S-host-run-1"
 DOCS_PAGE = Path(__file__).resolve().parents[2] / "website" / "docs" / "hosts" / "any-runtime.md"

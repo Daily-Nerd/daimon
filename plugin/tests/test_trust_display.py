@@ -4,6 +4,9 @@ import json
 
 from daimon_briefing import cli, normalize, pending, store, trust
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/p/forget-trust-ledger"
 CANARY = "zqxtrustcanary2c1 the staging db password rotates on fridays"

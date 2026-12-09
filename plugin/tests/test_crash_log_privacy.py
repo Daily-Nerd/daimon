@@ -36,6 +36,9 @@ from pathlib import Path
 
 from daimon_briefing import cli, config, store, surfaces
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/p/crash-log"
 CANARY = "zqxcrashcanary4417 the migration lock is held by the old worker"

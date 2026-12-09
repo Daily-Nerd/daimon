@@ -16,6 +16,8 @@ import pytest
 
 from daimon_briefing import cli, config, heal, ledger, serialize_log_window
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 NOW = time.time()
 STAMP = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - 300))
 HOOK_DIR = Path(__file__).resolve().parents[2] / "hook"

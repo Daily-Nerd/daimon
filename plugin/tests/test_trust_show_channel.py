@@ -7,8 +7,18 @@ import json
 
 from daimon_briefing import normalize, store, trust
 from tests import _masking as m
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 EVIDENCE = "artifact:SECRET-E the cited proof of this test"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", m.PROJECT)
 
 
 def _record(**kw):

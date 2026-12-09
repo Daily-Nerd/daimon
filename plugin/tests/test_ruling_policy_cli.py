@@ -8,6 +8,8 @@ import pytest
 
 from daimon_briefing import cli, refutations
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 PROJECT = "/p/ruling-policies"
 

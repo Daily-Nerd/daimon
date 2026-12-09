@@ -11,6 +11,8 @@ import pytest
 from daimon_briefing import cli, store, trust
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/attach-anchor"
 TOPIC = "the weekly sync cadence"
 QUARANTINED = "SENTINEL-q1 the migration owner is unknown"

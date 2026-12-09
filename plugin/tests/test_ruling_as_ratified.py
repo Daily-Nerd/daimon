@@ -12,6 +12,9 @@ import subprocess
 from daimon_briefing import cli, refutations, surfaces
 from daimon_briefing.cli import _ledger
 from tests import _masking as m
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 TEXT_LINE = "not as ratified: an enforcement value is withheld"
 

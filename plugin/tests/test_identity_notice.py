@@ -16,6 +16,8 @@ from daimon_briefing import cli, hostgit, identity, store
 
 from tests.test_hostgit_sealed import SEALED
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 TEXT = ("No memory is bound to this folder yet. If this project moved from "
         "another folder or machine, ask the user to run "
         "`daimon bucket doctor --path .` themselves.")

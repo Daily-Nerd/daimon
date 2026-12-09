@@ -26,6 +26,14 @@ TERM = "walrusprobe"
 OTHER_SLUG = store.project_slug(OTHER)
 
 
+@pytest.fixture(autouse=True)
+def _interactive_human_cli(monkeypatch):
+    """These tests model a person at a terminal: a read that leaves the own
+    project is granted to one (`view.cli_read`, #1223). The refusal for a
+    shell without a terminal is tested in test_cli_read_follows_host."""
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+
+
 def _checkpoint(session, text):
     return {
         "session_id": session, "created": "2026-08-01T00:00:00Z",
@@ -233,20 +241,21 @@ def test_the_persist_read_of_a_known_project_never_inherits_a_foreign_one(
 
 
 def test_cli_read_refuses_only_what_leaves_the_own_bucket(world, tenant):
-    own = view.cli_read(project=MINE)
+    own = view.cli_read(project=MINE, attended=True)
     assert own.project == config.resolve_read_project(MINE)
     for kwargs in ({"project": OTHER}, {"all_projects": True},
                    {"slug": OTHER_SLUG}, {"global_fallback": True}):
         with pytest.raises(view.ScopeRefused) as exc:
-            view.cli_read(**kwargs)
+            view.cli_read(attended=True, **kwargs)
         assert str(exc.value) == config.TENANT_SCOPE_REFUSAL
 
 
 def test_cli_read_grants_everything_off_tenant_scope(world):
-    assert view.cli_read(project=OTHER).project == config.resolve_read_project(
-        OTHER)
-    assert isinstance(view.cli_read(all_projects=True).scope, view.All)
-    assert view.cli_read(global_fallback=True)
+    got = view.cli_read(project=OTHER, attended=True)
+    assert got.project == config.resolve_read_project(OTHER)
+    assert isinstance(view.cli_read(all_projects=True, attended=True).scope,
+                      view.All)
+    assert view.cli_read(global_fallback=True, attended=True)
 
 
 # ---- structural walks: a new CLI read that skips the owner fails here ----

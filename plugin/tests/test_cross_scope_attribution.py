@@ -10,8 +10,18 @@ varies is read as furniture and stops being seen, which would reintroduce the
 defect wearing a fix.
 """
 
+import pytest
+
 from daimon_briefing import cli, recall, store
 from daimon_briefing.surfaces import Writer
+
+
+@pytest.fixture(autouse=True)
+def _interactive_human_cli(monkeypatch):
+    """These tests model a person at a terminal: a read that leaves the own
+    project is granted to one (`view.cli_read`, #1223). The refusal for a
+    shell without a terminal is tested in test_cli_read_follows_host."""
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
 
 
 def _cp(sid, text):

@@ -11,6 +11,8 @@ from daimon_briefing import (cli, marks, normalize, provenance, serializer,
 from tests.conftest import FIXTURES, make_messages
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 # ---- Unit A: quote_matches (tier-f normalization) ----
 

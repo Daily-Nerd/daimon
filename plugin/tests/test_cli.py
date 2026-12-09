@@ -1968,6 +1968,7 @@ def test_cli_write_checkpoint_routes_and_stamps_source(tmp_checkpoint_dir, monke
     from daimon_briefing import store
 
     _stdin(monkeypatch, _valid_json("S-intro"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -1981,6 +1982,7 @@ def test_cli_write_checkpoint_source_override(tmp_checkpoint_dir, monkeypatch):
     from daimon_briefing import store
 
     _stdin(monkeypatch, _valid_json("S-x"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A", "--source", "reconstruction"])
     assert rc == 0
     assert store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -1996,6 +1998,7 @@ def test_cli_write_checkpoint_session_flag_overrides_the_json_body(
     from daimon_briefing import store
 
     _stdin(monkeypatch, _valid_json("introspection-invented-label"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A",
                    "--session", "S-real-983"])
     assert rc == 0
@@ -2011,6 +2014,7 @@ def test_cli_write_checkpoint_without_session_flag_keeps_the_json_body(
     from daimon_briefing import store
 
     _stdin(monkeypatch, _valid_json("introspection-invented-label"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -2025,6 +2029,7 @@ def test_cli_write_checkpoint_blank_session_flag_keeps_the_json_body(
     from daimon_briefing import store
 
     _stdin(monkeypatch, _valid_json("S-from-json"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A", "--session", "   "])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -2045,6 +2050,7 @@ def test_cli_write_checkpoint_literal_placeholder_body_gets_a_fresh_unique_id(
     from daimon_briefing import store
 
     _stdin(monkeypatch, _valid_json("introspection-<short-unique-id>"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -2067,10 +2073,12 @@ def test_cli_write_checkpoint_two_placeholder_bodies_get_different_ids(
     # the stored session_id) pins the thing that actually collided before
     # this fix: the on-disk per-session FILE.
     _stdin(monkeypatch, _valid_json("introspection-<short-unique-id>"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     assert cli.main(["write-checkpoint", "--project", "/p/A"]) == 0
     first_path = capsys.readouterr().out.strip().split("wrote checkpoint: ", 1)[1].split(" (source:", 1)[0]
 
     _stdin(monkeypatch, _valid_json("introspection-<short-unique-id>"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     assert cli.main(["write-checkpoint", "--project", "/p/A"]) == 0
     second_path = capsys.readouterr().out.strip().split("wrote checkpoint: ", 1)[1].split(" (source:", 1)[0]
 
@@ -2084,6 +2092,7 @@ def test_cli_write_checkpoint_blank_body_session_id_gets_a_fresh_unique_id(
     from daimon_briefing import store
 
     _stdin(monkeypatch, _valid_json(""))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -2099,6 +2108,7 @@ def test_cli_write_checkpoint_real_session_flag_wins_over_a_placeholder_body(
     from daimon_briefing import store
 
     _stdin(monkeypatch, _valid_json("introspection-<short-unique-id>"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A",
                    "--session", "S-real-983"])
     assert rc == 0
@@ -2148,6 +2158,7 @@ def test_cli_write_checkpoint_strips_model_supplied_code_owned_keys(
     spoofed["author"] = "not-the-real-author"
     spoofed["created"] = "1999-01-01T00:00:00Z"
     _stdin(monkeypatch, json.dumps(spoofed))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -2170,6 +2181,7 @@ def test_cli_write_checkpoint_drops_model_claimed_source_ids(
         "source_message_ids": ["m3", "uuid-fabricated"],
     }]
     _stdin(monkeypatch, json.dumps(cp))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -2190,6 +2202,7 @@ def test_cli_write_checkpoint_strips_model_claimed_grounded(
         "text": "deploy succeeded", "trust": "inferred", "grounded": True,
     }]
     _stdin(monkeypatch, json.dumps(cp))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -2680,6 +2693,7 @@ def test_cli_write_checkpoint_downgrades_unverifiable_verbatim(
         "quote_verified": True, "last_verified": "2026-01-01T00:00:00Z",
     }]
     _stdin(monkeypatch, json.dumps(cp))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -2705,6 +2719,7 @@ def test_cli_write_checkpoint_does_not_stamp_extraction_version(
     cp = json.loads(_valid_json("S-intro"))
     cp["extraction_version"] = 999
     _stdin(monkeypatch, json.dumps(cp))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -2825,6 +2840,7 @@ def test_stats_store_write_checkpoint_records_are_not_pre_stamp(tmp_checkpoint_d
     from datetime import datetime, timezone
 
     _stdin(monkeypatch, _valid_json("S-intro"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     assert cli.main(["write-checkpoint", "--project", "/p/A"]) == 0
     capsys.readouterr()
     s = cli._stats_store(now=datetime.now(timezone.utc))
@@ -2841,6 +2857,7 @@ def test_cli_write_checkpoint_strips_a_model_authored_capture_cost(
     cp = json.loads(_valid_json("S-intro"))
     cp["capture_cost"] = {"total_tokens": 1}
     _stdin(monkeypatch, json.dumps(cp))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     rc = cli.main(["write-checkpoint", "--project", "/p/A"])
     assert rc == 0
     ck = store.read_latest_body(project_dir="/p/A", route=store.Route.OWN_ELSE_GLOBAL,
@@ -4934,6 +4951,8 @@ def _seed_recall_history(project="/repo/x"):
 
 def _inject(monkeypatch, capsys, prompt, session="S-now", project="/repo/x"):
     monkeypatch.setattr("sys.stdin", io.StringIO(prompt))
+    # the hook names the project the CLI runs for (`project_env`)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     rc = cli.main(["recall-inject", "--project", project, "--session", session])
     return rc, capsys.readouterr().out
 
@@ -10559,6 +10578,7 @@ def test_serialize_warms_index_after_write(tmp_checkpoint_dir, fake_chat_factory
 def test_write_checkpoint_cmd_warms_index(tmp_checkpoint_dir, capsys, monkeypatch):
     calls = _count_warm(monkeypatch)
     _stdin(monkeypatch, _valid_json("S-wc"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     assert cli.main(["write-checkpoint", "--project", "/p/A"]) == 0
     assert calls == [1]
 
@@ -11527,6 +11547,7 @@ def test_write_checkpoint_carries_prev_open_question(tmp_checkpoint_dir, monkeyp
         time, "time",
         lambda: datetime(2026, 7, 1, 10, 0, tzinfo=timezone.utc).timestamp())
     _stdin(monkeypatch, _valid_json("S-intro"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     rc = cli.main(["write-checkpoint", "--project", project])
     assert rc == 0
 
@@ -11556,6 +11577,7 @@ def test_write_checkpoint_carry_survives_a_concurrent_session(
         time, "time",
         lambda: datetime(2026, 7, 1, 10, 0, tzinfo=timezone.utc).timestamp())
     _stdin(monkeypatch, _valid_json("S-session-B"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     assert cli.main(["write-checkpoint", "--project", project]) == 0
 
     written = store.read_latest_body(project_dir=project, route=store.Route.OWN,
@@ -11578,6 +11600,7 @@ def test_write_checkpoint_carry_ignores_other_projects_checkpoint(
                              "2026-06-28T00:00:00Z")
 
     _stdin(monkeypatch, _valid_json("S-intro"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/fresh-intro")
     rc = cli.main(["write-checkpoint", "--project", "/p/fresh-intro"])
     assert rc == 0
 
@@ -11596,6 +11619,7 @@ def test_write_checkpoint_carry_kill_switch(tmp_checkpoint_dir, monkeypatch):
     monkeypatch.setenv("DAIMON_CARRY", "0")
 
     _stdin(monkeypatch, _valid_json("S-intro"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     assert cli.main(["write-checkpoint", "--project", project]) == 0
 
     written = store.read_latest_body(project_dir=project,
@@ -11620,6 +11644,7 @@ def test_write_checkpoint_carry_failure_still_writes_checkpoint(
 
     monkeypatch.setattr(carry, "merge", _boom)
     _stdin(monkeypatch, _valid_json("S-intro"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     assert cli.main(["write-checkpoint", "--project", project]) == 0
 
     written = store.read_latest_body(project_dir=project,
@@ -11661,6 +11686,7 @@ def test_write_checkpoint_carry_emits_no_corroboration(
     _prev_with_open_question(project, "2026-06-25T08:00:00Z", "2026-06-28T00:00:00Z")
 
     _stdin(monkeypatch, _valid_json("S-intro"))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     assert cli.main(["write-checkpoint", "--project", project]) == 0
 
     statuses = [e.get("status", "") for e in _events(project)]
@@ -11693,6 +11719,7 @@ def test_write_checkpoint_carry_can_emit_a_supersede_candidate(
                    "target": "quorint reconciliation loop unresolved"}],
     }]
     _stdin(monkeypatch, json.dumps(ck))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     assert cli.main(["write-checkpoint", "--project", project]) == 0
 
     statuses = [e.get("status", "") for e in _events(project)]
@@ -11729,6 +11756,7 @@ def test_write_checkpoint_supersede_of_a_near_identical_item_is_suppressed(
                    "target": "quorint reconciliation loop unresolved"}],
     }]
     _stdin(monkeypatch, json.dumps(ck))
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     assert cli.main(["write-checkpoint", "--project", project]) == 0
 
     statuses = [e.get("status", "") for e in _events(project)]

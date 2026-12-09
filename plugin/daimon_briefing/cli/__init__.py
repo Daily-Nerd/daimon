@@ -40,6 +40,7 @@ from .. import amendments, anchor, briefing, buckets, capture, carry, config, co
 # name stays here because tests reach it as `cli.trust_lib`.
 from .. import trust as trust_lib  # noqa: F401
 from .. import __version__
+from . import _observe
 from ..surfaces import Writer
 
 # The serialize.log ledger subsystem lives in ledger.py (#147 + #162, pure
@@ -154,9 +155,10 @@ def _resolve_project(arg, *, for_write: bool = False,
     stay fail-open.
     """
     # #1223: a project that is another bucket is a caller-chosen scope. The
-    # decision is `view.cli_read`'s (refused on a tenant-scoped home, granted
-    # otherwise); a raise here is turned into rc 2 by `main`.
-    view.cli_read(project=arg)
+    # decision is `view.cli_read`'s (granted to a person at a terminal or by
+    # the host, never on a tenant-scoped home); a raise here is turned into
+    # rc 2 by `main`.
+    view.cli_read(project=arg, attended=_observe.attended())
     if refusal_ok:
         config.report_refusal()
     if for_write:
@@ -248,13 +250,15 @@ def _note_receipt_probe_usage(project_dir, wc_stats: dict) -> None:
 
 def _refuses_caller_scope(slug=None, all_projects: bool = False,
                           global_fallback: bool = False) -> bool:
-    """#899: on a tenant-scoped home a caller-chosen scope is refused out
+    """#899: a caller-chosen scope without a terminal or the host's grant
+    (and always on a tenant-scoped home) is refused out
     loud, rc 2, never narrowed in silence. One check for every verb that takes
     an address or widens its read; the decision itself is `view.cli_read`
     (#1223), the same one `_resolve_project` makes for `--project`."""
     try:
         view.cli_read(slug=slug, all_projects=all_projects,
-                      global_fallback=global_fallback)
+                      global_fallback=global_fallback,
+                      attended=_observe.attended())
     except view.ScopeRefused as exc:
         print(f"error: {exc}", file=sys.stderr)
         return True

@@ -16,6 +16,8 @@ from daimon_briefing import (cli, config, jsonl, normalize, privacy, recall,
                              store)
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/recall-location"
 CANARY = "zqxlocationcanary9921 rotate the signing key before the next deploy"
 KEEPER = "an unrelated decision that must not be reported"

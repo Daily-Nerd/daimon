@@ -14,6 +14,8 @@ import pytest
 
 from daimon_briefing import cli, config, heal, ledger
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 def _args(**kw):
     base = dict(dry_run=False, force=False, all=True, project=None, session=None,

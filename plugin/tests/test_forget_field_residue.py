@@ -24,6 +24,9 @@ import json
 
 from daimon_briefing import cli, normalize, privacy, recall, store
 from daimon_briefing.surfaces import Writer
+import pytest
+
+pytestmark = pytest.mark.usefixtures("attended")
 
 PROJECT = "/p/forget-field-residue"
 CANARY = "zqxfieldcanary9917 the staging db password rotates on fridays"

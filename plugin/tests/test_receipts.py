@@ -27,6 +27,8 @@ from daimon_briefing import briefing, cli, config, receipts, render, store
 from tests._prepared import render_brief
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 _SEED = bytes(range(32))
 _SEED_B64 = base64.b64encode(_SEED).decode("ascii")
 _PUB_X = "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"

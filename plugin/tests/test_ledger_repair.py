@@ -99,8 +99,9 @@ def test_scrub_forgotten_key_runs_every_ledger_deleter_in_order(calls):
 
 
 def test_forget_reaches_every_ledger_deleter_through_the_shared_entry(
-        calls, tmp_checkpoint_dir):
+        calls, tmp_checkpoint_dir, monkeypatch):
     project = "/p/forget-order"
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     store.write_checkpoint(
         "S1", {"session_id": "S1", "created": "2026-08-01T00:00:00Z",
                "working_context": {"recent_decisions": [
@@ -124,6 +125,13 @@ import re  # noqa: E402
 from daimon_briefing import config, ledger_census, normalize  # noqa: E402
 
 PROJECT = "/p/ledger-repair"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
 VALUE = "the vault code is alpha beta"
 KEY = normalize.content_key(VALUE)
 SLUG = None

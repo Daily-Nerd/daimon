@@ -16,6 +16,8 @@ import pytest
 from daimon_briefing import cli, config, hostgit, store, teamproject, teamsync
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 def _git(cwd, *args) -> subprocess.CompletedProcess:
     return subprocess.run(

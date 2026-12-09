@@ -20,6 +20,8 @@ from daimon_briefing import (amendments, authority, cli, refutations,
                              relations, requests, store, trust)
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 # handsal grammars at the pinned commit, spec/profile.md lines 86-88.
 CONSUMER_RE = re.compile(r"[a-z][a-z0-9-]{1,31}")
 SUBJECT_RE = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")

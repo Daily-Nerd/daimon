@@ -22,6 +22,8 @@ from daimon_briefing import pending
 from tests import _masking as m
 from tests._fold import fold_rows
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 SENDER = "/p/order-1321-sender"
 RECIPIENT = "/p/order-1321-recipient"
 TO = store.project_slug(RECIPIENT)

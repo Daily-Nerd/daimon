@@ -9,6 +9,8 @@ import pytest
 from daimon_briefing import cli, requests, store
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 WHY = "it blocks the release note we owe the team"
 REASON = "the release waits on this"
 RDIR = "/p/sev-cli-recipient"

@@ -19,6 +19,8 @@ import pytest
 from daimon_briefing import (api, cli, config, heal, ledger,
                              serialize_log_window)
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 NOW = 1_800_000_000.0
 
 
@@ -383,8 +385,30 @@ def test_the_child_env_has_the_effective_dirs_and_keeps_every_other_name(
     assert env["DAIMON_CHECKPOINT_DIR"] == str(config.checkpoint_dir())
     assert env["DAIMON_LOG_DIR"] == str(config.log_dir())
     assert env["DAIMON_LLM_BACKEND"] == "command"
-    assert env["DAIMON_PROJECT_DIR"] == "/somewhere/else"
     assert env["KEEP_ME"] == "yes"
+
+
+def test_the_child_is_run_for_the_project_it_is_told_to_heal(
+        tmp_path, spy, monkeypatch):
+    """`--project` names the project, and the host that launches the child
+    is running it for that project, so the child's own project is that one
+    (a shell without a terminal answers a read that leaves its own bucket
+    only on the host's say, #1223). The parent's value never wins over it."""
+    proj = _project(tmp_path)
+    _fail(tmp_path, "S-1", 100, proj)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/somewhere/else")
+    api.heal_all(proj)
+    argv, env = spy.calls[0][0], spy.calls[0][1]
+    assert env["DAIMON_PROJECT_DIR"] == argv[argv.index("--project") + 1]
+
+
+def test_an_everywhere_child_keeps_the_parents_project(
+        tmp_path, spy, monkeypatch):
+    proj = _project(tmp_path)
+    _fail(tmp_path, "S-1", 100, proj)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/somewhere/else")
+    api.heal_all(proj, everywhere=True)
+    assert spy.calls[0][1]["DAIMON_PROJECT_DIR"] == "/somewhere/else"
 
 
 # ---- end to end -------------------------------------------------------------

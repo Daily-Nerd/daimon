@@ -24,6 +24,8 @@ import pytest
 from daimon_briefing import buckets, cli, scope, store, surfaces
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------

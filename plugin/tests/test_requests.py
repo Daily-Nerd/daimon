@@ -22,6 +22,8 @@ from ._fold import fold_rows
 from ._prepared import FrozenClock
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 def _iso(offset_seconds=0):
     return (datetime.now(timezone.utc)
@@ -43,6 +45,13 @@ def project(tmp_checkpoint_dir):
 
 
 RECIPIENT = "-p-recipient"
+
+
+@pytest.fixture(autouse=True)
+def _own_project(monkeypatch):
+    """The host names the project the CLI runs for, so `--project` naming it
+    is the own bucket and a shell without a terminal answers it (#1223)."""
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/sender")
 ASK = "review the retrieval bar proposal before Friday"
 WHY = "it blocks the release note we owe the team"
 

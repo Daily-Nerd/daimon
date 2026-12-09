@@ -14,6 +14,8 @@ import pytest
 from daimon_briefing import trust
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 VALUE = "the deploy key rotation runbook was fabricated by the agent"
 ITEM = "o-1234567890ab"
 

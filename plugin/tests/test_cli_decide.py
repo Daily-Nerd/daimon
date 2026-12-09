@@ -23,6 +23,14 @@ from daimon_briefing import (
 from daimon_briefing.surfaces import Writer
 
 
+@pytest.fixture(autouse=True)
+def _interactive_human_cli(monkeypatch):
+    """These tests model a person at a terminal: a read that leaves the own
+    project is granted to one (`view.cli_read`, #1223). The refusal for a
+    shell without a terminal is tested in test_cli_read_follows_host."""
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+
+
 @pytest.fixture
 def project(tmp_checkpoint_dir, monkeypatch):
     monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")

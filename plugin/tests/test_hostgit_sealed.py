@@ -15,6 +15,8 @@ import pytest
 from daimon_briefing import config, hostgit, worldcheck
 from tests.test_hostgit import Recorder
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 SEALED = hostgit.Posture.SEALED
 AMBIENT = hostgit.Posture.AMBIENT
 

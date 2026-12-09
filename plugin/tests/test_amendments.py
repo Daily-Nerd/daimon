@@ -16,6 +16,8 @@ from daimon_briefing import amendments, clock, jsonl
 from ._prepared import shown, synthetic
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 
 @pytest.fixture
 def project(tmp_checkpoint_dir):
@@ -488,6 +490,7 @@ def test_cli_amend_human_path_requires_tty(project, capsys, monkeypatch):
     store.write_checkpoint("S-1", _checkpoint_with_item(),
                            project_dir=project, writer=Writer.HUMAN)
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", project)
     rc = cli.main(["amend", ITEM, "--change", "progressed",
                    "--evidence", "q", "--project", project])
     assert rc == 1

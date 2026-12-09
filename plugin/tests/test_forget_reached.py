@@ -17,6 +17,8 @@ from daimon_briefing import (amendments, cli, config, jsonl, ledger_repair,
 from daimon_briefing.jsonl import Health, Reached
 from daimon_briefing.surfaces import Writer
 
+pytestmark = pytest.mark.usefixtures("attended")
+
 PROJECT = "/p/forget-reached"
 VALUE = "zqxreachcanary5530 rotate the staging credentials on fridays"
 KEY = normalize.content_key(VALUE)
