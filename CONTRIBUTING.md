@@ -22,8 +22,14 @@ the canonical file and run `uv run python scripts/sync_hooks.py` to propagate.
 
 ```bash
 cd plugin
-uv run --extra dev --extra pretty pytest
+uv run --extra dev --extra pretty pytest -n 4
 ```
+
+`-n 4` runs the suite on four pytest-xdist workers, which is what CI does and
+about four times faster than one process. Parametrize ids must be the same in
+every worker, so never build them from a uuid, random value or the clock at
+import time (`tests/test_parametrize_ids_deterministic.py` enforces it).
+Drop `-n 4` when you debug a single test.
 
 `--extra pretty` matters: the rich-path tests import `rich` unconditionally,
 so a bare `uv run pytest` produces false failures.

@@ -8,7 +8,6 @@ transcript stays a loud failure (scar 0045).
 """
 import json
 import sys
-import uuid
 from pathlib import Path
 
 import pytest
@@ -32,8 +31,8 @@ def _write(path: Path, rows) -> Path:
     return path
 
 
-UUID_NAME = f"{uuid.uuid4()}.jsonl"
-ROLLOUT_NAME = f"rollout-2026-11-01T10-20-30-{uuid.uuid4()}.jsonl"
+UUID_NAME = "3f2b8c1e-5d4a-4e7b-9a60-1c2d3e4f5a6b.jsonl"
+ROLLOUT_NAME = "rollout-2026-11-01T10-20-30-9a8b7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d.jsonl"
 
 
 @pytest.mark.parametrize("host,name,fits", [

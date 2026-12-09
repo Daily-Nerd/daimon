@@ -44,11 +44,14 @@ jobs:
         # rich unconditionally, and the --help formatter tests in test_cli.py
         # exercise rich-argparse the same way, so the suite requires both even
         # though runtime deps are stdlib-only.
+        # -n 4: pytest-xdist workers, ~4x faster than one process. Test
+        # parametrize ids must be identical in every worker (see
+        # tests/test_parametrize_ids_deterministic.py).
         # HOME is redirected so any test that escapes the isolation fixtures
         # fails loudly instead of silently touching a real ~/.daimon.
         run: |
           mkdir -p "$RUNNER_TEMP/fake-home"
-          HOME="$RUNNER_TEMP/fake-home" uv run --extra dev --extra pretty pytest -q --cov --cov-report=xml --junitxml=junit.xml
+          HOME="$RUNNER_TEMP/fake-home" uv run --extra dev --extra pretty pytest -q -n 4 --cov --cov-report=xml --junitxml=junit.xml
 
       - name: Upload test results to Codecov
         if: ${{ matrix.python-version == '3.13' && !cancelled() }}
