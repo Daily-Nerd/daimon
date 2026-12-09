@@ -5,6 +5,19 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.90.0](https://github.com/Daily-Nerd/daimon/compare/v0.89.1...v0.90.0) (2026-12-09)
+
+
+### Features
+
+* received_request_text gives a host the prose of one opening behind a declared act and a durable read receipt ([200f56f](https://github.com/Daily-Nerd/daimon/commit/200f56f53a9fb694787908a02d88517624f478c1)), closes [#1526](https://github.com/Daily-Nerd/daimon/issues/1526)
+* received_requests reports withdrawn and subject, admission epoch peer-admission-4 ([6469261](https://github.com/Daily-Nerd/daimon/commit/6469261e33b8d79d39d4364fd69732abb265e49a)), closes [#1529](https://github.com/Daily-Nerd/daimon/issues/1529)
+
+
+### Bug Fixes
+
+* the CLI grants a read outside the own project only to a terminal or the host ([7a0534f](https://github.com/Daily-Nerd/daimon/commit/7a0534f80175ff9caf00af0e15cfeb3858d2f824)), closes [#1531](https://github.com/Daily-Nerd/daimon/issues/1531)
+
 ## [0.89.1](https://github.com/Daily-Nerd/daimon/compare/v0.89.0...v0.89.1) (2026-12-09)
 
 
