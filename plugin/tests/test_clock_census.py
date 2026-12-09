@@ -34,6 +34,8 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
         "real-machine age or mtime arithmetic (cooldown, reap, retention, "
         "heartbeat), not a row stamp (carry age of items against the "
         "checkpoint's own created stamp)",
+    ("daimon_briefing/antigravity_hooks.py", "_write_json_with_backup", "time.time"):
+        "backup file suffix on a host config edit, a real-machine filename",
     ("daimon_briefing/codex_hooks.py", "_save", "time.time"):
         "backup file suffix on a host config edit, a real-machine filename",
     ("daimon_briefing/codex_hooks.py", "_save_toml", "time.time"):

@@ -73,6 +73,11 @@ SYNC_PAIRS = (
      "plugin/daimon_briefing/_hooks/daimon-kimi-session-end.py"),
     ("hook/daimon-kimi-stop.py",
      "plugin/daimon_briefing/_hooks/daimon-kimi-stop.py"),
+    # Antigravity adapter: hook/ is canonical, packaged copy is the derivative.
+    ("hook/daimon-antigravity-session-start.py",
+     "plugin/daimon_briefing/_hooks/daimon-antigravity-session-start.py"),
+    ("hook/daimon-antigravity-stop.py",
+     "plugin/daimon_briefing/_hooks/daimon-antigravity-stop.py"),
     # #1031: the action-recall shim. hook/ is canonical (the Claude Code
     # plugin runs it from there through ${CLAUDE_PLUGIN_ROOT}); the packaged
     # copy is what `daimon hooks install codex` writes into ~/.codex/hooks.

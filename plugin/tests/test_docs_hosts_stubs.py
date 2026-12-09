@@ -58,6 +58,7 @@ def _line_has_bare_reference(line, pattern=_RELATIVE_LINK):
 # stub filename -> matching website filename
 PAGES = {
     "README.md": "index.md",
+    "antigravity.md": "antigravity.md",
     "claude-code.md": "claude-code.md",
     "codex.md": "codex.md",
     "gemini.md": "gemini.md",

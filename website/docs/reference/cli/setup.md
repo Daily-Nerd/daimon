@@ -51,7 +51,7 @@ daimon hooks <command>
 | [`list`](#daimon-hooks-list) | hosts with packaged hook scripts |
 | [`status`](#daimon-hooks-status) | audit installed hook copies against the packaged versions (CURRENT/STALE/MISSING/NOT INSTALLED), and this project's check manifest against its ledger; non-zero exit on either drift. --json appends one trailing `checks-manifest` entry carrying the manifest audit, after the real hosts |
 | [`install`](#daimon-hooks-install) | copy a host's hook script(s) to the stable path ~/.daimon/hooks/ and print the registration snippet: re-run after every upgrade |
-| [`remove`](#daimon-hooks-remove) | unregister daimon's hook entries from a host whose registration daimon wrote (kimi, codex). The installed hook scripts are left in place, inert once unregistered; the MCP wrapper is removed along with its registration |
+| [`remove`](#daimon-hooks-remove) | unregister daimon's hook entries from a host whose registration daimon wrote (antigravity, kimi, codex). The installed hook scripts are left in place, inert once unregistered; the MCP wrapper is removed along with its registration |
 
 ### `daimon hooks list`
 
@@ -88,7 +88,7 @@ daimon hooks install [[host]] [--all]
 
 ### `daimon hooks remove`
 
-unregister daimon's hook entries from a host whose registration daimon wrote (kimi, codex). The installed hook scripts are left in place, inert once unregistered; the MCP wrapper is removed along with its registration
+unregister daimon's hook entries from a host whose registration daimon wrote (antigravity, kimi, codex). The installed hook scripts are left in place, inert once unregistered; the MCP wrapper is removed along with its registration
 
 ```text
 daimon hooks remove [[host]] [--all]
@@ -229,9 +229,9 @@ daimon import [--project PROJECT] [--transcript PATH] [--sessions N] [--max-call
 
 | argument | value | default | description |
 | --- | --- | --- | --- |
-| `--project` | `PROJECT` |  | project directory the transcripts belong to (default: DAIMON_PROJECT_DIR, then cwd); a transcript that records no project (Windsurf, Kimi) is accepted only when this flag is given |
+| `--project` | `PROJECT` |  | project directory the transcripts belong to (default: DAIMON_PROJECT_DIR, then cwd); a transcript that records no project (Windsurf, Kimi, Antigravity) is accepted only when this flag is given |
 | `--transcript` | `PATH` |  | a transcript file to import (repeatable); one that records a working directory must record this project's. Without it the project's transcripts are discovered on disk (see --sessions) |
-| `--sessions` | `N` |  | discover the project's N newest transcripts under the Claude Code and Codex roots (default: 5), newest by session end, matched on the working directory each file recorded; the skips the plan names come out of those N and nothing older takes their place, so the same command rebuilds the same plan. Windsurf and Kimi record no project: pass --transcript for those. Gemini (no registered root) and Hermes (no transcript file) cannot be imported yet, by discovery or by --transcript |
+| `--sessions` | `N` |  | discover the project's N newest transcripts under the Claude Code and Codex roots (default: 5), newest by session end, matched on the working directory each file recorded; the skips the plan names come out of those N and nothing older takes their place, so the same command rebuilds the same plan. Windsurf, Kimi and Antigravity record no project: pass --transcript for those. Gemini (no registered root) and Hermes (no transcript file) cannot be imported yet, by discovery or by --transcript |
 | `--max-calls` | `N` |  | stop before the session whose planned calls would take the spent count past N (default: the planned total); a run passes N only by one session's own retries and rescue |
 | `--plan` |  |  | print the plan and exit without a model call |
 

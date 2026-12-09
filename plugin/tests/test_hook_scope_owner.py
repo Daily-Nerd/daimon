@@ -43,10 +43,13 @@ def _payload(host, cwd):
                      "prompt": [{"type": "text", "text": "where were we"}]})
     elif host == "gemini":
         data["source"] = "startup"
+    elif host == "antigravity":
+        data["conversationId"] = "S-new"
     return data
 
 
 HOSTS = {
+    "antigravity": "daimon-antigravity-session-start.py",
     "claude": "daimon-session-brief.py",
     "codex": "daimon-codex-session-start.py",
     "gemini": "daimon-gemini-session-start.py",
@@ -68,6 +71,12 @@ def _run(host, cwd, tmp_path, extra_env=None, path_prefix=None):
     if host in ("codex", "gemini") and out.strip():
         out = json.loads(out).get("hookSpecificOutput", {}).get(
             "additionalContext", "")
+    elif host == "antigravity" and out.strip():
+        steps = json.loads(out).get("injectSteps") or []
+        out = (
+            steps[0].get("systemMessage", {}).get("systemMessage", "")
+            if steps else ""
+        )
     return proc.returncode, out
 
 

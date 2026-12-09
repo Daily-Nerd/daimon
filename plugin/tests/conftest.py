@@ -98,6 +98,7 @@ def _isolate_daimon_home(tmp_path, monkeypatch):
     # Clear kill switch / overrides that may leak from the host env.
     monkeypatch.delenv("DAIMON_DISABLE", raising=False)
     monkeypatch.delenv("DAIMON_MIN_MESSAGES", raising=False)
+    monkeypatch.delenv("ANTIGRAVITY_CONFIG_HOME", raising=False)
     monkeypatch.setenv("DAIMON_PLAIN", "1")  # tests assert plain output deterministically
     return home
 

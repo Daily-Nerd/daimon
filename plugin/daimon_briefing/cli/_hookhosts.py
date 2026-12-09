@@ -92,6 +92,14 @@ _HOOK_HOSTS: dict[str, _HookHostSpec] = {
         "events": ("UserPromptSubmit", "SessionEnd", "Stop"),
         "register": "kimi",
     },
+    "antigravity": {
+        "files": ("daimon-antigravity-session-start.py",
+                  "daimon-antigravity-stop.py",
+                  "_daimon_hook_lib.py", "daimon_home.py",
+                  "serialize_log_window.py", "daimon-mcp-serve.py"),
+        "events": ("SessionStart", "Stop"),
+        "register": "antigravity",
+    },
 }
 
 
@@ -106,7 +114,7 @@ def _host_scripts(spec) -> str:
         return spec["entry"]
     return ", ".join(n for n in spec["files"]
                      if n not in ("_daimon_hook_lib.py", "redact.py",
-                                "daimon_home.py"))
+                                "daimon_home.py", "serialize_log_window.py"))
 
 
 # ---- hooks status: audit installed copies against the packaged bytes (#266) ----
@@ -129,6 +137,10 @@ def _host_install_dir(spec, home: Path) -> Path:
         from .. import kimi_hooks
 
         return kimi_hooks.hooks_dir(home)
+    if spec.get("register") == "antigravity":
+        from .. import antigravity_hooks
+
+        return antigravity_hooks.hooks_dir(home)
     return config.hooks_dir()
 
 
@@ -181,6 +193,10 @@ def _registration_status(spec, home: Path) -> str | None:
         from .. import kimi_hooks
 
         return kimi_hooks.registration_status(home)
+    if kind == "antigravity":
+        from .. import antigravity_hooks
+
+        return antigravity_hooks.registration_status(home)
     return None
 
 

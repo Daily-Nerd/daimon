@@ -107,6 +107,19 @@ def _install_one(host: str) -> int:
         render.render_install_summary(lines + ["", *_checks_lines()],
                                       title=f"daimon hooks install {host}")
         return 0
+    if spec.get("register") == "antigravity":
+        from .. import antigravity_hooks
+
+        try:
+            lines = antigravity_hooks.install(pkg, Path.home())
+        except antigravity_hooks.ConfigError as exc:
+            print(f"error: {antigravity_hooks.config_home(Path.home())} config "
+                  f"could not be read safely, so nothing was written: {exc}",
+                  file=sys.stderr)
+            return 1
+        render.render_install_summary(lines + ["", *_checks_lines()],
+                                      title=f"daimon hooks install {host}")
+        return 0
     target = _cli._hooks_target_dir()
     target.mkdir(parents=True, exist_ok=True)
     for name in spec["files"]:
@@ -198,6 +211,18 @@ def _remove_one(host: str) -> int:
             return 1
         render.render_hooks_install(lines)
         return 0
+    if spec.get("register") == "antigravity":
+        from .. import antigravity_hooks
+
+        try:
+            lines = antigravity_hooks.remove(Path.home())
+        except antigravity_hooks.ConfigError as exc:
+            print(f"error: {antigravity_hooks.config_home(Path.home())} config "
+                  f"could not be read safely, so nothing was written: {exc}",
+                  file=sys.stderr)
+            return 1
+        render.render_hooks_install(lines)
+        return 0
     if spec.get("register") == "codex":
         # #1036 parity: codex has no hooks.json removal path (daimon has never
         # offered one for it), but the MCP registration this same install verb
@@ -209,7 +234,7 @@ def _remove_one(host: str) -> int:
         render.render_hooks_install(lines)
         return 0
     removable = sorted(h for h, s in _cli._HOOK_HOSTS.items()
-                       if s.get("register") in ("kimi", "codex"))
+                       if s.get("register") in ("kimi", "codex", "antigravity"))
     print(f"error: daimon does not own the hook registration for "
           f"'{host}', so it cannot remove it. Edit that host's hooks "
           f"config by hand. Removable: {', '.join(removable)}",
@@ -320,9 +345,9 @@ def register(sub, fmt) -> None:
     ph_remove = hooks_sub.add_parser(
         "remove",
         help="unregister daimon's hook entries from a host whose registration "
-             "daimon wrote (kimi, codex). The installed hook scripts are left "
-             "in place, inert once unregistered; the MCP wrapper is removed "
-             "along with its registration",
+             "daimon wrote (antigravity, kimi, codex). The installed hook "
+             "scripts are left in place, inert once unregistered; the MCP "
+             "wrapper is removed along with its registration",
     )
     ph_remove.add_argument("host", nargs="?", help="host to unregister")
     ph_remove.add_argument("--all", action="store_true",

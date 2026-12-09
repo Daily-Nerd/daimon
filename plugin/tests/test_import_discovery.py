@@ -91,6 +91,7 @@ def test_the_capability_table_names_every_host_once():
         "codex": ("automatic", ""),
         "windsurf": ("path-given", "records no project, pass --transcript"),
         "kimi": ("path-given", "records no project, pass --transcript"),
+        "antigravity": ("path-given", "records no project, pass --transcript"),
         "gemini": ("unsupported", "no registered root"),
         "hermes": ("unsupported", "no transcript file"),
     }
@@ -106,7 +107,7 @@ def test_the_capability_table_names_every_host_once():
     assert set(rows) == set(provenance.HOSTS) - {"manual"}
     assert importer.DISCOVERED_HOSTS == ("claude-code", "codex")
     assert importer.not_discovered_line() == (
-        "  not discovered: windsurf, kimi (records no project, pass "
+        "  not discovered: windsurf, kimi, antigravity (records no project, pass "
         "--transcript); gemini (no registered root); hermes (no transcript file)"
     )
 

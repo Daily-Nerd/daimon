@@ -257,8 +257,8 @@ def register(sub, fmt) -> None:
         "--project",
         help="project directory the transcripts belong to (default: "
         "DAIMON_PROJECT_DIR, then cwd); a transcript that records no "
-        "project (Windsurf, Kimi) is accepted only when this flag is "
-        "given",
+        "project (Windsurf, Kimi, Antigravity) is accepted only when this "
+        "flag is given",
     )
     which = p.add_mutually_exclusive_group()
     which.add_argument(
@@ -279,10 +279,10 @@ def register(sub, fmt) -> None:
         "newest by session end, matched "
         "on the working directory each file recorded; the skips the plan "
         "names come out of those N and nothing older takes their place, so "
-        "the same command rebuilds the same plan. Windsurf and Kimi record "
-        "no project: pass --transcript for those. Gemini (no registered "
-        "root) and Hermes (no transcript file) cannot be imported yet, by "
-        "discovery or by --transcript",
+        "the same command rebuilds the same plan. Windsurf, Kimi and "
+        "Antigravity record no project: pass --transcript for those. Gemini "
+        "(no registered root) and Hermes (no transcript file) cannot be "
+        "imported yet, by discovery or by --transcript",
     )
     p.add_argument(
         "--max-calls",

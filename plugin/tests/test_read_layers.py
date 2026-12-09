@@ -112,6 +112,7 @@ LAYER: dict[str, str] = {
     "daimon_briefing/harvest.py": "write",  # harvests host memory files into checkpoints
     "daimon_briefing/host_detect.py": "write",  # host and plugin detection for installers
     "daimon_briefing/host_mcp_caps.py": "write",  # host MCP capability table
+    "daimon_briefing/antigravity_hooks.py": "write",  # edits Antigravity hook and MCP configs
     "daimon_briefing/kimi_hooks.py": "write",  # edits Kimi hook config
     "daimon_briefing/llm.py": "write",  # LLM client for extraction
     "daimon_briefing/multihash.py": "write",  # the vitni outputs_hash encoding, shared by receipts (mint) and the view (read)

@@ -257,7 +257,7 @@ def append_crash_record(entry: str) -> None:
 # only result lines (_failed_session_stems), so this is the one reader.
 _SPAWN_RE = re.compile(
     r"^(\S+) (?:gemini-session-end|codex-session-end|kimi-session-end|"
-    r"session-end|codex-stop|kimi-stop|"
+    r"session-end|codex-stop|kimi-stop|antigravity-stop|"
     r"windsurf-cascade|"
     r"windsurf-finalizer|session-start|import|"
     # #1314: a host-run line names its host freely, so the name is a class and
@@ -1165,7 +1165,7 @@ def _canonical_heartbeat_age(now: float):
 # same alternation as _SPAWN_RE (a new host adapter updates both).
 _STATS_HOST_RE = re.compile(
     r"^\S+ (gemini-session-end|codex-session-end|kimi-session-end|"
-    r"session-end|codex-stop|kimi-stop|"
+    r"session-end|codex-stop|kimi-stop|antigravity-stop|"
     r"windsurf-cascade|"
     r"windsurf-finalizer|"
     r"[a-z0-9][a-z0-9-]{0,39}(?=: spawned serialize for \S+ "

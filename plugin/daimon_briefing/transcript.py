@@ -68,6 +68,9 @@ HOST_AUTHORSHIP = MappingProxyType({
     "codex": ("a UserMessage item with a client_id is person; without one "
               "it is unknown (correlation, not documented)"),
     "windsurf": "the user_input line is person (built from the prompt payload)",
+    "antigravity": ("source USER_EXPLICIT on a USER_INPUT row is person; "
+                    "source SYSTEM or MODEL is host; any other source is "
+                    "unknown"),
     "hermes": "unknown: SessionDB records no origin",
     "gemini": "unsupported: no transcript adapter, no authorship signal",
     "cursor": "unsupported: no transcript adapter, no authorship signal",
@@ -150,6 +153,17 @@ def kimi_authored_by(role: str, origin) -> str:
     if kind == "user":
         return PERSON
     if kind in _KIMI_HOST_ORIGINS:
+        return HOST
+    return UNKNOWN
+
+
+def antigravity_authored_by(role: str, source: object) -> str:
+    """Authorship of one Antigravity step from its `source` field."""
+    if role != "user":
+        return HOST
+    if source == "USER_EXPLICIT":
+        return PERSON
+    if source in ("SYSTEM", "MODEL"):
         return HOST
     return UNKNOWN
 
@@ -501,6 +515,105 @@ def _is_kimi_wire_path(path: Path) -> bool:
             and path.parent.parent.name == "agents")
 
 
+_ANTIGRAVITY_STEP_TYPES = frozenset({
+    "USER_INPUT", "PLANNER_RESPONSE", "SYSTEM_MESSAGE", "GENERIC",
+})
+_AGY_USER_REQUEST_RE = re.compile(
+    r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>",
+    re.DOTALL,
+)
+
+
+def _is_antigravity_row(obj: dict) -> bool:
+    """Discriminating fields of an Antigravity `transcript.jsonl` step row
+    (scar 0020: never a key count)."""
+    step = obj.get("step_index")
+    return (
+        isinstance(step, int)
+        and not isinstance(step, bool)
+        and obj.get("type") in _ANTIGRAVITY_STEP_TYPES
+    )
+
+
+def _is_antigravity_transcript(objects: list[dict]) -> bool:
+    return any(_is_antigravity_row(obj) for obj in objects)
+
+
+def _is_antigravity_path(path: Path) -> bool:
+    """True for `.../.system_generated/logs/transcript.jsonl` (or
+    `transcript_full.jsonl`) under an Antigravity `brain/<id>/` directory."""
+    return (
+        path.name in ("transcript.jsonl", "transcript_full.jsonl")
+        and path.parent.name == "logs"
+        and path.parent.parent.name == ".system_generated"
+    )
+
+
+def _antigravity_user_text(raw: str) -> str:
+    """Extract the user's words from an Antigravity USER_INPUT `content` field.
+
+    Antigravity wraps user turns in `<USER_REQUEST>...</USER_REQUEST>` followed
+    by `<ADDITIONAL_METADATA>` and optional `<USER_SETTINGS_CHANGE>` tags. The
+    extracted substring stays a verbatim slice of the raw row while stripping
+    host-injected clock and model-change furniture."""
+    match = _AGY_USER_REQUEST_RE.search(raw)
+    if match is not None:
+        return match.group(1).strip()
+    return raw.strip()
+
+
+def _antigravity_id(obj: dict, line_no: int) -> str:
+    step = obj.get("step_index")
+    if isinstance(step, int) and not isinstance(step, bool) and step >= 0:
+        return f"agy-S{step}"
+    return f"agy-L{line_no}"
+
+
+def _from_antigravity_jsonl(
+    numbered: list[tuple[int, dict]],
+    fates: dict[int, str],
+) -> list[dict]:
+    """Fold an Antigravity `transcript.jsonl` trajectory log into messages.
+
+    Total for this format: `USER_INPUT` and `PLANNER_RESPONSE` rows carry the
+    visible conversation (`thinking` on planner rows and `SYSTEM_MESSAGE` /
+    `GENERIC` step rows are omitted so subagent/task wakeups and raw tool dumps
+    are never misattributed to the user)."""
+    messages: list[dict] = []
+    for line_no, obj in numbered:
+        typ = obj.get("type")
+        if typ == "USER_INPUT":
+            raw = obj.get("content")
+            text = _antigravity_user_text(raw) if isinstance(raw, str) else ""
+            if not text:
+                fates[line_no] = _dropped("no-content")
+                continue
+            fates[line_no] = ADMITTED
+            messages.append(make_message(
+                "user",
+                text,
+                antigravity_authored_by("user", obj.get("source")),
+                id=_antigravity_id(obj, line_no),
+            ))
+        elif typ == "PLANNER_RESPONSE":
+            if str(obj.get("status") or "").upper() == "CANCELED":
+                fates[line_no] = _dropped("no-content")
+                continue
+            raw = obj.get("content")
+            text = raw.strip() if isinstance(raw, str) else ""
+            if not text:
+                fates[line_no] = _dropped("no-content")
+                continue
+            fates[line_no] = ADMITTED
+            messages.append(make_message(
+                "assistant",
+                text,
+                HOST,
+                id=_antigravity_id(obj, line_no),
+            ))
+    return messages
+
+
 def _kimi_text(parts) -> str:
     """Flatten a Kimi content-part list to plain text. Only `text` parts —
     `think` parts are the model's reasoning, noise for the serializer."""
@@ -701,13 +814,15 @@ def _objects_of(text: str) -> list[dict]:
 
 
 def _from_jsonl(text: str, speaker_line: str | None = None,
-                kimi: bool = False) -> list[dict]:
+                kimi: bool = False,
+                antigravity: bool = False) -> list[dict]:
     """The messages of `_from_jsonl_accounted`; see there."""
-    return _from_jsonl_accounted(text, speaker_line, kimi)[0]
+    return _from_jsonl_accounted(text, speaker_line, kimi, antigravity)[0]
 
 
 def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
-                          kimi: bool = False
+                          kimi: bool = False,
+                          antigravity: bool = False
                           ) -> tuple[list[dict], "RowAccount"]:
     """Parse a JSONL agent transcript into conversation messages, and account
     for every non-empty line of it (#1292).
@@ -742,6 +857,10 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
     if kimi or _is_kimi_wire(objects):
         fates: dict[int, str] = {}
         return done(_from_kimi_wire(numbered, fates), fates)
+
+    if antigravity or _is_antigravity_transcript(objects):
+        agy_fates: dict[int, str] = {}
+        return done(_from_antigravity_jsonl(numbered, agy_fates), agy_fates)
 
     # Current Codex rollouts emit each visible turn twice: once as an
     # `event_msg` and once as a nested `response_item`. Prefer the event stream
@@ -1268,11 +1387,16 @@ def _head_and_tail(p: Path) -> tuple[str, str, bool]:
     return head.decode("utf-8", errors="replace"), tail.decode("utf-8"), False
 
 
-def _max_stamp(objects, kimi: bool) -> float | None:
+def _max_stamp(objects, kimi: bool, antigravity: bool = False) -> float | None:
     best = None
     for obj in objects:
-        epoch = (_kimi_epoch(obj.get("time")) if kimi
-                 else _stamp_epoch(obj.get("timestamp")))
+        if kimi:
+            epoch = _kimi_epoch(obj.get("time"))
+        elif antigravity or _is_antigravity_row(obj):
+            raw_stamp = obj.get("timestamp") if "timestamp" in obj else obj.get("created_at")
+            epoch = _stamp_epoch(raw_stamp)
+        else:
+            epoch = _stamp_epoch(obj.get("timestamp"))
         if epoch is not None and (best is None or epoch > best):
             best = epoch
     return best
@@ -1307,14 +1431,16 @@ def last_timestamp(path) -> str | None:
     # The header that selects the branch is the file's first row, read on
     # its own when the file is larger than the tail.
     objects = _objects_of(tail)
-    kimi = _is_kimi_wire(_objects_of(head) or objects) or _is_kimi_wire_path(p)
-    best = _max_stamp(objects, kimi)
+    head_objs = _objects_of(head) or objects
+    kimi = _is_kimi_wire(head_objs) or _is_kimi_wire_path(p)
+    antigravity = _is_antigravity_transcript(head_objs) or _is_antigravity_path(p)
+    best = _max_stamp(objects, kimi, antigravity)
     if best is None and not whole:
         try:
             text = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             return None
-        best = _max_stamp(_objects_of(text), kimi)
+        best = _max_stamp(_objects_of(text), kimi, antigravity)
     if best is None:
         return None
     return datetime.fromtimestamp(best, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1407,7 +1533,11 @@ def _read_snapshot(p: Path, text: str) -> tuple[list[dict], RowAccount]:
     so the account and the messages come from the same pass."""
 
     if p.suffix == ".jsonl":
-        return _from_jsonl_accounted(text, kimi=_is_kimi_wire_path(p))
+        return _from_jsonl_accounted(
+            text,
+            kimi=_is_kimi_wire_path(p),
+            antigravity=_is_antigravity_path(p),
+        )
 
     messages: list[dict] = []
     lines: list[tuple[bool, str | None]] = []
@@ -1509,6 +1639,10 @@ def from_file_detailed(path) -> dict:
             reason = "source_binding_unavailable"
             coverage = {"version": 1, "adapter": "kimi", "available": False,
                         "reason": reason, "rows": []}
+        elif _is_antigravity_transcript(objects) or _is_antigravity_path(p):
+            coverage = {"version": 1, "adapter": "antigravity",
+                        "available": False,
+                        "reason": "source_binding_unavailable", "rows": []}
         elif any(obj.get("type") == "event_msg" for obj in objects):
             coverage = {"version": 1, "adapter": "codex", "available": False,
                         "reason": "unsupported_adapter", "rows": []}

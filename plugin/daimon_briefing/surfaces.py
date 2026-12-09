@@ -820,8 +820,10 @@ SURFACES: tuple[Surface, ...] = (
             False, "exempt-no-plaintext", "none"),
     Surface("env", "configure.write_env", False, "exempt-no-plaintext",
             "none"),
-    # codex host adapter stop stamps: an epoch float per session.
+    # codex and antigravity host adapter stop stamps: an epoch float per session.
     Surface("codex/*.last-stop", "_hooks/daimon-codex-*.py",
+            False, "exempt-no-plaintext", "none"),
+    Surface("antigravity/*.last-stop", "_hooks/daimon-antigravity-stop.py",
             False, "exempt-no-plaintext", "none"),
     # -- windsurf host adapter state: FULL RAW TRANSCRIPTS appended turn by
     #    turn, plus unparsed event payloads. daimon-authored, so inside the

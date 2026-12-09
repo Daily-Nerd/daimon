@@ -287,6 +287,14 @@ def _planted(tmp_path):
         "kimi": [
             kimi / "sessions" / "wd_p_0123" / "k-1" / "agents" / "main" / "wire.jsonl"
         ],
+        "antigravity": [
+            tmp_path / ".gemini" / "antigravity" / "brain" / "agy-app"
+            / ".system_generated" / "logs" / "transcript.jsonl",
+            tmp_path / ".gemini" / "antigravity-cli" / "brain" / "agy-cli"
+            / ".system_generated" / "logs" / "transcript.jsonl",
+            tmp_path / ".gemini" / "antigravity-ide" / "brain" / "agy-ide"
+            / ".system_generated" / "logs" / "transcript.jsonl",
+        ],
     }
 
 

@@ -78,18 +78,19 @@ uv tool install 'daimon-briefing[pretty]'   # pipx works identically
 /plugin install daimon@daimon
 ```
 
-**Codex and Kimi Code (hooks):**
+**Codex, Kimi Code, and Antigravity (hooks):**
 
 ```sh
 daimon hooks install codex
 daimon hooks install kimi
+daimon hooks install antigravity
 ```
 
 **Agent-side skills, any host:**
 
 ```sh
 daimon skill install            # detects the hosts on this machine
-daimon skill install codex      # or name one: claude, codex, windsurf, cursor, gemini, kimi
+daimon skill install codex      # or name one: antigravity, claude, codex, windsurf, cursor, gemini, kimi
 ```
 
 > [!NOTE]
@@ -136,6 +137,7 @@ It is not praise alone. The same summary names the weak half: "The retrieval hal
 | Codex adapter | live-validated capture (real sessions serialized since 2026-08-06) |
 | Kimi Code adapter | briefing and capture, probe-measured; no ruling checks yet |
 | Gemini host hooks | briefing ships; capture unverified (upstream `transcript_path` stub fixed in gemini-cli v0.21.0, no real session run through serialize yet) |
+| Antigravity adapter | briefing and capture, live-validated on Antigravity CLI 1.5.27 (2026-12-09) |
 | Team memory | shipped, opt-in, early |
 
 Daimon is self-contained at runtime: no external memory backend or required daemon.

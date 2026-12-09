@@ -47,6 +47,9 @@ MCP_HOST_CAPS: dict[str, dict[str, str]] = {
     "gemini": {"mcp": "supported",
                "hint": "unsupported (no prompt-time recall hook)",
                "brief": "supported (SessionStart hook runs daimon brief)"},
+    "antigravity": {"mcp": "supported",
+                    "hint": "unsupported (no prompt-time recall hook)",
+                    "brief": "supported (SessionStart hook runs daimon brief)"},
 }
 
 

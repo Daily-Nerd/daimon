@@ -103,6 +103,7 @@ def test_the_gemini_hook_stays_silent_under_tenant_scope(
 def test_the_hooks_are_one_helper_not_four_string_tests():
     """No hook decides "nothing to say" by matching the CLI's pointer text."""
     for name in ("daimon-session-brief.py", "daimon-gemini-session-start.py",
+                 "daimon-antigravity-session-start.py",
                  "daimon-codex-session-start.py",
                  "daimon-kimi-user-prompt-submit.py"):
         text = (PLUGIN.parent / "hook" / name).read_text(encoding="utf-8")
