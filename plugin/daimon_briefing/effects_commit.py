@@ -72,12 +72,13 @@ def committing(fn):
 
 
 def worldcheck_effects(worldcheck_project, route, stats, rows,
-                       skips=()) -> Effects:
+                       skips=(), probe=(0, 0)) -> Effects:
     """The worldcheck bookkeeping of one brief: its counters, the receipt
     probe usage, the skip reasons and the ledger rows, as one `verification`
     record."""
     return Effects(verification=(Verification(
-        worldcheck_project, route, dict(stats), tuple(rows), tuple(skips)),))
+        worldcheck_project, route, dict(stats), tuple(rows), tuple(skips),
+        tuple(probe)),))
 
 
 def rendered_worldcheck_effects(project, rendered) -> Effects:
@@ -88,7 +89,8 @@ def rendered_worldcheck_effects(project, rendered) -> Effects:
     if rendered.worldcheck is None:
         return Effects.none()
     return worldcheck_effects(project, project, rendered.worldcheck,
-                              rendered.ledger_rows, rendered.worldcheck_skips)
+                              rendered.ledger_rows, rendered.worldcheck_skips,
+                              rendered.worldcheck_probe)
 
 
 def rendered_effects(project, rendered) -> Effects:
@@ -217,7 +219,7 @@ def _commit_worldcheck(cli, record: Verification) -> None:
     for tag in record.skips:
         _attempt(cli._note_usage, worldcheck.usage_token(tag, slug))
     # #919: the receipt-probe axis, project-scoped.
-    _attempt(cli._note_receipt_probe_usage, project, stats)
+    _attempt(cli._note_receipt_probe_usage, project, stats, record.probe)
     # A POINTER and a REASON CODE, never the item's text (#376).
     _attempt(cli._write_worldcheck_ledger, rows, route)
     # #1184: its own attempt, so neither write can cost the other.

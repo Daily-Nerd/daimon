@@ -2240,9 +2240,8 @@ def test_note_receipt_probe_usage_writes_nothing_without_a_project(monkeypatch):
     # nowhere to fold into; the helper returns before touching the log.
     calls = []
     monkeypatch.setattr(cli, "_note_usage", lambda name: calls.append(name))
-    monkeypatch.setattr(cli.worldcheck, "last_receipt_probe",
-                        lambda: {"attempted": 3, "eligible": 3})
-    assert cli._note_receipt_probe_usage(None, {"receipt-validity:confirmed": 3}) is None
+    assert cli._note_receipt_probe_usage(
+        None, {"receipt-validity:confirmed": 3}, (3, 3)) is None
     assert calls == []
 
 

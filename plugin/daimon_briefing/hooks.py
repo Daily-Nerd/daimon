@@ -301,7 +301,8 @@ def pre_llm_call(session_id=None, user_message=None, conversation_history=None,
         if annotated.worldcheck is not None:
             fx.add(effects_commit.worldcheck_effects(
                 project, project, annotated.worldcheck,
-                annotated.ledger_rows, annotated.worldcheck_skips))
+                annotated.ledger_rows, annotated.worldcheck_skips,
+            annotated.worldcheck_probe))
         # #1402: one composer for every plain host: the baton, the version
         # note, the rulings, the decision count and the request panels, the
         # body (or the skeleton when there is none) and the withheld trailer.

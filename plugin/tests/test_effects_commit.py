@@ -455,3 +455,16 @@ def test_every_host_entry_point_goes_through_effects_commit():
                  and n.finalbody and any(_calls(ast.Module(b, []), "commit")
                                          for b in n.finalbody)]
         assert tries, f"{rel}:{fn_name} does not commit in a finally"
+
+
+def test_worldcheck_effects_carry_the_receipt_probe_of_their_run(monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli, "_write_worldcheck_ledger", lambda rows, route: None)
+    monkeypatch.setattr(cli, "_note_usage", lambda name: None)
+    monkeypatch.setattr(cli, "_note_receipt_probe_usage",
+                        lambda project, stats, probe: seen.append(probe))
+    effects_commit.commit(effects_commit.worldcheck_effects(
+        "/p", "/p", {"fired": 1}, (), probe=(1, 2)))
+    effects_commit.commit(effects_commit.worldcheck_effects(
+        "/p", "/p", {"fired": 1}, ()))
+    assert seen == [(1, 2), (0, 0)]
