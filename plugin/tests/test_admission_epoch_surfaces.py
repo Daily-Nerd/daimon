@@ -6,7 +6,7 @@ import json
 from daimon_briefing import api, cli, mcp_server, peer_messages
 from tests.test_peer_messages import admit
 
-EPOCH = "peer-admission-3"
+EPOCH = "peer-admission-4"
 
 
 def test_the_api_reads_the_epoch_admit_stamps_on_its_decisions():

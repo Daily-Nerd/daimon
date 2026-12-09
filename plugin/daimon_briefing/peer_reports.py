@@ -458,6 +458,8 @@ class PeerRequestRef(NamedTuple):
     addressee: str
     request_id: str
     revision: int
+    withdrawn: bool = False
+    subject: str | None = None
 
 
 def received_requests(person: str) -> tuple[PeerRequestRef, ...]:
@@ -480,7 +482,18 @@ def received_requests(person: str) -> tuple[PeerRequestRef, ...]:
       revision): a request the fold counts no answer for must not look
       answerable.
     A forgotten opening still counts: its closed fields survive a forget, its
-    prose never reaches the fold. No title, ask, why, note, evidence, sender
+    prose never reaches the fold.
+
+    `withdrawn` is True once any VALID `withdrawn` report from the requester
+    exists, in any row order: a withdrawal is final (as in the local fold), so
+    a later revision does not undo it. The request stays in the result. Like
+    everything here it is reported, not proven; a withdrawal that is not from
+    the requester is invalid and leaves it False. `subject` is the optional
+    closed token of the highest-revision VALID opening: None when that opening
+    omits it or when valid openings of that revision disagree. Read the fields
+    by attribute: the tuple grows at the end as the fold learns more.
+
+    No title, ask, why, note, evidence, sender
     key, envelope, body hash or hold reason is read into the result.
 
     Machine-wide: the peers ledger belongs to no project, so there is no
@@ -504,12 +517,18 @@ def received_requests(person: str) -> tuple[PeerRequestRef, ...]:
     for group in folded.groups:
         if group.key in conflicted or group.key[1] != person:
             continue
-        revisions = [r.revision for r in group.reports
-                     if r.event in _OPENINGS and r.state == VALID]
-        if revisions and group.addressee is not None:
+        openings = [r for r in group.reports
+                    if r.event in _OPENINGS and r.state == VALID]
+        if openings and group.addressee is not None:
             org, requester, request_id = group.key
-            found.append(PeerRequestRef(org, requester, group.addressee,
-                                        request_id, max(revisions)))
+            top = max(r.revision for r in openings)
+            subjects = {r.closed.get("subject") for r in openings
+                        if r.revision == top}
+            withdrawn = any(r.event == "withdrawn" and r.state == VALID
+                            for r in group.reports)
+            found.append(PeerRequestRef(
+                org, requester, group.addressee, request_id, top, withdrawn,
+                subjects.pop() if len(subjects) == 1 else None))
     return tuple(sorted(found, key=lambda r: (r.org, r.request_id)))
 
 
