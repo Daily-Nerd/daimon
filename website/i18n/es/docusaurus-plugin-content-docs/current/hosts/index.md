@@ -16,6 +16,7 @@ profundidad del soporte varía según los eventos de hook que cada host expone.
 | [Gemini CLI](./gemini.md) | Manual `hook/gemini-hooks.py install` (desde un clon) | El hook `SessionEnd` lanza `daimon serialize` cuando `transcript_path` no está vacío (gemini-cli v0.21.0 o posterior; el stub de `gemini-cli#14715` está corregido ahí) | El hook `SessionStart` inyecta vía `additionalContext` | no soportada (sin raíz registrada) | captura no verificada: ninguna sesión real de Gemini pasó por serialize desde la corrección upstream |
 | [Windsurf (Cascade)](./windsurf.md) | `daimon hooks install windsurf` | Serialización con throttle en `pre_user_prompt` / `post_cascade_response(_with_transcript)` | Ninguna: Cascade no tiene evento equivalente a inicio de sesión; la skill instruye al agente a ejecutar `daimon brief --team` en la terminal al empezar | por ruta (no registra proyecto, pasa `--transcript`) | validado en uso real |
 | [Kimi Code](./kimi.md) | `daimon hooks install kimi` | El hook `SessionEnd` serializa al cerrar la sesión interactiva; el hook `Stop` con throttle es la única vía en modo print | El hook `UserPromptSubmit` inyecta con tu primer prompt (sin canal de inicio de sesión) | por ruta (no registra proyecto, pasa `--transcript`) | medido en una sola sesión en vivo (2026-09-09) |
+| [Antigravity](./antigravity.md) | `daimon hooks install antigravity` | El hook `Stop` con throttle lanza `daimon serialize` en segundo plano (omitiendo logs de subagentes); el barrido de `SessionStart` cubre los turnos finales regulados | El hook `SessionStart` inyecta vía `injectSteps` (`systemMessage`) | por ruta (no registra proyecto, pasa `--transcript`) | validado en uso real en Antigravity CLI 1.5.27 (2026-12-09) |
 
 La columna Importación es lo que `daimon import` hace con las sesiones pasadas
 de un host, el primer llenado acotado de
@@ -38,6 +39,7 @@ los hosts tienen uno.
 | Codex | `codex-cli` | Informa una credencial rechazada como causa propia; ver [Codex](./codex.md#serializar-en-la-cli-de-codex). |
 | Kimi Code | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND` con la CLI que prefieras. |
 | Gemini CLI | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND`. |
+| Antigravity | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND` (o `claude-cli` / `codex-cli` / `litellm`). |
 | Windsurf (Cascade) | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND`. |
 
 ## Quién escribió un mensaje
@@ -58,6 +60,7 @@ señal el valor es `unknown`, que nunca se trata como una persona.
 | Kimi Code | `origin.kind` user | `unknown` |
 | Codex | un mensaje de usuario que lleva `client_id` | `unknown` (una correlación, no un contrato documentado) |
 | Windsurf (Cascade) | la línea `user_input` | no aplica |
+| Antigravity | un paso `USER_INPUT` con `source` igual a `USER_EXPLICIT` | `unknown` (los pasos `SYSTEM` y `MODEL` se registran como `host`) |
 | Hermes | sin señal | `unknown` |
 | Gemini CLI, Cursor | no soportado: no hay adaptador de transcript | no aplica |
 
@@ -77,7 +80,7 @@ así que los bytes coinciden; mira
 
 | Vía | Hosts | Pedidos y paneles |
 |---|---|---|
-| `daimon brief` ejecutado por un hook | Claude Code, Codex, Gemini CLI (inicio de sesión), Kimi Code (primer prompt) | Soportado. La deriva de anclas y `--team` también son extras solo de la CLI. |
+| `daimon brief` ejecutado por un hook | Claude Code, Codex, Gemini CLI, Antigravity (inicio de sesión), Kimi Code (primer prompt) | Soportado. La deriva de anclas y `--team` también son extras solo de la CLI. |
 | MCP `daimon_brief` | Windsurf (sin hook de briefing, el agente llama la herramienta) y cualquier otro host MCP | Soportado. Se marca como visto cuando la respuesta ya se escribió. |
 | Hook en proceso de Hermes | Hermes | Soportado. |
 | API de Python `render_briefing` | Hosts que embeben daimon | Soportado. Se marca como visto al volver; `preview_briefing` no marca nada. |

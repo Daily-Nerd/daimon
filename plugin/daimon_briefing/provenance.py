@@ -31,7 +31,10 @@ QUOTE_VERIFIER_VERSION = 1
 # import capability table, the plan's "not discovered" line). `manual` is
 # not a host a transcript comes from: it names a file outside every
 # registered root. `_HOSTS` is the same set for membership tests.
-HOSTS = ("claude-code", "codex", "windsurf", "kimi", "gemini", "hermes", "manual")
+HOSTS = (
+    "claude-code", "codex", "windsurf", "kimi", "antigravity",
+    "gemini", "hermes", "manual",
+)
 _HOSTS = frozenset(HOSTS)
 # #1064: Kimi was captured for several releases before it was a registered
 # host here, so every checkpoint it produced was stamped host "manual",
@@ -48,7 +51,7 @@ _LOCATORS = frozenset(("managed", "host-api", "unsupported"))
 # confirm it. Claude Code rows and the Codex session_meta row carry a cwd,
 # so neither belongs here; a host added to `infer_host` with no cwd field
 # joins this row, never a literal in the importer.
-HOSTS_RECORDING_NO_PROJECT = frozenset(("windsurf", "kimi"))
+HOSTS_RECORDING_NO_PROJECT = frozenset(("windsurf", "kimi", "antigravity"))
 # #1236: why each host with no registered root (`SourceResolver.roots`
 # answers None) cannot be imported, by discovery or by `--transcript`. One
 # entry per such host; the import capability table refuses to build for a
@@ -66,6 +69,15 @@ NO_ROOT_REASONS = {
 # under it). Not a transcript root: it is consulted only to NAME a file
 # as Gemini's when someone hands it to the import.
 _GEMINI_HOME = ".gemini"
+_ANTIGRAVITY_BRAIN_DIRS = (
+    (".gemini", "antigravity", "brain"),
+    (".gemini", "antigravity-cli", "brain"),
+    (".gemini", "antigravity-ide", "brain"),
+)
+
+
+def _antigravity_roots(home: Path) -> tuple[Path, ...]:
+    return tuple(home.joinpath(*parts) for parts in _ANTIGRAVITY_BRAIN_DIRS)
 _OUTCOMES = frozenset(("verified", "not-verified"))
 _BINDING_MODES = frozenset(("message-ids", "transcript-scan"))
 _DIGEST_SCOPES = frozenset(("raw-file", "rendered-transcript"))
@@ -156,6 +168,8 @@ def infer_host(transcript_path, *, home=None, codex_home=None,
     # `archived_sessions` and never the intervening date directories.
     if _under(path, kimi_home / "sessions"):
         return "kimi", "managed"
+    if any(_under(path, root) for root in _antigravity_roots(home)):
+        return "antigravity", "managed"
     return "manual", "unsupported"
 
 
@@ -171,6 +185,8 @@ def unsupported_import_host(transcript_path, *, home=None) -> str | None:
         return None
     path = Path(transcript_path).expanduser()
     home = Path(home).expanduser() if home is not None else Path.home()
+    if any(_under(path, root) for root in _antigravity_roots(home)):
+        return None
     if _under(path, home / _GEMINI_HOME):
         return "gemini"
     return None
@@ -192,6 +208,12 @@ def session_key(transcript_path, *, host: str) -> str:
     path = Path(transcript_path).expanduser()
     if host == "kimi" and path.name == "wire.jsonl" and len(path.parents) > 3:
         return path.parents[2].name
+    if (
+        host == "antigravity"
+        and path.name in ("transcript.jsonl", "transcript_full.jsonl")
+        and len(path.parents) > 2
+    ):
+        return path.parents[2].name
     return path.stem
 
 
@@ -212,6 +234,10 @@ def normalize_host(value) -> str | None:
         "manual": "manual",
         "kimi": "kimi",
         "kimi-code": "kimi",
+        "antigravity": "antigravity",
+        "agy": "antigravity",
+        "antigravity-cli": "antigravity",
+        "antigravity-ide": "antigravity",
     }
     return aliases.get(raw)
 
@@ -449,7 +475,31 @@ _LISTINGS: dict[str, tuple[str, ...]] = {
     "codex": ("**/*.jsonl", "**/*.jsonl"),
     "windsurf": ("*.jsonl", "*.md"),
     "kimi": ("*/*/agents/main/wire.jsonl",),
+    "antigravity": (
+        "*/.system_generated/logs/transcript*.jsonl",
+        "*/.system_generated/logs/transcript*.jsonl",
+        "*/.system_generated/logs/transcript*.jsonl",
+    ),
 }
+
+
+def _dedupe_antigravity_logs(paths: list[Path]) -> list[Path]:
+    """Keep one transcript file per `<sid>/.system_generated/logs/` directory,
+    preferring `transcript_full.jsonl` over `transcript.jsonl`.
+
+    Measured on Antigravity CLI 1.5.27 (2026-12-09): each conversation folder
+    holds both `transcript_full.jsonl` and `transcript.jsonl`, and the host's
+    hook payload sets `transcriptPath` to `transcript_full.jsonl`, so capture
+    hashes `transcript_full.jsonl`. Preferring it here keeps receipt resolution
+    aligned with capture while still resolving `transcript.jsonl`-only logs."""
+    by_dir: dict[Path, Path] = {}
+    for p in paths:
+        if p.name not in ("transcript_full.jsonl", "transcript.jsonl"):
+            continue
+        prev = by_dir.get(p.parent)
+        if prev is None or p.name == "transcript_full.jsonl":
+            by_dir[p.parent] = p
+    return sorted(by_dir.values())
 
 
 class Listing(NamedTuple):
@@ -495,6 +545,8 @@ class SourceResolver:
                     _daimon_windsurf_transcripts())
         if host == "kimi":
             return (self.kimi_home / "sessions",)
+        if host == "antigravity":
+            return _antigravity_roots(self.home)
         return None
 
     def transcripts(self, host: str) -> Listing:
@@ -542,6 +594,8 @@ class SourceResolver:
             if host == "codex":
                 found = [p for p in found if p.stem not in stems]
                 stems.update(p.stem for p in found)
+            elif host == "antigravity":
+                found = _dedupe_antigravity_logs(found)
             files.extend(found)
         return Listing(sorted(files), tuple(unreadable))
 
@@ -572,6 +626,18 @@ class SourceResolver:
                 return sorted(
                     (self.kimi_home / "sessions").glob(
                         f"*/{sid}/agents/main/wire.jsonl"))
+            if host == "antigravity":
+                matches: list[Path] = []
+                for root in _antigravity_roots(self.home):
+                    found = _dedupe_antigravity_logs(
+                        sorted(
+                            root.glob(
+                                f"{sid}/.system_generated/logs/transcript*.jsonl"
+                            )
+                        )
+                    )
+                    matches.extend(found)
+                return matches
         except OSError:
             return []
         return None

@@ -544,7 +544,14 @@ def test_session_key_is_the_stem_except_on_kimi(tmp_path):
     assert provenance.session_key(tmp_path / "S-1.jsonl", host="claude-code") == "S-1"
     rollout = tmp_path / "rollout-2026-10-01T10-00-00-abc.jsonl"
     assert provenance.session_key(rollout, host="codex") == rollout.stem
-    assert provenance.HOSTS_RECORDING_NO_PROJECT == frozenset({"windsurf", "kimi"})
+    agy = (
+        tmp_path / ".gemini" / "antigravity-cli" / "brain" / "conv-1"
+        / ".system_generated" / "logs" / "transcript.jsonl"
+    )
+    assert provenance.session_key(agy, host="antigravity") == "conv-1"
+    assert provenance.HOSTS_RECORDING_NO_PROJECT == frozenset(
+        {"windsurf", "kimi", "antigravity"}
+    )
 
 
 def test_one_session_named_by_two_files_is_refused(

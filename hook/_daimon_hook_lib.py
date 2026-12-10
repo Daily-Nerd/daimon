@@ -509,6 +509,30 @@ def kimi_print_mode(argv=None) -> bool:
 
 
 
+def _transcript_session_key(raw_path) -> str:
+    """Session identifier implied by a transcript path in `serialize.log`.
+
+    Antigravity names every transcript `transcript.jsonl` under
+    `.../brain/<conversationId>/.system_generated/logs/`, and Kimi names every
+    transcript `wire.jsonl` under `.../<sessionId>/agents/<agent>/`, so the
+    enclosing session directory is the session key rather than the stem."""
+    path = Path(raw_path)
+    if (
+        path.name in ("transcript.jsonl", "transcript_full.jsonl")
+        and len(path.parents) > 2
+        and path.parent.name == "logs"
+        and path.parent.parent.name == ".system_generated"
+    ):
+        return path.parents[2].name
+    if (
+        path.name == "wire.jsonl"
+        and len(path.parents) > 3
+        and path.parents[1].name == "agents"
+    ):
+        return path.parents[2].name
+    return path.stem
+
+
 def _failed_session_stems() -> set:
     """Transcript stems (session ids) whose LATEST serialize.log outcome is a
     recorded failure — a lightweight, read-only echo of
@@ -540,7 +564,7 @@ def _failed_session_stems() -> set:
             if _LOG_RESULT_ERR_RE.match(line):
                 tm = _LOG_ERR_TRANSCRIPT_RE.search(line)
                 if tm:
-                    state[Path(tm.group(1)).stem] = "error"
+                    state[_transcript_session_key(tm.group(1))] = "error"
                     sm = _LOG_ERR_SESSION_RE.search(line)
                     if sm:
                         state[sm.group(1)] = "error"
@@ -620,6 +644,173 @@ def _serialize_log_window():
     return module
 
 
+_ANTIGRAVITY_PROJECT_LOG_RE = re.compile(
+    r"^\S+ antigravity-stop: (?:spawned|skipped) serialize for (\S+) "
+    r".*?\(project: (.+?)\)(?: \(transcript: |$)"
+)
+
+
+def _antigravity_has_person_turn(path: Path) -> bool:
+    """True when an Antigravity transcript carries at least one USER_EXPLICIT
+    turn (subagent trajectories open with SYSTEM_MESSAGE and have none)."""
+    saw_step = False
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                try:
+                    obj = json.loads(stripped)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                if "step_index" in obj:
+                    saw_step = True
+                    if obj.get("source") == "USER_EXPLICIT":
+                        return True
+    except (OSError, UnicodeDecodeError):
+        return False
+    return not saw_step
+
+
+def _antigravity_session_projects(brain_root: Path) -> tuple[dict[str, set[str]], set[str]]:
+    """Return `(projects_by_sid, subagent_sids)` from `serialize.log` and, when
+    present alongside `brain_root`, Antigravity's `conversation_summaries.db`.
+
+    Antigravity stores all workspaces' transcripts under one `brain/` directory
+    without a `cwd` field inside `transcript.jsonl`, so consulting the host's
+    summary table and prior Stop log lines keeps the catch-up sweep from filing
+    another workspace's session under `cwd`."""
+    projects: dict[str, set[str]] = {}
+    subagents: set[str] = set()
+    try:
+        text, _cut = _serialize_log_window().read(log_dir() / "serialize.log")
+        for line in text.splitlines():
+            m = _ANTIGRAVITY_PROJECT_LOG_RE.match(line.strip())
+            if m and m.group(2) != "?":
+                projects.setdefault(m.group(1), set()).add(
+                    os.path.realpath(m.group(2))
+                )
+    except Exception:  # noqa: BLE001 — fail open when log window is unavailable
+        pass
+
+    db_path = brain_root.parent / "conversation_summaries.db"
+    if db_path.is_file():
+        try:
+            import sqlite3
+            import urllib.parse
+
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1.0)
+            try:
+                rows = conn.execute(
+                    "SELECT conversation_id, workspace_uris, parent_conversation_id "
+                    "FROM conversation_summaries"
+                ).fetchall()
+            finally:
+                conn.close()
+            for cid, raw_uris, parent_id in rows:
+                sid = str(cid or "").strip()
+                if not sid:
+                    continue
+                if str(parent_id or "").strip():
+                    subagents.add(sid)
+                    continue
+                uris = json.loads(raw_uris) if isinstance(raw_uris, str) else []
+                if isinstance(uris, list):
+                    for uri in uris:
+                        if isinstance(uri, str) and uri.startswith("file://"):
+                            local = urllib.parse.unquote(uri[len("file://"):])
+                            if local:
+                                projects.setdefault(sid, set()).add(
+                                    os.path.realpath(local)
+                                )
+        except Exception:  # noqa: BLE001 — never fail the sweep on host DB drift
+            pass
+    return projects, subagents
+
+
+def _sweep_antigravity_orphans(
+    cli: str,
+    cwd: str,
+    session_id: str,
+    current: Path,
+) -> None:
+    """Antigravity sibling scan across `<app_data_dir>/brain/*/.system_generated/logs/transcript.jsonl`.
+
+    Every workspace shares one `brain/` directory and the transcripts carry no
+    project, so the invariant is: capture a session only when it can be
+    positively attributed to `cwd` (a Stop log line or a summaries row names
+    `cwd` as its project). An unknown project, or an empty `cwd`, skips the
+    session (fail closed) rather than filing it under the project open now."""
+    if (
+        len(current.parents) < 4
+        or current.parent.name != "logs"
+        or current.parent.parent.name != ".system_generated"
+    ):
+        return
+    brain_root = current.parents[3]
+    if not brain_root.is_dir():
+        return
+    cutoff = time.time() - _ORPHAN_MAX_AGE_SECONDS
+    ckpt_dir = checkpoint_dir()
+    failed_stems = _failed_session_stems()
+    in_flight_stems = _in_flight_stems()
+    known_projects, subagents = _antigravity_session_projects(brain_root)
+    real_cwd = os.path.realpath(cwd) if cwd else ""
+
+    by_sid: dict[str, Path] = {}
+    for candidate in sorted(
+        brain_root.glob("*/.system_generated/logs/transcript*.jsonl")
+    ):
+        if candidate.name not in ("transcript_full.jsonl", "transcript.jsonl"):
+            continue
+        cand_sid = candidate.parents[2].name
+        prev = by_sid.get(cand_sid)
+        if prev is None or candidate.name == "transcript_full.jsonl":
+            by_sid[cand_sid] = candidate
+
+    candidates = []
+    for cand_sid, candidate in by_sid.items():
+        if cand_sid == session_id or candidate == current or cand_sid in subagents:
+            continue
+        if not real_cwd or real_cwd not in known_projects.get(cand_sid, ()):
+            continue
+        try:
+            mtime = candidate.stat().st_mtime
+        except OSError:
+            continue
+        if mtime < cutoff:
+            continue
+        if cand_sid in failed_stems or cand_sid in in_flight_stems:
+            continue
+        ckpt_path = ckpt_dir / f"{cand_sid}.json"
+        try:
+            if ckpt_path.stat().st_mtime >= mtime:
+                continue
+        except OSError:
+            pass
+        candidates.append((mtime, cand_sid, candidate))
+
+    for _mtime, best_sid, best_path in sorted(candidates, key=lambda c: -c[0]):
+        if not _antigravity_has_person_turn(best_path):
+            continue
+        if spawn_serialize(
+            cli,
+            str(best_path),
+            project_env(cwd, "antigravity"),
+            session_id=best_sid,
+        ) is False:
+            return
+        log(
+            f"session-start: spawned serialize for {best_sid} "
+            f"(reason: catch-up-orphan, project: {cwd or '?'}) "
+            f"(transcript: {best_path})"
+        )
+        return
+
+
 def sweep_orphans(cli, cwd, session_id, transcript_path, host=None) -> None:
     """Catch-up sweep for a transcript that was never captured because the
     host's own end-of-session capture path silently missed it. Two callers,
@@ -665,6 +856,9 @@ def sweep_orphans(cli, cwd, session_id, transcript_path, host=None) -> None:
         return
     try:
         current = Path(transcript_path)
+        if host == "antigravity":
+            _sweep_antigravity_orphans(cli, cwd, session_id, current)
+            return
         directory = current.parent
         if not directory.is_dir():
             return

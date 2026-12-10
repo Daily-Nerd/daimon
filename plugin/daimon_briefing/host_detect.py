@@ -46,6 +46,7 @@ class Host:
 # subprocess's, so a PATH-only probe would call it absent on the very machine
 # it is installed on.
 HOST_SPECS: dict[str, tuple[str, str]] = {
+    "antigravity": (".gemini/antigravity-cli", "agy"),
     "claude": (".claude", "claude"),
     "codex": (".codex", "codex"),
     "cursor": (".cursor", "cursor"),
@@ -53,6 +54,8 @@ HOST_SPECS: dict[str, tuple[str, str]] = {
     "kimi": (".kimi-code", "kimi"),
     "windsurf": (".codeium/windsurf", "windsurf"),
 }
+
+_ANTIGRAVITY_EXTRA_DIRS = (".gemini/antigravity", ".gemini/antigravity-ide")
 
 _CLAUDE_PLUGIN_HINT = (
     "claude hooks ship inside the daimon plugin, not through `hooks install`")
@@ -94,7 +97,7 @@ def _wirable(name: str, kind: str, project: bool) -> tuple[bool, str | None]:
         # else it is a snippet a person pasted somewhere daimon cannot see,
         # and a verb that reports success having touched nothing is worse
         # than one that says it cannot help.
-        if spec is not None and spec.get("register") == "kimi":
+        if spec is not None and spec.get("register") in ("kimi", "antigravity"):
             return True, None
         if name == "claude":
             return False, _CLAUDE_PLUGIN_HINT
@@ -125,7 +128,16 @@ def detect(home: Path, *, kind: str, project: bool = False,
             is_dir = False
         if is_dir:
             signal = str(cfg)
-        elif shutil.which(binary, path=which_path):
+        elif name == "antigravity":
+            for extra_rel in _ANTIGRAVITY_EXTRA_DIRS:
+                extra_cfg = home / extra_rel
+                try:
+                    if extra_cfg.is_dir():
+                        signal = str(extra_cfg)
+                        break
+                except OSError:
+                    continue
+        if not signal and shutil.which(binary, path=which_path):
             signal = f"{binary} on PATH"
         wirable, hint = _wirable(name, kind, project)
         found.append(Host(name=name, present=bool(signal), signal=signal,

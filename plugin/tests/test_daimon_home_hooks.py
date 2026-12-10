@@ -168,6 +168,7 @@ def test_a_relative_root_reads_as_no_manifest_in_the_check_runtime(
 FALLBACK_LOG_SCRIPTS = [
     "daimon-kimi-stop.py", "daimon-kimi-session-end.py",
     "daimon-codex-stop.py", "daimon-codex-session-end.py",
+    "daimon-antigravity-stop.py",
     "daimon-windsurf-hooks.py",
 ]
 HOOK_ONLY_FALLBACK_SCRIPTS = ["daimon-gemini-session-end.py",
@@ -216,6 +217,9 @@ def test_the_kimi_and_codex_state_markers_land_under_the_root(world, copy):
     codex_end = _load(copy, "daimon-codex-session-end.py", "_home_script")
     codex_end._mark_spawned("S3")
     assert (root / "codex" / "S3.last-stop").is_file()
+    agy_stop = _load(copy, "daimon-antigravity-stop.py", "_home_script")
+    agy_stop._mark_spawned("S4")
+    assert (root / "antigravity" / "S4.last-stop").is_file()
 
 
 def test_the_windsurf_state_follows_the_root_and_the_config_rules(
@@ -239,7 +243,8 @@ STANDALONE = ["daimon-kimi-stop.py", "daimon-kimi-session-end.py",
               "daimon-codex-user-prompt-submit.py", "daimon-codex-pre-action.py",
               "daimon-session-end.py", "daimon-session-brief.py",
               "daimon-prompt-recall.py", "daimon-pre-action.py",
-              "daimon-gemini-session-end.py", "daimon-gemini-session-start.py"]
+              "daimon-gemini-session-end.py", "daimon-gemini-session-start.py",
+              "daimon-antigravity-stop.py", "daimon-antigravity-session-start.py"]
 
 
 @pytest.mark.parametrize("script", STANDALONE)

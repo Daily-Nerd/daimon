@@ -63,6 +63,8 @@ _SLASH = "invoke it with /daimon-end"
 _DOLLAR = "invoke it with $daimon-end or pick it in /skills"
 _BY_DESCRIPTION = ("Gemini activates it by its description, there is no "
                    "by-name command")
+_AGY_BY_DESCRIPTION = ("Antigravity activates it by its description, there is "
+                       "no by-name command")
 
 # host -> scope -> HostSpec. "owned" writes a daimon-owned file; "block" edits
 # a marker region inside a shared file. Paths are relative to home (global) or
@@ -111,6 +113,18 @@ HOSTS: dict[str, dict[str, HostSpec]] = {
         "project": HostSpec("GEMINI.md", "block", "compact", ".gemini/skills",
                             _BY_DESCRIPTION),
     },
+    # Antigravity reads the same global `.gemini/GEMINI.md` and project
+    # `GEMINI.md` rules files as Gemini CLI (so both Google agents share one
+    # idempotent marker block when installed together), while discovering
+    # global skills under `.gemini/config/skills` and workspace skills under
+    # `.agent/skills` (distinct from Codex's `.agents/skills` so uninstalls
+    # never collide).
+    "antigravity": {
+        "global": HostSpec(".gemini/GEMINI.md", "block", "compact",
+                           ".gemini/config/skills", _AGY_BY_DESCRIPTION),
+        "project": HostSpec("GEMINI.md", "block", "compact", ".agent/skills",
+                            _AGY_BY_DESCRIPTION),
+    },
     # #988. Kimi Code's skill contract is Claude's, not the rules-file shape:
     # a directory-form `<scope>/skills/<name>/SKILL.md` whose frontmatter
     # `name` MUST equal the directory name, scanned from `~/.kimi-code/skills/`
@@ -153,7 +167,7 @@ _BUNDLED_DIR = Path(__file__).resolve().parent / "_skills"
 # stops reading past it, so a file over the cap is silently half-applied.
 # Absent host means no known cap, which is why the warning below tests the
 # value rather than the membership.
-CHAR_CAPS: dict[str, int] = {"codex": 32768}
+CHAR_CAPS: dict[str, int] = {"codex": 32768, "antigravity": 24000}
 
 _STAMP_RE = re.compile(r"<!-- daimon:skill v(\S+) -->")
 

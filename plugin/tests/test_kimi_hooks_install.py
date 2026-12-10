@@ -521,7 +521,7 @@ def test_cli_remove_refuses_a_host_daimon_did_not_register(tmp_path, monkeypatch
     assert cli.main(["hooks", "remove", "windsurf"]) == 2
     err = capsys.readouterr().err
     assert "does not own the hook registration for 'windsurf'" in err
-    assert "Removable: codex, kimi" in err
+    assert "Removable: antigravity, codex, kimi" in err
 
 
 def test_cli_remove_names_an_unknown_host(tmp_path, monkeypatch, capsys):
