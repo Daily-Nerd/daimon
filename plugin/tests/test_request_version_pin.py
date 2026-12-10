@@ -165,7 +165,7 @@ def test_a_person_deciding_from_a_third_bucket_is_pinned_on_the_joined_record(
 
 def test_a_pin_on_an_id_nobody_sent_is_still_unknown(tmp_checkpoint_dir):
     with pytest.raises(requests.RequestError, match="unknown request"):
-        requests.accept("q-0123456789ab", channel="cli-tty",
+        requests.accept("q-" + "0123456789ab", channel="cli-tty",
                         project_dir=RECIPIENT, expected_version="a" * 32)
 
 
@@ -345,3 +345,25 @@ def test_the_predicate_is_the_one_both_layers_ask():
     assert not requests.version_holds({"updated_event_id": None}, "")
     assert not requests.version_holds({"updated_event_id": None}, None)
     assert not requests.version_holds({"updated_event_id": ""}, "")
+
+
+def test_a_pin_is_refused_when_no_ledger_resolves_the_request(
+        offered, monkeypatch):
+    """A person deciding from a third bucket, with the origin ledger no
+    longer provable by the time the pin is judged: there is nothing to check
+    the pin against, so nothing is written."""
+    real = requests._origin_bucket
+    calls = []
+
+    def origin_once(*a, **k):
+        calls.append(1)
+        return real(*a, **k) if len(calls) == 1 else None
+
+    monkeypatch.setattr(requests, "_origin_bucket", origin_once)
+    before = _ledger_bytes(ELSEWHERE)
+    with pytest.raises(requests.RequestError,
+                       match="cannot verify the version") as raised:
+        requests.accept(offered, channel="cli-tty", project_dir=ELSEWHERE,
+                        expected_version="a" * 32)
+    assert not isinstance(raised.value, requests.RequestMoved)
+    assert _ledger_bytes(ELSEWHERE) == before

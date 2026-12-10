@@ -859,7 +859,7 @@ terminal --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then 
 usage: daimon request accept [-h] [--note NOTE] [--expected-version EVENT_ID] [--by {agent}]
 [--project PROJECT] [--slug SLUG] request_id positional arguments: request_id exact q-… id options:
 -h, --help show this help message and exit --note NOTE kept on the record --expected-version
-EVENT_ID write the verdict only if the request is still at this version (the `updated_event_id` you
+EVENT_ID write the decision only if the request is still at this version (the `updated_event_id` you
 read on `request list|inbox --json`); if it moved, nothing is written and the command exits 1 --by
 {agent} declare yourself an agent; permitted only for an addressed ask (`info` or `work`) an active
 ruling of this project covers for its sender; otherwise it needs `daimon request accept` from a
@@ -871,7 +871,7 @@ routing only, the channel gate is unchanged (#766)
 usage: daimon request reject [-h] [--note NOTE] [--expected-version EVENT_ID] [--by {agent}]
 [--project PROJECT] [--slug SLUG] request_id positional arguments: request_id exact q-… id options:
 -h, --help show this help message and exit --note NOTE kept on the record --expected-version
-EVENT_ID write the verdict only if the request is still at this version (the `updated_event_id` you
+EVENT_ID write the decision only if the request is still at this version (the `updated_event_id` you
 read on `request list|inbox --json`); if it moved, nothing is written and the command exits 1 --by
 {agent} declare yourself an agent; the call then refuses, because this verb requires a human channel
 --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd) --slug SLUG route to
@@ -882,7 +882,7 @@ the channel gate is unchanged (#766)
 usage: daimon request needs-info [-h] [--note NOTE] [--expected-version EVENT_ID] [--by {agent}]
 [--project PROJECT] [--slug SLUG] request_id positional arguments: request_id exact q-… id options:
 -h, --help show this help message and exit --note NOTE kept on the record --expected-version
-EVENT_ID write the verdict only if the request is still at this version (the `updated_event_id` you
+EVENT_ID write the decision only if the request is still at this version (the `updated_event_id` you
 read on `request list|inbox --json`); if it moved, nothing is written and the command exits 1 --by
 {agent} declare yourself an agent; the call then refuses, because this verb requires a human channel
 --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd) --slug SLUG route to
@@ -893,7 +893,7 @@ the channel gate is unchanged (#766)
 usage: daimon request suppress [-h] [--note NOTE] [--expected-version EVENT_ID] [--by {agent}]
 [--project PROJECT] [--slug SLUG] request_id positional arguments: request_id exact q-… id options:
 -h, --help show this help message and exit --note NOTE kept on the record --expected-version
-EVENT_ID write the verdict only if the request is still at this version (the `updated_event_id` you
+EVENT_ID write the decision only if the request is still at this version (the `updated_event_id` you
 read on `request list|inbox --json`); if it moved, nothing is written and the command exits 1 --by
 {agent} declare yourself an agent; the call then refuses, because this verb requires a human channel
 --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd) --slug SLUG route to
@@ -905,7 +905,7 @@ usage: daimon request done [-h] --evidence EVIDENCE [--expected-version EVENT_ID
 [--json] [--project PROJECT] request_id An agent may run this on an accepted ask without asking the
 human. positional arguments: request_id exact q-… id options: -h, --help show this help message and
 exit --evidence EVIDENCE what settles it; a verbatim quote from an agent is byte-checked at session
-end --expected-version EVENT_ID write the verdict only if the request is still at this version (the
+end --expected-version EVENT_ID write the decision only if the request is still at this version (the
 `updated_event_id` you read on `request list|inbox --json`); if it moved, nothing is written and the
 command exits 1 --by {agent} declare yourself an agent; omit it only from an interactive terminal
 --json print {request_id, event, event_id} instead of the card --project PROJECT project directory

@@ -26,7 +26,7 @@ from ._ledger import _snap
 # Verdicts land under their own verb names; the ledger's event vocabulary
 # spells one of them with an underscore.
 _EXPECTED_VERSION_HELP = (
-    "write the verdict only if the request is still at this version (the "
+    "write the decision only if the request is still at this version (the "
     "`updated_event_id` you read on `request list|inbox --json`); if it "
     "moved, nothing is written and the command exits 1")
 _VERDICT_CALLS = {

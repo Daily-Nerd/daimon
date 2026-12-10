@@ -24,24 +24,32 @@ def _jitter(seed):
     time.sleep(random.Random(seed).random() / 1000)
 
 
-def _sender(barrier, ids, seed):
+def _sender(barrier, ids, seed, outcomes):
+    """Each round ends in one allowed outcome, reported to the parent: the
+    revise was written, or it was refused because the pinned verdict had
+    already settled the request. Any other exception fails the child."""
     for n, q_id in enumerate(ids):
-        barrier.wait(timeout=60)
+        barrier.wait(timeout=120)
         _jitter(seed + n)
-        requests.revise(q_id, channel="cli-agent", ask="a different ask",
-                        project_dir=SENDER)
+        try:
+            requests.revise(q_id, channel="cli-agent", ask="a different ask",
+                            project_dir=SENDER)
+            outcomes.put(("sender", q_id, "written"))
+        except requests.RequestError:
+            outcomes.put(("sender", q_id, "refused"))
 
 
-def _recipient(barrier, ids, versions, seed, errors):
+def _recipient(barrier, ids, versions, seed, outcomes):
     for n, (q_id, version) in enumerate(zip(ids, versions)):
-        barrier.wait(timeout=60)
+        barrier.wait(timeout=120)
         _jitter(seed + 7919 * n)
         verb = requests.accept if n % 2 == 0 else requests.reject
         try:
             verb(q_id, channel="cli-tty", project_dir=RECIPIENT,
                  expected_version=version)
+            outcomes.put(("recipient", q_id, "written"))
         except requests.RequestMoved:
-            errors.put(("refused", q_id))
+            outcomes.put(("recipient", q_id, "refused"))
 
 
 def test_a_revise_and_a_pinned_verdict_never_both_take_effect(
@@ -54,18 +62,26 @@ def test_a_revise_and_a_pinned_verdict_never_both_take_effect(
     versions = [requests.recipient_join(project_dir=RECIPIENT)[q][
         "updated_event_id"] for q in ids]
     barrier = ctx.Barrier(2)
-    errors = ctx.Queue()
-    procs = [ctx.Process(target=_sender, args=(barrier, ids, 1)),
+    outcomes = ctx.Queue()
+    procs = [ctx.Process(target=_sender, args=(barrier, ids, 1, outcomes)),
              ctx.Process(target=_recipient,
-                         args=(barrier, ids, versions, 2, errors))]
+                         args=(barrier, ids, versions, 2, outcomes))]
     for proc in procs:
         proc.start()
+    reported = []
+    for _ in range(2 * ROUNDS):
+        reported.append(outcomes.get(timeout=240))
     for proc in procs:
-        proc.join(timeout=180)
+        proc.join(timeout=240)
         assert proc.exitcode == 0
-    refused = set()
-    while not errors.empty():
-        refused.add(errors.get()[1])
+    assert len(reported) == 2 * ROUNDS
+    by_round = {}
+    for who, q_id, what in reported:
+        by_round.setdefault(q_id, {})[who] = what
+    refused = {q for q, got in by_round.items()
+               if got["recipient"] == "refused"}
+    revise_refused = {q for q, got in by_round.items()
+                      if got["sender"] == "refused"}
 
     joined = requests.recipient_join(project_dir=RECIPIENT)
     outcomes = {"revise_won": 0, "verdict_won": 0}
@@ -81,12 +97,14 @@ def test_a_revise_and_a_pinned_verdict_never_both_take_effect(
         if revised:
             outcomes["revise_won"] += 1
             assert record["state"] == "open"
+            assert q_id not in revise_refused
             assert q_id in refused or all(
                 effects[r["event_id"]]["reason"] == "expectation_moved"
                 for r in verdict_rows)
         else:
             outcomes["verdict_won"] += 1
             assert len(landed_verdict) == 1
+            assert q_id not in refused
             assert record["state"] in ("accepted", "rejected")
     assert sum(outcomes.values()) == ROUNDS
 

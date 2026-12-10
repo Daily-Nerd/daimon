@@ -171,7 +171,7 @@ Change how much a request you sent matters to you (`critical`, `high`, `normal`,
 
 Land a decision. Human-only: requires an interactive terminal. An agent may run `accept --by agent` for an addressed ask (`info` or `work`) still open or needs-info only when an active standing ruling on this project (`verb=accept`) covers that specific sender and that kind, and the record then names the ruling. Without one, accept needs a person, for `info` as much as for `work`. `reject` is final for that record; the sender supersedes with a new request rather than asking again.
 
-`--expected-version <event-id>` (also on `suppress` and `done`) writes the verdict only if the request is still at the version you read: pass the `updated_event_id` from `request list --json` or `request inbox --json`. If anything moved the request since, nothing is written and the command exits 1 naming the current state. See [Verdicts from a host](../python-api.md#verdicts-from-a-host) for what it guarantees.
+`--expected-version <event-id>` (also on `suppress` and `done`) writes the decision only if the request is still at the version you read: pass the `updated_event_id` from `request list --json` or `request inbox --json`. If anything moved the request since, nothing is written and the command exits 1 naming the current state. See [Decisions from a host](../python-api.md#decisions-from-a-host) for what it guarantees.
 
 ### `daimon request suppress <id> [--note] [--expected-version <event-id>]`
 

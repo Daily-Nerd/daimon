@@ -411,6 +411,7 @@ DESTS = {
     "request accept": {
         "request_id": ("OUT", "R2"),
         "note": ("INE", "R6"),
+        "expected_version": ("INE", "R6"),
         "by": ("INE", "X-HUMAN"),
         "project": ("OUT", "R1"),
         "slug": ("OUT", "R1"),
@@ -418,6 +419,7 @@ DESTS = {
     "request reject": {
         "request_id": ("OUT", "R2"),
         "note": ("INE", "R6"),
+        "expected_version": ("INE", "R6"),
         "by": ("INE", "X-HUMAN"),
         "project": ("OUT", "R1"),
         "slug": ("OUT", "R1"),
@@ -425,6 +427,7 @@ DESTS = {
     "request needs-info": {
         "request_id": ("OUT", "R2"),
         "note": ("INE", "R6"),
+        "expected_version": ("INE", "R6"),
         "by": ("INE", "X-HUMAN"),
         "project": ("OUT", "R1"),
         "slug": ("OUT", "R1"),
@@ -432,6 +435,7 @@ DESTS = {
     "request suppress": {
         "request_id": ("OUT", "R2"),
         "note": ("INE", "R6"),
+        "expected_version": ("INE", "R6"),
         "by": ("INE", "X-HUMAN"),
         "project": ("OUT", "R1"),
         "slug": ("OUT", "R1"),
@@ -439,6 +443,7 @@ DESTS = {
     "request done": {
         "request_id": ("OUT", "R2"),
         "evidence": ("INE", "R6"),
+        "expected_version": ("INE", "R6"),
         "by": ("INE", "X-HUMAN"),
         "project": ("OUT", "R1"),
         "json": ("OUT", "R4"),
