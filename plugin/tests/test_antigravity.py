@@ -770,3 +770,107 @@ def test_antigravity_cli_remove_and_edge_branches(
     )
     assert transcript.last_timestamp(big_tx) == "2026-12-09T19:00:00Z"
 
+
+
+# ---- sweep attribution and serialize.log keys (hook library) ----------------
+
+def _load_hook_lib():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "_daimon_hook_lib_agy", HOOK_DIR / "_daimon_hook_lib.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _sweep_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sids):
+    """A brain dir holding one recent person-turn transcript per sid, plus an
+    empty log dir and checkpoint dir. Returns (lib, current_path, spawned)."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("DAIMON_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("DAIMON_CHECKPOINT_DIR", str(tmp_path / "ckpt"))
+    brain = tmp_path / ".gemini" / "antigravity-cli" / "brain"
+    for sid in (*sids, "conv-now"):
+        tx = brain / sid / ".system_generated" / "logs" / "transcript.jsonl"
+        tx.parent.mkdir(parents=True)
+        tx.write_text(_agy_transcript_text(turns=2), encoding="utf-8")
+    lib = _load_hook_lib()
+    spawned: list[str] = []
+    monkeypatch.setattr(
+        lib, "spawn_serialize",
+        lambda cli, path, env, session_id=None: spawned.append(session_id),
+    )
+    current = brain / "conv-now" / ".system_generated" / "logs" / "transcript.jsonl"
+    return lib, current, spawned
+
+
+def test_sweep_skips_a_session_whose_project_is_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """All workspaces share one brain dir. A session with no Stop log line and
+    no summaries row cannot be attributed, so it must not be filed under the
+    project that happens to be open now."""
+    project = tmp_path / "proj-a"
+    project.mkdir()
+    lib, current, spawned = _sweep_fixture(tmp_path, monkeypatch, ["conv-orphan"])
+    lib._sweep_antigravity_orphans("daimon", str(project), "conv-now", current)
+    assert spawned == []
+
+
+def test_sweep_skips_everything_when_the_current_project_is_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    project = tmp_path / "proj-a"
+    project.mkdir()
+    lib, current, spawned = _sweep_fixture(tmp_path, monkeypatch, ["conv-a"])
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "serialize.log").write_text(
+        f"2026-12-09T10:00:00 antigravity-stop: spawned serialize for conv-a "
+        f"(project: {project}) (transcript: /x/transcript.jsonl)\n",
+        encoding="utf-8",
+    )
+    lib._sweep_antigravity_orphans("daimon", "", "conv-now", current)
+    assert spawned == []
+    lib._sweep_antigravity_orphans("daimon", str(project), "conv-now", current)
+    assert spawned == ["conv-a"]
+
+
+def test_project_log_regex_keeps_a_path_containing_a_closing_paren(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    odd = tmp_path / "work (old)" / "proj"
+    odd.mkdir(parents=True)
+    lib, current, spawned = _sweep_fixture(tmp_path, monkeypatch, ["conv-a"])
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "serialize.log").write_text(
+        f"2026-12-09T10:00:00 antigravity-stop: spawned serialize for conv-a "
+        f"(project: {odd}) (transcript: /x/transcript.jsonl)\n"
+        f"2026-12-09T10:01:00 antigravity-stop: skipped serialize for conv-b "
+        f"(throttled) (project: {odd})\n",
+        encoding="utf-8",
+    )
+    projects, _ = lib._antigravity_session_projects(current.parents[3])
+    assert projects["conv-a"] == {os.path.realpath(odd)}
+    assert projects["conv-b"] == {os.path.realpath(odd)}
+    lib._sweep_antigravity_orphans("daimon", str(odd), "conv-now", current)
+    assert spawned == ["conv-a"]
+
+
+def test_failed_stems_key_antigravity_and_kimi_transcripts_by_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Both hosts name every transcript the same (`transcript.jsonl` /
+    `wire.jsonl`), so a failure must be keyed by the enclosing session."""
+    monkeypatch.setenv("DAIMON_LOG_DIR", str(tmp_path))
+    agy = "/b/agy-sid/.system_generated/logs/transcript.jsonl"
+    kimi = "/k/kimi-sid/agents/main/wire.jsonl"
+    (tmp_path / "serialize.log").write_text(
+        f"error: boom (transcript: {agy}) after 3s\n"
+        f"error: boom (transcript: {kimi}) after 3s\n",
+        encoding="utf-8",
+    )
+    stems = _load_hook_lib()._failed_session_stems()
+    assert {"agy-sid", "kimi-sid"} <= stems
+    assert "transcript" not in stems and "wire" not in stems

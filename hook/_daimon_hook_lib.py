@@ -646,7 +646,7 @@ def _serialize_log_window():
 
 _ANTIGRAVITY_PROJECT_LOG_RE = re.compile(
     r"^\S+ antigravity-stop: (?:spawned|skipped) serialize for (\S+) "
-    r".*?\(project: ([^)]+)\)"
+    r".*?\(project: (.+?)\)(?: \(transcript: |$)"
 )
 
 
@@ -737,7 +737,13 @@ def _sweep_antigravity_orphans(
     session_id: str,
     current: Path,
 ) -> None:
-    """Antigravity sibling scan across `<app_data_dir>/brain/*/.system_generated/logs/transcript.jsonl`."""
+    """Antigravity sibling scan across `<app_data_dir>/brain/*/.system_generated/logs/transcript.jsonl`.
+
+    Every workspace shares one `brain/` directory and the transcripts carry no
+    project, so the invariant is: capture a session only when it can be
+    positively attributed to `cwd` (a Stop log line or a summaries row names
+    `cwd` as its project). An unknown project, or an empty `cwd`, skips the
+    session (fail closed) rather than filing it under the project open now."""
     if (
         len(current.parents) < 4
         or current.parent.name != "logs"
@@ -769,9 +775,8 @@ def _sweep_antigravity_orphans(
     for cand_sid, candidate in by_sid.items():
         if cand_sid == session_id or candidate == current or cand_sid in subagents:
             continue
-        if real_cwd and cand_sid in known_projects:
-            if real_cwd not in known_projects[cand_sid]:
-                continue
+        if not real_cwd or real_cwd not in known_projects.get(cand_sid, ()):
+            continue
         try:
             mtime = candidate.stat().st_mtime
         except OSError:
