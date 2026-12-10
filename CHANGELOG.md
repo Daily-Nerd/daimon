@@ -5,6 +5,21 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.91.0](https://github.com/Daily-Nerd/daimon/compare/v0.90.0...v0.91.0) (2026-12-10)
+
+
+### Features
+
+* add Google Antigravity host adapter ([f5ad513](https://github.com/Daily-Nerd/daimon/commit/f5ad513665f2592bc1506e4b57a6c7be1fef5ee1))
+* **cli:** add --expected-version to the request verdict verbs ([32d13f4](https://github.com/Daily-Nerd/daimon/commit/32d13f4a060617bc5279c64e21110a787a179e1b)), closes [#1542](https://github.com/Daily-Nerd/daimon/issues/1542)
+* **requests:** pin a verdict to the version of the request the person saw ([52cd46d](https://github.com/Daily-Nerd/daimon/commit/52cd46d2b6dc90c74802c227b17afe8a5338fd75)), closes [#1542](https://github.com/Daily-Nerd/daimon/issues/1542)
+
+
+### Bug Fixes
+
+* return the receipt-probe counts from the world check instead of module state ([efdd650](https://github.com/Daily-Nerd/daimon/commit/efdd650071f08b7b7810aebb2c5c699138dd3b0b)), closes [#1536](https://github.com/Daily-Nerd/daimon/issues/1536)
+* sweep only Antigravity sessions attributed to the current project ([43b6b4b](https://github.com/Daily-Nerd/daimon/commit/43b6b4b2195d83a2d2e7522ffcc4923af12271f8))
+
 ## [0.90.0](https://github.com/Daily-Nerd/daimon/compare/v0.89.1...v0.90.0) (2026-12-09)
 
 
