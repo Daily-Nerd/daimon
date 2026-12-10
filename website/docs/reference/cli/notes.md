@@ -167,11 +167,13 @@ Take back a request this project sent. Either channel, because it is the sender'
 
 Change how much a request you sent matters to you (`critical`, `high`, `normal`, `low`; `normal` clears a raised level and takes no reason). Either channel. It is its own event, not a revision: it moves no state, uses none of the 3 revisions, discards no completion claim and sends no live nudge. The new level shows on the recipient's next brief, in `inbox` and in `daimon decide`. It works while the request is open, needs-info or accepted, and is refused on a done, rejected or withdrawn one, and when it would change nothing. Only the sender can run it.
 
-### `daimon request accept|reject|needs-info <id> [--note]`
+### `daimon request accept|reject|needs-info <id> [--note] [--expected-version <event-id>]`
 
 Land a decision. Human-only: requires an interactive terminal. An agent may run `accept --by agent` for an addressed ask (`info` or `work`) still open or needs-info only when an active standing ruling on this project (`verb=accept`) covers that specific sender and that kind, and the record then names the ruling. Without one, accept needs a person, for `info` as much as for `work`. `reject` is final for that record; the sender supersedes with a new request rather than asking again.
 
-### `daimon request suppress <id> [--note]`
+`--expected-version <event-id>` (also on `suppress` and `done`) writes the decision only if the request is still at the version you read: pass the `updated_event_id` from `request list --json` or `request inbox --json`. If anything moved the request since, nothing is written and the command exits 1 naming the current state. See [Decisions from a host](../python-api.md#decisions-from-a-host) for what it guarantees.
+
+### `daimon request suppress <id> [--note] [--expected-version <event-id>]`
 
 Drop a request out of the recipient's own briefing panel. Human-only; the record stays in `list`/`inbox`, and any later decision reverses it.
 

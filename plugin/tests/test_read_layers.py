@@ -450,6 +450,9 @@ ALLOWED_UPWARD = {
     ("daimon_briefing/requests.py", "marks"):
         "stdlib-only constants: the request id shape and the owed close line "
         "are spelled once, with the briefing format the parser reads back",
+    ("daimon_briefing/requests.py", "ids"):
+        "stdlib-only constant: the event id shape a pinned verdict must "
+        "carry is the one `clock.new_id` mints, spelled once",
 }
 LEAVES = {"daimon_briefing/jsonl.py": {"surfaces"},
           "daimon_briefing/surfaces.py": set()}

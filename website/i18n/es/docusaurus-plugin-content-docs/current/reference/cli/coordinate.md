@@ -125,13 +125,14 @@ daimon request severity request_id critical|high|normal|low [--reason REASON] [-
 accept an addressed request; a human decision, or an agent under a ruling that covers its sender
 
 ```text
-daimon request accept request_id [--note NOTE] [--by agent] [--project PROJECT] [--slug SLUG]
+daimon request accept request_id [--note NOTE] [--expected-version EVENT_ID] [--by agent] [--project PROJECT] [--slug SLUG]
 ```
 
 | argumento | valor | por defecto | descripción |
 | --- | --- | --- | --- |
 | `request_id` |  |  | exact q-… id |
 | `--note` | `NOTE` |  | kept on the record |
+| `--expected-version` | `EVENT_ID` |  | write the decision only if the request is still at this version (the `updated_event_id` you read on `request list\|inbox --json`); if it moved, nothing is written and the command exits 1 |
 | `--by` | `agent` |  | declare yourself an agent; permitted only for an addressed ask (`info` or `work`) an active ruling of this project covers for its sender; otherwise it needs `daimon request accept` from a human channel |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 | `--slug` | `SLUG` |  | route to another project's bucket by its slug, written --slug=&lt;slug&gt; (a slug starts with '-'); routing only, the channel gate is unchanged (#766) |
@@ -141,13 +142,14 @@ daimon request accept request_id [--note NOTE] [--by agent] [--project PROJECT] 
 reject it with a reason; rejection is final for that record, and the sender can open a new one citing it
 
 ```text
-daimon request reject request_id [--note NOTE] [--by agent] [--project PROJECT] [--slug SLUG]
+daimon request reject request_id [--note NOTE] [--expected-version EVENT_ID] [--by agent] [--project PROJECT] [--slug SLUG]
 ```
 
 | argumento | valor | por defecto | descripción |
 | --- | --- | --- | --- |
 | `request_id` |  |  | exact q-… id |
 | `--note` | `NOTE` |  | kept on the record |
+| `--expected-version` | `EVENT_ID` |  | write the decision only if the request is still at this version (the `updated_event_id` you read on `request list\|inbox --json`); if it moved, nothing is written and the command exits 1 |
 | `--by` | `agent` |  | declare yourself an agent; the call then refuses, because this verb requires a human channel |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 | `--slug` | `SLUG` |  | route to another project's bucket by its slug, written --slug=&lt;slug&gt; (a slug starts with '-'); routing only, the channel gate is unchanged (#766) |
@@ -157,13 +159,14 @@ daimon request reject request_id [--note NOTE] [--by agent] [--project PROJECT] 
 ask the sender for more before deciding
 
 ```text
-daimon request needs-info request_id [--note NOTE] [--by agent] [--project PROJECT] [--slug SLUG]
+daimon request needs-info request_id [--note NOTE] [--expected-version EVENT_ID] [--by agent] [--project PROJECT] [--slug SLUG]
 ```
 
 | argumento | valor | por defecto | descripción |
 | --- | --- | --- | --- |
 | `request_id` |  |  | exact q-… id |
 | `--note` | `NOTE` |  | kept on the record |
+| `--expected-version` | `EVENT_ID` |  | write the decision only if the request is still at this version (the `updated_event_id` you read on `request list\|inbox --json`); if it moved, nothing is written and the command exits 1 |
 | `--by` | `agent` |  | declare yourself an agent; the call then refuses, because this verb requires a human channel |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 | `--slug` | `SLUG` |  | route to another project's bucket by its slug, written --slug=&lt;slug&gt; (a slug starts with '-'); routing only, the channel gate is unchanged (#766) |
@@ -173,13 +176,14 @@ daimon request needs-info request_id [--note NOTE] [--by agent] [--project PROJE
 drop it out of the briefing panel; it stays in `request list`, and any later verdict reverses it
 
 ```text
-daimon request suppress request_id [--note NOTE] [--by agent] [--project PROJECT] [--slug SLUG]
+daimon request suppress request_id [--note NOTE] [--expected-version EVENT_ID] [--by agent] [--project PROJECT] [--slug SLUG]
 ```
 
 | argumento | valor | por defecto | descripción |
 | --- | --- | --- | --- |
 | `request_id` |  |  | exact q-… id |
 | `--note` | `NOTE` |  | kept on the record |
+| `--expected-version` | `EVENT_ID` |  | write the decision only if the request is still at this version (the `updated_event_id` you read on `request list\|inbox --json`); if it moved, nothing is written and the command exits 1 |
 | `--by` | `agent` |  | declare yourself an agent; the call then refuses, because this verb requires a human channel |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 | `--slug` | `SLUG` |  | route to another project's bucket by its slug, written --slug=&lt;slug&gt; (a slug starts with '-'); routing only, the channel gate is unchanged (#766) |
@@ -191,13 +195,14 @@ report the ask as satisfied; an agent claim renders as claimed-and-unverified un
 An agent may run this on an accepted ask without asking the human.
 
 ```text
-daimon request done request_id --evidence EVIDENCE [--by agent] [--json] [--project PROJECT]
+daimon request done request_id --evidence EVIDENCE [--expected-version EVENT_ID] [--by agent] [--json] [--project PROJECT]
 ```
 
 | argumento | valor | por defecto | descripción |
 | --- | --- | --- | --- |
 | `request_id` |  |  | exact q-… id |
 | `--evidence` | `EVIDENCE` |  | what settles it; a verbatim quote from an agent is byte-checked at session end (obligatorio) |
+| `--expected-version` | `EVENT_ID` |  | write the decision only if the request is still at this version (the `updated_event_id` you read on `request list\|inbox --json`); if it moved, nothing is written and the command exits 1 |
 | `--by` | `agent` |  | declare yourself an agent; omit it only from an interactive terminal |
 | `--json` |  |  | print &#123;request_id, event, event_id&#125; instead of the card |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |

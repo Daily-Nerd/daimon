@@ -168,11 +168,13 @@ Retira una solicitud que envió este proyecto. Cualquier canal, porque es un act
 
 Cambia cuánto importa para quien pidió una solicitud que envió este proyecto (`critical`, `high`, `normal`, `low`; `normal` borra un nivel elevado y no lleva motivo). Cualquier canal. Es un evento propio, no una revisión: no mueve el estado, no gasta ninguna de las 3 revisiones, no descarta un reclamo de finalización y no manda aviso en vivo. El nuevo nivel aparece en el próximo brief del destinatario, en `inbox` y en `daimon decide`. Funciona mientras la solicitud está abierta, en needs-info o aceptada, y se rechaza sobre una terminada, rechazada o retirada, y cuando no cambiaría nada. Solo el remitente puede ejecutarlo.
 
-### `daimon request accept|reject|needs-info <id> [--note]`
+### `daimon request accept|reject|needs-info <id> [--note] [--expected-version <event-id>]`
 
 Registra una decisión. Solo humano: requiere una terminal interactiva. Un agente puede correr `accept --by agent` para una solicitud dirigida (`info` o `work`) que sigue abierta o en needs-info solo si una regla vigente en este proyecto (`verb=accept`) cubre a ese remitente puntual y ese tipo, y entonces el registro nombra la regla. Sin una regla así, el accept lo hace una persona, tanto para `info` como para `work`. `reject` es definitivo para ese registro; el remitente reemplaza con una nueva solicitud en vez de volver a pedir.
 
-### `daimon request suppress <id> [--note]`
+`--expected-version <event-id>` (también en `suppress` y `done`) escribe la decisión solo si la solicitud sigue en la versión que leíste: pasá el `updated_event_id` de `request list --json` o `request inbox --json`. Si algo movió la solicitud desde entonces, no se escribe nada y el comando termina con código 1 indicando el estado actual. Mirá [Decisiones desde un host](../python-api.md#decisiones-desde-un-host) para ver qué garantiza.
+
+### `daimon request suppress <id> [--note] [--expected-version <event-id>]`
 
 Saca una solicitud del panel de briefing propio del destinatario. Solo humano; el registro sigue en `list`/`inbox`, y cualquier decisión posterior lo revierte.
 

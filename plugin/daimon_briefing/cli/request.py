@@ -25,6 +25,10 @@ from ._ledger import _snap
 
 # Verdicts land under their own verb names; the ledger's event vocabulary
 # spells one of them with an underscore.
+_EXPECTED_VERSION_HELP = (
+    "write the decision only if the request is still at this version (the "
+    "`updated_event_id` you read on `request list|inbox --json`); if it "
+    "moved, nothing is written and the command exits 1")
 _VERDICT_CALLS = {
     "accept": "accept",
     "reject": "reject",
@@ -817,7 +821,7 @@ def _cmd_request_verdict(args) -> int:
         channel = _request_channel(args, human_only=True)
         event_id = getattr(requests, _VERDICT_CALLS[verb])(
             args.request_id, channel=channel, note=args.note or "",
-            project_dir=project)
+            project_dir=project, expected_version=args.expected_version)
     except requests.RequestError as exc:
         _cli._note_usage(f"request:{verb}:refused")
         print(_refusal_message(f"request {verb} refused", exc))
@@ -902,7 +906,8 @@ def _cmd_request_done(args) -> int:
     try:
         event_id = requests.done(
             args.request_id, channel=_request_channel(args),
-            evidence=args.evidence, project_dir=project)
+            evidence=args.evidence, project_dir=project,
+            expected_version=args.expected_version)
     except requests.RequestError as exc:
         _cli._note_usage("request:done:refused")
         print(_refusal_message("request done refused", exc))
@@ -1123,6 +1128,8 @@ def register(sub, fmt) -> None:
         parser = request_sub.add_parser(verb, help=blurb)
         parser.add_argument("request_id", help="exact q-… id")
         parser.add_argument("--note", help="kept on the record")
+        parser.add_argument("--expected-version", metavar="EVENT_ID",
+                            help=_EXPECTED_VERSION_HELP)
         parser.add_argument(
             "--by", choices=["agent"], default=None,
             help=_BY_AGENT_HELP.get(verb, _BY_AGENT_HELP_DEFAULT))
@@ -1138,6 +1145,8 @@ def register(sub, fmt) -> None:
     rq_done.add_argument("--evidence", required=True,
                          help="what settles it; a verbatim quote from an "
                               "agent is byte-checked at session end")
+    rq_done.add_argument("--expected-version", metavar="EVENT_ID",
+                         help=_EXPECTED_VERSION_HELP)
     rq_done.add_argument("--by", choices=["agent"], default=None,
                          help="declare yourself an agent; omit it only from "
                               "an interactive terminal")

@@ -51,6 +51,37 @@ Deliberately not covered: the order rows come back in, the wording of diagnostic
 
 Each `Blocker(id, kind, state, tier)` has a `kind` of `request`, `loop` or `decision`. A request releases the loop when it is `done`, not when it is `accepted`. `text` is None for a loop the reader may not see, and a forgotten loop is not listed. `LoopsUnreadable` is raised when the events ledger cannot be read, never an empty tuple. There is no MCP tool for loops.
 
+## Decisions from a host
+
+A host that shows a request to a person, waits, and then records the person's decision can say "only if the request is still as I showed it". `daimon_briefing.requests.accept`, `reject`, `needs_info`, `suppress` and `done` take an optional keyword-only `expected_version`: the `updated_event_id` the host read on the record (from `join`, `listing`, `inbox`, or `request list|inbox --json`). Read it fresh when you display the request and pass back exactly that string. It is the id of the last row that moved the request, so it also changes when an agent files a completion claim, when a reply lands, or when a second needs-info replaces the first note, none of which change the state or the revision.
+
+```python
+from daimon_briefing import requests
+
+try:
+    event_id = requests.needs_info(
+        request_id, channel="ui", note="which branch?",
+        project_dir=project, expected_version=record["updated_event_id"])
+except requests.RequestMoved as moved:
+    # nothing was written: show moved.current_state and ask again
+    ...
+```
+
+- `RequestMoved` is a subclass of `RequestError`, so an existing `except RequestError` still catches it. It carries `request_id`, `expected_version`, `current_version`, `current_state` and `current_revision`; branch on the class and these fields, never on the message.
+- A pin that is not an event id (32 lowercase hex) is a plain `RequestError`. A request whose last change predates event ids has no version, and a pin on it is refused with a plain `RequestError`. Both write nothing.
+- A request the project cannot resolve at all (the ask does not exist, or a ledger that would hold it cannot be read) refuses a pinned decision. That includes a person deciding from a project that is neither sender nor recipient: the version is read through the sender's ledger.
+- The pin is stored on the decision row as `expected_version`. When daimon folds the ledger it applies the row only if the request, folded in order just before it, has that version. Otherwise the row is ignored with the reason `expectation_moved`. This holds whichever project's ledger holds the row, in whatever order the files are read, and for a row written through `requests.append`.
+- Calling without a pin behaves as it always has.
+
+A call that returns has written a row. It does not say the row took effect: a decision that passed the check and then lost a race with a change from another project's ledger is on the ledger but ignored. After a write, read the effect for the returned event id and treat anything but `landed` as not recorded:
+
+```python
+record = requests.recipient_join(project_dir=project)[request_id]
+effect = record["row_effects"][event_id]   # {"effect": "landed"|"ignored"|..., "reason": ...}
+```
+
+`requests.effect_line(request_id, effect)` words it for a person. A build older than this change ignores the field, so on a synced home shared with an older build the check at write time is the only protection on that machine. A host that passes `expected_version` to an older daimon gets a `TypeError` for the unknown keyword.
+
 ## Reading a briefing
 
 `api.render_briefing(project_dir, now=None, loops_pointer=False)` returns the text `daimon_brief` returns over MCP: the baton, a format-version warning, the standing rulings, the decision count, the four request panels, the body and the withheld trailer, from the same composer `daimon brief` uses. It returns a `RenderedBriefing(text, state, notes, ..., printed)` and never raises; a failure is the `unavailable` state. The panels belong to the project the process runs in (`DAIMON_PROJECT_DIR`, else the working directory): a path of any other project shows none and marks nothing as seen, and the `(N elsewhere)` part of the decision count appears only when `DAIMON_MODEL_CROSS_PROJECT` is set. The render is always the deterministic one, whatever `DAIMON_LLM_BRIEFING` says.

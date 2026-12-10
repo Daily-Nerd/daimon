@@ -51,6 +51,37 @@ Deliberadamente fuera de la promesa: el orden en que vuelven las filas, la redac
 
 Cada `Blocker(id, kind, state, tier)` tiene un `kind` de `request`, `loop` o `decision`. Una solicitud libera el loop cuando está `done`, no cuando está `accepted`. `text` es None para un loop que el lector no puede ver, y un loop olvidado no se lista. Se lanza `LoopsUnreadable` cuando el ledger de eventos no se puede leer, nunca una tupla vacía. No hay herramienta MCP para loops.
 
+## Decisiones desde un host
+
+Un host que le muestra una solicitud a una persona, espera y después registra su decisión puede decir "solo si la solicitud sigue como la mostré". `daimon_briefing.requests.accept`, `reject`, `needs_info`, `suppress` y `done` aceptan un argumento opcional `expected_version`, solo por nombre: el `updated_event_id` que el host leyó en el registro (de `join`, `listing`, `inbox`, o `request list|inbox --json`). Leelo de nuevo al mostrar la solicitud y devolvé exactamente ese string. Es el id de la última fila que movió la solicitud, así que también cambia cuando un agente presenta una declaración de cierre, cuando llega una respuesta o cuando un segundo needs-info reemplaza la nota del primero, y nada de eso cambia el estado ni la revisión.
+
+```python
+from daimon_briefing import requests
+
+try:
+    event_id = requests.needs_info(
+        request_id, channel="ui", note="which branch?",
+        project_dir=project, expected_version=record["updated_event_id"])
+except requests.RequestMoved as moved:
+    # no se escribió nada: mostrá moved.current_state y preguntá de nuevo
+    ...
+```
+
+- `RequestMoved` es una subclase de `RequestError`, así que un `except RequestError` existente también la atrapa. Trae `request_id`, `expected_version`, `current_version`, `current_state` y `current_revision`; ramificá por la clase y estos campos, nunca por el mensaje.
+- Un pin que no es un id de evento (32 hex en minúscula) es un `RequestError` común. Una solicitud cuyo último cambio es anterior a los ids de evento no tiene versión, y un pin sobre ella se rechaza con un `RequestError` común. Ninguno escribe nada.
+- Una solicitud que el proyecto no puede resolver (la solicitud no existe, o no se puede leer un registro que la tendría) rechaza una decisión con pin. Eso incluye a una persona que decide desde un proyecto que no es ni el remitente ni el destinatario: la versión se lee por el registro del remitente.
+- El pin se guarda en la fila de la decisión como `expected_version`. Cuando daimon pliega el registro, aplica la fila solo si la solicitud, plegada en orden justo antes de ella, tiene esa versión. Si no, la fila se ignora con el motivo `expectation_moved`. Vale sin importar en el registro de qué proyecto esté la fila, en qué orden se lean los archivos, y para una fila escrita con `requests.append`.
+- Llamar sin pin se comporta como siempre.
+
+Una llamada que vuelve escribió una fila. No dice que la fila haya tenido efecto: una decisión que pasó el chequeo y después perdió una carrera con un cambio desde el registro de otro proyecto queda en el registro pero ignorada. Después de escribir, leé el efecto del id de evento devuelto y tratá todo lo que no sea `landed` como no registrado:
+
+```python
+record = requests.recipient_join(project_dir=project)[request_id]
+effect = record["row_effects"][event_id]   # {"effect": "landed"|"ignored"|..., "reason": ...}
+```
+
+`requests.effect_line(request_id, effect)` lo redacta para una persona. Una versión anterior a este cambio ignora el campo, así que en un home sincronizado con una versión vieja el chequeo al escribir es la única protección en esa máquina. Un host que pasa `expected_version` a un daimon más viejo recibe un `TypeError` por el argumento desconocido.
+
 ## Leer un briefing
 
 `api.render_briefing(project_dir, now=None, loops_pointer=False)` devuelve el texto que `daimon_brief` devuelve por MCP: el batón, una advertencia de formato de versión, las reglas vigentes, el conteo de decisiones, los cuatro paneles de pedidos, el cuerpo y el pie de lo retenido, con el mismo compositor que usa `daimon brief`. Devuelve un `RenderedBriefing(text, state, notes, ..., printed)` y nunca lanza; un fallo es el estado `unavailable`. Los paneles pertenecen al proyecto en el que corre el proceso (`DAIMON_PROJECT_DIR`, o el directorio de trabajo): la ruta de cualquier otro proyecto no muestra ninguno y no marca nada como visto, y la parte `(N elsewhere)` del conteo de decisiones solo aparece con `DAIMON_MODEL_CROSS_PROJECT`. El render es siempre el determinista, diga lo que diga `DAIMON_LLM_BRIEFING`.

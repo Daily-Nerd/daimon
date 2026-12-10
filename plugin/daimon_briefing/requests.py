@@ -47,7 +47,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Mapping, NamedTuple
 
-from . import (buckets, clock, config, display, identity, jsonl, marks,
+from . import (buckets, clock, config, display, identity, ids, jsonl, marks,
                normalize, policy, redact, refutations, scope, store, surfaces)
 # One channel doctrine for every ledger: authority is a property of the WRITE
 # PATH, never a caller's claim about itself. `authority.py` owns the tier a
@@ -242,6 +242,22 @@ def standing_verdict(state: str, event: str) -> str | None:
         return "accepted"
     return None
 
+
+# The verdicts a host can pin to the version of the request the person saw
+# (#1542): the five a person signs. Any other event ignores the field.
+_PINNABLE = frozenset({"accepted", "rejected", "needs_info", "suppressed",
+                       "done"})
+_EVENT_ID_SHAPE = re.compile(ids.EVENT_ID_PATTERN)
+
+
+def version_holds(record: dict, expected) -> bool:
+    """Whether `expected` is the version of `record`: the `updated_event_id`
+    of the last row that moved it. The one predicate the fold and the write
+    boundary both ask (as `standing_verdict` is), so they cannot drift. A
+    record with no version (a row from before event ids) holds nothing, and
+    neither does an empty or missing pin."""
+    return bool(expected) and record.get("updated_event_id") == expected
+
 # #1333: what a row did, as the fold decided it. ONE closed set of effects, and
 # every reason belongs to exactly one effect, so a branch of the fold picks the
 # reason and the effect follows from the table: nothing downstream can name a
@@ -280,6 +296,10 @@ _EFFECT_REASONS: dict[str, tuple[str, str]] = {
         EFFECT_IGNORED, "{id}: no-op, the request was rejected and a "
         "rejection is final; the sender can open a new one with "
         "--supersedes"),
+    "expectation_moved": (
+        EFFECT_IGNORED, "{id}: no-op, the request moved after the version "
+        "this verdict was signed over, so it changed nothing; read it again "
+        "and decide again"),
     "verdict_stands": (
         EFFECT_IGNORED, "{id}: no-op, the request was already accepted and "
         "the first verdict stands; `needs-info` is the way to ask again"),
@@ -719,6 +739,24 @@ class RequestTooLong(RequestError):
         super().__init__(message)
         self.field = field
         self.limit = limit
+
+
+class RequestMoved(RequestError):
+    """A verdict pinned to `expected_version` found the request at another
+    version (#1542): something moved it after the host read it. Nothing was
+    written. Carries the fields a host branches on, never the message text:
+    the pin it passed, the version the request has now, and its state and
+    revision, so it can show the person what changed and ask again."""
+
+    def __init__(self, message: str, *, request_id: str,
+                 expected_version: str, current_version: str | None,
+                 current_state: str, current_revision: int):
+        super().__init__(message)
+        self.request_id = request_id
+        self.expected_version = expected_version
+        self.current_version = current_version
+        self.current_state = current_state
+        self.current_revision = current_revision
 
 
 def _path(project_dir=None):
@@ -1782,6 +1820,16 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
             if not (covered or covered_before_rule):
                 _note_effect(current, row, "needs_human_channel")
                 continue
+        if (event in _PINNABLE and "expected_version" in row
+                and not version_holds(current, row["expected_version"])):
+            # #1542: the person signed this over a version of the request
+            # that is no longer the one just before this row in fold order.
+            # After the authority gates (a refused row keeps its own reason)
+            # and a `continue` only, so a pin can restrict a row and never
+            # widen it; the ignored row moves nothing, so it never changes
+            # the version a later pinned row is judged against.
+            _note_effect(current, row, "expectation_moved")
+            continue
         standing = standing_verdict(current["state"], event)
         if standing == "rejected":
             # D6: rejection is terminal for this id. Re-proposal is a NEW
@@ -2705,9 +2753,15 @@ def set_severity(request_id: str, level: str, *, reason: str = "",
 def _was_ever_sent(request_id: str, project_dir) -> bool:
     """Whether another bucket this host can PROVE holds the `opened` row of
     `request_id`, addressed to anyone: the existence test a person's verdict
-    needs (#895), which does not care who the ask was addressed to. This
-    project's own bucket was already read by the caller (`get`), and a ledger
-    the join skips decides nothing here either."""
+    needs (#895), which does not care who the ask was addressed to."""
+    return _origin_bucket(request_id, project_dir) is not None
+
+
+def _origin_bucket(request_id: str, project_dir) -> str | None:
+    """The slug of another bucket this host can PROVE holds the `opened` row
+    of `request_id`, or None. This project's own bucket was already read by
+    the caller (`get`), and a ledger the join skips decides nothing here
+    either."""
     own = store.project_bucket(project_dir)
     for slug in (s for s in _bucket_slugs() if s != own):
         foreign, skip, _torn = _foreign_requests(slug)
@@ -2716,8 +2770,56 @@ def _was_ever_sent(request_id: str, project_dir) -> bool:
         if any(r.get("event") == "opened"
                and r.get("request_id") == request_id
                for r in events(project_dir=slug, rows=foreign.rows)):
-            return True
-    return False
+            return slug
+    return None
+
+
+def _check_pin(request_id: str, project_dir, expected) -> None:
+    """The write boundary of `expected_version` (#1542): refuse, writing
+    nothing, a verdict whose pin is not the request's version right now.
+
+    Judged on the FULL view of the request, never the bucket-local fold (scar
+    0056): the recipient join for an ask addressed here (this also holds a
+    verdict another bucket recorded, #895), the sender join for an ask this
+    project sent abroad, and the origin bucket's sender join for a person who
+    decides from a bucket that is neither. A request none of them resolves
+    is refused: a pin cannot be checked against nothing. This is the early,
+    named refusal; `fold` holds the same rule through `version_holds` for a
+    row that lost a race or never came through here, so a pin that passed
+    here and then lost a cross-bucket race is written and ignored."""
+    if expected is None:
+        return
+    if (not isinstance(expected, str)
+            or _EVENT_ID_SHAPE.fullmatch(expected) is None):
+        raise RequestError(
+            "expected_version must be the request's `updated_event_id` (32 "
+            f"lowercase hex), not {expected!r}; nothing written")
+    record = join(project_dir).by_id.get(request_id)
+    if record is None:
+        record = sent_record(request_id, project_dir=project_dir)
+    if record is None:
+        origin = _origin_bucket(request_id, project_dir)
+        if origin is not None:
+            record = sent_record(request_id, project_dir=origin)
+    if record is None:
+        raise RequestError(
+            f"cannot verify the version of {request_id}: no request ledger "
+            "this project can read resolves it, so a pinned verdict is "
+            "refused and nothing is written")
+    current = record.get("updated_event_id")
+    if current is None:
+        raise RequestError(
+            f"{request_id} has no version (its last change predates event "
+            "ids), so a verdict cannot be pinned to it; nothing written")
+    if not version_holds(record, expected):
+        raise RequestMoved(
+            f"{request_id} moved since the version this verdict was signed "
+            f"over ({expected}); it is now {record.get('state')} at revision "
+            f"{record.get('revision')}. Nothing was written: read it again "
+            "and decide again",
+            request_id=request_id, expected_version=expected,
+            current_version=current, current_state=str(record.get("state")),
+            current_revision=int(record.get("revision") or 0))
 
 
 def _answering(request_id: str, project_dir, event: str,
@@ -2803,7 +2905,8 @@ def _require(request_id: str, project_dir) -> dict:
 
 def _write_verdict_row(event: str, request_id: str, channel: str, note: str,
                        project_dir, row: dict | None = None,
-                       author: str | None = None, **stamp) -> str:
+                       author: str | None = None,
+                       expected_version: str | None = None, **stamp) -> str:
     """`stamp` (#961 slice 4) carries `under_ruling`/`policy_sha256` for a
     ruling-covered agent accept — a truthy extra becomes a row field, an
     absent or falsy one is never written at all, the same "only what the
@@ -2827,6 +2930,8 @@ def _write_verdict_row(event: str, request_id: str, channel: str, note: str,
     note = _text("note", note, required=False)
     if note:
         row["note"] = note
+    if expected_version is not None:
+        row["expected_version"] = expected_version
     for key, value in stamp.items():
         if value:
             row[key] = value
@@ -2837,7 +2942,8 @@ def _write_verdict_row(event: str, request_id: str, channel: str, note: str,
 
 
 def _verdict(event: str, request_id: str, *, channel: str, note: str = "",
-             author: str | None = None, project_dir=None) -> str:
+             author: str | None = None, project_dir=None,
+             expected_version: str | None = None) -> str:
     if of_channel("requests", channel) != "human":
         state = _STATE_BY_EVENT.get(event, event)
         article = "an" if state[:1] in "aeiou" else "a"
@@ -2845,6 +2951,7 @@ def _verdict(event: str, request_id: str, *, channel: str, note: str = "",
             f"{article} {state} verdict requires a human channel; this call "
             f"arrived through {channel!r}")
     current = _answering(request_id, project_dir, event, channel)
+    _check_pin(request_id, project_dir, expected_version)
     standing = (standing_verdict(current["state"], event)
                 if current is not None else None)
     if standing == "rejected":
@@ -2858,7 +2965,7 @@ def _verdict(event: str, request_id: str, *, channel: str, note: str = "",
             "first verdict stands. To ask the sender for more, run "
             f"`daimon request needs-info {request_id} --note \"...\"`")
     return _write_verdict_row(event, request_id, channel, note, project_dir,
-                              author=author)
+                              author=author, expected_version=expected_version)
 
 
 def _resolve_covering_ruling(sender: str, kind: str, project_dir):
@@ -2883,7 +2990,8 @@ def _resolve_covering_ruling(sender: str, kind: str, project_dir):
 
 
 def accept(request_id: str, *, channel: str, note: str = "",
-           author: str | None = None, project_dir=None) -> str:
+           author: str | None = None, project_dir=None,
+           expected_version: str | None = None) -> str:
     """Land the addressed request as accepted.
 
     Human-only for an ask nothing covers, as every verdict verb has always
@@ -2951,6 +3059,7 @@ def accept(request_id: str, *, channel: str, note: str = "",
                 "an accepted verdict requires a human channel; this call "
                 f"arrived through {channel!r}")
         current = _answering(request_id, project_dir, "accepted", channel)
+        _check_pin(request_id, project_dir, expected_version)
         covered = False
         stamp = {}
         synthetic = None
@@ -2976,6 +3085,8 @@ def accept(request_id: str, *, channel: str, note: str = "",
                     synthetic = _stamp("accepted", request_id, channel)
                     synthetic["under_ruling"] = ruling_id
                     synthetic["policy_sha256"] = sha
+                    if expected_version is not None:
+                        synthetic["expected_version"] = expected_version
                     history = refutations.request_policy_history(
                         project_dir=project_dir)
                     # #1083: `_covered_by_policy` widened its second
@@ -3032,23 +3143,29 @@ def accept(request_id: str, *, channel: str, note: str = "",
         return _write_verdict_row("accepted", request_id, channel, note,
                                   project_dir, row=synthetic, **stamp)
     return _verdict("accepted", request_id, channel=channel, note=note,
-                    author=author, project_dir=project_dir)
+                    author=author, project_dir=project_dir,
+                    expected_version=expected_version)
 
 
 def reject(request_id: str, *, channel: str, note: str = "",
-           author: str | None = None, project_dir=None) -> str:
+           author: str | None = None, project_dir=None,
+           expected_version: str | None = None) -> str:
     return _verdict("rejected", request_id, channel=channel, note=note,
-                    author=author, project_dir=project_dir)
+                    author=author, project_dir=project_dir,
+                    expected_version=expected_version)
 
 
 def needs_info(request_id: str, *, channel: str, note: str = "",
-               author: str | None = None, project_dir=None) -> str:
+               author: str | None = None, project_dir=None,
+               expected_version: str | None = None) -> str:
     return _verdict("needs_info", request_id, channel=channel, note=note,
-                    author=author, project_dir=project_dir)
+                    author=author, project_dir=project_dir,
+                    expected_version=expected_version)
 
 
 def suppress(request_id: str, *, channel: str, note: str = "",
-             author: str | None = None, project_dir=None) -> str:
+             author: str | None = None, project_dir=None,
+             expected_version: str | None = None) -> str:
     """Drop a record out of the briefing panel — human-only, panel-only.
 
     Not a verdict and not a state: the record stays in `request list`, and
@@ -3061,7 +3178,10 @@ def suppress(request_id: str, *, channel: str, note: str = "",
             "suppressing an addressed request requires a human channel; this "
             f"call arrived through {channel!r}")
     _answering(request_id, project_dir, "suppressed", channel)
+    _check_pin(request_id, project_dir, expected_version)
     row = _stamp("suppressed", request_id, channel, author=author)
+    if expected_version is not None:
+        row["expected_version"] = expected_version
     note = _text("note", note, required=False)
     if note:
         row["note"] = note
@@ -3072,7 +3192,8 @@ def suppress(request_id: str, *, channel: str, note: str = "",
 
 
 def done(request_id: str, *, channel: str, evidence: str,
-         author: str | None = None, project_dir=None) -> str:
+         author: str | None = None, project_dir=None,
+         expected_version: str | None = None) -> str:
     """Report the ask as satisfied. Either channel, evidence required — an
     agent's claim renders as claimed-and-unverified until the session-end
     byte-check confirms the quote (PR 3).
@@ -3082,12 +3203,15 @@ def done(request_id: str, *, channel: str, evidence: str,
     the process that made it, as it always was. Refused by `_stamp` below,
     which is the one chokepoint every row on this path passes through."""
     current = _answering(request_id, project_dir, "done", channel)
+    _check_pin(request_id, project_dir, expected_version)
     if current is not None and current["state"] == "rejected":
         raise RequestError(
             f"{request_id} was rejected; a rejected request cannot be "
             "completed")
     row = _stamp("done", request_id, channel, author=author)
     row["evidence"] = _scrub("evidence", evidence)
+    if expected_version is not None:
+        row["expected_version"] = expected_version
     if not append(row, project_dir=project_dir,
                   writer=Writer.HUMAN):
         raise RequestError("completion not written")
