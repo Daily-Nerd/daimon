@@ -5,6 +5,14 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.91.1](https://github.com/Daily-Nerd/daimon/compare/v0.91.0...v0.91.1) (2026-12-11)
+
+
+### Documentation
+
+* say team memory was removed and drop the team setup pages ([fa6ee84](https://github.com/Daily-Nerd/daimon/commit/fa6ee8481250b683f6d5b09be7a96e327bb4737b)), closes [#1544](https://github.com/Daily-Nerd/daimon/issues/1544)
+* say the old team directory is no longer read ([20fc52f](https://github.com/Daily-Nerd/daimon/commit/20fc52f36cf45c26e386f1b35a9d36327ba091f9)), closes [#1544](https://github.com/Daily-Nerd/daimon/issues/1544)
+
 ## [0.91.0](https://github.com/Daily-Nerd/daimon/compare/v0.90.0...v0.91.0) (2026-12-10)
 
 
