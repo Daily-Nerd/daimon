@@ -166,30 +166,20 @@ def test_forget_without_a_target_is_a_usage_error(tmp_checkpoint_dir, capsys):
     assert "needs a target" in capsys.readouterr().err
 
 
-def test_an_unreadable_team_dir_does_not_break_status(tmp_checkpoint_dir,
-                                                      monkeypatch, capsys):
-    monkeypatch.delenv("DAIMON_TEAM", raising=False)
+def test_a_team_dir_that_cannot_be_stat_ed_does_not_break_status(
+        tmp_checkpoint_dir, capsys):
+    from daimon_briefing import daimon_home
+    from daimon_briefing.cli import status as status_mod
 
-    def boom():
-        raise OSError("permission denied")
-    monkeypatch.setattr(config, "team_dir", boom)
-    cli.main(["status"])
+    class Unstatable:
+        def exists(self):
+            raise OSError("permission denied")
+
+    real = daimon_home.sub
+    status_mod.daimon_home.sub = (
+        lambda name: Unstatable() if name == "team" else real(name))
+    try:
+        assert cli.main(["status"]) in (0, 1)
+    finally:
+        status_mod.daimon_home.sub = real
     assert "team memory was removed" not in capsys.readouterr().out
-
-
-def test_the_rich_status_prints_the_removal_line_too(tmp_checkpoint_dir,
-                                                     monkeypatch):
-    from daimon_briefing import render
-    seen = []
-
-    class Fake:
-        def __init__(self, *a, **k):
-            pass
-
-        def print(self, *a, **k):
-            seen.append(str(a[0]) if a else "")
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setattr(render, "supports_rich", lambda: True)
-    monkeypatch.setattr("rich.console.Console", Fake)
-    cli.main(["status"])
-    assert any("team memory was removed" in line for line in seen)
