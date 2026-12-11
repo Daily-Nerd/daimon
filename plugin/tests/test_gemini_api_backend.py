@@ -191,6 +191,32 @@ def test_gemini_api_default_request_uses_google_endpoint_and_key(clean):
     assert cost["backend"] == "gemini-api"
 
 
+def test_litellm_missing_key_error_names_litellm_vars(clean):
+    clean.setenv("DAIMON_LLM_BACKEND", "litellm")
+    with llm.call_scope(), pytest.raises(llm.ChatError) as exc_info:
+        llm._chat_litellm([{"role": "user", "content": "hi"}], retries=1)
+    assert "DAIMON_LLM_API_KEY or LITELLM_API_KEY" in str(exc_info.value)
+
+
+def test_unknown_backend_dispatches_to_litellm_and_labels_litellm(clean):
+    clean.setenv("DAIMON_LLM_BACKEND", "custom-gateway")
+    clean.setenv("DAIMON_LLM_API_KEY", "k")
+    clean.setenv("DAIMON_LLM_MODEL", "m")
+    clean.setattr(
+        llm.urllib.request, "urlopen",
+        lambda req, timeout=None: _FakeHTTPResponse({
+            "model": "m",
+            "choices": [{"message": {"content": '{"ok": true}'}}],
+            "usage": {"prompt_tokens": 2, "completion_tokens": 2, "total_tokens": 4},
+        }),
+    )
+    with llm.call_scope():
+        out = llm.chat([{"role": "user", "content": "hi"}], retries=1)
+        cost = llm.capture_cost()
+    assert out == '{"ok": true}'
+    assert cost["backend"] == "litellm"
+
+
 # ---- Table-driven extensibility ---------------------------------------------
 
 def test_http_preset_table_drives_all_callers(clean):
