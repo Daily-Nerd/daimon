@@ -26,11 +26,8 @@ classifiers = [
     "Topic :: Software Development",
     "Environment :: Console",
 ]
-# Runtime: stdlib only, except the py3.10 TOML backport — teamproject reads the
-# architect-authored daimon-team.toml (#200) and tomllib is stdlib only from 3.11.
-dependencies = [
-    "tomli>=2.0; python_version < '3.11'",
-]
+# Runtime: stdlib only.
+dependencies = []
 
 [project.optional-dependencies]
 # Versions are pinned so the CI lint gate is reproducible: a ruff/mypy
