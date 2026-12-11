@@ -161,3 +161,13 @@ def test_status_is_silent_without_the_old_directory(tmp_checkpoint_dir,
     monkeypatch.setenv("DAIMON_TEAM", "1")
     cli.main(["status"])
     assert "team memory was removed" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("rich", [False, True])
+def test_both_status_renders_print_the_removal_line(monkeypatch, capsys, rich):
+    from daimon_briefing import render
+    monkeypatch.setattr(render, "supports_rich", lambda: rich)
+    render.render_status({
+        "project": "/p/A", "proj": {"exists": False}, "glob": {"exists": False},
+        "last": None, "team_removed": "team memory was removed: gone"})
+    assert "team memory was removed: gone" in capsys.readouterr().out
