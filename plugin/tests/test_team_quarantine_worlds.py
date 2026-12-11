@@ -1,10 +1,12 @@
 """PR 13 (D6): small worlds for the cases the shared sentinel world cannot hold.
 
-Every quarantine a teammate publishes here comes out of the real writer
-(`trust.propose` and `trust.release` as that author, on a human channel), and
-ada reads it through the real readers. The only hand-written bytes are the
-ones a case is ABOUT: a forged row, a torn tail, an unreadable file. They go
-in with an independent byte writer and the case says so (scar 0096)."""
+Every quarantine a teammate holds here is made by the real writer
+(`trust.propose` and `trust.release` as that author, on a human channel). The
+removed team publisher is replaced by `tests/_team_mirror.py`, which copies the
+hash-only claim into the sidecar the way it used to be sent, and ada reads it
+through the real readers. The hand-written bytes a case is ABOUT (a forged row,
+a torn tail, an unreadable file) go in with an independent byte writer and the
+case says so (scar 0096)."""
 
 import json
 import sqlite3
@@ -14,6 +16,7 @@ import pytest
 from daimon_briefing import (cli, config, normalize, recall, schema, store,
                              trust, view)
 from daimon_briefing.surfaces import Writer
+from tests import _team_mirror as _mirror
 
 pytestmark = pytest.mark.usefixtures("attended")
 
@@ -50,16 +53,15 @@ class TeamWorld:
 
     def checkpoint(self, author="ada", sid="S-1"):
         """A checkpoint of `author`'s holding the quarantined value and a
-        plain one, written by the real writer (and mirrored into the sidecar
-        by it)."""
+        plain one, written by the real writer and copied into the sidecar."""
         self.as_author(author)
         cp = {"session_id": sid, "created": "2026-08-01T00:00:00Z",
               "working_context": {"recent_decisions": [
                   {"text": TEXT, "trust": "inferred"},
                   {"text": OTHER, "trust": "inferred"}]},
               "epistemic_snapshot": {}}
-        store.write_checkpoint(sid, cp, project_dir=self.own,
-                               writer=Writer.HUMAN)
+        _mirror.write_checkpoint(sid, cp, self.own, remote="team-a",
+                                 logical="squad/census")
         self.as_author("ada")
 
     def project_of(self, author):
@@ -68,20 +70,30 @@ class TeamWorld:
         return self.peer if author == "grace" else str(
             self.tmp / f"{author}-proj")
 
-    def quarantine(self, author="grace", text=TEXT):
+    def _publish(self, tid, state, author, project):
+        """Copy the hash-only claim of the author's newest `state` row into
+        their sidecar directory, the way the removed publisher sent it."""
+        _mirror.publish_quarantine(tid, state, project, author=author,
+                                   remote="team-a", logical="squad/census")
+
+    def quarantine(self, author="grace", text=TEXT, project=None):
         self.as_author(author)
+        project = project or self.project_of(author)
         try:
-            return trust.propose(text=text, kind="decision", reason="theirs",
-                                 evidence=["issue:1"], channel="cli-tty",
-                                 project_dir=self.project_of(author))
+            tid = trust.propose(text=text, kind="decision", reason="theirs",
+                                evidence=["issue:1"], channel="cli-tty",
+                                project_dir=project)
+            self._publish(tid, "active", author, project)
+            return tid
         finally:
             self.as_author("ada")
 
-    def release(self, tid, author="grace"):
+    def release(self, tid, author="grace", project=None):
         self.as_author(author)
+        project = project or self.project_of(author)
         try:
-            trust.release(tid, channel="cli-tty",
-                          project_dir=self.project_of(author))
+            trust.release(tid, channel="cli-tty", project_dir=project)
+            self._publish(tid, "released", author, project)
         finally:
             self.as_author("ada")
 
@@ -149,6 +161,7 @@ def test_the_authors_own_pairs_are_not_foreign(team):
     mine = trust.propose(text="a value ada quarantined here in the own project",
                          kind="decision", reason="mine", evidence=["issue:1"],
                          channel="cli-tty", project_dir=team.own)
+    team._publish(mine, "active", "ada", team.own)
     team.quarantine()
     assert team.adir("ada").joinpath("quarantines.jsonl").exists()
     foreign = store.foreign_quarantines()
@@ -187,11 +200,7 @@ def test_a_quarantine_made_in_two_projects_survives_one_release(team):
     team.checkpoint()
     first = team.quarantine("grace")
     other_peer = str(team.tmp / "peer-two")
-    team.as_author("grace")
-    second = trust.propose(text=TEXT, kind="decision", reason="again",
-                           evidence=["issue:2"], channel="cli-tty",
-                           project_dir=other_peer)
-    team.as_author("ada")
+    second = team.quarantine("grace", project=other_peer)
     assert first != second           # ids hash the project slug
     team.release(first)
     assert isinstance(team.verdict(), view.Withheld)
@@ -287,15 +296,9 @@ def test_a_poisoned_file_leaves_every_other_claim_in_force(team, capsys,
     is, which test_foreign_quarantines pins."""
     forgotten = "SENTINEL-teamworld a value grace forgot elsewhere"
     team.checkpoint()
-    team.as_author("grace")
-    team.mp.setenv("DAIMON_TEAM_PROJECT", "squad/census")
-    tid = trust.propose(text=TEXT, kind="decision", reason="theirs",
-                        evidence=["issue:1"], channel="cli-tty",
-                        project_dir=team.project_of("grace"))
-    assert tid.published
-    assert store.publish_tombstone(normalize.content_key(forgotten),
-                                   project_dir=team.project_of("grace"))
-    team.as_author("ada")
+    team.quarantine("grace")
+    _mirror.tombstone(normalize.content_key(forgotten), author="grace",
+                      remote="team-a", logical="squad/census")
     mallory = team.adir("mallory")
     mallory.mkdir(parents=True)
     with open(mallory / "quarantines.jsonl", "ab") as handle:  # byte writer

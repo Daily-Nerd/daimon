@@ -1,24 +1,11 @@
-"""#600 slice B: a teammate's forget reaches this machine.
+"""A teammate's published forget, read from an older team mirror.
 
-Slice A scrubbed the author's OWN mirror copies, and because `_commit_own`
-stages modifications those converge to teammates through git on the next
-sync. What never travelled is the DELETION ITSELF: store's tombstone
-readers walk config.checkpoint_dir() only, so a teammate's forget is
-invisible here — their scrubbed file arrives eventually, but nothing tells
-this machine that the value is dead, and nothing touches a copy this
-machine extracted independently.
-
-Propagation is a hash-only row published into the author's own sidecar dir
-(so `_commit_own` carries it with no teamsync change, and #321 holds: the
-ledger records the key, never the text).
-
-Authority is the whole design. A foreign tombstone SUPPRESSES by default —
-reads and the recall index, exactly what admit_foreign already does with
-local tombstones — and never rewrites this machine's belief state. Scrubbing
-local checkpoints from a teammate's hash is opt-in
-(DAIMON_TEAM_APPLY_FORGET), applied during a TYPED `daimon team sync` rather
-than an unattended path, because the shared branch is append-only and a
-deletion that crosses a trust boundary has no undo.
+The hash-only row a teammate's forget left in their own sidecar directory
+(the key, never the text, #321) is read by this machine. Nothing publishes
+such a row any more and nothing applies one to local files: a foreign
+tombstone SUPPRESSES on read and in the recall index, exactly what
+admit_foreign does with local tombstones, and never rewrites this machine's
+belief state.
 """
 import pytest
 import json
@@ -73,47 +60,6 @@ def _own_project(monkeypatch):
 
 
 # ---- publishing: hash only, in a path the sync already carries -----------
-
-
-def test_forget_publishes_a_hash_only_tombstone_into_the_own_author_dir(
-        tmp_checkpoint_dir, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "Ada")
-    store.write_checkpoint("S1", _cp("S1", [THEIRS, MINE]),
-                           project_dir=PROJECT, writer=Writer.HUMAN)
-    assert cli.main(["forget", THEIRS, "--project", PROJECT]) == 0
-    published = list(config.team_dir().rglob(store._TOMBSTONE_NAME))
-    assert published, "forget published no tombstone for teammates"
-    for path in published:
-        assert "authors" in path.parts, "must sit in an own-author dir"
-        body = path.read_text()
-        assert THEIRS not in body, "#321: the key, never the text"
-        row = json.loads(body.splitlines()[0])
-        assert row["key"] == KEY
-        assert set(row) == {"ts", "key", "author"}
-
-
-def test_publishing_is_append_only_and_idempotent(tmp_checkpoint_dir,
-                                                  monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "Ada")
-    store.write_checkpoint("S1", _cp("S1", [THEIRS, MINE]),
-                           project_dir=PROJECT, writer=Writer.HUMAN)
-    assert cli.main(["forget", THEIRS, "--project", PROJECT]) == 0
-    path = next(iter(config.team_dir().rglob(store._TOMBSTONE_NAME)))
-    first = path.read_text()
-    store.publish_tombstone(KEY, project_dir=PROJECT)
-    assert path.read_text() == first, "a repeat publish must not duplicate"
-
-
-def test_publishing_is_skipped_when_team_mirroring_is_off(
-        tmp_checkpoint_dir, monkeypatch):
-    """Nothing is published into a team the user has not opted into."""
-    monkeypatch.delenv("DAIMON_TEAM", raising=False)
-    store.write_checkpoint("S1", _cp("S1", [THEIRS, MINE]),
-                           project_dir=PROJECT, writer=Writer.HUMAN)
-    assert cli.main(["forget", THEIRS, "--project", PROJECT]) == 0
-    assert list(config.team_dir().rglob(store._TOMBSTONE_NAME)) == []
 
 
 # ---- reading a teammate's tombstone --------------------------------------
@@ -212,47 +158,11 @@ def test_teammate_content_under_a_foreign_tombstone_is_withheld_on_read(
     assert THEIRS not in texts
 
 
-def test_default_never_rewrites_this_machines_own_checkpoints(
-        tmp_checkpoint_dir):
-    """The authority rule: a teammate writing a hash cannot delete local
-    belief state. The plaintext stays until the user opts in."""
-    store.write_checkpoint("S1", _cp("S1", [THEIRS, MINE]),
-                           project_dir=PROJECT, writer=Writer.HUMAN)
-    _teammate_publishes_a_tombstone()
-    before = [p.read_text() for p in store.project_surfaces(PROJECT)]
-    assert store.apply_foreign_tombstones(project_dir=PROJECT) == []
-    after = [p.read_text() for p in store.project_surfaces(PROJECT)]
-    assert after == before
-
-
 # ---- opt-in B: scrub, only when switched on ------------------------------
 
 
-def test_opt_in_is_off_by_default(monkeypatch):
-    monkeypatch.delenv("DAIMON_TEAM_APPLY_FORGET", raising=False)
-    assert config.team_apply_forget() is False
-
-
-@pytest.mark.usefixtures("team_on")
-def test_opt_in_scrubs_local_copies(tmp_checkpoint_dir, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM_APPLY_FORGET", "1")
-    store.write_checkpoint("S1", _cp("S1", [THEIRS, MINE]),
-                           project_dir=PROJECT, writer=Writer.HUMAN)
-    _teammate_publishes_a_tombstone()
-    rewritten = store.apply_foreign_tombstones(project_dir=PROJECT)
-    assert rewritten, "opt-in must reach local surfaces"
-    residue = [str(p) for p in store.project_surfaces(PROJECT)
-               if THEIRS in p.read_text()]
-    assert residue == [], f"plaintext survives in {residue}"
-    kept = store.read_latest_body(project_dir=PROJECT, route=store.Route.OWN,
-                                  admit=store.Admit.ANY)
-    texts = [i["text"] for i in
-             kept["working_context"]["recent_decisions"]]
-    assert texts == [MINE], "only the tombstoned value goes"
-
-
 def _seed_for_apply(monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM_APPLY_FORGET", "1")
+    monkeypatch.setenv("DAIMON_TEAM_APPLY_FORGET", "1")  # no longer read
     store.write_checkpoint("S1", _cp("S1", [THEIRS, MINE]),
                            project_dir=PROJECT, writer=Writer.HUMAN)
     _teammate_publishes_a_tombstone(remote="team-a", author="grace")
@@ -265,43 +175,15 @@ def _local_plaintext_present():
                for p in store.project_surfaces(PROJECT))
 
 
-def test_a_bare_sync_never_applies_it(tmp_checkpoint_dir, monkeypatch):
-    """THE authority test. `daimon team sync` with no flag is what
-    lib.spawn_team_sync fires DETACHED at SessionStart with stdout to
-    DEVNULL — the same shape as heal. If the setting alone were enough, a
-    teammate's hash would delete local belief state unattended and
-    silently, which is the whole failure this design exists to prevent."""
+@pytest.mark.parametrize("argv", [["heal"], ["brief", "--team"], ["status"]])
+def test_nothing_applies_a_teammates_forget_to_local_files(
+        tmp_checkpoint_dir, monkeypatch, argv):
+    """The authority rule, now with no opt-in at all: a teammate writing a
+    hash suppresses a value on read and never rewrites this machine's belief
+    state, whatever the old consent variable says."""
     _seed_for_apply(monkeypatch)
-    assert cli.main(["team", "sync"]) == 0
-    assert _local_plaintext_present(), \
-        "a bare (hook-spawned) sync must never apply a teammate's deletion"
-
-
-def test_heal_never_applies_it(tmp_checkpoint_dir, monkeypatch):
-    _seed_for_apply(monkeypatch)
-    assert cli.main(["heal"]) == 0
+    cli.main(argv)
     assert _local_plaintext_present()
-
-
-@pytest.mark.usefixtures("team_on")
-def test_the_typed_flag_applies_it(tmp_checkpoint_dir, monkeypatch, capsys):
-    """The positive half: the flag is the deliberate act, and it reports."""
-    _seed_for_apply(monkeypatch)
-    assert cli.main(["team", "sync", "--apply-forget"]) == 0
-    assert not _local_plaintext_present()
-    assert "applied teammates' forget tombstones" in capsys.readouterr().out
-
-
-def test_the_flag_refuses_without_the_standing_consent(
-        tmp_checkpoint_dir, monkeypatch, capsys):
-    """#620 item 1: the refusal is a distinct non-zero rc, not 0 — a script
-    checking the exit code alone must be able to tell "refused" from
-    "applied, nothing new"."""
-    _seed_for_apply(monkeypatch)
-    monkeypatch.delenv("DAIMON_TEAM_APPLY_FORGET")
-    assert cli.main(["team", "sync", "--apply-forget"]) == 2
-    assert _local_plaintext_present()
-    assert "DAIMON_TEAM_APPLY_FORGET" in capsys.readouterr().err
 
 
 # ---- a broken sidecar degrades, it never aborts ---------------------------
@@ -309,30 +191,6 @@ def test_the_flag_refuses_without_the_standing_consent(
 # Every path here runs on the briefing/forget hot path against files another
 # machine wrote and git delivered. None of them may raise, and none may cost
 # more than the broken thing itself.
-
-
-def test_a_failed_publish_never_costs_the_local_deletion(
-        tmp_checkpoint_dir, tmp_path, monkeypatch):
-    """Publishing runs AFTER the local forget and is best-effort. If the
-    sidecar cannot be written at all — a read-only mount, or a stale file
-    sitting where the tree belongs — the teammate simply does not learn.
-    The deletion this machine was actually asked for still happened."""
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "Ada")
-    blocked = tmp_path / "team-is-a-file"
-    blocked.write_text("a file where the mirror root should be",
-                       encoding="utf-8")
-    monkeypatch.setenv("DAIMON_TEAM_DIR", str(blocked))
-    store.write_checkpoint("S1", _cp("S1", [THEIRS, MINE]),
-                           project_dir=PROJECT, writer=Writer.HUMAN)
-    assert _local_plaintext_present(), \
-        "seed failed — the canary must be on disk BEFORE we assert it is gone"
-    # Exit 4: scrubbed, with the team publish unreached (#1132 PR 10b).
-    assert cli.main(["forget", THEIRS, "--project", PROJECT]) == 4
-    assert store.publish_tombstone(KEY, project_dir=PROJECT) == [], \
-        "an unwritable sidecar must report nothing published, not raise"
-    assert not _local_plaintext_present(), \
-        "the local forget must not be undone by a failed publish"
 
 
 @pytest.mark.usefixtures("team_on")
@@ -427,21 +285,6 @@ def test_the_enumerator_reads_the_nested_layout(tmp_checkpoint_dir):
     (d / store._TOMBSTONE_NAME).write_text(
         json.dumps({"key": KEY}) + "\n", encoding="utf-8")
     assert store.foreign_forgotten_content_keys() == {KEY}
-
-
-@pytest.mark.usefixtures("team_on")
-def test_apply_across_all_projects_survives_a_missing_checkpoint_dir(
-        tmp_checkpoint_dir, monkeypatch):
-    """`--apply-forget` is machine-wide, and a machine can have pulled the
-    sidecar before it ever wrote a checkpoint of its own. Nothing to rewrite
-    is not an error."""
-    monkeypatch.setenv("DAIMON_TEAM_APPLY_FORGET", "1")
-    _teammate_publishes_a_tombstone()
-    assert store.foreign_forgotten_content_keys() == {KEY}, \
-        "seed failed — an empty foreign set would make the result vacuous"
-    assert not tmp_checkpoint_dir.exists(), \
-        "nothing has been written here, so there is no store to walk"
-    assert store.apply_foreign_tombstones(all_projects=True) == []
 
 
 # ---- the registry knows about the new file -------------------------------

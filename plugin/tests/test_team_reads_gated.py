@@ -140,22 +140,12 @@ ALLOWED: dict[tuple[str, str], str] = {
         "refuses a sandbox that shares the real team dir",
     ("daimon_briefing/privacy.py", "_scan_team_dir"):
         "deletion audit: must find a forgotten value in a switched-off mirror",
-    ("daimon_briefing/store.py", "_own_team_files"):
-        "forget scrubs this author's own mirror files, team on or off",
-    ("daimon_briefing/store.py", "_own_author_dirs_everywhere"):
-        "release retracts an earlier published tombstone",
-    ("daimon_briefing/store.py", "_own_team_dirs"): "publish target (write)",
-    ("daimon_briefing/store.py", "_dual_write_team"): "mirror write",
-    ("daimon_briefing/store.py", "_team_write_slugs"): "mirror write routing",
-    ("daimon_briefing/store.py", "publish_quarantine"): "publish (write)",
-    ("daimon_briefing/store.py", "_remote_of"):
-        "names a path's remote from its text, reads no file",
+    ("daimon_briefing/cli/status.py", "_team_removed_line"):
+        "stats the dir to say team memory was removed, reads no file",
     ("daimon_briefing/teamproject.py", "_config_entries"):
-        "routing for writes and deletion; never shown to a reader",
+        "routing for reads and deletion; never shown to a reader",
     ("daimon_briefing/teamproject.py", "read_candidates"):
         "cache key only",
-    ("daimon_briefing/teamsync.py", "init"): "sync (write half)",
-    ("daimon_briefing/teamsync.py", "list_remotes"): "sync (write half)",
 }
 
 

@@ -350,24 +350,20 @@ retenido. Solo `daimon unforget` levanta un forget:
 
 `daimon forget --resume` no toma objetivo y necesita una persona en una
 terminal. Termina todas las fases de todo forget vigente del proyecto: la fila
-de clave, la publicación al equipo, las limpiezas por valor y por id, las
+de clave, las limpiezas por valor y por id, las
 purgas totales y las cachés derivadas. Una superficie que no pudo alcanzar se
 lista como `unreached:` con su cura y la corrida sale con 4; volvé a correrlo
 tras arreglar la causa. Un forget hecho antes de que existiera la fila de clave
 es una sola fila de id que un reopen todavía levanta. `--resume` escribe la
 fila de clave faltante e imprime una línea con el conteo, y de ahí en más solo
-`unforget` levanta también esos. `--only <phase>` corre una sola fase, y
-`--republish` es la fase de publicación (`--resume --only publish`). `--dry-run`
+`unforget` levanta también esos. `--only <phase>` corre una sola fase. `--dry-run`
 previsualiza un resume (cuántos forgets, cuántos recibirían una fila de clave,
-qué fases, qué reglas ACTIVAS) y no escribe nada. Una copia de checkpoint o de
-espejo de equipo que no se puede parsear mantiene `forget` en salida 4 hasta que
+qué fases, qué reglas ACTIVAS) y no escribe nada. Una copia de checkpoint que no se puede parsear mantiene `forget` en salida 4 hasta que
 una persona arregla el archivo a mano; `--resume` la informa en cada corrida.
 
-Una fila de lápida publicada no tiene retiro porque las filas de lápida no
-llevan versión ni gancho que falle cerrado; esa compuerta existe solo para las
-filas de cuarentena. Entonces `unforget` levanta tu máquina y deja la fila que
-publicaste, y un compañero que ya la plegó sigue reteniendo el valor hasta que
-la quite.
+Una fila de lápida que una versión anterior publicó en un directorio de
+equipo no tiene retiro. `unforget` levanta tu máquina y deja esa fila, y quien
+lea ese directorio y ya la plegó sigue reteniendo el valor.
 
 **Nada escribe el valor.** El evento que agregan `resolve` y `reverify` tiene el
 id, el estado y la nota, nunca el texto del item, y el candidato de supersesión

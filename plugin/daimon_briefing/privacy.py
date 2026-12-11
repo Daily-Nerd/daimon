@@ -17,8 +17,8 @@ re-capture the thing the user deleted.
 `findings` — whether a value only a TEAMMATE forgot (store.
 foreign_forgotten_content_keys) still sits in plaintext here. That is not a
 broken promise of this project's own forget contract: a foreign tombstone
-suppresses reads by default and never rewrites local plaintext unless
-DAIMON_TEAM_APPLY_FORGET is on. It never changes exit_code.
+suppresses reads and never rewrites local plaintext. It never changes
+exit_code.
 """
 import importlib
 import json
@@ -160,8 +160,7 @@ def _payload_findings(payload: dict, path: Path, keys: set[str],
 
     `suppressed_keys` is a SEPARATE set from `keys`: a teammate's forget
     (#620 item 2) suppresses this machine's reads by default but never
-    rewrites local plaintext unless DAIMON_TEAM_APPLY_FORGET is on
-    (store.apply_foreign_tombstones), so a value only a teammate forgot
+    rewrites local plaintext (nothing applies it), so a value only a teammate forgot
     answers a different question than "did THIS project's own forget
     promise hold" (`keys`). Callers pass the foreign set with `keys`
     already excluded, so a value both sides forgot is reported once, as
@@ -230,7 +229,7 @@ def _scan_json_surface(path: Path, slug: str, keys: set[str], surface: str,
 def _team_segments(root: Path, path: Path) -> tuple[str, ...] | None:
     """Logical project segments of a NESTED-era team file, else None.
 
-    store._dual_write_team's nested layout is
+    A team writer's nested layout was
         <team_dir>/<remote>/projects/<seg…>/authors/<author>/<sid>.json
     and the legacy flat era is <team_dir>/<remote>/authors/<author>/<sid>.json
     (no segments — that era is stamp-filtered, exactly as read_team does)."""
@@ -379,9 +378,8 @@ def audit_project(project_dir=None) -> dict:
     slug = store.bucket_of(project_dir)
     keys = store.forgotten_content_keys(project_dir=project_dir)
     # #620 item 2: a teammate's forget is a SEPARATE contract from this
-    # project's own (keys, above) — it suppresses reads by default but never
-    # rewrites local plaintext unless the opt-in scrub has run
-    # (store.apply_foreign_tombstones). `- keys` so a value both sides
+    # project's own (keys, above) — it suppresses reads but never rewrites
+    # local plaintext. `- keys` so a value both sides
     # forgot is reported once, as the real residue it already is via
     # `findings`, not understated a second time as merely suppressed.
     foreign_keys = frozenset(store.foreign_forgotten_content_keys() - keys)
@@ -773,10 +771,8 @@ def exit_code(results: list[dict]) -> int:
     `suppressed_present` (#620 item 2) never participates: it answers "did a
     teammate's forget reach this machine's plaintext", not "did THIS
     project's own forget promise hold" — the question these three codes
-    answer. Scrubbing that surface is opt-in (DAIMON_TEAM_APPLY_FORGET) and
-    the audit cannot tell "not yet synced with the flag on" from "the scrub
-    missed it", so folding it into residue would fail a default-configured
-    machine for exercising informed consent it never gave."""
+    answer. Nothing scrubs that surface, so folding it into residue would
+    fail a machine for a promise this project never made."""
     # Empty result set means nothing was audited (no buckets, or checkpoint_dir
     # inaccessible) — cannot distinguish from "clean", so must report cannot-prove.
     if not results:

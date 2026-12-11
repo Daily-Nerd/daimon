@@ -88,6 +88,14 @@ const config: Config = {
             from: '/docs/reference/viewer',
             to: '/docs/reference/cli/check',
           },
+          {
+            from: '/docs/team/setup',
+            to: '/docs/team',
+          },
+          {
+            from: '/docs/team/configuration',
+            to: '/docs/team',
+          },
         ],
       },
     ],

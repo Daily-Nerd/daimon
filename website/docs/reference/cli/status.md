@@ -376,7 +376,9 @@ daimon ledger repair name [--project PROJECT] [--dry-run]
 
 ## `daimon team`
 
-shared team memory: sidecar repo init/sync/status (#113)
+removed: team memory is gone
+
+Team memory was removed in this release. These verbs only say so and exit 2; their old arguments are still accepted and ignored.
 
 ```text
 daimon team <command>
@@ -384,21 +386,13 @@ daimon team <command>
 
 | command | what it does |
 | --- | --- |
-| [`init`](#daimon-team-init) | clone the private team sidecar repo (empty remote OK) |
-| [`sync`](#daimon-team-sync) | commit+push own checkpoints; fetch teammates' only on remote change (ls-remote gate) |
-| [`status`](#daimon-team-status) | per-remote freshness, own unpushed count, authors seen |
-
-**Examples**
-
-```text
-daimon team init git@github.com:org/team-memory.git
-daimon team sync
-daimon team status
-```
+| [`init`](#daimon-team-init) | removed: team memory is gone |
+| [`sync`](#daimon-team-sync) | removed: team memory is gone |
+| [`status`](#daimon-team-status) | removed: team memory is gone |
 
 ### `daimon team init`
 
-clone the private team sidecar repo (empty remote OK)
+removed: team memory is gone
 
 ```text
 daimon team init remote_url
@@ -406,11 +400,11 @@ daimon team init remote_url
 
 | argument | value | default | description |
 | --- | --- | --- | --- |
-| `remote_url` |  |  | git remote URL of the PRIVATE team repo |
+| `remote_url` |  |  | accepted and ignored |
 
 ### `daimon team sync`
 
-commit+push own checkpoints; fetch teammates' only on remote change (ls-remote gate)
+removed: team memory is gone
 
 ```text
 daimon team sync [--project PROJECT] [--apply-forget]
@@ -418,12 +412,12 @@ daimon team sync [--project PROJECT] [--apply-forget]
 
 | argument | value | default | description |
 | --- | --- | --- | --- |
-| `--project` | `PROJECT` |  | accepted for CLI symmetry; sync is currently project-agnostic (all own checkpoints sync regardless of project) |
-| `--apply-forget` |  |  | also rewrite THIS machine's checkpoints under teammates' forget tombstones (#600). Requires DAIMON_TEAM_APPLY_FORGET=1; typed only: the SessionStart hook spawns a bare sync, so this can never delete your belief state unattended. Without the standing consent, refuses at rc 2 before syncing anything |
+| `--project` | `PROJECT` |  | accepted and ignored |
+| `--apply-forget` |  |  | accepted and ignored |
 
 ### `daimon team status`
 
-per-remote freshness, own unpushed count, authors seen
+removed: team memory is gone
 
 ```text
 daimon team status [--json]
@@ -431,4 +425,4 @@ daimon team status [--json]
 
 | argument | value | default | description |
 | --- | --- | --- | --- |
-| `--json` |  |  | machine-readable output |
+| `--json` |  |  | accepted and ignored |

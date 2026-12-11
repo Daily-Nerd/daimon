@@ -201,8 +201,7 @@ def read_candidates(project_dir) -> list[tuple[str, ...]]:
 def resolve_error(project_dir) -> str | None:
     """Why a path this project WOULD resolve to was refused: the first of the
     explicit env path and the origin-derived path that contains the reserved
-    segment. None when neither does. `team init` refuses on it; the resolver
-    itself degrades to the next tier, never raises."""
+    segment. None when neither does. The resolver itself degrades to the next tier, never raises."""
     env = config.team_project()
     if env and (msg := reserved_error(env)):
         return msg

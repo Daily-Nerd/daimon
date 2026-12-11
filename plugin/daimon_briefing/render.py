@@ -1276,8 +1276,8 @@ def _plain_status(data: dict) -> None:
               "command is not retried or substituted. Set "
               "DAIMON_LLM_COMMAND_FALLBACK, or run `daimon status` "
               "for the recorded failure cause.")
-    if data.get("team"):
-        print(data["team"])  # one objective line; absent when team unused (#113)
+    if data.get("team_removed"):
+        print(data["team_removed"])  # only where a team dir or DAIMON_TEAM remains
     if data.get("receipts"):
         print(data["receipts"])  # #204: one line, only when receipts are on
     fh_line = _forget_hits_line(data)
@@ -1394,8 +1394,8 @@ def _rich_status(data: dict) -> None:
                       "a failing command is not retried or substituted. Set "
                       "DAIMON_LLM_COMMAND_FALLBACK, or run `daimon status` "
                       "for the recorded failure cause.[/yellow]")
-    if data.get("team"):
-        console.print(data["team"])  # one objective line; absent when team unused (#113)
+    if data.get("team_removed"):
+        console.print(data["team_removed"])  # only where a team dir or DAIMON_TEAM remains
     if data.get("receipts"):
         console.print(data["receipts"])  # #204: one line, only when receipts are on
     fh_line = _forget_hits_line(data)
@@ -1517,7 +1517,7 @@ def render_skill_lines(lines, *, footer=None) -> None:
 
 def _render_lines(lines, *, footer=None) -> None:
     """Shared "print a list of pre-formatted lines" primitive behind
-    render_skill_lines/render_recall_lines/render_hooks_*/render_team_*: the
+    render_skill_lines/render_recall_lines/render_hooks_*: the
     plain path is a bare print loop (byte-identical to each command's
     pre-#68 output); the rich path upgrades "warning:"- and "⚠"-prefixed
     lines to yellow. `markup=False` is load-bearing — recall lines contain literal
@@ -1806,21 +1806,6 @@ def render_install_summary(lines, *, footer=None, title=None) -> None:
         body.append(chunk, style=style)
     Console().print(Panel(body, title=title, border_style="green",
                           title_align="left"))
-
-
-# ---- team: `daimon team init|sync|status` (#68) -----------------------------
-
-
-def render_team_init(lines) -> None:
-    _render_lines(lines)
-
-
-def render_team_sync(lines) -> None:
-    _render_lines(lines)
-
-
-def render_team_status(lines) -> None:
-    _render_lines(lines)
 
 
 # ---- residual command results (#75) ------------------------------------------
@@ -2891,15 +2876,13 @@ def render_privacy_audit(results: list[dict]) -> None:
             print(f"  stale [{f['surface']}] hash {f['content_hash']}"
                   f" in {f['path']} (deleted at next index rebuild)")
         # #620 item 2: a teammate's forget, not this project's own — it
-        # suppresses reads by default but never rewrites this plaintext
-        # unless DAIMON_TEAM_APPLY_FORGET is on. A different contract than
+        # suppresses reads but never rewrites this plaintext. A different contract than
         # RESIDUE above, so it never changes the exit code.
         for f in r.get("suppressed_present") or []:
             print(f"  SUPPRESSED-PRESENT [{f['surface']}] hash "
                   f"{f['content_hash']} item {f.get('item_id') or '?'} in "
                   f"{f['path']} — a teammate's forget suppresses reads of "
-                  "this value but has not scrubbed it here (opt-in: "
-                  "DAIMON_TEAM_APPLY_FORGET)")
+                  "this value but nothing scrubs it here")
         for p in r["unscannable"]:
             print(f"  UNSCANNABLE {p}")
         cache = r.get("cache") or {}

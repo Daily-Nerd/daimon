@@ -18,7 +18,7 @@ See also: [Import past sessions](../../guides/import-past-sessions.md), [Upgrade
 detect the resolved LLM backend and fill gaps in ~/.daimon/env
 
 ```text
-daimon configure [--backend litellm|command|claude-cli|codex-cli] [--api-key API_KEY] [--model MODEL] [--base-url BASE_URL] [--command COMMAND] [--output OUTPUT] [--input INPUT] [--init] [--timeout TIMEOUT] [--author AUTHOR] [--team-remote TEAM_REMOTE] [--test] [--check] [--json]
+daimon configure [--backend litellm|command|claude-cli|codex-cli] [--api-key API_KEY] [--model MODEL] [--base-url BASE_URL] [--command COMMAND] [--output OUTPUT] [--input INPUT] [--init] [--timeout TIMEOUT] [--author AUTHOR] [--test] [--check] [--json]
 ```
 
 | argument | value | default | description |
@@ -30,10 +30,9 @@ daimon configure [--backend litellm|command|claude-cli|codex-cli] [--api-key API
 | `--command` | `COMMAND` |  | command: DAIMON_LLM_COMMAND |
 | `--output` | `OUTPUT` |  | command: DAIMON_LLM_COMMAND_OUTPUT (text\|json:&lt;key&gt;) |
 | `--input` | `INPUT` |  | command: DAIMON_LLM_COMMAND_INPUT (stdin\|arg\|file:&lt;flag&gt;): how the prompt reaches a CLI that doesn't read stdin, e.g. --input 'file:--prompt-file' for the Devin CLI (#58) |
-| `--init` |  |  | guided setup wizard (#368): backend, timeout, immediate --test offer, optional team walk, ends with the status summary; every prompt has a flag escape hatch for scripts |
+| `--init` |  |  | guided setup wizard (#368): backend, timeout, immediate --test offer, ends with the status summary; every prompt has a flag escape hatch for scripts |
 | `--timeout` | `TIMEOUT` |  | --init: DAIMON_TIMEOUT (total serialize budget, floor 420s) |
-| `--author` | `AUTHOR` |  | --init: DAIMON_AUTHOR for team memory |
-| `--team-remote` | `TEAM_REMOTE` |  | --init: git remote URL: sets DAIMON_TEAM=1 and runs `daimon team init <url>` |
+| `--author` | `AUTHOR` |  | --init: DAIMON_AUTHOR, the name stamped on your own ledger rows |
 | `--test` |  |  | send one tiny prompt through the resolved backend and report pass/fail: run this right after configuring (#56) |
 | `--check` |  |  | report whether a serialize can reach a model under this environment, without prompting, calling a model, writing or running the configured program: exit 0 ready, 1 not ready |
 | `--json` |  |  | --check: print the answer as JSON (ready, resolved_backend, served_by, reason, detail) |

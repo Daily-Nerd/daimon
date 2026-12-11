@@ -63,7 +63,7 @@ daimon reverify o-3f8a2c   # rejects an unconfirmed supersede candidate: no evid
 
 ## `daimon trust`
 
-record or settle a human quarantine on a checkpoint value (#1109): an active one is withheld from every read, and is published to the team when one is enabled
+record or settle a human quarantine on a checkpoint value (#1109): an active one is withheld from every read
 
 ```text
 daimon trust <command>
@@ -75,7 +75,6 @@ daimon trust <command>
 | [`confirm`](#daimon-trust-confirm) | activate a candidate quarantine as a human decision |
 | [`dismiss`](#daimon-trust-dismiss) | reject a candidate quarantine as a human decision |
 | [`release`](#daimon-trust-release) | lift an active quarantine as a human decision |
-| [`republish`](#daimon-trust-republish) | re-send this project's active and released quarantines to the team sidecar; a human act, safe to repeat |
 | [`list`](#daimon-trust-list) | list project quarantines, candidates first |
 | [`repair`](#daimon-trust-repair) | alias for `daimon ledger repair trust`: heal trust.jsonl and re-run forget over it |
 | [`show`](#daimon-trust-show) | show one quarantine record |
@@ -146,19 +145,6 @@ daimon trust release quarantine_id [--by agent] [--project PROJECT]
 | --- | --- | --- | --- |
 | `quarantine_id` |  |  | exact tr-… id |
 | `--by` | `agent` |  | declare yourself an agent; release then refuses, because it requires a human channel |
-| `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
-
-### `daimon trust republish`
-
-re-send this project's active and released quarantines to the team sidecar; a human act, safe to repeat
-
-```text
-daimon trust republish [--by agent] [--project PROJECT]
-```
-
-| argument | value | default | description |
-| --- | --- | --- | --- |
-| `--by` | `agent` |  | declare yourself an agent; republish then refuses, because it requires a human channel |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 
 ### `daimon trust list`

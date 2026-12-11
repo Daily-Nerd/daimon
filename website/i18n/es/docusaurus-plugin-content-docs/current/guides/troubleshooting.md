@@ -1,6 +1,6 @@
 ---
 sidebar_position: 7
-description: "Cuando no aparece un briefing o falló una captura: leer status, reintentar con heal, qué significa cada sesión salteada, un ledger que no se puede leer y fallas de sincronización de equipo."
+description: "Cuando no aparece un briefing o falló una captura: leer status, reintentar con heal, qué significa cada sesión salteada, y un ledger que no se puede leer."
 ---
 
 # Resolución de problemas
@@ -60,16 +60,3 @@ daimon ledger repair events
 ## Una línea `legacy:` en status
 
 Existe un bucket escrito antes de la 0.42.0 para este proyecto. `daimon bucket migrate` lo mueve: mirá [Actualizar daimon](./upgrade.md#actualizar-a-través-de-la-0420).
-
-## Sincronización de equipo
-
-El sync es fail-open por diseño: cualquier resultado degradado te deja en el
-último estado sincronizado y nunca rompe la sesión.
-
-| Situación | Qué pasa |
-|---|---|
-| Sin conexión | El sync se pospone; conservas el último estado de equipo sincronizado. Tus checkpoints nuevos commitean localmente y quedan en cola para el siguiente push. |
-| Credenciales git ausentes | Git corre no-interactivo (`GIT_TERMINAL_PROMPT=0`), falla rápido en lugar de colgarse en un prompt de credenciales, y el sync se degrada a sin-conexión. |
-| Pushes concurrentes | Un push rechazado es benigno (un compañero ganó la carrera). Daimon integra su cambio y reintenta, acotado a 3 intentos, y luego advierte si sigue rechazado. |
-| Historia compartida reescrita | Advertencia fuerte; daimon deja tu copia local intacta y se niega a auto-reparar. Daimon nunca hace force-push, resuélvelo a mano con git y con tu equipo. |
-| Git no instalado | El sync se omite y devuelve éxito (rc 0), la memoria de equipo simplemente está inactiva. |

@@ -27,7 +27,7 @@ flowchart LR
     Daimon["Daimon local runtime"]
     LLM["Configured LLM backend"]
     Local["Local Daimon state"]
-    Team["Optional Git team sidecar"]
+    Team["Older team directory (read only)"]
     Receipt["Optional receipt signer"]
     World["Local and remote state probes"]
 
@@ -36,7 +36,7 @@ flowchart LR
     Hosts <--> Daimon
     Daimon --> LLM
     Daimon <--> Local
-    Daimon <--> Team
+    Team --> Daimon
     Daimon --> Receipt
     Daimon --> World
 ```
@@ -115,7 +115,7 @@ flowchart TB
         Recall["Recall and prompt injection"]
         Lifecycle["Resolve, forget, reverify, and decide"]
         Knowledge["Rulings, refutations, amendments,<br/>requests, and relations"]
-        Operations["Configure, audit, heal,<br/>install, and team operations"]
+        Operations["Configure, audit, heal,<br/>install, and host operations"]
     end
 
     Core["Cognitive integrity core"]
@@ -206,7 +206,6 @@ flowchart TB
     Ledgers["Lifecycle and domain ledger engines"]
     Recall["Recall indexer"]
     Receipts["Receipt engine"]
-    Sync["Team synchronization"]
     CaptureLog["Capture ledger"]
 
     subgraph LocalState["Local state"]
@@ -220,7 +219,7 @@ flowchart TB
         Logs["Capture and usage logs"]
     end
 
-    Team["Optional Git team sidecar"]
+    Team["Older team directory (read only)"]
 
     Write --> Sessions
     Write --> Global
@@ -230,8 +229,7 @@ flowchart TB
     Recall --> FTS
     Receipts --> Sidecars
     CaptureLog --> Logs
-    Sync <--> Team
-    Write --> Sync
+    Team --> Recall
 ```
 
 Checkpoint writes are atomic and update both the per-session record and the relevant
@@ -241,10 +239,9 @@ orientation surface, not proof of project ownership.
 
 Lifecycle and knowledge stores are append-oriented state-transition ledgers. Privacy
 deletion is the deliberate exception: forgetting content may rewrite declared
-surfaces and publish tombstones so erased text cannot return through re-capture or
-team synchronization. Every step a forget takes is a row of the surface registry
-(`surfaces.SURFACES`), run in phase order by `forget.run`: the tombstone, the team
-publish, the value-keyed scrubs, the id-keyed ones, the wholesale purges and the
+surfaces so erased text cannot return through re-capture. Every step a forget takes
+is a row of the surface registry (`surfaces.SURFACES`), run in phase order by
+`forget.run`: the tombstone, the value-keyed scrubs, the id-keyed ones, the wholesale purges and the
 derived caches. A step reports its own reach, and any plaintext surface it could not
 reach makes the command exit 4.
 
@@ -349,9 +346,9 @@ project's own memory.
 | Logical layer | Primary responsibilities | Main implementation areas |
 | --- | --- | --- |
 | Integration | Host lifecycle translation, CLI entry, skills, MCP | `hook/`, `hooks.py`, `cli/`, `mcp_server.py`, `mcp_tools.py` |
-| Application | Capture, briefing, recall, lifecycle, knowledge, audit, and team use cases | `capture.py`, `briefing.py`, `recall.py`, `inspector.py`, `pending.py`, CLI command modules |
+| Application | Capture, briefing, recall, lifecycle, knowledge, audit, and host use cases | `capture.py`, `briefing.py`, `recall.py`, `inspector.py`, `pending.py`, CLI command modules |
 | Cognitive integrity | Transcript parsing, extraction, verification, provenance, carry, admission, scoring, and external checks | `transcript.py`, `serializer.py`, `provenance.py`, `carry.py`, `policy.py`, `scoring.py`, `worldcheck.py`, `schema.py`, `normalize.py` |
-| Persistence and trust | Checkpoints, events, domain ledgers, receipts, declared surfaces, and team synchronization | `store.py`, `ledger.py`, `refutations.py`, `amendments.py`, `requests.py`, `relations.py`, `receipts.py`, `surfaces.py`, `teamsync.py`, `teamproject.py` |
+| Persistence and trust | Checkpoints, events, domain ledgers, receipts, declared surfaces | `store.py`, `ledger.py`, `refutations.py`, `amendments.py`, `requests.py`, `relations.py`, `receipts.py`, `surfaces.py`, `teamproject.py` |
 | Read and presentation | Deterministic terminal output, read models, inspection, and API responses | `render.py`, `briefing.py`, `inspector.py`, `mcp_tools.py`, `view.py` |
 
 ## Architectural invariants
@@ -368,8 +365,8 @@ project's own memory.
 - **Recall is derived.** The FTS index may be discarded and rebuilt from durable
   sources.
 - **Deletion crosses every declared surface.** Forgetting is not complete while a
-  plaintext copy can return through history, logs, indexes, or team state. A
+  plaintext copy can return through history, logs, or indexes. A
   deleter that is not a registry row, or that returns no reach of its own, is a
   defect.
-- **Optional surfaces stay optional.** The MCP server, team sidecar, and
+- **Optional surfaces stay optional.** The MCP server and
   receipt signer do not become required runtime infrastructure.

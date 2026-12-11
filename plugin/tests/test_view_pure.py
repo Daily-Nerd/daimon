@@ -17,7 +17,7 @@ PKG = Path(daimon_briefing.__file__).parent
 MODULES = ["view.py", "api.py"]
 
 WRITER_MODULES = {"capture", "serializer", "harvest", "ledger_repair",
-                  "teamsync", "buckets", "receipts", "configure", "llm",
+                  "buckets", "receipts", "configure", "llm",
                   "skill_install", "codex_hooks", "kimi_hooks", "ledger",
                   "heal", "heal_host"}
 # The one named exception (D23, #1179): `api.heal_all` is the contract's first

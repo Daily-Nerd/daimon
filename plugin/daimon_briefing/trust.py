@@ -39,7 +39,6 @@ import hashlib
 import json
 import re
 from datetime import datetime, timezone
-from typing import NamedTuple
 
 from . import (channels, clock, config, identity, jsonl, normalize, policy,
                redact, schema, store, surfaces)
@@ -412,63 +411,13 @@ def _require_writable(project_dir) -> None:
         jsonl.require_writable(path, Writer.HUMAN, error=TrustError)
 
 
-class Proposed(str):
-    """The id `propose` returns (so every caller that treats it as a string
-    keeps working) plus what the team publish did: `published` is the
-    `store.Published` of that call, empty when nothing was due."""
-
-    published: "store.Published"
-
-    def __new__(cls, tid: str, published=None):
-        self = super().__new__(cls, tid)
-        self.published = published if published is not None \
-            else store.Published()
-        return self
-
-
-def _human_row(row: dict) -> bool:
-    return of_row("trust", row) == "human"
-
-
-def _is_activation(row: dict) -> bool:
-    """Is this row a human act that made its quarantine active?"""
-    return _human_row(row) and (row.get("event") == "confirmed" or (
-        row.get("event") == "quarantined" and row.get("ratified") is True))
-
-
-def _is_release(row: dict) -> bool:
-    return _human_row(row) and row.get("event") == "released"
-
-
-def _publish_after(tid: str, before, event: dict, project_dir):
-    """Publish the transition `event` just wrote, when the quarantine moved
-    into `active` or `released`: a human propose, a confirm, a release, and a
-    re-propose after a release. `before` is the state the caller's fold
-    already held (None for a new id), so there is no second fold. `event` is
-    the appended ledger row plus the record's `kind` and `value_key`. An agent
-    candidate and a dismissal publish nothing. Gated on the team being
-    enabled inside `store.publish_quarantine`; the local transition already
-    happened and stays whatever this returns."""
-    if _is_release(event):
-        after = "released"
-    elif _is_activation(event):
-        after = "active"
-    else:
-        return store.Published()
-    if after == before:
-        return store.Published()
-    claim = {**event, "state": after}
-    return store.publish_quarantine([claim], project_dir=project_dir)
-
-
 def propose(*, text, kind: str, reason, evidence, channel: str,
             item_id: str = "", project_dir=None,
-            now_ns: int | None = None) -> "Proposed":
+            now_ns: int | None = None) -> str:
     """Open a quarantine. Any channel may propose; a human channel lands it
     active immediately (mirrors `amendments.propose`'s direct-ratify
-    posture, and `refutations`'s `ruled` immediate activation). A human
-    propose is published to the team (PR 13); `Proposed.published` says how
-    that went."""
+    posture, and `refutations`'s `ruled` immediate activation). Returns the
+    quarantine id."""
     if kind not in KINDS:
         raise TrustError(f"kind must be one of: {', '.join(sorted(KINDS))}")
     if item_id and not _ITEM_ID_RE.fullmatch(str(item_id)):
@@ -506,12 +455,11 @@ def propose(*, text, kind: str, reason, evidence, channel: str,
         raise TrustError(
             "quarantine not written (daimon disabled, project unknown, or "
             "ledger unwritable)")
-    before = existing["state"] if existing is not None else None
-    return Proposed(tid, _publish_after(tid, before, row, project_dir))
+    return tid
 
 
 def _human_transition(event: str, quarantine_id: str, channel: str,
-                      project_dir, now_ns: int | None):
+                      project_dir, now_ns: int | None) -> None:
     """Every state-moving verb funnels through here, so the human-channel
     gate lives in exactly one place — mirrors `relations._human_transition`
     and `refutations.ratify`'s own fold-level check."""
@@ -540,118 +488,24 @@ def _human_transition(event: str, quarantine_id: str, channel: str,
     if not append(row, project_dir=project_dir,
                   writer=Writer.HUMAN):
         raise TrustError(f"{event} not written")
-    return _publish_after(
-        quarantine_id, current["state"],
-        {**row, "kind": current["kind"], "value_key": current["value_key"]},
-        project_dir)
 
 
 def confirm(quarantine_id: str, *, channel: str, project_dir=None,
-            now_ns: int | None = None):
-    """Activate a candidate. Returns the `store.Published` of the team
-    publish (empty when nothing was due)."""
-    return _human_transition("confirmed", quarantine_id, channel, project_dir,
-                             now_ns)
+            now_ns: int | None = None) -> None:
+    """Activate a candidate."""
+    _human_transition("confirmed", quarantine_id, channel, project_dir, now_ns)
 
 
 def dismiss(quarantine_id: str, *, channel: str, project_dir=None,
-            now_ns: int | None = None):
-    """Reject a candidate. Nothing is published; returns an empty
-    `store.Published`."""
-    return _human_transition("dismissed", quarantine_id, channel, project_dir,
-                             now_ns)
+            now_ns: int | None = None) -> None:
+    """Reject a candidate."""
+    _human_transition("dismissed", quarantine_id, channel, project_dir, now_ns)
 
 
 def release(quarantine_id: str, *, channel: str, project_dir=None,
-            now_ns: int | None = None):
-    """Lift an active quarantine. Returns the `store.Published` of the
-    release the team was sent."""
-    return _human_transition("released", quarantine_id, channel, project_dir,
-                             now_ns)
-
-
-def republish(*, channel: str, project_dir=None):
-    """Re-send this project's standing quarantines to the team (`daimon
-    trust republish`): the cure for a publish that failed, a team enabled
-    after the verb ran, a sidecar granted later, or a ledger repair that
-    changed which quarantines are active without a verb.
-
-    For every ACTIVE record the latest local activating row, and for every
-    RELEASED record the latest local release row, goes to the team VERBATIM
-    (its original `order` and `event_id`, never a row stamped now), so
-    presence by `event_id` makes a repeat a no-op and a re-sent row orders
-    exactly where the first would have. Records this bucket does not hold are
-    never touched: a pair published from another project or machine is not
-    this bucket's to retract. A human act; returns the `store.Published`."""
-    if of_channel("trust", channel) != "human":
-        raise TrustError(
-            f"republish requires a human channel; this call arrived through "
-            f"{channel!r}")
-    if not config.team_enabled():
-        return store.Published()
-    _require_writable(project_dir)
-    return store.publish_quarantine(standing_claims(project_dir=project_dir),
-                                    project_dir=project_dir)
-
-
-def standing_claims(project_dir=None, *, read=None) -> list[dict]:
-    """This project's standing claims as the team sees them: for every
-    ACTIVE record the latest local activating row, for every RELEASED record
-    the latest local release row, each VERBATIM (its original `order` and
-    `event_id`, never a row stamped now) plus the record's `state`, `kind`
-    and `value_key`. The one definition `republish` sends and `unpublished`
-    checks presence of (#1175). `read` is a `jsonl.read` of this ledger the
-    caller already holds, the seam `events` takes."""
-    rows = events(project_dir=project_dir, read=read)
-    claims = []
-    for tid, record in fold(rows).items():
-        state = record["state"]
-        if state not in ("active", "released"):
-            continue
-        picks = [r for r in rows if r.get("quarantine_id") == tid
-                 and (_is_activation(r) if state == "active"
-                      else _is_release(r))]
-        if picks:
-            claims.append({**sorted(picks, key=_fold_key)[-1], "state": state,
-                           "kind": record["kind"],
-                           "value_key": record["value_key"]})
-    return claims
-
-
-class Unpublished(NamedTuple):
-    """What `daimon team status` reports for one project (#1175): `active`
-    is the number of active quarantines whose latest activating row at least
-    one routed clone does not hold; `per_remote` is that number per routed
-    clone slug; `unknown` is a `store.PublishFailure` per routed ledger whose
-    read proves nothing; `routed` is False when the project routes to no
-    clone; `ledger` is the local trust ledger's `jsonl.Health` value."""
-
-    project: str
-    active: int
-    per_remote: dict
-    unknown: tuple
-    routed: bool
-    ledger: str
-
-
-def unpublished(project_dir=None) -> Unpublished:
-    """The active quarantines of this project not yet published to the clones
-    it routes to, by `event_id` through the publisher's own presence test.
-    Reads only; writes nothing. Not gated on the team being enabled: a
-    quarantine made before the team was turned on is unpublished either
-    way, and that is one of the cases the line exists for."""
-    path = _path(project_dir)
-    read = jsonl.read(path) if path is not None else jsonl.Read(
-        jsonl.Health.ABSENT, [])
-    claims = [c for c in standing_claims(project_dir=project_dir, read=read)
-              if c["state"] == "active"]
-    got = store.unpublished_quarantines(claims, project_dir=project_dir)
-    per_remote = {store._remote_of(p): len(ids) for p, ids in got.missing.items()}
-    union: set = set()
-    for ids in got.missing.values():
-        union |= ids
-    return Unpublished(store.project_bucket(project_dir) or "", len(union),
-                       per_remote, got.unknown, got.routed, read.health.value)
+            now_ns: int | None = None) -> None:
+    """Lift an active quarantine."""
+    _human_transition("released", quarantine_id, channel, project_dir, now_ns)
 
 
 def plaintext_values(row: dict) -> list[str]:

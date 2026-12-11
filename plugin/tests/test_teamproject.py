@@ -1,8 +1,8 @@
 """Logical team-project resolution (#200): architect-authored daimon-team.toml
 mapping, DAIMON_TEAM_PROJECT override, origin-derived fallback.
 
-Git-dependent tests build REAL local repos under tmp (the test_teamsync
-pattern) — no test ever talks to a network remote. The autouse conftest
+Git-dependent tests build REAL local repos under tmp (a plain git init
+in a tmp dir) — no test ever talks to a network remote. The autouse conftest
 fixture already points DAIMON_TEAM_DIR under tmp.
 """
 
@@ -13,7 +13,7 @@ import subprocess
 import pytest
 
 from daimon_briefing import config, store, teamproject
-from daimon_briefing.surfaces import Writer
+from tests import _team_mirror as _mirror
 
 
 @pytest.fixture(autouse=True)
@@ -311,7 +311,7 @@ def test_remap_keeps_prior_history_readable(tmp_path, monkeypatch):
     repo = _repo(tmp_path, "svc", "git@github.com:org/finance-svc.git")
     # Day one, unmapped: ada syncs under the tier-3 origin-derived path.
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("S-early", _mini_cp("S-early", 30), project_dir=repo, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("S-early", _mini_cp("S-early", 30), project_dir=repo)
     derived = (config.team_dir() / "local" / "projects" / "org" / "finance-svc"
                / "authors" / "ada" / "S-early.json")
     assert derived.exists()
@@ -323,7 +323,7 @@ def test_remap_keeps_prior_history_readable(tmp_path, monkeypatch):
     )
     teamproject._cache.clear()
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("S-late", _mini_cp("S-late", 1), project_dir=repo, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("S-late", _mini_cp("S-late", 1), project_dir=repo)
     mapped = (config.team_dir() / "local" / "projects" / "core" / "finance"
               / "authors" / "grace" / "S-late.json")
     assert mapped.exists()  # new writes land at the mapped path only
@@ -342,11 +342,11 @@ def test_env_override_remap_keeps_prior_history_readable(tmp_path, monkeypatch):
         'repos = ["https://github.com/org/finance-svc"]\n'
     )
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("S-early", _mini_cp("S-early", 30), project_dir=repo, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("S-early", _mini_cp("S-early", 30), project_dir=repo)
     # This machine later imposes an explicit override (tier 1).
     monkeypatch.setenv("DAIMON_TEAM_PROJECT", "squad/special")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("S-late", _mini_cp("S-late", 1), project_dir=repo, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("S-late", _mini_cp("S-late", 1), project_dir=repo)
     assert (config.team_dir() / "local" / "projects" / "squad" / "special"
             / "authors" / "grace" / "S-late.json").exists()
     team = store.read_team(project_dir=repo)
@@ -358,13 +358,13 @@ def test_same_author_across_candidates_newest_wins_once(tmp_path, monkeypatch):
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     repo = _repo(tmp_path, "svc", "git@github.com:org/finance-svc.git")
-    store.write_checkpoint("S-early", _mini_cp("S-early", 30), project_dir=repo, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("S-early", _mini_cp("S-early", 30), project_dir=repo)
     _write_config(
         '[projects."core/finance"]\n'
         'repos = ["https://github.com/org/finance-svc"]\n'
     )
     teamproject._cache.clear()
-    store.write_checkpoint("S-late", _mini_cp("S-late", 1), project_dir=repo, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("S-late", _mini_cp("S-late", 1), project_dir=repo)
     team = store.read_team(project_dir=repo)
     assert [a for a, _ in team] == ["ada"]  # one entry, no duplicates
     assert team[0][1]["session_id"] == "S-late"  # newest across candidates
@@ -406,7 +406,7 @@ def test_mapped_repos_share_one_team_pool(tmp_path, monkeypatch):
     cp = {"session_id": "S-svc",
           "working_context": {"recent_decisions": [
               {"text": "Adopt the shared pool", "trust": "inferred"}]}}
-    store.write_checkpoint("S-svc", cp, project_dir=svc, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("S-svc", cp, svc)
     nested = (config.team_dir() / "local" / "projects" / "core" / "finance"
               / "authors" / "ada" / "S-svc.json")
     assert nested.exists()
@@ -583,56 +583,6 @@ def test_scope_entries_empty_when_no_config():
     assert teamproject.scope_entries(_remote_clone()) == []
 
 
-# ---- #279 acceptance: an out-of-scope project never dual-writes into a remote ----
-
-
-def test_dual_write_scoped_remote_receives_only_member_project(
-        tmp_path, sample_checkpoint, monkeypatch):
-    # THE leak test: two local projects, one scoped remote — only the member
-    # project's checkpoints reach the sidecar clone; the foreign project's
-    # fall back to the local mirror and are never staged for a push.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    member = _repo(tmp_path, "alpha", "https://github.com/org/alpha")
-    foreign = _repo(tmp_path, "personal", "https://github.com/me/personal-notes")
-    sidecar = _remote_clone()
-    _write_config('[scope]\nrepos = ["https://github.com/org/alpha"]\n',
-                  remote="team-mem")
-    store.write_checkpoint("S-in", {**sample_checkpoint, "session_id": "S-in"},
-                           project_dir=member, writer=Writer.HUMAN)
-    store.write_checkpoint("S-out", {**sample_checkpoint, "session_id": "S-out"},
-                           project_dir=foreign, writer=Writer.HUMAN)
-    clone_files = {p.name for p in sidecar.rglob("*.json")}
-    assert "S-in.json" in clone_files
-    assert "S-out.json" not in clone_files  # nothing foreign enters the clone
-    local_files = {p.name for p in (config.team_dir() / "local").rglob("*.json")}
-    assert "S-out.json" in local_files      # withheld, not lost
-
-
-def test_dual_write_unscoped_remote_default_closed(
-        tmp_path, sample_checkpoint, monkeypatch):
-    # A sidecar with NO daimon-team.toml grants nothing: writes fall back to
-    # the local mirror (default-closed; migration is one [scope] line).
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    repo = _repo(tmp_path, "alpha", "https://github.com/org/alpha")
-    sidecar = _remote_clone()
-    store.write_checkpoint("S-a", sample_checkpoint, project_dir=repo, writer=Writer.HUMAN)
-    assert not any(sidecar.rglob("*.json"))
-    assert any((config.team_dir() / "local").rglob("*.json"))
-
-
-def test_dual_write_env_project_reaches_remote(
-        tmp_path, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/alpha")
-    repo = _repo(tmp_path, "alpha", "https://github.com/org/alpha")
-    sidecar = _remote_clone()  # no config: env intent alone grants membership
-    store.write_checkpoint("S-a", sample_checkpoint, project_dir=repo, writer=Writer.HUMAN)
-    assert any(sidecar.rglob("*.json"))
-
-
 # ---- #387: scope-routed dual-write — the toml is the router, not just a gate ----
 #
 # Repro'd before filing: with two sidecar clones, EVERY project's checkpoints
@@ -646,94 +596,6 @@ def test_in_scope_honor_env_false_ignores_team_project(tmp_path, monkeypatch):
     sidecar = _remote_clone()
     monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/gamma")
     assert teamproject.in_scope(repo, sidecar, honor_env=False) is False
-
-
-def test_dual_write_multi_remote_routes_by_scope(tmp_path, sample_checkpoint,
-                                                 monkeypatch):
-    # The filed repro, expectation inverted: the member sidecar receives the
-    # checkpoint, the unrelated one does not, local stays empty.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    repo = _repo(tmp_path, "alpha", "https://github.com/org/alpha")
-    _remote_clone("team-a")
-    _remote_clone("team-b")
-    _write_config('[scope]\nrepos = ["https://github.com/org/alpha"]\n',
-                  remote="team-a")
-    _write_config('[scope]\nrepos = ["https://github.com/org/other"]\n',
-                  remote="team-b")
-    store._dual_write_team("S1", sample_checkpoint, str(repo))
-    team = config.team_dir()
-    assert list((team / "team-a").rglob("S1.json"))
-    assert not list((team / "team-b").rglob("S1.json"))
-    assert not list((team / "local").rglob("S1.json"))
-
-
-def test_dual_write_multi_remote_fans_to_every_member(tmp_path,
-                                                      sample_checkpoint,
-                                                      monkeypatch):
-    # Append-only per-author paths make multi-destination writes safe by
-    # construction — a repo in two teams' scopes reaches both.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    repo = _repo(tmp_path, "alpha", "https://github.com/org/alpha")
-    _remote_clone("team-a")
-    _remote_clone("team-b")
-    for r in ("team-a", "team-b"):
-        _write_config('[scope]\nrepos = ["https://github.com/org/alpha"]\n',
-                      remote=r)
-    store._dual_write_team("S1", sample_checkpoint, str(repo))
-    team = config.team_dir()
-    assert list((team / "team-a").rglob("S1.json"))
-    assert list((team / "team-b").rglob("S1.json"))
-    assert not list((team / "local").rglob("S1.json"))
-
-
-def test_dual_write_multi_remote_none_in_scope_degrades_local(
-        tmp_path, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    repo = _repo(tmp_path, "personal", "https://github.com/me/personal-notes")
-    _remote_clone("team-a")
-    _remote_clone("team-b")
-    for r in ("team-a", "team-b"):
-        _write_config('[scope]\nrepos = ["https://github.com/org/alpha"]\n',
-                      remote=r)
-    store._dual_write_team("S1", sample_checkpoint, str(repo))
-    team = config.team_dir()
-    assert not list((team / "team-a").rglob("S1.json"))
-    assert not list((team / "team-b").rglob("S1.json"))
-    assert list((team / "local").rglob("S1.json"))
-
-
-def test_dual_write_multi_remote_env_grant_does_not_fan_out(
-        tmp_path, sample_checkpoint, monkeypatch):
-    # DAIMON_TEAM_PROJECT is machine-global explicit intent; under multiple
-    # remotes it must NOT broadcast the project into every team. Toml-only
-    # routing applies; nothing grants -> local.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/alpha")
-    repo = _repo(tmp_path, "alpha", "https://github.com/org/alpha")
-    _remote_clone("team-a")
-    _remote_clone("team-b")
-    store._dual_write_team("S1", sample_checkpoint, str(repo))
-    team = config.team_dir()
-    assert not list((team / "team-a").rglob("S1.json"))
-    assert not list((team / "team-b").rglob("S1.json"))
-    assert list((team / "local").rglob("S1.json"))
-
-
-def test_dual_write_single_remote_env_grant_still_honored(
-        tmp_path, sample_checkpoint, monkeypatch):
-    # Single-remote semantics are a compatibility contract: the env grant
-    # keeps working exactly as #279 shipped it.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/alpha")
-    repo = _repo(tmp_path, "alpha", "https://github.com/org/alpha")
-    _remote_clone("team-a")
-    store._dual_write_team("S1", sample_checkpoint, str(repo))
-    assert list((config.team_dir() / "team-a").rglob("S1.json"))
 
 
 # ---- #423: granted_paths — the inbound scope mirror for project-less readers ----

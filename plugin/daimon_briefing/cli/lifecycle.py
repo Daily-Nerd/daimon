@@ -260,35 +260,6 @@ def _unreached_line(u) -> str:
     return f"{u.name} is {u.state.value}{shown}; {hint}"
 
 
-def _published_lines(published) -> list:
-    return [f"warning: forget not published to the team ({why}); fix that "
-            f"file ({path}), then run: daimon forget --republish"
-            for path, why in published.failed]
-
-
-def _cmd_forget_republish(args) -> int:
-    """`forget --republish` (D10.5): publish every standing local tombstone
-    the own team sidecar is missing, the cure for a failed publish. No heal
-    does this on its own."""
-    project = _cli._resolve_project(args.project)
-    # The keys come from the events ledger. Unproven, its forgotten fold is
-    # empty, and "republished 0" would be a claim about a ledger nobody read.
-    _cli.require_ledger(project, "events.jsonl")
-    if not config.team_enabled():
-        print("no team is enabled; nothing to republish")
-        return 0
-    if getattr(args, "dry_run", False):
-        keys = store.forgotten_content_keys(project)
-        print(f"would publish up to {len(keys)} standing tombstone(s) the "
-              "team sidecar is missing; nothing was written")
-        return 0
-    published = store.republish_tombstones(project_dir=project)
-    lines = [f"republished {len(published.keys)} tombstone(s) to the team "
-             "sidecar"] + _published_lines(published)
-    render.render_lifecycle_lines(lines)
-    return 4 if published.failed else 0
-
-
 def forget_phases() -> tuple:
     """The phases a resume can run, in the order they run."""
     return tuple(p for p in PHASES if p != "tombstone")
@@ -314,13 +285,11 @@ def _cmd_forget_resume(args) -> int:
         jsonl.require_writable(events_path, Writer.HUMAN)
     only = getattr(args, "only", None)
     dry_run = getattr(args, "dry_run", False)
-    if only == "publish":
-        return _cmd_forget_republish(args)
     standing = store.project_standing(project)
     if not standing:
         print("no standing forget in this project; nothing to finish")
         return 0
-    phases = {"publish", "value", "id", "wholesale", "derived"}
+    phases = {"value", "id", "wholesale", "derived"}
     if only:
         phases = {only}
     legacy = [k for k, held in standing.items()
@@ -365,7 +334,6 @@ def _cmd_forget_resume(args) -> int:
                     "tombstone key row", jsonl.Health.OK, 0, True,
                     "could not be written"))
     totals: dict = {}
-    published_failed = 0
     ledger_fns = {p.step.fn for p in forget.STEPS if p.ledger}
     steps = {p.step.fn: p.step for p in forget.STEPS}
     reached_all: dict = {}
@@ -379,9 +347,6 @@ def _cmd_forget_resume(args) -> int:
             fn = item.step.fn
             totals[fn] = totals.get(fn, 0) + item.n
             reached_all[fn] = reached_all.get(fn, True) and item.reached
-            if item.step.phase == "publish":
-                published_failed += len(getattr(item.result, "failed", ()))
-                continue
             for u in item.unreached:
                 unreached.setdefault(u.name, u)
     lines = []
@@ -402,17 +367,13 @@ def _cmd_forget_resume(args) -> int:
             f"note: {_unreached_line(u)}; it holds no plaintext, so this "
             "does not block forget")
     failing = [u for u in unreached.values() if u.plaintext]
-    if published_failed:
-        lines.append(f"warning: {published_failed} team sidecar(s) could not "
-                     "be written; fix them, then run this again")
-    if failing or published_failed:
+    if failing:
         lines.append(
             "forget scrubbed everything it could read; "
-            f"{len(failing) + published_failed} surface(s) were not reached "
-            "(exit 4)")
+            f"{len(failing)} surface(s) were not reached (exit 4)")
     _cli._note_usage("forget:resume")
     render.render_lifecycle_lines(lines)
-    return 4 if (failing or published_failed) else 0
+    return 4 if failing else 0
 
 
 def _approve_forget(rulings: list) -> str:
@@ -447,8 +408,7 @@ def _cmd_forget(args) -> int:
     recall index deletion all inherit it with no new plumbing. The rewritten
     checkpoint re-mints its receipt, so the post-removal state is signed."""
     only = getattr(args, "only", None)
-    if only and not (getattr(args, "resume", False)
-                     or getattr(args, "republish", False)):
+    if only and not getattr(args, "resume", False):
         print("error: --only goes with --resume", file=sys.stderr)
         return 2
     if getattr(args, "resume", False):
@@ -457,16 +417,9 @@ def _cmd_forget(args) -> int:
                   "already recorded", file=sys.stderr)
             return 2
         return _cmd_forget_resume(args)
-    if getattr(args, "republish", False):
-        # the publish phase of a resume, kept as its own flag for one release
-        if args.target:
-            print("error: --republish takes no target; it publishes the "
-                  "forgets already recorded", file=sys.stderr)
-            return 2
-        return _cmd_forget_republish(args)
     if not args.target:
-        print("error: forget needs a target (an item id or a query), or "
-              "--republish", file=sys.stderr)
+        print("error: forget needs a target (an item id or a query)",
+              file=sys.stderr)
         return 2
     project = _cli._resolve_project(args.project)
     checkpoint = store.read_latest_body(project_dir=project, route=store.Route.OWN,
@@ -788,7 +741,7 @@ def _cmd_forget(args) -> int:
         return 0
     # D10.5 / R2.9: ONE explicit preflight on events.jsonl, before anything is
     # asked or written. The tombstone is the record that makes the deletion
-    # real everywhere else (the write gate, the recall index, the team), so a
+    # real everywhere else (the write gate, the recall index), so a
     # forget that cannot record it is refused outright (exit 2, nothing
     # touched) instead of scrubbing surfaces and then failing to say so. A
     # dry run above wrote nothing and needs no proven ledger.
@@ -814,7 +767,7 @@ def _cmd_forget(args) -> int:
     ids = forget.siblings(project, content_hash, str(target["id"]))
     # The registry runs every step in phase order: the tombstone first (#418:
     # write_checkpoint's forget gate consults the ledger, so the key must land
-    # before the rewrite), then the team publish, the value-keyed scrubs, the
+    # before the rewrite), then the value-keyed scrubs, the
     # id-keyed ones, the wholesale purges and the derived caches. One that
     # fails or raises is reported and never stops the ones after it.
     outcome = forget.run(forget.Target(
@@ -933,7 +886,6 @@ def _forget_report(outcome, target, content_hash, checkpoint,
                                     "amendments.forget_item_id")
     forgotten_requests = _removed(outcome, "requests.forget_content_key")
     redacted_quarantines = _removed(outcome, "trust.redact_content_key")
-    team_scrubbed = _removed(outcome, "store.scrub_team_copies")
     events = outcome.get("store.scrub_event_fields")
     events_scrubbed = events.n if events else 0
     lines = outcome.get("ledger_repair.forget_quarantined_lines")
@@ -966,11 +918,6 @@ def _forget_report(outcome, target, content_hash, checkpoint,
     report = [f"forgot {target['id']} (content hash {content_hash}) — "
               f"removed from {' and '.join(surfaces) or 'no store'}; "
               "tombstone recorded"]
-    if team_scrubbed:
-        report.append(
-            f"scrubbed {len(team_scrubbed)} own team-mirror cop(y/ies) — "
-            "run `daimon team sync` to publish; teammates' copies and "
-            "upstream git history remain until tombstone propagation")
     if events_scrubbed:
         report.append(f"redacted {events_scrubbed} event-ledger field(s) "
                       "carrying the value (rows kept, field replaced)")
@@ -990,30 +937,21 @@ def _forget_report(outcome, target, content_hash, checkpoint,
             report.append(item.step.done.format(n=item.n))
     # D10.5: what forget could not vouch for. A surface that holds plaintext
     # and was not reached makes the exit 4 ("scrubbed, with unreached
-    # surfaces"); one that holds none is only noted. A failed team publish
-    # keeps its own line, with the cure, from the publish itself.
-    published = outcome.get("store.publish_tombstone")
+    # surfaces"); one that holds none is only noted.
     for item in outcome.done:
-        if item.step.phase == "publish":
-            continue
         for u in item.unreached:
             report.append(
                 f"unreached: {_unreached_line(u)}" if u.plaintext else
                 f"note: {_unreached_line(u)}; it holds no plaintext, so this "
                 "does not block forget")
-    if published is not None:
-        report.extend(_published_lines(published.result))
-    failing = [u for item in outcome.done if item.step.phase != "publish"
+    failing = [u for item in outcome.done
                for u in item.unreached if u.plaintext]
-    failed_publishes = (len(published.result.failed)
-                        if published is not None else 0)
-    if failing or failed_publishes:
+    if failing:
         report.append(
             f"forget scrubbed everything it could read; "
-            f"{len(failing) + failed_publishes} surface(s) were not "
-            "reached (exit 4)")
+            f"{len(failing)} surface(s) were not reached (exit 4)")
     render.render_lifecycle_lines(report)
-    return 4 if (failing or failed_publishes) else 0
+    return 4 if failing else 0
 
 def _is_supersede_candidate(item_id: str, project) -> bool:
     """True when the item's LATEST lifecycle event is a serializer-authored
@@ -1603,13 +1541,8 @@ def register(sub, fmt) -> None:
              "for a surface that could not be reached; a person at a "
              "terminal, takes no target")
     p_forget.add_argument(
-        "--only", choices=["publish", "value", "id", "wholesale", "derived"],
+        "--only", choices=["value", "id", "wholesale", "derived"],
         help="with --resume, run only this phase")
-    p_forget.add_argument(
-        "--republish", action="store_true",
-        help="publish every local forget the team sidecar is missing "
-             "(the cure for a publish that failed); takes no target; the "
-             "same as --resume --only publish")
     p_forget.set_defaults(func=_cli._cmd_forget)
 
     p_unforget = sub.add_parser(

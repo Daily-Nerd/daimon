@@ -131,7 +131,6 @@ LAYER: dict[str, str] = {
     "daimon_briefing/skill_install.py": "write",  # installs skills into a host
     "daimon_briefing/store.py": "write",  # owns the checkpoint store; its read primitives are the readers the layers above must stop calling
     "daimon_briefing/teamproject.py": "write",  # logical project paths for the team mirror
-    "daimon_briefing/teamsync.py": "write",  # git sync of the team mirror
     "daimon_briefing/testing.py": "write",  # supported test helpers for hosts (deterministic clock)
     "daimon_briefing/tool_context.py": "write",  # tool-call context capture for extraction
     "daimon_briefing/transcript.py": "write",  # host transcript loaders

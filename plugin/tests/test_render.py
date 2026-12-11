@@ -1748,51 +1748,6 @@ def test_render_install_summary_rich_groups_every_line(monkeypatch, capsys):
     assert "daimon hooks install codex" in out
 
 
-# ---- team: `daimon team init|sync|status` (#68 rich parity) ----------------
-
-
-def test_render_team_init_plain_exact_format(capsys):
-    render.render_team_init([
-        "initialized team sidecar: /h/.daimon/team/x",
-        "checkpoints now sync there — `daimon team sync` runs opportunistically "
-        "at session start",
-    ])
-    out = capsys.readouterr().out
-    assert out == (
-        "initialized team sidecar: /h/.daimon/team/x\n"
-        "checkpoints now sync there — `daimon team sync` runs opportunistically "
-        "at session start\n"
-    )
-
-
-def test_render_team_init_rich_smoke(monkeypatch, capsys):
-    monkeypatch.setattr(render, "supports_rich", lambda: True)
-    render.render_team_init(["initialized team sidecar: /x"])
-    assert "initialized" in capsys.readouterr().out
-
-
-def test_render_team_sync_plain_exact_format(capsys):
-    render.render_team_sync(["x: 1 committed, pushed"])
-    assert capsys.readouterr().out == "x: 1 committed, pushed\n"
-
-
-def test_render_team_sync_rich_smoke(monkeypatch, capsys):
-    monkeypatch.setattr(render, "supports_rich", lambda: True)
-    render.render_team_sync(["x: 1 committed, pushed"])
-    assert "committed" in capsys.readouterr().out
-
-
-def test_render_team_status_plain_exact_format(capsys):
-    render.render_team_status(["x: fresh — 0 unpushed checkpoint(s), authors: Ada"])
-    assert capsys.readouterr().out == "x: fresh — 0 unpushed checkpoint(s), authors: Ada\n"
-
-
-def test_render_team_status_rich_smoke(monkeypatch, capsys):
-    monkeypatch.setattr(render, "supports_rich", lambda: True)
-    render.render_team_status(["x: fresh — 0 unpushed checkpoint(s), authors: Ada"])
-    assert "fresh" in capsys.readouterr().out
-
-
 # ---- #75: residual rich-parity — write-checkpoint, anchor --attach,
 # configure results, brief note, heal abort
 

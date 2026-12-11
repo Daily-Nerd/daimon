@@ -10,6 +10,7 @@ from daimon_briefing import (amendments, briefing, cli, hooks, mcp_tools,
                              normalize, refutations, requests, store, trust)
 from tests._prepared import render_brief
 from daimon_briefing.surfaces import Writer
+from tests import _team_mirror as _mirror
 
 pytestmark = pytest.mark.usefixtures("attended")
 
@@ -491,9 +492,9 @@ def test_there_is_no_quarantine_line_without_a_quarantine(
 def _team_world(monkeypatch):
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", _cp(Q, KEPT), project_dir=PROJECT, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("g-1", _cp(Q, KEPT), project_dir=PROJECT)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("a-1", _cp(KEPT), project_dir=PROJECT, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("a-1", _cp(KEPT), project_dir=PROJECT)
 
 
 def test_teammate_blocks_carry_no_stamps(tmp_checkpoint_dir, monkeypatch):
@@ -529,7 +530,7 @@ def test_the_header_only_team_path_counts_teammates_withheld_items(
         tmp_checkpoint_dir, monkeypatch, capsys):
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", _cp(Q, KEPT), project_dir=PROJECT, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("g-1", _cp(Q, KEPT), project_dir=PROJECT)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     _quarantine()
     # the reader has no checkpoint of their own, so the global pointer is

@@ -132,7 +132,6 @@ DESTS = {
         "reason": ("INE", "R6"),
         "project": ("OUT", "R1"),
         "dry_run": ("OUT", "R3"),
-        "republish": ("OUT", "R3"),
         "resume": ("OUT", "R3"),
         "only": ("OUT", "R4"),
     },
@@ -357,10 +356,6 @@ DESTS = {
     },
     "trust release": {
         "quarantine_id": ("OUT", "R2"),
-        "by": ("INE", "X-HUMAN"),
-        "project": ("OUT", "R1"),
-    },
-    "trust republish": {
         "by": ("INE", "X-HUMAN"),
         "project": ("OUT", "R1"),
     },
@@ -600,7 +595,6 @@ DESTS = {
         "init": ("INE", "R6"),
         "timeout": ("INE", "R6"),
         "author": ("INE", "R6"),
-        "team_remote": ("INE", "R6"),
         "test": ("INE", "R6"),
         "check": ("OUT", "R4"),
         "json": ("OUT", "R4"),

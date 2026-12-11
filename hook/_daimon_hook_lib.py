@@ -241,46 +241,6 @@ def spawn_heal(cli, cwd) -> None:
         pass
 
 
-def team_dir() -> Path:
-    """Mirror of daimon_briefing.config.team_dir, same rule as checkpoint_dir."""
-    raw = _config_get("DAIMON_TEAM_DIR")
-    return Path(raw).expanduser() if raw else home_sub("team")
-
-
-def has_team_remote() -> bool:
-    """Cheap gate for the opportunistic team sync (#113): any team-dir entry
-    that looks like a sidecar clone (has a .git). Pure dir scan — no git, no
-    package import — so the check costs ~nothing when the team feature is
-    unused. Never raises."""
-    try:
-        return any(
-            p.is_dir() and p.name != "local" and (p / ".git").exists()
-            for p in team_dir().iterdir()
-        )
-    except OSError:
-        return False
-
-
-def spawn_team_sync(cli, cwd) -> None:
-    """Fire `daimon team sync` DETACHED at SessionStart (#113), mirroring
-    spawn_heal: ~0 latency, NEVER blocks the briefing, fail-open. Gated on
-    has_team_remote() so machines that never ran `daimon team init` pay only
-    a directory scan."""
-    if cli is None or not has_team_remote():
-        return
-    try:
-        subprocess.Popen(
-            [cli, "team", "sync"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,  # survive the exiting parent
-            env=project_env(cwd),
-        )
-    except OSError:
-        pass
-
-
 _ORPHAN_MAX_AGE_SECONDS = 14 * 24 * 3600  # 14 days — bounds the sweep's directory scan
 
 # Duplicated from daimon_briefing.ledger's _RESULT_ERR_RE / _HEAL_TRANSCRIPT_RE /

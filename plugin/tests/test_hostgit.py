@@ -3,7 +3,7 @@
 Every test here replaces the private spawn seam with a recorder, so what is
 asserted is the argv, env, cwd and timeout hostgit builds, not what a real git
 answers. Real-git behaviour is covered by the suites of the callers (config,
-teamproject, worldcheck, teamsync), which run unchanged on top of hostgit.
+teamproject, worldcheck), which run unchanged on top of hostgit.
 """
 
 import os
@@ -39,15 +39,12 @@ class Recorder:
 def rec(monkeypatch):
     recorder = Recorder()
     monkeypatch.setattr(hostgit, "_spawn", recorder)
-    # The recorder tests name made-up paths; ownership has its own tests.
-    monkeypatch.setattr(hostgit, "_guard_sidecar", lambda *a, **k: None)
-    monkeypatch.setattr(hostgit, "_guard_clone", lambda *a, **k: None)
     return recorder
 
 
-def H(*, sidecar=False):
+def H():
     """The hardening options every git argv carries."""
-    return hostgit._hardening(sidecar=sidecar)
+    return hostgit._hardening()
 
 
 # ---- posture --------------------------------------------------------------
@@ -135,35 +132,6 @@ def test_pathlike_inputs_become_strings_in_argv(rec, tmp_path):
     assert rec.calls[0]["argv"][1 + len(H()) + 1] == str(tmp_path)
 
 
-def test_sidecar_argv_pins_cwd_with_dash_c_and_passes_args_through(rec):
-    hostgit.sidecar("/s", "status", "--porcelain", "--", "a", timeout=7)
-    got = rec.calls[0]
-    assert got["argv"] == ["git", *H(sidecar=True), "-C", "/s", "status",
-                           "--porcelain", "--", "a"]
-    assert got["timeout"] == 7
-    assert got["stdin"] is subprocess.DEVNULL
-
-
-def test_sidecar_leading_options_sit_between_dash_c_and_the_command(rec):
-    hostgit.sidecar("/s", "commit", "-m", "m", options=["-c", "user.name=A"])
-    assert rec.calls[0]["argv"] == [
-        "git", *H(sidecar=True), "-C", "/s", "-c", "user.name=A", "commit",
-        "-m", "m"]
-
-
-def test_sidecar_default_timeout_is_the_local_plumbing_budget(rec):
-    hostgit.sidecar("/s", "status")
-    assert rec.calls[0]["timeout"] == hostgit.SIDECAR_TIMEOUT == 15
-
-
-def test_clone_has_no_dash_C_and_ends_options_before_the_url(rec):
-    hostgit.clone("https://h/r.git", "/dest", timeout=60)
-    got = rec.calls[0]
-    assert got["argv"] == ["git", *H(sidecar=True), "clone", "--",
-                           "https://h/r.git", "/dest"]
-    assert got["timeout"] == 60
-
-
 # ---- env is os.environ-derived in AMBIENT ---------------------------------
 
 
@@ -177,19 +145,6 @@ def test_ambient_project_env_is_the_process_environment_unchanged(rec, monkeypat
     assert env == dict(os.environ)
     assert env["GIT_DIR"] == "/ambient/dir"  # #948: ambient pins still honoured
     assert env is not os.environ  # a copy, never the live mapping
-
-
-def test_sidecar_env_is_the_process_environment_plus_no_prompt(rec, monkeypatch):
-    monkeypatch.setenv("GIT_SSH_COMMAND", "ssh -i k")
-    hostgit.sidecar("/s", "fetch", "origin")
-    env = rec.calls[0]["env"]
-    assert env == {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-
-
-def test_clone_env_is_the_sidecar_env(rec):
-    hostgit.clone("u", "/d", timeout=1)
-    assert rec.calls[0]["env"] == {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    assert rec.calls[0]["stdin"] is subprocess.DEVNULL
 
 
 # ---- answers --------------------------------------------------------------
@@ -247,14 +202,6 @@ def test_remote_listing_keeps_the_difference_between_empty_and_failed(rec):
     assert hostgit.remote_listing("/p") == ""
     rec.answer("", rc=128)
     assert hostgit.remote_listing("/p") is None
-
-
-def test_a_hung_sidecar_command_becomes_a_failed_process_not_a_raise(rec):
-    rec.raises = subprocess.TimeoutExpired("git", 3)
-    proc = hostgit.sidecar("/s", "fetch", timeout=3)
-    assert proc.returncode == 124
-    assert "timed out after 3s" in proc.stderr
-    assert hostgit.clone("u", "/d", timeout=3).returncode == 124
 
 
 # ---- gh and the rest of the project-directory surface ---------------------
@@ -327,22 +274,18 @@ def test_checkout_and_refused_are_plain_frozen_values():
 # ---- every public git function carries the hardening options ---------------
 
 EVERY_CALL = [
-    ("project", lambda: hostgit.project("/p"), False),
-    ("origin_url", lambda: hostgit.origin_url("/p"), False),
-    ("branch", lambda: hostgit.branch("/p"), False),
-    ("remote_listing", lambda: hostgit.remote_listing("/p"), False),
-    ("user_name", lambda: hostgit.user_name("/p"), False),
-    ("sidecar", lambda: hostgit.sidecar("/s", "status"), True),
-    ("sidecar_options", lambda: hostgit.sidecar(
-        "/s", "commit", options=["-c", "user.name=A"]), True),
-    ("clone", lambda: hostgit.clone("u", "/d", timeout=1), True),
+    ("project", lambda: hostgit.project("/p")),
+    ("origin_url", lambda: hostgit.origin_url("/p")),
+    ("branch", lambda: hostgit.branch("/p")),
+    ("remote_listing", lambda: hostgit.remote_listing("/p")),
+    ("user_name", lambda: hostgit.user_name("/p")),
 ]
 
 
-@pytest.mark.parametrize("label,call,is_sidecar", EVERY_CALL,
+@pytest.mark.parametrize("label,call", EVERY_CALL,
                          ids=[c[0] for c in EVERY_CALL])
 def test_every_git_argv_carries_fsmonitor_and_hooks_off_before_the_subcommand(
-        rec, label, call, is_sidecar):
+        rec, label, call):
     rec.answer("x\n")
     call()
     argv = rec.calls[0]["argv"]
@@ -351,7 +294,6 @@ def test_every_git_argv_carries_fsmonitor_and_hooks_off_before_the_subcommand(
                          f"core.hooksPath={hostgit._hooks_dir()}",
                          "-c", "commit.gpgsign=false",
                          "-c", "tag.gpgsign=false"]
-    assert ("protocol.ext.allow=never" in argv) is is_sidecar
     first_plain = next(i for i, a in enumerate(argv[1:], 1)
                        if not a.startswith("-") and argv[i - 1] != "-c"
                        and argv[i - 1] != "-C")

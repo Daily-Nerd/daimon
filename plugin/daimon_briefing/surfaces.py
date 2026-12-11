@@ -115,10 +115,9 @@ class FieldPath(NamedTuple):
 # and a deleter that is not a row fails the census.
 #
 # Phases run in this order: the tombstone lands first (the write gate and the
-# recall index read it), the hash-only team row goes out next so teammates get
-# the deletion even if a later step dies, then the value-keyed scrubs, the
-# id-keyed ones, the wholesale purges and last the derived caches.
-PHASES = ("tombstone", "publish", "value", "id", "wholesale", "derived")
+# recall index read it), then the value-keyed scrubs, the id-keyed ones, the
+# wholesale purges and last the derived caches.
+PHASES = ("tombstone", "value", "id", "wholesale", "derived")
 
 # How a step is called, stated on its row (never inferred from a signature):
 #   value       fn(content_key, project_dir=...)
@@ -130,9 +129,9 @@ PHASES = ("tombstone", "publish", "value", "id", "wholesale", "derived")
 #               `forget.Target`: the id the person named, the live checkpoint)
 CALLS = ("value", "value-text", "id", "project", "bare", "target")
 
-# Whose bytes a step reaches: this project, the author's own team mirror, one
-# store shared by every project on the machine, or the machine itself.
-SCOPES = ("project", "own-author", "store", "machine")
+# Whose bytes a step reaches: this project, one store shared by every project
+# on the machine, or the machine itself.
+SCOPES = ("project", "store", "machine")
 
 
 class Step(NamedTuple):
@@ -662,51 +661,29 @@ SURFACES: tuple[Surface, ...] = (
     # scanning such files regardless.
     Surface("checkpoints/**/*.tmp", "store._atomic_write",
             True, "wholesale-purge", "reaper"),
-    # -- team mirror: forward plaintext copies. #600 slice A: forget now
-    #    rewrites the author's OWN copies (store.scrub_team_copies); the
-    #    remaining gap — teammates' copies and every clone's git history —
-    #    needs tombstone propagation through the sync protocol, so the
-    #    json entry stays a known-gap until that lands. --
-    Surface("team/{remote}/README.md", "teamsync.init",
+    # -- team mirror: an older mirror's plaintext copies. Team memory was
+    #    removed: nothing writes, rewrites or scrubs these any more, so forget
+    #    does not reach them and the audit keeps reporting them. --
+    Surface("team/{remote}/README.md", "(removed) team sync",
             False, "exempt-no-plaintext", "none"),
-    Surface("team/{remote}/daimon-team.toml", "teamsync.init",
+    Surface("team/{remote}/daimon-team.toml", "(removed) team sync",
             False, "exempt-no-plaintext", "none"),
-    # #1174: the merge=union rules for the published ledgers. Fixed content
-    # from teamsync.LEDGER_UNION_GLOBS; no item text can reach it.
-    Surface("team/{remote}/.gitattributes", "teamsync.init",
+    Surface("team/{remote}/.gitattributes", "(removed) team sync",
             False, "exempt-no-plaintext", "none"),
-    # #600 slice B: the published tombstone ledger — {ts, key, author}, the
-    # canonical hash and never the text (#321), the same posture
-    # forget-hits.jsonl takes locally. Deliberately BEFORE the json entry
-    # and named `.jsonl` so no `*.json` walk claims it.
-    Surface("team/{remote}/**/tombstones.jsonl", "store.publish_tombstone",
+    # The published tombstone ledger an older mirror holds: {ts, key, author},
+    # the canonical hash and never the text. Named `.jsonl` so no `*.json`
+    # walk claims it; still read, never written.
+    Surface("team/{remote}/**/tombstones.jsonl", "(removed) team sync",
             False, "exempt-no-plaintext", "none",
-            foreign_read=_READ_FOREIGN_TEAM,
-            # Append-only and read per line, the reader skips a bad row: the
-            # own sidecar is a write target in every state (R2.3).
-            write=((_WR.HUMAN, _WRITE_OPEN),),
-            steps=(Step("store.publish_tombstone", "publish", "team tombstone sidecar",
-                   "own-author"),)),
-    # #1132 PR 13 (D6): the published quarantine ledger, the same shape and
-    # posture beside it. Rows are {kind, value_key, state, ids, order}: hashes
-    # and enums, never the text. Not a bucket ledger: no bucket registry
-    # (buckets, privacy, the index) lists it.
-    Surface("team/{remote}/**/quarantines.jsonl", "store.publish_quarantine",
+            foreign_read=_READ_FOREIGN_TEAM),
+    # The published quarantine ledger beside it: hashes and enums, never the
+    # text.
+    Surface("team/{remote}/**/quarantines.jsonl", "(removed) team sync",
             False, "exempt-no-plaintext", "none",
-            foreign_read=_READ_FOREIGN_TEAM,
-            write=((_WR.HUMAN, _WRITE_OPEN),)),
-    # The author's OWN directory is rewritten by store.scrub_team_copies, so
-    # the registry says so. `{own}` is the one placeholder that is not a
-    # wildcard: it matches the running author's slug and nothing else. Every
-    # other author's copy falls through to the known gap below, which stays
-    # open: forget never reaches a teammate's file.
-    Surface("team/{remote}/**/authors/{own}/*.json", "store._dual_write_team",
-            True, "rewrite", "forget",
-            steps=(Step("store.scrub_team_copies", "value",
-                        "own team-mirror copies", "own-author"),)),
-    Surface("team/{remote}/**/*.json", "store._dual_write_team",
+            foreign_read=_READ_FOREIGN_TEAM),
+    Surface("team/{remote}/**/*.json", "(removed) team sync",
             True, "known-gap", "audit", issue="#600"),
-    Surface("team/{remote}/.git/**", "git (teamsync subprocess)",
+    Surface("team/{remote}/.git/**", "(removed) team sync",
             True, "known-gap", "none", issue="#600"),
     # -- recall index: derived cache. A withheld row is never inserted (every
     #    row is judged before it is written), and a rebuild stages into
@@ -874,32 +851,9 @@ _PLACEHOLDER_RE = re.compile(r"\{[a-z]+\}")
 _PLACEHOLDER_GLOBS = {"{pid}": "[0-9]*"}
 
 
-def _no_author() -> str:
-    return ""
-
-
-# The running author's directory name in a team mirror: a fact of the machine,
-# not of a shape, so the layer that knows it (`store`) registers the reader and
-# this leaf imports nothing. Until one is registered `{own}` matches nothing.
-_own_author: Callable[[], str] = _no_author
-
-
-def register_own_author(reader: Callable[[], str]) -> None:
-    """Install the reader of the author's team-mirror directory name."""
-    global _own_author
-    _own_author = reader
-
-
-def own_author_slug() -> str:
-    return _own_author()
-
-
 def _part_matches(shape_part: str, part: str) -> bool:
     if shape_part == part:
         return True
-    if shape_part == "{own}":
-        own = _own_author()
-        return bool(own) and part == own
     pat = _PLACEHOLDER_RE.sub(
         lambda m: _PLACEHOLDER_GLOBS.get(m.group(0), "*"), shape_part)
     return fnmatch.fnmatchcase(part, pat)
@@ -914,40 +868,6 @@ def _parts_match(shape_parts: tuple, parts: tuple) -> bool:
                    for i in range(len(parts) + 1))
     return bool(parts) and _part_matches(head, parts[0]) \
         and _parts_match(rest, parts[1:])
-
-
-# #620: what a FOREIGN tombstone apply actually reaches.
-#
-# store.apply_foreign_tombstones calls scrub_content_key and nothing else,
-# and that walk is *.json under the checkpoint dir. These two shapes are the
-# whole of its coverage. A local `daimon forget` reaches far more.
-#
-# Declared here rather than inferred from the walk, deliberately. Inferring
-# it would make the covered set and the walk the same statement, and a test
-# over it could not fail for a class the walk misses -- the tautology already
-# recorded on #620 and generalised as #944. Adding a plaintext surface to
-# SURFACES therefore widens the reported GAP on its own, which is the safe
-# direction: a new class is assumed unreached until someone says otherwise.
-FOREIGN_APPLY_SHAPES: frozenset = frozenset({
-    "checkpoints/{slug}/*.json",
-    "checkpoints/*.json",
-})
-
-
-def foreign_apply_gap() -> tuple[str, ...]:
-    """Plaintext surface shapes a foreign tombstone apply does NOT reach.
-
-    The caller prints these instead of an unqualified success line. An
-    irreversible, machine-wide operation that reports a clean sweep it did
-    not perform is worse than one that refuses: the user spends a one-way,
-    no-undo consent and is told it worked.
-
-    Never empty in practice, and the test says so: an empty return would
-    assert full coverage, which is the claim this exists to prevent anyone
-    making by accident."""
-    return tuple(sorted(
-        s.shape for s in SURFACES
-        if s.plaintext and s.shape not in FOREIGN_APPLY_SHAPES))
 
 
 def read_posture(row: Surface, state: str, *,

@@ -44,9 +44,9 @@ What happens on forget:
   the id row, so the value stays withheld; `daimon unforget <id>` is what lifts
   a forget (see below).
 - The recall index deletes the item's rows across **all** historical
-  checkpoint copies in your local index — including your local copies of team
-  mirrors — so recall cannot resurrect it. (Propagating tombstones into
-  teammates' own mirrors is a deliberate follow-up, not in v1.)
+  checkpoint copies in your local index, including copies of an older team
+  mirror, so recall cannot resurrect it. `forget` does not reach the mirror
+  directory itself (see [team memory was removed](../team/team.md)).
 - The serializer's **chunk cache** is purged **wholesale**. That cache keeps
   pre-redaction extraction output for a few days so an interrupted capture
   never re-pays its LLM calls — and because its entries are keyed by chunk
@@ -79,7 +79,7 @@ retrievable so no check can pass vacuously:
 | 3 | Re-feed the **original source transcript** and re-serialize | not resurrected |
 | 4 | Recall index rebuild | absent |
 | 5 | A subsequent carry | absent |
-| 6 | Team dual-write mirror | absent from the remote copy |
+| 6 | A serialize with `DAIMON_TEAM=1` | writes no mirror copy |
 | 7 | Rendered brief string | absent |
 | 8 | Recall SQLite rows | absent |
 | 9 | Signed receipt | binds the post-deletion bytes |
@@ -120,17 +120,17 @@ invented — a decision whose why was never said arrives without one.
 the machine". Those are different claims, and only the first is made:
 
 - Redaction is a **disk boundary**. It runs where bytes are persisted or
-  displayed from disk — checkpoint writes, the team dual-write, event notes,
-  and the status lines read back from crash/error logs.
+  displayed from disk (checkpoint writes, event notes,
+  and the status lines read back from crash/error logs).
 - It is **not a network boundary**. The serialize call ships the **raw
   session transcript** to whatever LLM backend you configured — a local
   backend sees everything, and so does a hosted one. Pick the backend with
   that in mind.
 - It catches **secret shapes, not sensitive meaning**. The pattern list is
-  deliberately narrow (see [team sharing](../team/team.md) for the exact
+  deliberately narrow (see the redaction patterns in the source for the exact
   inventory): filesystem paths, usernames, hostnames, and emails are not
-  secret shapes, and a stored quote is arbitrary transcript bytes that syncs
-  verbatim to a team remote. `forget` is the tool for content the patterns
+  secret shapes, and a stored quote is arbitrary transcript bytes kept
+  verbatim on disk. `forget` is the tool for content the patterns
   cannot know about.
 - The one bounded exception on disk is the pre-redaction **chunk cache**
   described above: local-only, mode 0600, age-reaped, purged wholesale by

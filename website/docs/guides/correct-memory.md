@@ -86,8 +86,8 @@ its key. It restores nothing: the value was removed from every surface, so the
 lift only lets a new capture of the same claim back in. It exits 0 only when
 nothing else still withholds the value; if another project on this machine, a
 teammate's published row or a ledger it could not prove does, it says which
-and exits 4. A published tombstone row has no retraction, so the row you
-published stays and your teammates keep withholding the value until they lift it.
+and exits 4. A published tombstone row has no retraction, so a row an earlier
+version published stays.
 
 ## `daimon handoff`: the baton
 

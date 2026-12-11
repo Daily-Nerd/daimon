@@ -316,7 +316,7 @@ def _count_judge(target: Target, shape: str):
 def _as_done(step: surfaces.Step, shape: str, target: Target, result) -> Done:
     """Turn what a step returned into a `Done`. Accepts exactly the shapes the
     deleters have: a `jsonl.Reached`, a `Purged` (quarantine lines), a
-    `store.Published`, a `(count, error)` pair, an int count, a plain list and,
+    `(count, error)` pair, an int count, a plain list and,
     for an id step, a list of any of those. Anything else is a defect and is
     reported as an unreached step, never as a clean one."""
     if step.call == "id" and type(result) is list:
@@ -335,11 +335,6 @@ def _as_done(step: surfaces.Step, shape: str, target: Target, result) -> Done:
     if hasattr(result, "purged") and hasattr(result, "unreached"):
         return Done(step, result, (), result.purged, tuple(result.unreached),
                     kept=getattr(result, "kept", 0))
-    if hasattr(result, "failed") and hasattr(result, "keys"):
-        # store.Published: a team publish that could not write a sidecar.
-        failed = tuple(result.failed)
-        unreached = _failed(step, detail="could not be written") if failed else ()
-        return Done(step, result, tuple(result), len(result), unreached)
     if isinstance(result, tuple) and len(result) == 2 and (
             result[1] is None or isinstance(result[1], str)):
         count, err = result
@@ -396,7 +391,7 @@ def run(target: Target, *, scope: str = "all", phases=None,
         step = planned.step
         if scope == "ledgers" and not planned.ledger:
             continue
-        if scope == "ledgers" and step.phase in ("tombstone", "publish"):
+        if scope == "ledgers" and step.phase == "tombstone":
             continue
         if phases is not None and step.phase not in phases:
             continue

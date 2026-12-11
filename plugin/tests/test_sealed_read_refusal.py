@@ -281,7 +281,7 @@ def test_every_cli_verb_refuses_a_refused_checkout_or_opts_out_by_name(
 @needs_git
 @pytest.mark.parametrize("argv", [["status"], ["status", "--json"],
                                   ["projects"], ["stats"], ["brief"],
-                                  ["hooks", "status"], ["team", "status"]])
+                                  ["hooks", "status"]])
 def test_an_opt_out_verb_answers_on_a_refused_checkout(repo, monkeypatch,
                                                        capsys, argv):
     refuse(repo)

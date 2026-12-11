@@ -249,9 +249,9 @@ def _fake_team_dir(tmp_path) -> Path:
     return team
 
 
-def test_brief_hook_spawns_team_sync_when_remote_present(tmp_path, tmp_checkpoint_dir):
-    # #113: SessionStart opportunistically fires `daimon team sync` detached,
-    # but ONLY when the team dir holds a real remote clone.
+def test_brief_hook_never_spawns_team_sync(tmp_path, tmp_checkpoint_dir):
+    # Team sync was removed: even with a real remote clone in the team dir,
+    # SessionStart fires heal and nothing else.
     fake_bin, capture = _fake_cli_recording(tmp_path)
     proc = _run(
         BRIEF_HOOK,
@@ -261,9 +261,9 @@ def test_brief_hook_spawns_team_sync_when_remote_present(tmp_path, tmp_checkpoin
                    "DAIMON_TEAM_DIR": str(_fake_team_dir(tmp_path))},
     )
     assert proc.returncode == 0
-    content = _wait_for_text(capture, "invoked team")
-    assert "invoked team" in content
-    assert "invoked heal" in content  # heal still fires — sync is additive
+    _wait_for_text(capture, "invoked heal")
+    time.sleep(0.3)  # give a (wrongly) spawned sync a chance to record
+    assert "invoked team" not in capture.read_text()
 
 
 def test_brief_hook_no_team_sync_without_remote(tmp_path, tmp_checkpoint_dir):

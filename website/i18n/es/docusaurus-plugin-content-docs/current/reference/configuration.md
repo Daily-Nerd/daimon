@@ -34,7 +34,7 @@ medido, no configuración de usuario.
 
 ## El home de daimon
 
-Todo directorio que daimon posee (checkpoints, espejo de equipo, logs, claves,
+Todo directorio que daimon posee (checkpoints, un espejo de equipo anterior, logs, claves,
 checks, índices de recall, scripts y estado de los hooks) vive bajo una sola
 raíz, `~/.daimon` por defecto. Define `DAIMON_HOME` con una ruta absoluta para
 mover todos a la vez, por ejemplo para mantener separadas una instalación de
@@ -166,7 +166,7 @@ el renderizador en sí no escribe nada.
 | Superficie | Recolección de evidencia con `DAIMON_WORLDCHECK=1` |
 |---|---|
 | Claude Code, Codex, Gemini CLI, Kimi Code | Soportada mediante el hook existente de `daimon brief` de cada host. |
-| Windsurf | Soportada cuando el agente ejecuta `daimon brief --team`; sin inyección automática al iniciar sesión. |
+| Windsurf | Soportada cuando el agente ejecuta `daimon brief`; sin inyección automática al iniciar sesión. |
 | MCP `daimon_brief` (proyecto propio, no una lectura por `slug`), hook de briefing en proceso de Hermes, API de host `render_briefing` | Soportada. Estas rutas ejecutan los mismos chequeos y registran la misma evidencia que la CLI. El costo es de unos 3 s en el peor caso por briefing con el flag activo: los chequeos de archivos y ramas son lecturas de disco, los de PR corren `gh` con un plazo de 0,8 s, y `git remote -v` tiene un timeout de 2 s. El bucle de MCP es de un solo hilo, así que ese briefing bloquea las demás llamadas MCP del host por ese tiempo, el mismo límite que ya paga el hook de la CLI. Una llamada a `daimon_brief` por `slug` nunca ejecuta worldcheck, porque un slug nombra un bucket y no la ruta de un repositorio. |
 | Recall por CLI y MCP, sugerencias proactivas | Consumen la evidencia registrada mediante el índice compartido de recall. |
 
@@ -202,16 +202,15 @@ Esto es una barandilla, no aislamiento:
 
 ## Memoria de equipo
 
-Mirror de memoria compartida opt-in. Mirá [memoria de equipo](../team/team.md) para el modelo y [configurar la memoria de equipo](../team/setup.md) para los pasos. El formato de `daimon-team.toml` está en [configuración del equipo](../team/configuration.md).
+Se eliminó la memoria de equipo: nada escribe, sincroniza ni publica en un directorio de equipo. Mirá [se eliminó la memoria de equipo](../team/team.md) para saber qué queda en disco. Estas son las variables que quedan:
 
 | Variable | Default | Qué hace |
 |---|---|---|
-| `DAIMON_TEAM` | off | Cuando es verdadero, refleja cada checkpoint en el directorio de equipo compartido para que `brief --team` pueda mostrar a los compañeros. Regula escrituras y lecturas: apagada, nada lee el directorio de equipo para mostrar a un compañero, salvo olvidar, que sigue alcanzando un espejo apagado. Un remoto sincronizado exige además que el proyecto esté en su allowlist de alcance (mira [team.md](../team/team.md)); los proyectos fuera de alcance se reflejan solo al directorio local. |
-| `DAIMON_AUTHOR` | `user.name` de git, luego el usuario del SO | Identidad de autor de equipo usada para separar tus checkpoints. Cae a `git config user.name`, luego al usuario del SO, luego a `unknown`. |
-| `DAIMON_TEAM_DIR` | `~/.daimon/team` | Raíz del mirror de memoria de equipo compartida. |
-| `DAIMON_TEAM_PROJECT` | sin definir | Ruta lógica de proyecto explícita para las sesiones de esta máquina (relativa, p. ej. `core/api-gateway`). Prevalece sobre el mapeo de `daimon-team.toml` del sidecar y sobre el fallback derivado del origin al enrutar checkpoints bajo `projects/`. |
+| `DAIMON_TEAM` | off | Cuando es verdadero, se sigue leyendo un directorio de equipo anterior, para que `brief --team` pueda mostrar lo que contiene y recall pueda buscar en él. Nada escribe ese directorio. Apagada, nada lo lee. |
+| `DAIMON_AUTHOR` | `user.name` de git, luego el usuario del SO | El nombre que se estampa en tus propias filas de ledger y checkpoints. Cae a `git config user.name`, luego al usuario del SO, luego a `unknown`. |
+| `DAIMON_TEAM_DIR` | `~/.daimon/team` | Dónde vive un espejo de equipo anterior. Solo se lee, nunca se escribe. |
+| `DAIMON_TEAM_PROJECT` | sin definir | Ruta lógica de proyecto explícita usada para encontrar los archivos de este proyecto en un espejo de equipo anterior (relativa, p. ej. `core/api-gateway`). |
 | `DAIMON_TEAM_RETENTION_DAYS` | `365` | Ventana de edad al leer: los checkpoints de compañeros más viejos que esta cantidad de días se omiten al leer. `0` = conservar todos. Nunca borra físicamente de la rama compartida de solo-anexado. |
-| `DAIMON_TEAM_APPLY_FORGET` | off | Consentimiento permanente para que el tombstone de olvido publicado por un COMPAÑERO reescriba los checkpoints propios de esta máquina. NO alcanza por sí solo, el borrado además exige el `daimon team sync --apply-forget` escrito a mano, porque un `daimon team sync` pelado se lanza en segundo plano al iniciar la sesión. Por defecto apagado: un tombstone ajeno siempre suprime el valor al leer y en el índice, pero borrar estado local a partir del hash de otra persona es una decisión que se toma a conciencia, la rama compartida es de solo-anexado, así que no hay vuelta atrás. Sin ella, `daimon team sync --apply-forget` se niega con código de salida 2 antes de sincronizar nada. Con la variable activada, `daimon team status` y la línea de equipo de `daimon status` lo reportan como armado. |
 | `DAIMON_LIVE_DELIVERY` | off | Cuando es verdadero, un request sin decidir dirigido a este proyecto se entrega a una sesión que ya estaba corriendo cuando llegó, en el siguiente límite de turno de esa sesión, en vez de esperar a su próximo briefing de SessionStart. Solo superficie de render: el ledger sigue siendo store-and-forward, el aviso entregado es el mismo registro pull-only que habría mostrado el próximo briefing, y los verbos que deciden siguen siendo solo humanos. Una vez por sesión y por revisión; un `request revise` vuelve a entregar el pedido afinado. Solo dentro del mismo daimon home. Por defecto apagado, solo-briefing es la postura correcta para sesiones cortas, así que un consumidor siempre-activo lo enciende a conciencia. |
 
 ## Receipts
@@ -353,7 +352,7 @@ antes de poder volverse default.
 ## Backend LLM
 
 La serialización necesita un endpoint de LLM. `daimon configure` es la vía
-prevista para definir estas variables, y `daimon configure --init` corre el asistente guiado: backend, timeout, una prueba inmediata del backend, un recorrido opcional de memoria de equipo (autor + remoto, conectado vía `daimon team init`), y termina con el resumen de `daimon status`. Cada pregunta tiene una bandera de escape (`--backend`, `--timeout`, `--author`, `--team-remote`) para que scripts y CI lo corran sin interacción. La URL, la key y el modelo caen cada
+prevista para definir estas variables, y `daimon configure --init` corre el asistente guiado: backend, timeout, una prueba inmediata del backend, y termina con el resumen de `daimon status`. Cada pregunta tiene una bandera de escape (`--backend`, `--timeout`, `--author`) para que scripts y CI lo corran sin interacción. La URL, la key y el modelo caen cada
 uno a una variable `LITELLM_*` si la forma `DAIMON_*` no está definida. El
 backend `litellm` necesita **ambas** `DAIMON_LLM_MODEL` y
 `DAIMON_LLM_API_KEY`; mientras falte alguna, `daimon configure` reporta

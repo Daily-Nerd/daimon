@@ -36,7 +36,6 @@ from .. import (
     serialize_log_window,
     serializer,
     store,
-    teamsync,
     view,
     worldcheck,
 )
@@ -593,6 +592,21 @@ def _status_ledgers(slug, outstanding=()) -> dict | None:
             "admission": _admission_lines(slug, outstanding)}
 
 
+def _team_removed_line() -> str | None:
+    """One line, only where something of team memory is left on this machine:
+    the DAIMON_TEAM switch is set or the team directory exists. Nothing reads,
+    writes or scrubs that directory any more, so say so once and silently
+    skip everyone else. Never raises."""
+    try:
+        left = config.team_enabled() or config.team_dir().exists()
+    except OSError:
+        left = False
+    if not left:
+        return None
+    return ("team memory was removed: the team directory is no longer written "
+            "or scrubbed by daimon; copy out what you want, then delete it")
+
+
 def _status_world(project_arg=None) -> dict:
     """Every status fact, computed once — the single source for the plain
     render, `status --json`, and the MCP status tool (#261)."""
@@ -711,9 +725,9 @@ def _status_world(project_arg=None) -> dict:
                             incomplete=identity["incomplete"],
                             unbound=bucket_identity.is_unbound(project),
                             split=bucket_identity.has_split_bucket(project))
-    # ONE objective team line (#113), only when a team remote exists — the #84
-    # health-line rule: no line, no false alarms when the team feature is unused.
-    team = teamsync.status_line()
+    # One line for the one machine that still has a team directory or the
+    # DAIMON_TEAM switch: team memory was removed. Silent for everyone else.
+    team_removed = _team_removed_line()
     # One receipts line, only when the feature is on (#204) — mirrors the team
     # line's "no line when unused" rule so status stays quiet by default.
     receipts_line = receipts.status_line(project)
@@ -762,7 +776,7 @@ def _status_world(project_arg=None) -> dict:
     return {
         "project": project, "proj": proj, "glob": glob, "same": same,
         "last": last, "outstanding": outstanding, "siblings": siblings,
-        "identity": identity, "health": health, "team": team, "crash": crash,
+        "identity": identity, "health": health, "team_removed": team_removed, "crash": crash,
         "disabled": disabled, "skipped_recent": skipped_recent,
         "recall_error": recall_error, "recall_index": recall_index,
         "receipts": receipts_line, "capture_alarm": capture_alarm,
@@ -786,7 +800,7 @@ def status_payload(project_arg=None) -> tuple:
     payload = {
         "project": proj, "global": w["glob"], "last_serialize": w["last"],
         "outstanding": w["outstanding"], "siblings": w["siblings"],
-        "health": w["health"], "team": w["team"], "crash": w["crash"],
+        "health": w["health"], "crash": w["crash"],
         "disabled": w["disabled"], "skipped_recent": w["skipped_recent"],
         "recall_error": w["recall_error"], "recall_index": w["recall_index"],
         "receipts": w["receipts"], "capture_alarm": w["capture_alarm"],
@@ -839,7 +853,8 @@ def _cmd_status(args, fx) -> int:
     render.render_status({
         "project": w["project"], "proj": w["proj"], "glob": w["glob"],
         "same": w["same"], "last": w["last"], "outstanding": w["outstanding"],
-        "identity": w["identity"], "health": w["health"], "team": w["team"],
+        "identity": w["identity"], "health": w["health"],
+        "team_removed": w["team_removed"],
         "crash": w["crash"], "skipped_recent": w["skipped_recent"],
         "recall_error": w["recall_error"], "recall_index": w["recall_index"],
         "receipts": w["receipts"], "capture_alarm": w["capture_alarm"],

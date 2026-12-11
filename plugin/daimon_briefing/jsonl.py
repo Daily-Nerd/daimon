@@ -459,9 +459,7 @@ def append_lines(path: Path, lines: Iterable[str], *,
     means.
 
     `lock=False` skips the `.pointer.lock` sidecar, for a directory that is
-    not a bucket: a team dir is committed by `teamsync._commit_own` and would
-    carry the lock file to every teammate, and `logs/` declares no such
-    surface.
+    not a bucket: `logs/` declares no lock-file surface.
 
     `durable` (the ledger's registry row, `Surface.durable`) puts the row on
     stable storage before the call returns: the file is synced after the

@@ -178,38 +178,6 @@ def test_resume_finishes_a_step_that_could_not_write_the_first_time(
     assert not leftover.exists()
 
 
-def test_only_publish_runs_the_publish_phase_and_nothing_else(
-        tmp_checkpoint_dir, tty, monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    ids = _seed(VALUE)
-    _legacy_tombstone(ids[VALUE], KEY)
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    assert _resume("--only", "publish") == 0
-    out = capsys.readouterr().out
-    published = list(config.team_dir().rglob(store._TOMBSTONE_NAME))
-    assert published and KEY in published[0].read_text(encoding="utf-8")
-    raw = (config.checkpoint_dir() / store.project_slug(PROJECT)
-           / "latest.json")
-    assert VALUE in raw.read_text(encoding="utf-8"), "no scrub ran"
-    assert "key row" not in out, "the publish phase alone writes no row"
-
-
-def test_republish_is_the_publish_phase_of_a_resume(tmp_checkpoint_dir,
-                                                    monkeypatch, capsys):
-    """`--republish` keeps its behaviour: no target, no terminal needed, the
-    same lines and the same exit codes."""
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    ids = _seed(VALUE)
-    _legacy_tombstone(ids[VALUE], KEY)
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False, raising=False)
-    assert cli.main(["forget", "--republish", "--project", PROJECT]) == 0
-    assert "republished 1 tombstone(s) to the team sidecar" \
-        in capsys.readouterr().out
-    assert cli.main(["forget", "x", "--republish", "--project", PROJECT]) == 2
-    capsys.readouterr()
-
-
 # ---- the ruling gate holds for the finishing verb too -----------------------------
 
 def test_resume_asks_before_it_removes_an_active_ruling(
@@ -277,21 +245,6 @@ def test_only_runs_the_one_phase_named(tmp_checkpoint_dir, tty, capsys):
     assert "purged" not in out, "the wholesale phase did not run"
 
 
-def test_a_team_sidecar_that_cannot_be_written_is_said(
-        tmp_checkpoint_dir, tty, monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    ids = _seed(VALUE)
-    _legacy_tombstone(ids[VALUE], KEY)
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    [adir] = store._own_team_dirs(PROJECT)
-    adir.mkdir(parents=True)
-    (adir / store._TOMBSTONE_NAME).write_bytes(b"<<<<<<< conflict\n")
-    assert _resume() == 4
-    out = capsys.readouterr().out
-    assert "team sidecar(s) could not be written" in out
-    assert "(exit 4)" in out
-
-
 # ---- the previews write nothing -------------------------------------------------
 
 def _plant_crash_log():
@@ -312,7 +265,7 @@ def test_resume_dry_run_previews_and_writes_nothing(
     out = capsys.readouterr().out
     assert "would finish 1 standing forget(s); nothing was written" in out
     assert "would write the key row for 1 standing tombstone(s)" in out
-    assert "phases that would run: publish, value, id, wholesale, derived" in out
+    assert "phases that would run: value, id, wholesale, derived" in out
     assert _events_bytes() == before
     assert log.exists(), "no purge ran"
     raw = (config.checkpoint_dir() / store.project_slug(PROJECT)
@@ -340,19 +293,6 @@ def test_resume_dry_run_names_the_active_rulings_without_asking(
                      "--project", RULING_PROJECT]) == 0
     assert ruling_id in capsys.readouterr().out
     assert refutations.get(ruling_id, project_dir=RULING_PROJECT) is not None
-
-
-def test_republish_dry_run_writes_nothing(tmp_checkpoint_dir, monkeypatch,
-                                          capsys):
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    ids = _seed(VALUE)
-    _legacy_tombstone(ids[VALUE], KEY)
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    assert cli.main(["forget", "--republish", "--dry-run",
-                     "--project", PROJECT]) == 0
-    assert "would publish up to 1 standing tombstone(s)" \
-        in capsys.readouterr().out
-    assert list(config.team_dir().rglob(store._TOMBSTONE_NAME)) == []
 
 
 def test_only_skips_the_legacy_key_row_upgrade(tmp_checkpoint_dir, tty, capsys):

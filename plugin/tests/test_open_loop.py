@@ -359,8 +359,8 @@ def test_a_defect_in_absorption_cannot_cost_the_checkpoint(
 
 def test_opening_a_loop_writes_nothing_to_the_team_mirror(
         tmp_checkpoint_dir, monkeypatch):
-    """events.jsonl is not mirrored (only checkpoint copies and the hash-only
-    tombstone and quarantine ledgers are): a pending loop has no copy there."""
+    """Nothing mirrors into the team directory any more, and a pending loop
+    never had a copy there."""
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "Ada")
     _write(["seed"], sid="S0")
@@ -371,23 +371,6 @@ def test_opening_a_loop_writes_nothing_to_the_team_mirror(
              if p.is_file()}
     assert after == before
     assert not any(TEXT.encode() in b for b in after.values())
-
-
-def test_an_absorbed_loop_in_the_mirror_is_redacted_and_forgettable(
-        tmp_checkpoint_dir, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "Ada")
-    secret = "rotate the key sk-ant-api03-" + "B" * 40 + " before friday"
-    _write(["seed"], sid="S0")
-    opened = _open(secret)
-    _write(["native"], sid="S1")
-    mirror = [p for p in config.team_dir().rglob("*.json")]
-    texts = "".join(p.read_text() for p in mirror)
-    assert "rotate the key" in texts and "BBBBBBBB" not in texts
-    _tty(monkeypatch, True)
-    assert cli.main(["forget", opened.loop_id, "--project", PROJECT]) == 0
-    assert "rotate the key" not in "".join(
-        p.read_text() for p in config.team_dir().rglob("*.json"))
 
 
 def test_lookup_and_why_see_a_pending_loop_through_the_view(

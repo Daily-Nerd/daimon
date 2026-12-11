@@ -33,7 +33,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path  # noqa: F401 — tests reach it as cli.Path
 
-from .. import amendments, anchor, briefing, buckets, capture, carry, config, configure, daimon_home, harvest, identity, inspector, jsonl, ledger, ledger_census, llm, normalize, privacy, provenance, recall, recall_telemetry, receipts, redact, refutations, render, requests, schema, serializer, store, teamsync, transcript, view, worldcheck  # noqa: F401 — several are re-exported for compat only (#708): `cli.<name>` is a stable seam
+from .. import amendments, anchor, briefing, buckets, capture, carry, config, configure, daimon_home, harvest, identity, inspector, jsonl, ledger, ledger_census, llm, normalize, privacy, provenance, recall, recall_telemetry, receipts, redact, refutations, render, requests, schema, serializer, store, transcript, view, worldcheck  # noqa: F401 — several are re-exported for compat only (#708): `cli.<name>` is a stable seam
 # Aliased: `trust` below (from . import (..., trust)) already binds the
 # `cli.trust` VERB submodule at this scope — this is the LIBRARY ledger
 # module (daimon_briefing.trust). cli/brief.py reads it directly now; the
@@ -116,7 +116,7 @@ def _prompt(question: str) -> str:
 REFUSAL_OPT_OUT: frozenset[tuple[str, ...]] = frozenset({
     # They say the refusal in band (a named note), and a briefing or a status
     # must answer even when git cannot: the session starts on them.
-    ("brief",), ("status",), ("projects",), ("team", "status"),
+    ("brief",), ("status",), ("projects",),
     ("hooks", "install"), ("hooks", "status"), ("stats",),
     # Hook backends: fail-open by contract (rc 0, no host ever blocked), they
     # read nothing a refusal could make wrong and say nothing they cannot back.
@@ -382,7 +382,6 @@ from .trust import (  # noqa: E402
     _cmd_trust_list,  # noqa: F401 — re-exported for compat
     _cmd_trust_propose,  # noqa: F401 — re-exported for compat
     _cmd_trust_repair,  # noqa: F401 — re-exported for compat
-    _cmd_trust_republish,  # noqa: F401 (re-exported for compat)
     _cmd_trust_show,  # noqa: F401 — re-exported for compat
     _cmd_trust_verdict,  # noqa: F401 — re-exported for compat
     _trust_channel,  # noqa: F401 — re-exported for compat
@@ -422,9 +421,7 @@ from .audit import (  # noqa: E402
     _resolve_audit_source,  # noqa: F401 — re-exported for compat
 )
 from .team import (  # noqa: E402
-    _cmd_team_init,  # noqa: F401 — re-exported for compat
-    _cmd_team_status,  # noqa: F401 — re-exported for compat
-    _cmd_team_sync,  # noqa: F401 — re-exported for compat
+    _cmd_team_removed,  # noqa: F401 — re-exported for compat
 )
 from .check import (  # noqa: E402
     _cmd_check_sync,  # noqa: F401 — re-exported for compat

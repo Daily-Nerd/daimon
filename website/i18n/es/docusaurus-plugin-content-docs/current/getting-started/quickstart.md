@@ -172,5 +172,5 @@ después. Historia completa en [el ciclo de vida](../concepts/lifecycle.md).
   incluido el interruptor de apagado `DAIMON_DISABLE`.
 - [Hosts](../hosts/) — detalle de configuración por host y
   limitaciones conocidas.
-- [Memoria de equipo](../team/) — comparte checkpoints con tu equipo
-  a través de un remoto git privado (opt-in).
+- [Se eliminó la memoria de equipo](../team/): qué cambió y qué deja en
+  disco un directorio de equipo anterior.

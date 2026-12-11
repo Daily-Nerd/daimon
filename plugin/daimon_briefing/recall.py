@@ -217,8 +217,8 @@ def _scan_sources():
     """Yield (session_id, author, project_slug, created_epoch, checkpoint) for
     every checkpoint recall can see. Team dir first — its copies carry the
     authoritative project_slug stamp — then the local flat store, skipping any
-    (author, session) the team scan already produced (DAIMON_TEAM dual-writes
-    the same checkpoint to both places; one row set, not two).
+    (author, session) the team scan already produced (an older mirror holds
+    a second copy of a checkpoint the local store also has; one row set, not two).
 
     Team files honor the #113 retention window (store.team_retention_cutoff —
     the same floor read_team uses, so recall and `brief --team` agree on what
@@ -1388,7 +1388,7 @@ def _touch_once(path: Path) -> None:
 
 def warm() -> None:
     """Eagerly freshen the index at write time (#246). Staleness is CREATED
-    where files change (serialize, team sync, checkpoint re-writes) but the
+    where files change (serialize, checkpoint re-writes) but the
     lazy _ensure_fresh pays for it on the READ side — and the first reader
     after a serialize is recall-inject on the user's next prompt, putting a
     full rebuild (~800ms on a real corpus) on the per-prompt critical path.

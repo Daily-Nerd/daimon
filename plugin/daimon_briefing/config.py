@@ -336,33 +336,15 @@ def max_briefing_decisions() -> int:
         return 10
 
 
-# ---- team memory (#111): opt-in shared mirror + author identity ----
+# ---- team memory (#111): the read side of an older mirror + author identity ----
 
 
 def team_enabled() -> bool:
-    """Opt-in (DAIMON_TEAM=1, default OFF): mirror each checkpoint into the shared
-    team dir so `brief --team` can surface teammates. Gates reads too: with it
-    off nothing reads the team dir to show, recall or suppress anything
-    (`team_read_dir`). Only forgetting still reaches a mirror that is switched
-    off, because a switch must not leave a forgotten value behind."""
+    """DAIMON_TEAM=1 (default OFF): read an older team mirror. Team memory's
+    write and sync half was removed, so nothing writes the mirror any more;
+    this switch only gates what still READS it (`team_read_dir`): with it off
+    nothing reads the team dir to show, recall or suppress anything."""
     return _flag("DAIMON_TEAM")
-
-
-def team_apply_forget() -> bool:
-    """#600 slice B: may a TEAMMATE's forget rewrite this machine's own
-    checkpoints? Default NO — a foreign tombstone suppresses on read and in
-    the index (the admit_foreign posture), but never deletes local belief
-    state. Turning this on hands every member of the sidecar a delete
-    primitive over your memory, and the shared branch is append-only, so
-    there is no undo; that is a decision to make knowingly, not one to
-    inherit from a `git pull`. Same default-closed posture as #279 scope.
-
-    Standing consent only — it is NOT sufficient on its own. The apply also
-    needs `daimon team sync --apply-forget`, because a bare `daimon team
-    sync` is spawned DETACHED at SessionStart (lib.spawn_team_sync, stdout
-    to DEVNULL) exactly like heal: a setting alone would delete local belief
-    state unattended and silently."""
-    return _flag("DAIMON_TEAM_APPLY_FORGET")
 
 
 def hooks_dir() -> Path:
@@ -387,8 +369,7 @@ def team_read_dir() -> Path | None:
     """The one door a READER goes through to the team mirror: the team dir when
     DAIMON_TEAM=1, None when team is off. A stray or leftover mirror then
     surfaces nothing (no teammate line, no recall hit, no foreign tombstone),
-    the same switch that gates the writes. Deletion walkers use `team_dir()`
-    instead, since forgetting must still reach a mirror that is switched off."""
+    the same switch the read side has always used."""
     return team_dir() if team_enabled() else None
 
 

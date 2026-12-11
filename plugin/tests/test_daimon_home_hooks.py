@@ -65,7 +65,7 @@ def runtime(copy):
 
 
 @pytest.mark.parametrize("fn,name", [
-    ("checkpoint_dir", "checkpoints"), ("team_dir", "team"),
+    ("checkpoint_dir", "checkpoints"),
     ("log_dir", "logs"), ("_env_file_path", "env"),
     ("windsurf_state_dir", "windsurf"),
 ])
@@ -89,7 +89,7 @@ def test_the_library_resolves_per_call(world, lib, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("fn,var", [
-    ("checkpoint_dir", "DAIMON_CHECKPOINT_DIR"), ("team_dir", "DAIMON_TEAM_DIR"),
+    ("checkpoint_dir", "DAIMON_CHECKPOINT_DIR"),
     ("log_dir", "DAIMON_LOG_DIR"), ("windsurf_state_dir", "DAIMON_WINDSURF_DIR"),
 ])
 def test_a_per_store_variable_beats_the_root_in_the_library(
@@ -99,12 +99,12 @@ def test_a_per_store_variable_beats_the_root_in_the_library(
 
 
 @pytest.mark.parametrize("fn,var", [
-    ("checkpoint_dir", "DAIMON_CHECKPOINT_DIR"), ("team_dir", "DAIMON_TEAM_DIR"),
+    ("checkpoint_dir", "DAIMON_CHECKPOINT_DIR"),
     ("log_dir", "DAIMON_LOG_DIR"), ("windsurf_state_dir", "DAIMON_WINDSURF_DIR"),
 ])
 def test_the_library_matches_config_for_an_env_file_only_value(
         world, lib, tmp_path, monkeypatch, fn, var):
-    # Before #1495 the hook read checkpoint, team and windsurf from the
+    # Before #1495 the hook read checkpoint and windsurf from the
     # process env alone while config also read the env file, so a GUI-launched
     # host (no shell exports) wrote to one place and the CLI read another.
     env_file = tmp_path / "env"
@@ -113,7 +113,7 @@ def test_the_library_matches_config_for_an_env_file_only_value(
     expected = tmp_path / "from-file"
     assert getattr(lib, fn)() == expected
     assert getattr(config, {"checkpoint_dir": "checkpoint_dir",
-                            "team_dir": "team_dir", "log_dir": "log_dir",
+                            "log_dir": "log_dir",
                             "windsurf_state_dir": "windsurf_state_dir"}[fn])() == expected
 
 

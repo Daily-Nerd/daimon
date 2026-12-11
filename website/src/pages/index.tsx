@@ -367,9 +367,6 @@ export default function Home(): ReactNode {
                 {translate({id: 'landing.close.deps', message: 'Python stdlib only'})}
               </li>
               <li>
-                {translate({id: 'landing.close.sync', message: 'team sync over git'})}
-              </li>
-              <li>
                 <a href="https://pypi.org/project/daimon-briefing/">
                   {translate(
                     {id: 'landing.close.pypi', message: 'v{version} on PyPI'},

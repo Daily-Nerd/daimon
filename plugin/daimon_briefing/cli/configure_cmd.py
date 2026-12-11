@@ -9,14 +9,10 @@ import getpass
 import json
 import sys
 import time
-from pathlib import Path
 
 import daimon_briefing.cli as _cli
 
-from .. import config, configure, llm, render, teamsync
-
-
-# ---- team: sidecar private-repo sync (#113) ----
+from .. import config, configure, llm, render
 
 
 # ---- configure: detect/report the resolved backend + fill gaps in ~/.daimon/env ----
@@ -80,7 +76,6 @@ def _configure_wizard_flags(args) -> list:
     return [(name, value) for name, value in (
         ("--timeout", getattr(args, "timeout", None)),
         ("--author", getattr(args, "author", None)),
-        ("--team-remote", getattr(args, "team_remote", None)),
     ) if value]
 
 
@@ -153,7 +148,7 @@ def _ask_backend_updates() -> dict:
 def _configure_wizard(args) -> int:
     """#368: `daimon configure --init` — the guided path the two
     highest-friction onboarding moments never had. Backend -> timeout ->
-    probe offer -> optional team walk -> the same `daimon status` summary
+    probe offer -> the same `daimon status` summary
     the docs reference. Every prompt has a flag escape hatch so scripts/CI
     can run the whole thing non-interactively."""
     interactive = sys.stdin.isatty() and not args.backend
@@ -170,7 +165,7 @@ def _configure_wizard(args) -> int:
     else:
         render.render_configure_lines(
             ["--init needs a terminal or --backend plus value flags "
-             "(and optionally --timeout/--author/--team-remote)."])
+             "(and optionally --timeout/--author)."])
         return 0
     if getattr(args, "timeout", None):
         updates["DAIMON_TIMEOUT"] = str(args.timeout)
@@ -199,30 +194,11 @@ def _configure_wizard(args) -> int:
     if run_probe:
         rc = _run_backend_test()
 
-    # Team walk (#368 item 3): env vars + `team init` in one place, instead
-    # of spread across the reference page and a separate command.
+    # DAIMON_AUTHOR stamps your own ledger rows; the wizard only offers it
+    # as a flag, it never asks for it.
     author = getattr(args, "author", None)
-    remote = getattr(args, "team_remote", None)
-    if interactive and not (author or remote):
-        if _cli._prompt("set up team memory? [y/N]: ").strip().lower() in ("y", "yes"):
-            author = _cli._prompt("author name (namespaces your checkpoints): ").strip()
-            remote = _cli._prompt("team remote URL (git): ").strip()
-    if author or remote:
-        team_updates = {"DAIMON_TEAM": "1"}
-        if author:
-            team_updates["DAIMON_AUTHOR"] = author
-        configure.write_env(team_updates)
-        if remote:
-            try:
-                dest = teamsync.init(remote, project_dir=Path.cwd())
-                render.render_team_init([
-                    f"initialized team sidecar: {dest}",
-                    "checkpoints now sync there — `daimon team sync` runs "
-                    "opportunistically at session start",
-                ])
-            except teamsync.TeamError as exc:
-                print(f"error: {exc}", file=sys.stderr)
-                rc = rc or 1
+    if author:
+        configure.write_env({"DAIMON_AUTHOR": author})
 
     # End on the exact status view the docs reference (#368 item 4), so the
     # user leaves the wizard seeing the same health verdict every other
@@ -277,7 +253,7 @@ def _cmd_configure(args) -> int:
         # #749(b): --test used to short-circuit BEFORE the write branch —
         # `--backend litellm --model x --test` tested the OLD config and
         # silently discarded the write flags. Wizard-only flags (--timeout/
-        # --author/--team-remote) would drop the same way. Refuse both.
+        # --author) would drop the same way. Refuse both.
         other_flags = ([("--backend", args.backend)] if args.backend else []) \
             + _configure_write_flags(args) + wizard_flags
         if other_flags:
@@ -357,19 +333,16 @@ def register(sub, fmt) -> None:
     p_cfg.add_argument(
         "--init", action="store_true",
         help="guided setup wizard (#368): backend, timeout, immediate --test "
-             "offer, optional team walk, ends with the status summary; every "
+             "offer, ends with the status summary; every "
              "prompt has a flag escape hatch for scripts",
     )
     p_cfg.add_argument(
         "--timeout", type=int,
         help="--init: DAIMON_TIMEOUT (total serialize budget, floor 420s)",
     )
-    p_cfg.add_argument("--author", help="--init: DAIMON_AUTHOR for team memory")
     p_cfg.add_argument(
-        "--team-remote",
-        help="--init: git remote URL: sets DAIMON_TEAM=1 and runs "
-             "`daimon team init <url>`",
-    )
+        "--author",
+        help="--init: DAIMON_AUTHOR, the name stamped on your own ledger rows")
     p_cfg.add_argument(
         "--test", action="store_true",
         help="send one tiny prompt through the resolved backend and report "

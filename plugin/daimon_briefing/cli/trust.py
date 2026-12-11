@@ -1,13 +1,11 @@
 """`daimon trust` verbs — the human-only quarantine ledger (#1109 Slice 1).
 
 An active quarantine withholds its value from every briefing, recall and MCP
-read of the project (and, once published, from every teammate's: PR 13).
-`propose` records a candidate (or, from a human channel, an immediately active
-quarantine, published to the team when one is enabled); `confirm`/`dismiss`/
-`release` are human-only, refused at the library boundary
-(`trust._human_transition`) for any other channel, not merely hidden from this
-CLI. `republish` re-sends the standing ones; `list --team` shows what
-teammates have published.
+read of the project. `propose` records a candidate (or, from a human channel,
+an immediately active quarantine); `confirm`/`dismiss`/`release` are
+human-only, refused at the library boundary (`trust._human_transition`) for any
+other channel, not merely hidden from this CLI. `list --team` shows what
+teammates published to an older team mirror.
 """
 
 import functools
@@ -15,7 +13,7 @@ import json
 
 import daimon_briefing.cli as _cli
 
-from .. import config, render, store, trust, view
+from .. import render, store, trust, view
 from . import _cap_refusal, _observe, ledger_cmd
 
 # #920-style destination for an over-cap field: `reason` is the human's own
@@ -86,17 +84,6 @@ def _masked_records(project, records: list, *, snap, human: bool) -> list:
     return out
 
 
-def _publish_lines(published, *, activating: bool) -> list:
-    """What a failed team publish cost, with the direction: a failed
-    activation leaves the value visible to teammates, a failed release leaves
-    it masked for them. Names the sidecar, never a row."""
-    effect = ("teammates still see the value" if activating
-              else "teammates keep masking the value")
-    return [f"warning: not published to the team sidecar {f.remote or f.path} "
-            f"({f.reason}); {effect}; fix {f.path}, then run: "
-            "daimon trust republish" for f in published.failed]
-
-
 def _record_line(record: dict) -> str:
     mark = {"candidate": "?", "active": "⛔", "dismissed": "×",
            "released": "✓"}.get(record["state"], "?")
@@ -126,8 +113,7 @@ def _cmd_trust_propose(args) -> int:
         render.render_ledger_lines(
             [f"  a human settles it with `daimon trust confirm {tid}` or "
              f"`daimon trust dismiss {tid}`"])
-    render.render_ledger_lines(_publish_lines(tid.published, activating=True))
-    return 4 if tid.published.failed else 0
+    return 0
 
 
 def _cmd_trust_verdict(args) -> int:
@@ -137,36 +123,14 @@ def _cmd_trust_verdict(args) -> int:
               "release": trust.release}[verb]
     try:
         channel = _trust_channel(args)
-        published = verb_fn(args.quarantine_id, channel=channel,
-                            project_dir=project)
+        verb_fn(args.quarantine_id, channel=channel, project_dir=project)
     except trust.TrustError as exc:
         print(_refusal_message(f"quarantine {verb} refused", exc))
         return 1
     record = trust.get(args.quarantine_id, project_dir=project)
     render.render_ledger_lines(
-        [f"{args.quarantine_id}: {record['state'] if record else 'unknown'}"]
-        + _publish_lines(published, activating=verb != "release"))
-    return 4 if published.failed else 0
-
-
-@_cli.guarded(writes=True)
-def _cmd_trust_republish(args) -> int:
-    """`trust republish`: re-send this project's standing quarantines to the
-    team. Human channel only; counts, never a value or a key."""
-    project = _resolve_project(args.project)
-    try:
-        channel = _trust_channel(args)
-        published = trust.republish(channel=channel, project_dir=project)
-    except trust.TrustError as exc:
-        print(_refusal_message("quarantine republish refused", exc))
-        return 1
-    if not config.team_enabled():
-        render.render_ledger_lines(["no team is enabled; nothing to republish"])
-        return 0
-    render.render_ledger_lines(
-        [f"republished {len(published.keys)} quarantine(s) to the team "
-         "sidecar"] + _publish_lines(published, activating=True))
-    return 4 if published.failed else 0
+        [f"{args.quarantine_id}: {record['state'] if record else 'unknown'}"])
+    return 0
 
 
 def _cmd_trust_list_team(args) -> int:
@@ -271,8 +235,7 @@ def register(sub, fmt) -> None:
     p_trust = sub.add_parser(
         "trust",
         help="record or settle a human quarantine on a checkpoint value "
-             "(#1109): an active one is withheld from every read, and is "
-             "published to the team when one is enabled",
+             "(#1109): an active one is withheld from every read",
         epilog="Examples:\n"
                "  daimon trust propose --text \"the runbook was fabricated\" "
                "--kind decision --reason \"no matching PR\" "
@@ -323,17 +286,6 @@ def register(sub, fmt) -> None:
                  "it requires a human channel")
         pt_verb.add_argument("--project", help="project directory (default: DAIMON_PROJECT_DIR, then cwd)")
         pt_verb.set_defaults(func=_cli._cmd_trust_verdict)
-
-    pt_rep = trust_sub.add_parser(
-        "republish",
-        help="re-send this project's active and released quarantines to the "
-             "team sidecar; a human act, safe to repeat")
-    pt_rep.add_argument(
-        "--by", choices=["agent"], default=None,
-        help="declare yourself an agent; republish then refuses, because it "
-             "requires a human channel")
-    pt_rep.add_argument("--project", help="project directory (default: DAIMON_PROJECT_DIR, then cwd)")
-    pt_rep.set_defaults(func=_cli._cmd_trust_republish)
 
     pt_list = trust_sub.add_parser(
         "list", help="list project quarantines, candidates first")

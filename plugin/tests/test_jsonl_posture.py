@@ -123,13 +123,10 @@ def test_a_writer_the_ledger_never_declared_is_a_bug_not_a_pass(tmp_path):
                       "verification.jsonl", Writer.HUMAN)
 
 
-def test_the_quarantine_sidecar_and_team_tombstones_resolve_by_name(tmp_path):
+def test_the_quarantine_sidecar_resolves_by_name(tmp_path):
     side = _ledger(tmp_path, b"junk\n", name="events.quarantined-lines")
     assert jsonl.posture(side, "events.quarantined-lines",
                          Writer.HUMAN).write is W.REFUSE
-    tomb = _ledger(tmp_path, b"junk\n", name="tombstones.jsonl")
-    assert jsonl.posture(tomb, "tombstones.jsonl",
-                         Writer.HUMAN).write is W.PROCEED
 
 
 # ---- the append exits ------------------------------------------------------

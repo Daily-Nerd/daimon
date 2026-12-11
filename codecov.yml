@@ -68,6 +68,5 @@ component_management:
     - component_id: integrations
       name: integrations
       paths:
-        - plugin/daimon_briefing/teamsync.py
         - plugin/daimon_briefing/skill_content.py
         - plugin/daimon_briefing/skill_install.py

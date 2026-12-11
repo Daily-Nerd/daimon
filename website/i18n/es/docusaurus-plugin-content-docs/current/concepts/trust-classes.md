@@ -179,8 +179,7 @@ mostró un ítem a sí mismo, y nada sobre el mundo.
 Una etiqueta dice cómo se capturó un valor. Una cuarentena dice que una
 persona decidió que el valor no es seguro para actuar. Mientras una cuarentena
 está activa, el valor se retiene de todo briefing, recall y lectura MCP del
-proyecto, y se publica al equipo para que las lecturas de un compañero también
-lo retengan.
+proyecto.
 
 Un agente solo puede proponer una (`daimon trust propose --by agent`), que
 queda como candidata. Una candidata sigue siendo una propuesta hasta que una persona corre

@@ -74,9 +74,6 @@
   "landing.close.deps": {
     "message": "Solo stdlib de Python"
   },
-  "landing.close.sync": {
-    "message": "sincronización de equipo por git"
-  },
   "landing.close.pypi": {
     "message": "v{version} en PyPI"
   },

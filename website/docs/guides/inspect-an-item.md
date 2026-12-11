@@ -334,22 +334,19 @@ A reopen on the id replaces only the id row, so the value stays withheld. Only
 
 `daimon forget --resume` takes no target and needs a person at a terminal. It
 finishes every phase for every standing forget of the project: the key row, the
-team publish, the value-keyed and id-keyed scrubs, the wholesale purges and the
-derived caches. A surface it could not reach is listed as `unreached:` with its
+value-keyed and id-keyed scrubs, the wholesale purges and the derived caches. A surface it could not reach is listed as `unreached:` with its
 cure and the run exits 4; run it again after fixing the cause. A forget made
 before the key row existed is a single id row that a reopen still lifts.
 `--resume` writes the missing key row and prints one line with the count, and
-from then on only `unforget` lifts those too. `--only <phase>` runs one phase,
-and `--republish` is the publish phase (`--resume --only publish`).
+from then on only `unforget` lifts those too. `--only <phase>` runs one phase.
 `--dry-run` previews a resume (how many forgets, how many
 would get a key row, which phases, which ACTIVE rulings) and writes nothing.
-A checkpoint copy or team mirror copy that cannot be parsed keeps `forget` at
+A checkpoint copy that cannot be parsed keeps `forget` at
 exit 4 until a person fixes the file by hand; `--resume` reports it each run.
 
-A published tombstone row has no retraction because tombstone rows carry no
-version and no fail-closed hook; that gate exists for quarantine rows only. So
-`unforget` lifts your machine and leaves the row you published, and a teammate
-who already folded it keeps withholding the value until they remove it.
+A tombstone row that an earlier version published to a team directory has no
+retraction. `unforget` lifts your machine and leaves that row, and a reader of
+that directory who already folded it keeps withholding the value.
 
 **Nothing writes the value.** The event `resolve` and `reverify` append holds
 the id, the status and the note, never the item's text, and the serializer's

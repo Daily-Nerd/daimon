@@ -28,7 +28,7 @@ called out in the "What it does" column.
 
 ## The daimon home
 
-Every directory daimon owns (checkpoints, team mirror, logs, keys, checks,
+Every directory daimon owns (checkpoints, an older team mirror, logs, keys, checks,
 recall indexes, hook scripts and hook state) lives under one root, `~/.daimon`
 by default. Set `DAIMON_HOME` to an absolute path to move all of them at once,
 for example to keep a work and a personal setup of one OS user apart:
@@ -153,7 +153,7 @@ Hermes hook), through one shared commit; the renderer itself writes nothing.
 | Surface | World-evidence collection with `DAIMON_WORLDCHECK=1` |
 |---|---|
 | Claude Code, Codex, Gemini CLI, Kimi Code | Supported through each host's existing `daimon brief` hook. |
-| Windsurf | Supported when the agent runs `daimon brief --team`; no automatic session-start injection. |
+| Windsurf | Supported when the agent runs `daimon brief`; no automatic session-start injection. |
 | MCP `daimon_brief` (own project, not a read by `slug`), Hermes in-process briefing hook, host API `render_briefing` | Supported. These paths run the same checks and record the same evidence as the CLI. The cost is about 3 s worst case per brief with the flag on: file and branch checks are disk reads, PR checks run `gh` under a 0.8 s deadline, and `git remote -v` has a 2 s timeout. The MCP loop is single-threaded, so that brief blocks the host's other MCP calls for that long, the same bound the CLI hook already pays. A `daimon_brief` call by `slug` never runs worldcheck, because a slug names a bucket and not a repository path. |
 | CLI and MCP recall, proactive suggestions | Consume recorded evidence through the shared recall index. |
 
@@ -189,16 +189,15 @@ This is a guardrail, not isolation:
 
 ## Team memory
 
-Opt-in shared-memory mirror. See [team memory](../team/team.md) for the model and [set up team memory](../team/setup.md) for the steps. The `daimon-team.toml` format is in [team configuration](../team/configuration.md).
+Team memory was removed: nothing writes, syncs or publishes to a team directory. See [team memory was removed](../team/team.md) for what stays on disk. These variables are what remains:
 
 | Variable | Default | What it does |
 |---|---|---|
-| `DAIMON_TEAM` | off | When truthy, mirror each checkpoint into the shared team dir so `brief --team` can surface teammates. Gates writes and reads: with it off, nothing reads the team dir to show a teammate, except forgetting, which still reaches a mirror that is switched off. A synced remote additionally requires the project to be in its scope allowlist (see [team.md](../team/configuration.md#which-projects-sync-the-scope-allowlist-default-closed)); out-of-scope projects mirror to the local dir only. |
-| `DAIMON_AUTHOR` | git `user.name`, then OS user | Team author identity used to namespace your checkpoints. Falls back to `git config user.name`, then the OS username, then `unknown`. |
-| `DAIMON_TEAM_DIR` | `~/.daimon/team` | Root of the shared team-memory mirror. |
-| `DAIMON_TEAM_PROJECT` | unset | Explicit logical project path for this machine's sessions (relative, e.g. `core/api-gateway`). Overrides the sidecar's `daimon-team.toml` mapping and the origin-derived fallback when routing checkpoints under `projects/`. |
+| `DAIMON_TEAM` | off | When truthy, an older team directory is still read, so `brief --team` can show what it holds and recall can search it. Nothing writes that directory any more. With it off, nothing reads it. |
+| `DAIMON_AUTHOR` | git `user.name`, then OS user | The name stamped on your own ledger rows and checkpoints. Falls back to `git config user.name`, then the OS username, then `unknown`. |
+| `DAIMON_TEAM_DIR` | `~/.daimon/team` | Where an older team mirror lives. Only read, never written. |
+| `DAIMON_TEAM_PROJECT` | unset | Explicit logical project path used to find this project's files in an older team mirror (relative, e.g. `core/api-gateway`). |
 | `DAIMON_TEAM_RETENTION_DAYS` | `365` | Read-time age window: teammates' checkpoints older than this many days are skipped when reading. `0` = keep all. Never physically deletes from the shared append-only branch. |
-| `DAIMON_TEAM_APPLY_FORGET` | off | Standing consent for a TEAMMATE's published forget tombstone to rewrite this machine's own checkpoints. NOT sufficient alone, the apply also requires the typed `daimon team sync --apply-forget`, because a bare `daimon team sync` is spawned detached at SessionStart. Default off: a foreign tombstone always suppresses the value on read and in the index, but deleting local belief state from someone else's hash is a decision to make knowingly, the shared branch is append-only, so there is no undo. Without it, `daimon team sync --apply-forget` refuses at exit code 2 before syncing anything. When set, `daimon team status` and the team line of `daimon status` report it as armed. |
 | `DAIMON_LIVE_DELIVERY` | off | When truthy, an undecided request addressed to this project is delivered to a session that was already running when it arrived, at that session's next turn boundary, instead of waiting for its next SessionStart briefing. Render surface only: the ledger stays store-and-forward, the delivered nudge is the same pull-only record the next briefing would have shown, and the verbs that decide stay human-only. Once per session per revision; a `request revise` re-delivers the sharpened ask. Same daimon home only. Default off, briefing-only is the right posture for short sessions, so an always-on consumer turns this on deliberately. |
 
 ## Receipts
@@ -335,10 +334,9 @@ become default.
 
 Serialization needs an LLM endpoint. `daimon configure` is the intended way to
 set these, and `daimon configure --init` runs the guided wizard: backend,
-timeout, an immediate backend test, an optional team-memory walk (author +
-remote, wired through `daimon team init`), ending with the `daimon status`
+timeout, an immediate backend test, ending with the `daimon status`
 summary. Every prompt has a flag escape hatch (`--backend`, `--timeout`,
-`--author`, `--team-remote`) so scripts and CI can run it non-interactively.
+`--author`) so scripts and CI can run it non-interactively.
 The URL, key, and model each fall back to a `LITELLM_*` variable if
 the `DAIMON_*` form is unset. The `litellm` backend needs **both**
 `DAIMON_LLM_MODEL` and `DAIMON_LLM_API_KEY`; while either is missing,

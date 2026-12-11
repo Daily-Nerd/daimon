@@ -18,7 +18,7 @@ Ver también: [Corregir la memoria](../../guides/correct-memory.md), [Ciclo de v
 remove ONE item from the live checkpoint and record a signed-state tombstone: content leaves disk and index; the event carries only a hash (#321)
 
 ```text
-daimon forget [[target]] [--reason REASON] [--project PROJECT] [--dry-run] [--resume] [--only publish|value|id|wholesale|derived] [--republish]
+daimon forget [[target]] [--reason REASON] [--project PROJECT] [--dry-run] [--resume] [--only value|id|wholesale|derived]
 ```
 
 | argumento | valor | por defecto | descripción |
@@ -28,8 +28,7 @@ daimon forget [[target]] [--reason REASON] [--project PROJECT] [--dry-run] [--re
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 | `--dry-run` |  |  | show what would be forgotten without writing: look before a destructive op |
 | `--resume` |  |  | finish every phase for every forget already recorded: the cure for a surface that could not be reached; a person at a terminal, takes no target |
-| `--only` | `publish\|value\|id\|wholesale\|derived` |  | with --resume, run only this phase |
-| `--republish` |  |  | publish every local forget the team sidecar is missing (the cure for a publish that failed); takes no target; the same as --resume --only publish |
+| `--only` | `value\|id\|wholesale\|derived` |  | with --resume, run only this phase |
 
 **Ejemplos**
 
