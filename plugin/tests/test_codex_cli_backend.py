@@ -520,8 +520,8 @@ def test_every_site_that_asks_agrees_for_every_preset_name(
     if expected and name != "command":
         line = render._explain(configure.status())
         assert line.startswith(f"backend: {name} (")
-    # configure --backend accepts exactly the table's names
-    assert (name in llm.backend_names()) is expected or name == "litellm"
+    # configure --backend accepts exactly the tables' names
+    assert (name in llm.backend_names()) is (expected or llm.is_http_backend(name))
 
 
 def test_configure_backend_choices_are_the_tables_names():

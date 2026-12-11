@@ -83,7 +83,7 @@ def _configure_flag_updates(args) -> dict:
     """Backend flags -> env updates (the non-interactive write path)."""
     updates = {"DAIMON_LLM_BACKEND": args.backend}
     litellm_flags = ("--api-key", "--model", "--base-url")
-    if args.backend == "litellm":
+    if llm.is_http_backend(args.backend):
         if args.api_key:
             updates["DAIMON_LLM_API_KEY"] = args.api_key
         if args.model:
@@ -117,7 +117,7 @@ def _ask_backend_updates() -> dict:
     backend = _cli._prompt(
         f"backend [{'/'.join(llm.backend_names())}]: ").strip() or "litellm"
     updates = {"DAIMON_LLM_BACKEND": backend}
-    if backend == "litellm":
+    if llm.is_http_backend(backend):
         base_url = _cli._prompt("base_url (blank for default): ").strip()
         if base_url:
             updates["DAIMON_LLM_BASE_URL"] = base_url

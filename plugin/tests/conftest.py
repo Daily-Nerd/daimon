@@ -88,6 +88,9 @@ def _isolate_daimon_home(tmp_path, monkeypatch):
     monkeypatch.delenv("DAIMON_DISABLE", raising=False)
     monkeypatch.delenv("DAIMON_MIN_MESSAGES", raising=False)
     monkeypatch.delenv("ANTIGRAVITY_CONFIG_HOME", raising=False)
+    for _http_preset in _config.HTTP_PRESETS:
+        for _key_var in _http_preset.key_env_vars:
+            monkeypatch.delenv(_key_var, raising=False)
     monkeypatch.setenv("DAIMON_PLAIN", "1")  # tests assert plain output deterministically
     return home
 

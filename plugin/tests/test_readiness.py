@@ -44,7 +44,7 @@ def _configure(mp, backend, key, model, cmd, fbcmd, fallback):
 
 
 _MATRIX = list(itertools.product(
-    ["auto", "litellm", "command", "claude-cli", "codex-cli"],
+    ["auto", "litellm", "gemini-api", "command", "claude-cli", "codex-cli"],
     [0, 1], [0, 1], [0, 1], [0, 1], ["1", "0"]))
 
 

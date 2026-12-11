@@ -19,10 +19,12 @@ import os
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import overload
+from urllib.parse import urlsplit
 
 from . import daimon_home, hostgit, jsonl, scope
 
@@ -1528,7 +1530,63 @@ def llm_stream() -> bool:
     return (_get("DAIMON_LLM_STREAM") or "1").strip() in ("1", "true", "yes", "on")
 
 
+# ---- the HTTP-backend preset table (#1541) ----------------------------------
+#
+# ONE owner of what a NAMED HTTP backend is (parallel to llm.PRESETS for
+# command backends). `name` is the explicit DAIMON_LLM_BACKEND value that
+# selects it — never adopted under `auto` or `litellm`. `key_env_vars` are
+# consulted ONLY when `DAIMON_LLM_API_KEY` is unset AND the effective base URL
+# still targets the preset's own scheme+host (so a provider key can never be
+# sent to a third-party server when DAIMON_LLM_BASE_URL is overridden).
+
+
+@dataclass(frozen=True)
+class HttpPreset:
+    name: str                       # the DAIMON_LLM_BACKEND value that selects it
+    base_url: str                   # default OpenAI-compatible base URL
+    key_env_vars: tuple[str, ...]   # fallback key env vars on the preset's own host
+    default_model: str              # default model when DAIMON_LLM_MODEL is unset
+
+    def allows_fallback_key_for(self, base_url: str) -> bool:
+        """True only when `base_url` matches this preset's own scheme and host."""
+        default = urlsplit(self.base_url)
+        target = urlsplit(base_url)
+        return (
+            bool(default.hostname)
+            and (target.scheme or "").lower() == (default.scheme or "").lower()
+            and (target.hostname or "").lower() == (default.hostname or "").lower()
+        )
+
+    def accepted_key_vars(self, base_url: str) -> tuple[str, ...]:
+        """The API key env vars accepted for `base_url`, in precedence order."""
+        if self.allows_fallback_key_for(base_url):
+            return ("DAIMON_LLM_API_KEY", *self.key_env_vars)
+        return ("DAIMON_LLM_API_KEY",)
+
+
+GEMINI_API = HttpPreset(
+    name="gemini-api",
+    base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+    key_env_vars=("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    default_model="gemini-2.5-flash",
+)
+
+HTTP_PRESETS: tuple[HttpPreset, ...] = (GEMINI_API,)
+
+
+def http_preset_named(name: str) -> HttpPreset | None:
+    """The HTTP preset a DAIMON_LLM_BACKEND value names, or None."""
+    return next((p for p in HTTP_PRESETS if p.name == name), None)
+
+
+def _active_http_preset() -> HttpPreset | None:
+    return http_preset_named(llm_backend())
+
+
 def llm_base_url() -> str:
+    preset = _active_http_preset()
+    if preset is not None:
+        return (_get("DAIMON_LLM_BASE_URL") or preset.base_url).rstrip("/")
     return (
         _get("DAIMON_LLM_BASE_URL")
         or _get("LITELLM_BASE_URL")
@@ -1537,10 +1595,24 @@ def llm_base_url() -> str:
 
 
 def llm_api_key() -> str | None:
+    preset = _active_http_preset()
+    if preset is not None:
+        key = _get("DAIMON_LLM_API_KEY")
+        if key:
+            return key
+        if preset.allows_fallback_key_for(llm_base_url()):
+            for var in preset.key_env_vars:
+                val = _get(var)
+                if val:
+                    return val
+        return None
     return _get("DAIMON_LLM_API_KEY") or _get("LITELLM_API_KEY")
 
 
 def llm_model() -> str | None:
+    preset = _active_http_preset()
+    if preset is not None:
+        return _get("DAIMON_LLM_MODEL") or preset.default_model
     return _get("DAIMON_LLM_MODEL") or _get("LITELLM_MODEL")
 
 
@@ -1556,7 +1628,8 @@ def llm_temperature() -> float:
 
 def llm_backend() -> str:
     """Which LLM transport: 'auto' (default — litellm if credentials exist,
-    else a command CLI if one resolves), 'litellm', 'command', or a named preset
+    else a command CLI if one resolves), 'litellm', a named HTTP preset
+    (HTTP_PRESETS: 'gemini-api'), 'command', or a named command preset
     (llm.PRESETS: 'claude-cli', 'codex-cli')."""
     return (_get("DAIMON_LLM_BACKEND") or "auto").strip()
 
