@@ -27,7 +27,6 @@ flowchart LR
     Daimon["Daimon local runtime"]
     LLM["Configured LLM backend"]
     Local["Local Daimon state"]
-    Team["Older team directory (read only)"]
     Receipt["Optional receipt signer"]
     World["Local and remote state probes"]
 
@@ -36,7 +35,6 @@ flowchart LR
     Hosts <--> Daimon
     Daimon --> LLM
     Daimon <--> Local
-    Team --> Daimon
     Daimon --> Receipt
     Daimon --> World
 ```
@@ -219,8 +217,6 @@ flowchart TB
         Logs["Capture and usage logs"]
     end
 
-    Team["Older team directory (read only)"]
-
     Write --> Sessions
     Write --> Global
     Write --> Project
@@ -229,7 +225,6 @@ flowchart TB
     Recall --> FTS
     Receipts --> Sidecars
     CaptureLog --> Logs
-    Team --> Recall
 ```
 
 Checkpoint writes are atomic and update both the per-session record and the relevant
@@ -348,7 +343,7 @@ project's own memory.
 | Integration | Host lifecycle translation, CLI entry, skills, MCP | `hook/`, `hooks.py`, `cli/`, `mcp_server.py`, `mcp_tools.py` |
 | Application | Capture, briefing, recall, lifecycle, knowledge, audit, and host use cases | `capture.py`, `briefing.py`, `recall.py`, `inspector.py`, `pending.py`, CLI command modules |
 | Cognitive integrity | Transcript parsing, extraction, verification, provenance, carry, admission, scoring, and external checks | `transcript.py`, `serializer.py`, `provenance.py`, `carry.py`, `policy.py`, `scoring.py`, `worldcheck.py`, `schema.py`, `normalize.py` |
-| Persistence and trust | Checkpoints, events, domain ledgers, receipts, declared surfaces | `store.py`, `ledger.py`, `refutations.py`, `amendments.py`, `requests.py`, `relations.py`, `receipts.py`, `surfaces.py`, `teamproject.py` |
+| Persistence and trust | Checkpoints, events, domain ledgers, receipts, declared surfaces | `store.py`, `ledger.py`, `refutations.py`, `amendments.py`, `requests.py`, `relations.py`, `receipts.py`, `surfaces.py` |
 | Read and presentation | Deterministic terminal output, read models, inspection, and API responses | `render.py`, `briefing.py`, `inspector.py`, `mcp_tools.py`, `view.py` |
 
 ## Architectural invariants

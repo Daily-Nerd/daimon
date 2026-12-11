@@ -44,9 +44,9 @@ What happens on forget:
   the id row, so the value stays withheld; `daimon unforget <id>` is what lifts
   a forget (see below).
 - The recall index deletes the item's rows across **all** historical
-  checkpoint copies in your local index, including copies of an older team
-  mirror, so recall cannot resurrect it. `forget` does not reach the mirror
-  directory itself (see [team memory was removed](../team/team.md)).
+  checkpoint copies in your local index, so recall cannot resurrect it.
+  `forget` does not reach an old team directory (see [team memory was
+  removed](../team/team.md)).
 - The serializer's **chunk cache** is purged **wholesale**. That cache keeps
   pre-redaction extraction output for a few days so an interrupted capture
   never re-pays its LLM calls — and because its entries are keyed by chunk

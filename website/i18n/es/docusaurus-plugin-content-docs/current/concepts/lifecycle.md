@@ -47,9 +47,8 @@ Qué ocurre al olvidar:
   fila del id, así que el valor sigue retenido; `daimon unforget <id>` es lo que
   levanta un olvido (mira abajo).
 - El índice de recall borra las filas del ítem en **todas** las copias
-  históricas de checkpoints de tu índice local, incluidas las copias de un
-  mirror de equipo anterior, así recall no puede resucitarlo. `forget` no
-  llega al directorio del mirror en sí (mirá
+  históricas de checkpoints de tu índice local, así recall no puede
+  resucitarlo. `forget` no llega a un directorio de equipo anterior (mirá
   [se eliminó la memoria de equipo](../team/team.md)).
 - La **caché de chunks** del serializer se purga **por completo**. Esa caché
   guarda salida de extracción pre-redacción durante unos días para que una

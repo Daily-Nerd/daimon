@@ -135,10 +135,6 @@ What never earns it:
   Excluded by construction, not by a check that could be skipped.
 - **[Carry](./carry.md) survival.** An item riding forward from session to
   session is one claim copied N times, not N sightings.
-- **Teammates.** A synced teammate's checkpoint is unverifiable on your
-  machine — their verbatim claims arrive clamped to `inferred`, and their
-  origin session does not exist in your checkpoint directory. Team
-  corroboration is not in this version.
 
 Demotion outranks the badge. Anything that contradicts an item — a
 [resolution](./lifecycle.md), a `superseded-by` marker, a flagged likely

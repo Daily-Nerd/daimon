@@ -48,7 +48,6 @@ different things: `noted` is when the note was first captured, `carried 12d`
 is how long since anyone last verified it. Each line costs 50 bytes inside the
 same byte budget, so a brief never grows past its ceiling; at worst a
 lower-ranked item makes room. Only your own project's section shows it.
-Teammate sections are unchanged.
 
 ## Carry is bounded, not infinite
 

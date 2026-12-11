@@ -166,7 +166,7 @@ el rechazo nombra la razón y nunca un conteo:
 | `reason` | Cuándo |
 | --- | --- |
 | `closed` | El ledger de confianza no se puede leer, así que no se puede probar que nada esté en cuarentena. |
-| `forgotten-set` | Existe cualquier lápida de forget en esta máquina, en cualquier proyecto, o un compañero publicó una. |
+| `forgotten-set` | Existe cualquier lápida de forget en esta máquina, en cualquier proyecto. |
 | `quarantine-set` | Este proyecto tiene una cuarentena activa. |
 | `withheld-item` | El item en sí está retenido. |
 
@@ -198,8 +198,8 @@ cuarentena), `ranking`, `receipt`, `source` y `preceding_tool_context` son
 contexto de herramienta ni ventana de transcript en el documento. Los ejes de
 evidencia que descansan en el recibo de la cita del item (capture, provenance,
 locator, bytes, verifier) igual informan: la vista conserva una proyección sin
-texto del recibo cuando retiene una copia, así que una cuarentena o el forget de
-un compañero no borra cómo se capturó el item. El recibo, la fuente y la cita en
+texto del recibo cuando retiene una copia, así que una cuarentena o un forget
+no borra cómo se capturó el item. El recibo, la fuente y la cita en
 sí no se publican. Un id que es solo una lápida no tiene copia que proyectar e
 informa `unknown`.
 
@@ -208,7 +208,7 @@ Todo listado (`daimon diff`, recall, el briefing y `status`)
 trata un valor olvidado como ausente: sin fila, sin conteo, sin arista.
 Preguntar por un id que nunca se almacenó responde `no item`, así que lo único
 que puede aprender una pregunta por id exacto es que ese id se almacenó y luego
-se olvidó, que es el mismo hecho que un compañero ya recibe como lápida.
+se olvidó.
 
 Una excepción, para las reglas. Una regla impone, y un conjunto de anclas
 silenciosamente más corto dejaría que una compuerta construida sobre ella
@@ -245,7 +245,7 @@ nunca reconstruye el índice de recall:
 3. los registros de ids olvidados y de cuarentenas;
 4. nada.
 
-Un item respondido solo desde el índice (el checkpoint espejado de un compañero
+Un item respondido solo desde el índice (un checkpoint
 sin archivo local, o un archivo legado sin sello de proyecto) se juzga en
 lectura como cualquier otra copia y se marca `index_only` en el JSON. Una fila
 cuyo archivo local está roto, o está sellado para otro proyecto, no se usa en
@@ -339,10 +339,9 @@ retenido. Solo `daimon unforget` levanta un forget:
   levantamiento solo deja volver a entrar a una nueva captura de la misma
   afirmación.
 - Prueba el levantamiento o sale con 4. La salida 0 significa que ningún otro
-  proyecto de esta máquina, ninguna fila publicada de un compañero y ningún
-  ledger no probado sigue reteniendo el valor. Si no, dice qué clase lo hace:
-  otro proyecto de esta máquina, una fila publicada de un compañero (que la
-  levanta él), o un ledger que no pudo probar. Nunca nombra un proyecto ni un
+  proyecto de esta máquina y ningún ledger no probado sigue reteniendo el
+  valor. Si no, dice qué clase lo hace: otro proyecto de esta máquina, o un
+  ledger que no pudo probar. Nunca nombra un proyecto ni un
   autor.
 - Un canal de agente, un id desconocido y un id olvidado reciben el mismo
   rechazo, antes de cualquier búsqueda, así que el verbo no sirve para preguntar
@@ -360,10 +359,6 @@ fila de clave faltante e imprime una línea con el conteo, y de ahí en más sol
 previsualiza un resume (cuántos forgets, cuántos recibirían una fila de clave,
 qué fases, qué reglas ACTIVAS) y no escribe nada. Una copia de checkpoint que no se puede parsear mantiene `forget` en salida 4 hasta que
 una persona arregla el archivo a mano; `--resume` la informa en cada corrida.
-
-Una fila de lápida que una versión anterior publicó en un directorio de
-equipo no tiene retiro. `unforget` levanta tu máquina y deja esa fila, y quien
-lea ese directorio y ya la plegó sigue reteniendo el valor.
 
 **Nada escribe el valor.** El evento que agregan `resolve` y `reverify` tiene el
 id, el estado y la nota, nunca el texto del item, y el candidato de supersesión

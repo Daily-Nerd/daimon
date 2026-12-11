@@ -89,10 +89,8 @@ terminal (un agente no tiene forma de ejecutarlo), y levanta el olvido en cada
 referencia que lleva su clave. No restaura nada: el valor se quitó de todas las
 superficies, así que el levantamiento solo deja entrar de nuevo una captura
 nueva de la misma afirmación. Sale con 0 solo cuando nada más retiene el valor;
-si otro proyecto de esta máquina, una fila publicada de un compañero o un ledger
-que no pudo probar lo retiene, dice cuál y sale con 4. Una fila de tombstone
-publicada no tiene retractación, así que una fila que publicó una versión
-anterior se queda.
+si otro proyecto de esta máquina o un ledger que no pudo probar lo retiene, dice
+cuál y sale con 4.
 
 ## `daimon handoff`: el batón
 

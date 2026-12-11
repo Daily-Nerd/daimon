@@ -161,7 +161,7 @@ these holds, and the refusal names the reason and never a count:
 | `reason` | When |
 | --- | --- |
 | `closed` | The trust ledger cannot be read, so nothing can be proven not quarantined. |
-| `forgotten-set` | Any forget tombstone exists on this machine, in any project, or a teammate published one. |
+| `forgotten-set` | Any forget tombstone exists on this machine, in any project. |
 | `quarantine-set` | This project holds an active quarantine. |
 | `withheld-item` | The item itself is withheld. |
 
@@ -193,7 +193,7 @@ unreadable]` (nothing can be proven not quarantined; run `daimon status`) and
 transcript window is in the document. The evidence axes that rest on the
 item's quote receipt (capture, provenance, locator, bytes, verifier) still
 report: the view keeps a textless projection of the receipt when it withholds
-a copy, so a quarantine or a teammate's forget does not blank how the item
+a copy, so a quarantine or a forget does not blank how the item
 was captured. The receipt, the source and the quote themselves are not
 published. An id that is only a tombstone has no copy to project and reports
 `unknown`.
@@ -202,8 +202,7 @@ Forgotten is announced only here: `daimon why`, and `daimon blame` say `[withhel
 about. Every listing (`daimon diff`, recall, the briefing, and `status`)
 treats a forgotten value as absent: no row, no count, no edge.
 Asking about an id that was never stored answers `no item`, so the one thing
-an exact-id question can learn is that this id was stored and later forgotten,
-which is the same fact a teammate already receives as a tombstone.
+an exact-id question can learn is that this id was stored and later forgotten.
 
 One exception, for rulings. A ruling enforces, and a silently shorter anchor
 set would let a gate built on it fail open. So every ruling row a reader may
@@ -234,7 +233,7 @@ rebuilds the recall index:
 3. the forgotten-id and quarantine records;
 4. nothing.
 
-An item answered from the index alone (a teammate's mirrored checkpoint with
+An item answered from the index alone (a checkpoint with
 no local file, or a legacy file with no project stamp) is checked at read time
 like any other copy and is marked `index_only` in the JSON. A row whose local
 file is torn, or is stamped for another project, is not used at all: the
@@ -323,10 +322,10 @@ A reopen on the id replaces only the id row, so the value stays withheld. Only
   a host that runs an agent's commands inside a pseudo-terminal passes it.
 - It restores nothing. The value was removed from every surface, so the lift
   only lets a new capture of the same claim back in.
-- It proves the lift or exits 4. Exit 0 means no other project on this machine,
-  no teammate's published row and no unproven ledger still withholds the value.
-  Otherwise it says which class does: another project on this machine, a
-  teammate's published row (they lift it), or a ledger it could not prove. It
+- It proves the lift or exits 4. Exit 0 means no other project on this machine
+  and no unproven ledger still withholds the value.
+  Otherwise it says which class does: another project on this machine, or a
+  ledger it could not prove. It
   never names a project or an author.
 - An agent channel, an unknown id and a forgotten id all get the same refusal,
   before any lookup, so the verb cannot be used to ask whether an id was
