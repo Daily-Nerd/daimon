@@ -521,16 +521,16 @@ def _explain(st: dict) -> str:
                 base += f" [input: {input_spec}]"
             return base
         return "no backend — install the claude CLI or set litellm creds"
-    # litellm
+    # HTTP backend (litellm or named HTTP preset)
     if st["ready"]:
-        return "backend: litellm"
+        return f"backend: {rb}"
     missing = []
     if not st["has_api_key"]:
         missing.append("api_key")
     if not st["has_model"]:
         missing.append("model")
     if missing:
-        return f"backend: litellm — missing: {', '.join(missing)}"
+        return f"backend: {rb} — missing: {', '.join(missing)}"
     return "no backend — install the claude CLI or set litellm creds"
 
 

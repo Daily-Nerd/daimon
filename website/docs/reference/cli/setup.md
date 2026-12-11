@@ -18,12 +18,12 @@ See also: [Import past sessions](../../guides/import-past-sessions.md), [Upgrade
 detect the resolved LLM backend and fill gaps in ~/.daimon/env
 
 ```text
-daimon configure [--backend litellm|command|claude-cli|codex-cli] [--api-key API_KEY] [--model MODEL] [--base-url BASE_URL] [--command COMMAND] [--output OUTPUT] [--input INPUT] [--init] [--timeout TIMEOUT] [--author AUTHOR] [--test] [--check] [--json]
+daimon configure [--backend litellm|command|claude-cli|codex-cli|gemini-api] [--api-key API_KEY] [--model MODEL] [--base-url BASE_URL] [--command COMMAND] [--output OUTPUT] [--input INPUT] [--init] [--timeout TIMEOUT] [--author AUTHOR] [--test] [--check] [--json]
 ```
 
 | argument | value | default | description |
 | --- | --- | --- | --- |
-| `--backend` | `litellm\|command\|claude-cli\|codex-cli` |  | non-interactive: pin this backend and write the value flags below |
+| `--backend` | `litellm\|command\|claude-cli\|codex-cli\|gemini-api` |  | non-interactive: pin this backend and write the value flags below |
 | `--api-key` | `API_KEY` |  | litellm: DAIMON_LLM_API_KEY |
 | `--model` | `MODEL` |  | litellm: DAIMON_LLM_MODEL |
 | `--base-url` | `BASE_URL` |  | litellm: DAIMON_LLM_BASE_URL |

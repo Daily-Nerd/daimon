@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -220,8 +221,46 @@ def _provider_field_flags(usage: dict) -> str:
     return ",".join(present) if present else "none"
 
 
+def _chat_completions_url(base: str) -> str:
+    """Build the chat-completions endpoint URL from `base` (#1541).
+
+    - Full `.../chat/completions` URLs pass through unchanged.
+    - Pre-versioned OpenAI-compatible roots ending in `/openai`, `/openapi`,
+      or `/v1` append `/chat/completions` (Google Gemini `/v1beta/openai`,
+      Vertex AI `.../endpoints/openapi`, `https://api.openai.com/v1`).
+    - Bare gateway roots (e.g. `http://localhost:4000`) keep
+      `<base>/v1/chat/completions`.
+    """
+    b = base.rstrip("/")
+    path = urllib.parse.urlsplit(b).path.rstrip("/")
+    if path.endswith("/chat/completions"):
+        return b
+    if path.endswith(("/openai", "/openapi", "/v1")):
+        return b + "/chat/completions"
+    return b + "/v1/chat/completions"
+
+
+def _expected_api_key_vars(backend: str, base_url: str) -> tuple[str, ...]:
+    """The env vars that can supply the API key for `backend` at `base_url`,
+    derived from the HTTP preset table so `_chat_litellm` and `readiness()`
+    always name the exact same settings."""
+    preset = config.http_preset_named(backend)
+    if preset is not None:
+        return preset.accepted_key_vars(base_url)
+    return ("DAIMON_LLM_API_KEY", "LITELLM_API_KEY")
+
+
+def _format_var_choices(names: tuple[str, ...]) -> str:
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} or {names[1]}"
+    return f"{', '.join(names[:-1])}, or {names[-1]}"
+
+
 def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=3, deadline=None):
-    """POST /v1/chat/completions. Returns the assistant message content (str).
+    """POST chat completions to an OpenAI-compatible HTTP endpoint. Returns the
+    assistant message content (str).
 
     Retries transient failures (timeout, connection, 5xx) with backoff; 4xx fails
     fast. Raises ChatError on giving up. Signature is callable-compatible with the
@@ -242,8 +281,12 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
     """
     base = config.llm_base_url()
     key = config.llm_api_key()
+    backend_label = resolve_backend()["backend"]
+    if not is_http_backend(backend_label):
+        backend_label = "litellm"
     if not key:
-        raise ChatError("No LLM API key (set DAIMON_LLM_API_KEY or LITELLM_API_KEY).")
+        expected = _format_var_choices(_expected_api_key_vars(backend_label, base))
+        raise ChatError(f"No LLM API key (set {expected}).")
     mdl = model or config.llm_model()
     if not mdl:
         raise ChatError("No LLM model (set DAIMON_LLM_MODEL or LITELLM_MODEL).")
@@ -271,6 +314,7 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
         payload["stream"] = True
         payload["stream_options"] = {"include_usage": True}
     body = json.dumps(payload).encode()
+    endpoint = _chat_completions_url(base)
     last = None
     for attempt in range(retries):
         attempt_timeout = timeout
@@ -280,7 +324,7 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
                 raise DeadlineExhausted(f"LLM deadline exhausted after {attempt} tries: {last}")
             attempt_timeout = min(timeout, remaining)
         req = urllib.request.Request(
-            base + "/v1/chat/completions",
+            endpoint,
             data=body,
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         )
@@ -319,7 +363,7 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
             # #1235: the record behind that log line. An HTTP backend never
             # prices a call, so cost_usd is None here, not 0.
             _note_call_usage(
-                "litellm",
+                backend_label,
                 served.strip() if isinstance(served, str) and served.strip() else None,
                 _normalize_usage(usage), None)
             return content
@@ -700,9 +744,17 @@ def readiness() -> Readiness:
         if config.llm_api_key() and config.llm_model():
             return Readiness(True, backend, "primary", None, None)
         if not config.llm_api_key():
-            reason, detail = "no-api-key", (
-                "no LLM API key \u2014 set DAIMON_LLM_API_KEY "
-                "(env or ~/.daimon/env)")
+            preset = config.http_preset_named(backend)
+            if preset is not None:
+                expected = _format_var_choices(
+                    preset.accepted_key_vars(config.llm_base_url()))
+                reason, detail = "no-api-key", (
+                    f"no LLM API key \u2014 set {expected} "
+                    "(env or ~/.daimon/env)")
+            else:
+                reason, detail = "no-api-key", (
+                    "no LLM API key \u2014 set DAIMON_LLM_API_KEY "
+                    "(env or ~/.daimon/env)")
         else:
             reason, detail = "no-model", (
                 "no LLM model \u2014 set DAIMON_LLM_MODEL "
@@ -1016,14 +1068,29 @@ PRESETS = (CLAUDE_CLI, CODEX_CLI)
 _CLAUDE_PRESET = (CLAUDE_CLI.command, CLAUDE_CLI.output)
 
 
+HTTP_PRESETS = config.HTTP_PRESETS
+http_preset_named = config.http_preset_named
+
+
 def backend_names() -> tuple:
-    """Every value DAIMON_LLM_BACKEND takes, from the table."""
-    return ("litellm", "command", *(p.name for p in PRESETS))
+    """Every value DAIMON_LLM_BACKEND takes, from the tables."""
+    return (
+        "litellm",
+        "command",
+        *(p.name for p in PRESETS),
+        *(p.name for p in HTTP_PRESETS),
+    )
 
 
 def preset_named(name):
     """The preset a DAIMON_LLM_BACKEND value names, or None."""
     return next((p for p in PRESETS if p.name == name), None)
+
+
+def is_http_backend(name) -> bool:
+    """The one answer to "does this backend talk HTTP": `litellm` or any HTTP
+    preset in `HTTP_PRESETS`."""
+    return name == "litellm" or http_preset_named(name) is not None
 
 
 def is_command_backend(name) -> bool:

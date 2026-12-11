@@ -1071,11 +1071,12 @@ usage: daimon team status [-h] [--json] options: -h, --help show this help messa
 accepted and ignored
 
 === configure ===
-usage: daimon configure [-h] [--backend {litellm,command,claude-cli,codex-cli}] [--api-key API_KEY]
-[--model MODEL] [--base-url BASE_URL] [--command COMMAND] [--output OUTPUT] [--input INPUT] [--init]
-[--timeout TIMEOUT] [--author AUTHOR] [--test] [--check] [--json] options: -h, --help show this help
-message and exit --backend {litellm,command,claude-cli,codex-cli} non-interactive: pin this backend
-and write the value flags below --api-key API_KEY litellm: DAIMON_LLM_API_KEY --model MODEL litellm:
+usage: daimon configure [-h] [--backend {litellm,command,claude-cli,codex-cli,gemini-api}]
+[--api-key API_KEY] [--model MODEL] [--base-url BASE_URL] [--command COMMAND] [--output OUTPUT]
+[--input INPUT] [--init] [--timeout TIMEOUT] [--author AUTHOR] [--test] [--check] [--json] options:
+-h, --help show this help message and exit --backend
+{litellm,command,claude-cli,codex-cli,gemini-api} non-interactive: pin this backend and write the
+value flags below --api-key API_KEY litellm: DAIMON_LLM_API_KEY --model MODEL litellm:
 DAIMON_LLM_MODEL --base-url BASE_URL litellm: DAIMON_LLM_BASE_URL --command COMMAND command:
 DAIMON_LLM_COMMAND --output OUTPUT command: DAIMON_LLM_COMMAND_OUTPUT (text|json:<key>) --input
 INPUT command: DAIMON_LLM_COMMAND_INPUT (stdin|arg|file:<flag>): how the prompt reaches a CLI that
