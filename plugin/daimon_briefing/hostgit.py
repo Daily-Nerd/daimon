@@ -15,7 +15,6 @@ Public surface (kept tiny on purpose; other packages are meant to import it):
     project(path)            -> Checkout(root, gitdir) | Refused(reason)
     origin_url(path)         -> str | None
     branch(path)             -> str | None
-    sidecar(path, *args)     -> CompletedProcess   (daimon-owned team clones)
     declare(root, slug=, origin_url=) -> Declaration  (SEALED only: the host
                              states a project's identity; never bypasses the
                              gate); declared(root), declared_slug(path)
@@ -31,7 +30,7 @@ Public surface (kept tiny on purpose; other packages are meant to import it):
     Refused                  a project read that produced no answer, with a reason
 
 plus the small helpers the current callers need (`user_name`, `remote_listing`,
-`refs_dir`, `has_entry`, `clone`, `gh_path`, `gh_popen`, `git_available`).
+`refs_dir`, `has_entry`, `gh_path`, `gh_popen`, `git_available`).
 
 Two postures, chosen once per process by `configure(posture=...)` or the
 `DAIMON_GIT_POSTURE` environment variable (`ambient` | `sealed`):
@@ -142,7 +141,7 @@ POSTURE_ENV = "DAIMON_GIT_POSTURE"
 
 PROJECT_TIMEOUT = 2      # seconds: a project read must never stall a hook
 ORIGIN_TIMEOUT = 5       # seconds: remote lookup default (callers may pass theirs)
-SIDECAR_TIMEOUT = 15     # seconds: local plumbing in a team sidecar
+LOCAL_TIMEOUT = 15       # seconds: local git plumbing (fetch_local, init)
 
 
 # The sealed config gate: the ONLY keys a repository's own config may carry,
@@ -349,7 +348,6 @@ def _reset() -> None:
     global _configured, _ceiling
     _configured = None
     _ceiling = None
-    _warned.clear()
     _refusal_log.clear()
     _gate_memo.clear()
     _declared.clear()
@@ -411,20 +409,16 @@ def _hooks_dir() -> str:
     return path
 
 
-def _hardening(*, sidecar: bool = False) -> list[str]:
+def _hardening() -> list[str]:
     """The `-c` options in front of EVERY git subcommand hostgit runs: no
-    filesystem-monitor program, no hooks, no commit or tag signing. Team
-    sidecar calls (which fetch and push) also refuse the `ext::` transport."""
-    out = ["-c", "core.fsmonitor=false", "-c", f"core.hooksPath={_hooks_dir()}",
-           "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
-    if sidecar:
-        out += ["-c", "protocol.ext.allow=never"]
-    return out
+    filesystem-monitor program, no hooks, no commit or tag signing."""
+    return ["-c", "core.fsmonitor=false", "-c", f"core.hooksPath={_hooks_dir()}",
+            "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
 
 
-def _argv(*args, path=None, options=(), sidecar=False) -> list[str]:
+def _argv(*args, path=None, options=()) -> list[str]:
     """`git <hardening> [-C path] [options...] args...`"""
-    head = ["git", *_hardening(sidecar=sidecar)]
+    head = ["git", *_hardening()]
     if path is not None:
         head += ["-C", str(path)]
     return [*head, *options, *(str(a) for a in args)]
@@ -433,12 +427,6 @@ def _argv(*args, path=None, options=(), sidecar=False) -> list[str]:
 def _project_env() -> dict[str, str]:
     """AMBIENT: the process environment, copied. Ambient GIT_* is honored."""
     return dict(os.environ)
-
-
-def _sidecar_env() -> dict[str, str]:
-    """Never block on a credential prompt: a missing credential is a fast
-    failure, not a hang until the timeout."""
-    return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
 
 _SPAWN_FAILURES = (OSError, subprocess.SubprocessError, ValueError)
@@ -1178,7 +1166,7 @@ def valid_ref_component(text: str) -> str | None:
 
 
 def fetch_local(lead: Checkout, member: Checkout, branch: str,
-                member_name: str, *, timeout: float = SIDECAR_TIMEOUT
+                member_name: str, *, timeout: float = LOCAL_TIMEOUT
                 ) -> subprocess.CompletedProcess:
     """Fetch `member`'s branch into `lead` as refs/members/<member_name>/<branch>.
 
@@ -1223,7 +1211,7 @@ def fetch_local(lead: Checkout, member: Checkout, branch: str,
     return _spawn_bounded(argv, _sealed_env(fresh_lead), cwd, timeout)
 
 
-def init(path, *, timeout: float = SIDECAR_TIMEOUT) -> Checkout | Refused:
+def init(path, *, timeout: float = LOCAL_TIMEOUT) -> Checkout | Refused:
     """Create a repository in the existing directory `path` (below the
     ceiling, with no `.git` entry yet) and return `project(path)`, so the new
     repository passes the same gate as any other. Runs outside any repository
@@ -1297,126 +1285,3 @@ def gh_popen(argv, cwd):
                     "GIT_TERMINAL_PROMPT": "0"})
         return _spawn_async(list(argv), env, _gh_cwd(), subprocess.DEVNULL)
     return _spawn_async(list(argv), _project_env(), str(cwd), subprocess.DEVNULL)
-
-
-# ---- team sidecars (daimon-owned clones) ----------------------------------
-
-
-def _run_sidecar(argv, timeout) -> subprocess.CompletedProcess:
-    """NON-INTERACTIVE and never raises on a hang: a TimeoutExpired (a
-    SubprocessError, not an OSError, so it would slip past every caller's
-    OSError catch) becomes a synthetic failed process, rc 124, the shell
-    timeout convention. Every caller already maps rc != 0 to offline / TeamError."""
-    try:
-        return _spawn(argv, _sidecar_env(), None, timeout,
-                      stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(
-            argv, 124, stdout="", stderr=f"git timed out after {timeout}s")
-
-
-_warned: set[tuple[str, str]] = set()
-
-
-def _dir_problem(label: str, path) -> str | None:
-    """Why `path` is not a directory only the current user can change, or None.
-    lstat, so a symlink is never followed."""
-    try:
-        st = os.lstat(path)
-    except OSError as exc:
-        return f"{label} {path} is not readable ({exc.strerror or exc})"
-    if stat.S_ISLNK(st.st_mode):
-        return f"{label} {path} is a symlink"
-    if not stat.S_ISDIR(st.st_mode):
-        return f"{label} {path} is not a directory"
-    if st.st_uid != os.getuid():
-        return f"{label} {path} is not owned by the current user"
-    if st.st_mode & 0o022:
-        return f"{label} {path} is writable by group or others"
-    return None
-
-
-# Where there is no uid (Windows) ownership cannot be compared, and a ruled-out
-# check is not a clean one: say so instead of reporting nothing. It is a
-# warning, never a refusal: nothing is known to be wrong, and a refusal would
-# make SEALED teams unusable there.
-UNCHECKED = ("ownership and permissions of the team sidecar are not checked "
-             "on this platform")
-
-
-def _unchecked_platform() -> bool:
-    return not hasattr(os, "getuid")
-
-
-def sidecar_problem(path) -> str | None:
-    """Why `path` is not a trustworthy team sidecar, or None when it is: a real
-    directory whose `.git` is a real directory, both owned by the current user
-    and neither writable by group or others. Where there is no uid (Windows)
-    that cannot be checked and UNCHECKED is returned, so `daimon team status`
-    shows it. Only a real defect makes a guard refuse: see `is_sidecar`."""
-    if _unchecked_platform():
-        return UNCHECKED
-    return (_dir_problem("sidecar", path)
-            or _dir_problem("sidecar .git", os.path.join(path, ".git")))
-
-
-def is_sidecar(path) -> bool:
-    return sidecar_problem(path) in (None, UNCHECKED)
-
-
-def _refuse_or_warn(path, problem: str, *, sealed: bool, argv):
-    """AMBIENT logs the problem once per (path, problem) and lets the call run;
-    SEALED answers a synthetic rc 125 and nothing is spawned."""
-    if sealed:
-        return subprocess.CompletedProcess(
-            argv, 125, stdout="", stderr=f"refused: {problem}")
-    key = (str(path), problem)
-    if key not in _warned:
-        _warned.add(key)
-        log.warning("hostgit: %s", problem)
-    return None
-
-
-def _warn_unchecked(path) -> None:
-    key = (str(path), UNCHECKED)
-    if key not in _warned:
-        _warned.add(key)
-        log.warning("hostgit: %s (%s)", UNCHECKED, path)
-
-
-def _guard_sidecar(path, *, sealed: bool, argv=()):
-    problem = sidecar_problem(path)
-    if problem == UNCHECKED:
-        _warn_unchecked(path)
-        return None
-    if problem is None:
-        return None
-    return _refuse_or_warn(path, problem, sealed=sealed, argv=list(argv))
-
-
-def _guard_clone(dest, *, sealed: bool, argv=()):
-    """A clone's destination does not exist yet, so the directory it lands in
-    is what gets checked."""
-    if _unchecked_platform():
-        _warn_unchecked(dest)
-        return None
-    problem = _dir_problem("team directory", os.path.dirname(os.fspath(dest)))
-    if problem is None:
-        return None
-    return _refuse_or_warn(dest, problem, sealed=sealed, argv=list(argv))
-
-
-def sidecar(path, *args, timeout: float = SIDECAR_TIMEOUT,
-            options=()) -> subprocess.CompletedProcess:
-    """One git call pinned to the team sidecar at `path` (`git -C path ...`).
-    `options` are global options placed before the command (`-c k=v`)."""
-    argv = _argv(*args, path=path, options=options, sidecar=True)
-    refused = _guard_sidecar(path, sealed=posture() is Posture.SEALED, argv=argv)
-    return refused if refused is not None else _run_sidecar(argv, timeout)
-
-
-def clone(url, dest, *, timeout: float) -> subprocess.CompletedProcess:
-    """`git clone -- url dest`: the sidecar's birth, no repo exists to pin yet."""
-    argv = _argv("clone", "--", url, dest, sidecar=True)
-    refused = _guard_clone(dest, sealed=posture() is Posture.SEALED, argv=argv)
-    return refused if refused is not None else _run_sidecar(argv, timeout)

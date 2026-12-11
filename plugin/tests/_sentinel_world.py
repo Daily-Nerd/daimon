@@ -14,16 +14,17 @@ leaks when any token appears in what it hands back.
 import hashlib
 import io
 import json
-import shutil
-import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pytest
 
 from daimon_briefing import (amendments, cli, config, normalize, refutations,
                              relations, requests, schema, store, trust)
 from daimon_briefing.surfaces import Writer
+from tests import _team_mirror as _mirror
+
+SIDECAR = "team-mem"
+LOGICAL = "squad/census"
 
 KINDS = tuple(f.kind for f in schema.ITEM_FIELDS)
 QUARANTINED = ("topic", "question", "contradiction")
@@ -199,9 +200,7 @@ def _item_ids(project):
 
 def build_world(tmp_path, monkeypatch) -> World:
     """Build the store. Returns the World; leaves the process on the human
-    channel (stdin isatty True) as author `ada` with team mirroring on."""
-    if shutil.which("git") is None:
-        pytest.skip("git not on PATH: the sidecar needs it")
+    channel (stdin isatty True) as author `ada` with team reading on."""
     # The census lives under the tmp home it sets below. An exported store,
     # team, log, recall or env-file location would point it at the machine's
     # own files, so none of them may be inherited.
@@ -219,20 +218,19 @@ def build_world(tmp_path, monkeypatch) -> World:
     monkeypatch.setattr(cli.sys, "stdin", TtyStdin("", tty=True))
     project = str(proj)
 
-    # a synced sidecar, so a teammate's checkpoint is a FOREIGN one (gated)
-    bare = tmp_path / "origin" / "team-mem.git"
-    bare.parent.mkdir(parents=True)
-    subprocess.run(["git", "init", "--bare", "-b", "main", str(bare)],
-                   check=True, capture_output=True, timeout=30)
-    assert cli.main(["team", "init", str(bare)]) == 0
+    # a synced sidecar (a clone shape: it has a `.git`), so a teammate's
+    # checkpoint is a FOREIGN one (gated). Nothing writes a team directory
+    # any more, so the files the removed writers made are laid down by hand.
+    _mirror.clone(SIDECAR)
     monkeypatch.setenv("DAIMON_TEAM", "1")
     # explicit machine intent: this project syncs into the sidecar's logical
     # path, so the teammate's copy is a FOREIGN one the inbound gate judges
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "squad/census")
+    monkeypatch.setenv("DAIMON_TEAM_PROJECT", LOGICAL)
 
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
     cp = checkpoint("G-1", "2026-08-03T00:00:00Z")
-    store.write_checkpoint("G-1", cp, project_dir=project, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("G-1", cp, project, remote=SIDECAR,
+                             logical=LOGICAL)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
 
     for sid, created in (("S-1", "2026-08-01T00:00:00Z"),
@@ -263,6 +261,9 @@ def build_world(tmp_path, monkeypatch) -> World:
     for kind in FORGOTTEN:
         assert cli.main(["forget", world.ids[kind], "--reason", "stale",
                          "--project", project]) == 0
+        # the row an earlier version published into ada's own sidecar directory
+        _mirror.tombstone(normalize.content_key(TEXTS[kind]), author="ada",
+                          remote=SIDECAR, logical=LOGICAL)
 
     # tombstone one more ID, whose value no tombstone key names
     for (k, text), item_id in by_text.items():
@@ -290,14 +291,20 @@ def build_world(tmp_path, monkeypatch) -> World:
 
     # quarantine three, by a human
     for kind in QUARANTINED:       # the evidence-shaped copies, quarantined
-        trust.propose(
+        tid = trust.propose(
             text=EVIDENCE[kind], kind=kind, reason=TEXTS["contradiction"],
             evidence=["issue:1"], channel="cli-tty", project_dir=project)
+        _mirror.publish_quarantine(tid, "active", project, author="ada",
+                                   remote=SIDECAR, logical=LOGICAL)
     for kind in QUARANTINED:
         world.quarantine_ids[kind] = trust.propose(
             text=TEXTS[kind], kind=kind, reason=TEXTS["contradiction"],
             evidence=["issue:1", EVIDENCE["topic"]], channel="cli-tty",
             project_dir=project)
+        # the hash-only claim an earlier version published for it
+        _mirror.publish_quarantine(
+            world.quarantine_ids[kind], "active", project, author="ada",
+            remote=SIDECAR, logical=LOGICAL)
 
     _write_ledger_prose(world, project)
     _write_folded_prose(world, project)
@@ -322,9 +329,9 @@ def _teammate_quarantines(world: World, monkeypatch) -> None:
     writer.
 
     The proposal comes from the peer project, so ada's own `trust.jsonl` never
-    holds the record; the publisher routes the hash-only row into grace's author
-    directory of the same sidecar (the env grant routes the peer project there
-    too). The peer bucket is latched locally as a side effect, which is why
+    holds the record; its hash-only row is copied into grace's author
+    directory of the same sidecar, as the removed publisher did. The peer
+    bucket is latched locally as a side effect, which is why
     assertions cover ada's surfaces and the visible controls, never the peer
     bucket. Then ada is back."""
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
@@ -332,6 +339,9 @@ def _teammate_quarantines(world: World, monkeypatch) -> None:
         world.foreignq_id = trust.propose(
             text=FOREIGNQ_TEXT, kind="decision", reason="grace's reason",
             evidence=["issue:1"], channel="cli-tty", project_dir=world.peer)
+        _mirror.publish_quarantine(
+            world.foreignq_id, "active", world.peer, author="grace",
+            remote=SIDECAR, logical=LOGICAL)
     finally:
         monkeypatch.setenv("DAIMON_AUTHOR", "ada")
 

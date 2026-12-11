@@ -123,7 +123,7 @@ def test_fetch_local_builds_the_sealed_argv_env_and_cwd(pair, rec):
     for repo in (lead, member):
         assert os.path.commonpath([cwd, repo.root]) != repo.root
     assert os.listdir(cwd) == []
-    assert call["timeout"] == hostgit.SIDECAR_TIMEOUT
+    assert call["timeout"] == hostgit.LOCAL_TIMEOUT
     assert call["stdin"] == subprocess.DEVNULL
     assert rec.listings == []  # both verdicts were memoized by project()
 

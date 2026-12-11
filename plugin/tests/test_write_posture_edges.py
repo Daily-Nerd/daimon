@@ -92,12 +92,6 @@ def test_admission_waiting_is_zero_for_no_slug_and_for_no_refusals(
 
 # ---- store --------------------------------------------------------------------
 
-def test_republish_is_a_no_op_without_a_team(tmp_checkpoint_dir, monkeypatch):
-    monkeypatch.delenv("DAIMON_TEAM", raising=False)
-    out = store.republish_tombstones("/p/no-team")
-    assert out == [] and out.failed == ()
-
-
 def test_admission_state_of_a_project_with_no_ledger_path_is_none(
         tmp_checkpoint_dir, monkeypatch):
     monkeypatch.setattr(store, "_events_path", lambda project_dir: None)

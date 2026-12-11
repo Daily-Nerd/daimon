@@ -299,12 +299,11 @@ def test_a_pinned_key_has_a_matching_override_in_hardening():
     pinned = [k for k, why in hostgit.CONFIG_ALLOWLIST_REASONS.items()
               if why == "pinned"]
     assert pinned, "the table has no pinned key"
-    for sidecar in (False, True):
-        argv = hostgit._hardening(sidecar=sidecar)
-        overrides = {a.split("=", 1)[0].lower()
-                     for i, a in enumerate(argv) if i and argv[i - 1] == "-c"}
-        for key in pinned:
-            assert key in overrides, f"{key} is pinned but not overridden"
+    argv = hostgit._hardening()
+    overrides = {a.split("=", 1)[0].lower()
+                 for i, a in enumerate(argv) if i and argv[i - 1] == "-c"}
+    for key in pinned:
+        assert key in overrides, f"{key} is pinned but not overridden"
 
 
 def test_the_signing_switches_are_pinned_off_for_every_call():

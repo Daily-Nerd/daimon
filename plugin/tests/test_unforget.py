@@ -14,6 +14,7 @@ import pytest
 
 from daimon_briefing import cli, config, forget, jsonl, normalize, store, view
 from daimon_briefing.surfaces import Writer
+from tests import _team_mirror as _mirror
 
 PROJECT = "/p/unforget"
 OTHER = "/p/unforget-other"
@@ -298,17 +299,16 @@ def test_a_teammates_unproven_ledger_is_exit_4(tmp_checkpoint_dir, tty,
     assert KEY not in store.forgotten_content_keys(PROJECT)
 
 
-def test_the_own_published_row_stays_and_is_not_republished(
+def test_the_own_published_row_stays_after_unforget(
         tmp_checkpoint_dir, tty, monkeypatch, capsys):
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     decision, _ = _forgotten(tty)
-    own = list((config.team_dir()).rglob(store._TOMBSTONE_NAME))
-    assert own and KEY in own[0].read_text(encoding="utf-8")
+    # a row an earlier version published for this forget
+    own = _mirror.tombstone(KEY, author="ada")
     assert _unforget(decision) == 0
     capsys.readouterr()
-    assert KEY in own[0].read_text(encoding="utf-8")
-    assert store.republish_tombstones(project_dir=PROJECT).keys == frozenset()
+    assert KEY in own.read_text(encoding="utf-8")
     assert KEY not in store.foreign_forgotten_content_keys()
 
 

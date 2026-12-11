@@ -173,7 +173,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("serializer.py", "_save_chunk_cache"): "the chunk cache directory",
     ("skill_install.py", "_install_bundled"): _HOST,
     ("skill_install.py", "install"): _HOST,
-    ("teamsync.py", "init"): "the team mirror root, never a project bucket",
     ("testing.py", "sandbox"): "a throwaway test sandbox",
 }
 

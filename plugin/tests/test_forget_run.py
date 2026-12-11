@@ -143,12 +143,6 @@ def _fill_serialize_log(locked, bucket):
     locked(logs)
 
 
-def _fill_team_mirror(locked, bucket):
-    author_dirs = sorted((config.team_dir()).rglob("S1.json"))
-    assert author_dirs, "the dual write mirrored a copy"
-    locked(author_dirs[0].parent)
-
-
 def _fill_recall(locked, bucket):
     locked(config.recall_db().parent)
 
@@ -160,7 +154,6 @@ UNWRITABLE = [
     ("serializer crash log", _fill_crash_log),
     ("backend stderr log", _fill_backend_log),
     ("serialize.log", _fill_serialize_log),
-    ("own team-mirror copies", _fill_team_mirror),
     ("recall index", _fill_recall),
 ]
 
@@ -169,8 +162,6 @@ UNWRITABLE = [
                          ids=[u[0] for u in UNWRITABLE])
 def test_a_step_that_cannot_write_is_unreached_and_exits_4(
         label, prepare, tmp_checkpoint_dir, monkeypatch, capsys, locked):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "Ada")
     bucket = _seed()
     prepare(locked, bucket)
     rc, out = _forget(capsys)

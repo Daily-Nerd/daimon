@@ -131,7 +131,7 @@ def _team_briefings(project, counts: "_TeamCounts | None" = None) -> list:
     optional collector the caller can hand in to fold the totals into its
     trailer."""
     from .. import view
-    # project_slug munging, matching _dual_write_team's dir identity — _safe_name
+    # project_slug munging, matching the author directory name a team mirror used — _safe_name
     # would re-introduce the "a/b" == "a_b" collision on the self-match.
     self_slug = scope.segment(config.author())
     now = time.time()

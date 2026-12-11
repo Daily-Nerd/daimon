@@ -167,28 +167,3 @@ def test_forgotten_value_stays_gone_across_reassertion(tmp_checkpoint_dir, monke
     assert res[x_id]["status"] == f"forgotten:{normalize.content_key(_S)}"
 
 
-def test_forget_dual_write_copy_never_carries_forgotten_value(tmp_checkpoint_dir,
-                                                              monkeypatch):
-    """Derived-artifact probe, team mirror: a forgotten value must be absent
-    from the dual-write remote copy too — the drop happens before the mirror."""
-    monkeypatch.setenv("DAIMON_PROJECT_DIR", _A)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-
-    store.write_checkpoint("T1", _cp("T1", "2026-07-01T00:00:00Z", [_S, _T]),
-                           project_dir=_A, writer=Writer.HUMAN)
-    stored = store.read_latest_body(project_dir=_A, route=store.Route.OWN,
-                                    admit=store.Admit.ANY)
-    x_id = next(d["id"] for d in stored["working_context"]["recent_decisions"]
-                if d["text"] == _S)
-    assert cli.main(["forget", x_id]) == 0
-
-    store.write_checkpoint("T2", _cp("T2", "2026-07-03T00:00:00Z", [_S, _T]),
-                           project_dir=_A, writer=Writer.HUMAN)
-
-    # Any team mirror file must carry T but never S.
-    team_blobs = [p.read_text(encoding="utf-8")
-                  for p in config.team_dir().rglob("*.json")]
-    joined = "\n".join(team_blobs)
-    assert _T in joined          # mirror is live (control)
-    assert _S not in joined      # forgotten value never reached the remote copy

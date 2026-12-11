@@ -40,14 +40,11 @@ _WHICH = "looks up a non-git executable on PATH; no git or gh involved"
 _HOOK_SITES: dict[tuple[str, str, str], str] = {
     ("_daimon_hook_lib.py", "_parent_argv", "subprocess.run"):
         "runs `ps` to read the parent process command line",
-    ("_daimon_hook_lib.py", "has_team_remote", "path:.git"):
-        _TEAM + " (cheap gate for the opportunistic team sync)",
     ("_daimon_hook_lib.py", "resolve_cli", "shutil.which"):
         "locates the `daimon` CLI on PATH",
     ("_daimon_hook_lib.py", "run_brief", "subprocess.run"): _CLI,
     ("_daimon_hook_lib.py", "spawn_heal", "subprocess.Popen"): _CLI,
     ("_daimon_hook_lib.py", "spawn_serialize", "subprocess.Popen"): _CLI,
-    ("_daimon_hook_lib.py", "spawn_team_sync", "subprocess.Popen"): _CLI,
     ("checks_runtime.py", "_run", "subprocess.Popen"):
         "runs an armed check body with `sh`, in the ruling's own cwd",
     ("checks_runtime.py", "_kill_tree_windows", "subprocess.run"):
@@ -96,13 +93,7 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
     ("daimon_briefing/receipts.py", "_run_cli", "subprocess.run"):
         "runs the vitni CLI",
     ("daimon_briefing/recall.py", "_scan_sources", "path:.git"): _TEAM,
-    ("daimon_briefing/store.py", "_own_author_dirs_everywhere", "path:.git"):
-        _TEAM,
-    ("daimon_briefing/store.py", "_team_write_slugs", "path:.git"): _TEAM,
     ("daimon_briefing/store.py", "read_team", "path:.git"): _TEAM,
-    ("daimon_briefing/teamsync.py", "_recover_wedge", "path:.git"):
-        _TEAM + " (sidecar merge and lock state files)",
-    ("daimon_briefing/teamsync.py", "list_remotes", "path:.git"): _TEAM,
     ("daimon_briefing/testing.py", "_refuse_root", "path:.git"):
         "test-sandbox guard: refuses a sandbox root inside a git work tree; "
         "answers nothing about project identity",

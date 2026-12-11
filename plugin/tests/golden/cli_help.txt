@@ -114,7 +114,6 @@ trust list
 trust propose
 trust release
 trust repair
-trust republish
 trust show
 unforget
 verify-receipt
@@ -145,21 +144,20 @@ resolve's write path decide list what is waiting on YOU with the command that cl
 the human-side mirror of daimon loops refute author and query evidence-cited negative knowledge
 (#573) ruling standing rulings: human-ratified records that never decay (#693) amend record an
 evidence-carrying state transition on a briefed item (#691) trust record or settle a human
-quarantine on a checkpoint value (#1109): an active one is withheld from every read, and is
-published to the team when one is enabled ledger look after a bucket ledger file (#1132) transport
-hand a message from another person to this machine (a transport client's verb, not an agent's)
-request ask another project for something, and answer what it asks (#694) relations inspect and
-decide typed item relations (#678, shadow mode) handoff leave an authored baton for the next
-session: renders above everything in its next briefing (#523) log append a freeform timeline event
-(zero-LLM) to this project's event log (#102) recall-inject proactive-suggestion backend for the
-UserPromptSubmit hook (#125): prompt on stdin, prints 0-2 prior-work lines, rc 0 always
-action-recall action-keyed recall backend for the PreToolUse hook (#1031): shell command on stdin,
-prints 0-1 prior-work lines, rc 0 always request-inject live-delivery backend for the
-UserPromptSubmit hook (#756): prints undecided asks this session has not been shown, rc 0 always
-status checkpoint presence/age + last serialize outcome verify-receipt verify a checkpoint's signed
-provenance receipt via the vitni CLI (#204) audit read-only auditors that verify stored guarantees
-heal re-serialize the most recent FAILED session if it can be done safely team shared team memory:
-sidecar repo init/sync/status (#113) configure detect the resolved LLM backend and fill gaps in
+quarantine on a checkpoint value (#1109): an active one is withheld from every read ledger look
+after a bucket ledger file (#1132) transport hand a message from another person to this machine (a
+transport client's verb, not an agent's) request ask another project for something, and answer what
+it asks (#694) relations inspect and decide typed item relations (#678, shadow mode) handoff leave
+an authored baton for the next session: renders above everything in its next briefing (#523) log
+append a freeform timeline event (zero-LLM) to this project's event log (#102) recall-inject
+proactive-suggestion backend for the UserPromptSubmit hook (#125): prompt on stdin, prints 0-2
+prior-work lines, rc 0 always action-recall action-keyed recall backend for the PreToolUse hook
+(#1031): shell command on stdin, prints 0-1 prior-work lines, rc 0 always request-inject
+live-delivery backend for the UserPromptSubmit hook (#756): prints undecided asks this session has
+not been shown, rc 0 always status checkpoint presence/age + last serialize outcome verify-receipt
+verify a checkpoint's signed provenance receipt via the vitni CLI (#204) audit read-only auditors
+that verify stored guarantees heal re-serialize the most recent FAILED session if it can be done
+safely team removed: team memory is gone configure detect the resolved LLM backend and fill gaps in
 ~/.daimon/env stats local usage + capture aggregates (#54): nothing is transmitted; sharing the
 output is a deliberate paste check armed rulings' checks (#943): rebuild what a host hook reads
 hooks ship host hook scripts from the package (#43): list, install, status skill install the daimon
@@ -391,16 +389,14 @@ daimon resolve o-3f8a2c daimon resolve "release pipeline approval" --note "shipp
 
 === forget ===
 usage: daimon forget [-h] [--reason REASON] [--project PROJECT] [--dry-run] [--resume] [--only
-{publish,value,id,wholesale,derived}] [--republish] [target] positional arguments: target item id
-(exact) or a query that must match exactly one item options: -h, --help show this help message and
-exit --reason REASON recorded on the tombstone event (redacted like any note) --project PROJECT
-project directory (default: DAIMON_PROJECT_DIR, then cwd) --dry-run show what would be forgotten
-without writing: look before a destructive op --resume finish every phase for every forget already
-recorded: the cure for a surface that could not be reached; a person at a terminal, takes no target
---only {publish,value,id,wholesale,derived} with --resume, run only this phase --republish publish
-every local forget the team sidecar is missing (the cure for a publish that failed); takes no
-target; the same as --resume --only publish Examples: daimon forget o-3f8a2c --reason "contains
-client name" daimon forget "wrong belief about retry nonce" --dry-run
+{value,id,wholesale,derived}] [target] positional arguments: target item id (exact) or a query that
+must match exactly one item options: -h, --help show this help message and exit --reason REASON
+recorded on the tombstone event (redacted like any note) --project PROJECT project directory
+(default: DAIMON_PROJECT_DIR, then cwd) --dry-run show what would be forgotten without writing: look
+before a destructive op --resume finish every phase for every forget already recorded: the cure for
+a surface that could not be reached; a person at a terminal, takes no target --only
+{value,id,wholesale,derived} with --resume, run only this phase Examples: daimon forget o-3f8a2c
+--reason "contains client name" daimon forget "wrong belief about retry nonce" --dry-run
 
 === unforget ===
 usage: daimon unforget [-h] [--reason REASON] [--project PROJECT] [--dry-run] target positional
@@ -690,17 +686,15 @@ message and exit --project PROJECT project directory (default: DAIMON_PROJECT_DI
 machine-readable output
 
 === trust ===
-usage: daimon trust [-h] {propose,confirm,dismiss,release,republish,list,repair,show} ... positional
-arguments: {propose,confirm,dismiss,release,republish,list,repair,show} propose propose a
-quarantine; agent proposals stay candidates until a human confirms or dismisses them confirm
-activate a candidate quarantine as a human decision dismiss reject a candidate quarantine as a human
-decision release lift an active quarantine as a human decision republish re-send this project's
-active and released quarantines to the team sidecar; a human act, safe to repeat list list project
-quarantines, candidates first repair alias for `daimon ledger repair trust`: heal trust.jsonl and
-re-run forget over it show show one quarantine record options: -h, --help show this help message and
-exit Examples: daimon trust propose --text "the runbook was fabricated" --kind decision --reason "no
-matching PR" --evidence issue:1109 --by agent daimon trust confirm tr-0123456789ab daimon trust
-release tr-0123456789ab
+usage: daimon trust [-h] {propose,confirm,dismiss,release,list,repair,show} ... positional
+arguments: {propose,confirm,dismiss,release,list,repair,show} propose propose a quarantine; agent
+proposals stay candidates until a human confirms or dismisses them confirm activate a candidate
+quarantine as a human decision dismiss reject a candidate quarantine as a human decision release
+lift an active quarantine as a human decision list list project quarantines, candidates first repair
+alias for `daimon ledger repair trust`: heal trust.jsonl and re-run forget over it show show one
+quarantine record options: -h, --help show this help message and exit Examples: daimon trust propose
+--text "the runbook was fabricated" --kind decision --reason "no matching PR" --evidence issue:1109
+--by agent daimon trust confirm tr-0123456789ab daimon trust release tr-0123456789ab
 
 === trust propose ===
 usage: daimon trust propose [-h] --text TEXT --kind
@@ -732,11 +726,6 @@ usage: daimon trust release [-h] [--by {agent}] [--project PROJECT] quarantine_i
 arguments: quarantine_id exact tr-… id options: -h, --help show this help message and exit --by
 {agent} declare yourself an agent; release then refuses, because it requires a human channel
 --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd)
-
-=== trust republish ===
-usage: daimon trust republish [-h] [--by {agent}] [--project PROJECT] options: -h, --help show this
-help message and exit --by {agent} declare yourself an agent; republish then refuses, because it
-requires a human channel --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd)
 
 === trust list ===
 usage: daimon trust list [-h] [--project PROJECT] [--json] [--team] options: -h, --help show this
@@ -1067,47 +1056,40 @@ before EPOCH is still alive, unless a stamp was touched after it (a host whose c
 such as a container; never on a laptop)
 
 === team ===
-usage: daimon team [-h] {init,sync,status} ... positional arguments: {init,sync,status} init clone
-the private team sidecar repo (empty remote OK) sync commit+push own checkpoints; fetch teammates'
-only on remote change (ls-remote gate) status per-remote freshness, own unpushed count, authors seen
-options: -h, --help show this help message and exit Examples: daimon team init
-git@github.com:org/team-memory.git daimon team sync daimon team status
+usage: daimon team [-h] {init,sync,status} ... Team memory was removed in this release. These verbs
+only say so and exit 2; their old arguments are still accepted and ignored. positional arguments:
+{init,sync,status} init removed: team memory is gone sync removed: team memory is gone status
+removed: team memory is gone options: -h, --help show this help message and exit
 
 === team init ===
-usage: daimon team init [-h] remote_url positional arguments: remote_url git remote URL of the
-PRIVATE team repo options: -h, --help show this help message and exit
+usage: daimon team init [-h] remote_url positional arguments: remote_url accepted and ignored
+options: -h, --help show this help message and exit
 
 === team sync ===
 usage: daimon team sync [-h] [--project PROJECT] [--apply-forget] options: -h, --help show this help
-message and exit --project PROJECT accepted for CLI symmetry; sync is currently project-agnostic
-(all own checkpoints sync regardless of project) --apply-forget also rewrite THIS machine's
-checkpoints under teammates' forget tombstones (#600). Requires DAIMON_TEAM_APPLY_FORGET=1; typed
-only: the SessionStart hook spawns a bare sync, so this can never delete your belief state
-unattended. Without the standing consent, refuses at rc 2 before syncing anything
+message and exit --project PROJECT accepted and ignored --apply-forget accepted and ignored
 
 === team status ===
 usage: daimon team status [-h] [--json] options: -h, --help show this help message and exit --json
-machine-readable output
+accepted and ignored
 
 === configure ===
 usage: daimon configure [-h] [--backend {litellm,command,claude-cli,codex-cli}] [--api-key API_KEY]
 [--model MODEL] [--base-url BASE_URL] [--command COMMAND] [--output OUTPUT] [--input INPUT] [--init]
-[--timeout TIMEOUT] [--author AUTHOR] [--team-remote TEAM_REMOTE] [--test] [--check] [--json]
-options: -h, --help show this help message and exit --backend {litellm,command,claude-cli,codex-cli}
-non-interactive: pin this backend and write the value flags below --api-key API_KEY litellm:
-DAIMON_LLM_API_KEY --model MODEL litellm: DAIMON_LLM_MODEL --base-url BASE_URL litellm:
-DAIMON_LLM_BASE_URL --command COMMAND command: DAIMON_LLM_COMMAND --output OUTPUT command:
-DAIMON_LLM_COMMAND_OUTPUT (text|json:<key>) --input INPUT command: DAIMON_LLM_COMMAND_INPUT
-(stdin|arg|file:<flag>): how the prompt reaches a CLI that doesn't read stdin, e.g. --input
-'file:--prompt-file' for the Devin CLI (#58) --init guided setup wizard (#368): backend, timeout,
-immediate --test offer, optional team walk, ends with the status summary; every prompt has a flag
-escape hatch for scripts --timeout TIMEOUT --init: DAIMON_TIMEOUT (total serialize budget, floor
-420s) --author AUTHOR --init: DAIMON_AUTHOR for team memory --team-remote TEAM_REMOTE --init: git
-remote URL: sets DAIMON_TEAM=1 and runs `daimon team init <url>` --test send one tiny prompt through
-the resolved backend and report pass/fail: run this right after configuring (#56) --check report
-whether a serialize can reach a model under this environment, without prompting, calling a model,
-writing or running the configured program: exit 0 ready, 1 not ready --json --check: print the
-answer as JSON (ready, resolved_backend, served_by, reason, detail)
+[--timeout TIMEOUT] [--author AUTHOR] [--test] [--check] [--json] options: -h, --help show this help
+message and exit --backend {litellm,command,claude-cli,codex-cli} non-interactive: pin this backend
+and write the value flags below --api-key API_KEY litellm: DAIMON_LLM_API_KEY --model MODEL litellm:
+DAIMON_LLM_MODEL --base-url BASE_URL litellm: DAIMON_LLM_BASE_URL --command COMMAND command:
+DAIMON_LLM_COMMAND --output OUTPUT command: DAIMON_LLM_COMMAND_OUTPUT (text|json:<key>) --input
+INPUT command: DAIMON_LLM_COMMAND_INPUT (stdin|arg|file:<flag>): how the prompt reaches a CLI that
+doesn't read stdin, e.g. --input 'file:--prompt-file' for the Devin CLI (#58) --init guided setup
+wizard (#368): backend, timeout, immediate --test offer, ends with the status summary; every prompt
+has a flag escape hatch for scripts --timeout TIMEOUT --init: DAIMON_TIMEOUT (total serialize
+budget, floor 420s) --author AUTHOR --init: DAIMON_AUTHOR, the name stamped on your own ledger rows
+--test send one tiny prompt through the resolved backend and report pass/fail: run this right after
+configuring (#56) --check report whether a serialize can reach a model under this environment,
+without prompting, calling a model, writing or running the configured program: exit 0 ready, 1 not
+ready --json --check: print the answer as JSON (ready, resolved_backend, served_by, reason, detail)
 
 === stats ===
 usage: daimon stats [-h] [--json] options: -h, --help show this help message and exit --json

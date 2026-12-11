@@ -27,7 +27,7 @@ can pass vacuously:
   3. re-feed the SAME source transcript + re-serialize; assert non-resurrection
   4. background job — recall index rebuild; re-assert absence
   5. background job — a subsequent carry; re-assert absence
-  6. background job — team dual-write; re-assert absence in the remote copy
+  6. background job — a serialize with DAIMON_TEAM=1; nothing is mirrored
   7. derived artifact — the rendered brief STRING
   8. derived artifact — recall's SQLite rows
   9. derived artifact — the signed receipt binds the POST-deletion bytes
@@ -313,15 +313,13 @@ def test_deletion_durability_protocol(tmp_checkpoint_dir, monkeypatch,
     c5 = _carry_decisions("2026-07-05T00:00:00Z")
     assert _S not in c5 and _T in c5
 
-    # --- Step 6: background job — team dual-write ------------------------
+    # --- Step 6: background job — a serialize with team mirroring on ------
+    # Team memory was removed: the switch writes nothing, so there is no
+    # mirror copy that could hold the forgotten value.
     monkeypatch.setenv("DAIMON_TEAM", "1")
     _serialize_and_write("S6", "2026-07-06T00:00:00Z", fake_chat_factory)
-    team_blobs = [p.read_text(encoding="utf-8")
-                  for p in config.team_dir().rglob("*.json")]
-    joined = "\n".join(team_blobs)
-    assert joined                       # the mirror is live (control precondition)
-    assert _T in joined                 # twin reached the remote copy
-    assert _S not in joined             # forgotten value never reached the mirror
+    assert not config.team_dir().exists() or not list(
+        config.team_dir().rglob("*.json"))
     monkeypatch.delenv("DAIMON_TEAM", raising=False)
 
     # --- Step 7: derived artifact — the rendered brief STRING ------------

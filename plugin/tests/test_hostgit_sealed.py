@@ -654,23 +654,3 @@ def test_daimon_status_is_unchanged_when_nothing_was_refused(capsys, tmp_path):
     from daimon_briefing import cli
     cli.main(["status", "--project", str(tmp_path)])
     assert "refused (" not in capsys.readouterr().out
-
-
-# ---- sidecars under SEALED -------------------------------------------------
-
-
-def test_sealed_sidecar_and_clone_refuse_an_untrusted_directory(
-        tmp_path, rec):
-    team = tmp_path / "team"
-    team.mkdir()
-    team.chmod(0o777)
-    sidecar_dir = team / "x"
-    (sidecar_dir / ".git").mkdir(parents=True)
-    sidecar_dir.chmod(0o775)
-    hostgit.configure(posture=SEALED, ceiling=tmp_path)
-    ran = hostgit.sidecar(sidecar_dir, "status")
-    assert ran.returncode == 125 and "writable" in ran.stderr
-    cloned = hostgit.clone("https://example.invalid/r.git", team / "y",
-                           timeout=5)
-    assert cloned.returncode == 125
-    assert rec.calls == []

@@ -83,7 +83,7 @@ def test_every_public_deleter_is_a_registry_step_or_named_a_non_deleter():
     assert found - declared - set(NON_DELETERS) == set(), \
         "a deleter that is not a registry row"
     assert declared - found - {
-        "store.publish_tombstone", "recall.refresh_store_caches",
+        "recall.refresh_store_caches",
         "refutations.sync_armed_checks", "forget.write_tombstones",
         "forget.splice_checkpoint"} == set(), \
         "a step that is not a deleter by name or a declared non-deletion step"
@@ -104,21 +104,19 @@ def test_a_step_shared_by_two_rows_agrees_with_itself():
         assert len(variants) == 1, f"{fn} declared two different ways"
 
 
-def test_the_phases_are_ordered_tombstone_publish_value_id_wholesale_derived():
-    assert surfaces.PHASES == ("tombstone", "publish", "value", "id",
-                               "wholesale", "derived")
+def test_the_phases_are_ordered_tombstone_value_id_wholesale_derived():
+    assert surfaces.PHASES == ("tombstone", "value", "id", "wholesale",
+                               "derived")
 
 
-def test_the_team_row_is_split_into_the_own_directory_and_the_known_gap():
-    own = surfaces.match("team/R/authors/" + surfaces.own_author_slug()
-                         + "/s1.json")
-    other = surfaces.match("team/R/authors/someone-else/s1.json")
-    assert own.delete == "rewrite" and own.walker == "forget"
-    assert [s.fn for s in own.steps] == ["store.scrub_team_copies"]
-    assert other.delete == "known-gap" and other.issue == "#600"
-    nested = surfaces.match("team/R/projects/a/b/authors/"
-                            + surfaces.own_author_slug() + "/s1.json")
-    assert nested is own
+def test_every_team_copy_is_a_known_gap_nothing_scrubs():
+    """Team memory's write half is gone: no author directory is rewritten, so
+    every checkpoint copy in an older mirror is the same documented gap."""
+    for path in ("team/R/authors/Ada/s1.json",
+                 "team/R/projects/a/b/authors/Ada/s1.json"):
+        row = surfaces.match(path)
+        assert row.delete == "known-gap" and row.issue == "#600"
+        assert row.steps == ()
 
 
 def test_serialize_log_is_its_own_row_ahead_of_the_log_glob():
@@ -126,13 +124,6 @@ def test_serialize_log_is_its_own_row_ahead_of_the_log_glob():
     assert row.shape == "logs/serialize.log"
     assert [s.fn for s in row.steps] == ["store.scrub_serialize_log"]
     assert surfaces.match("logs/other.log").delete == "exempt-no-plaintext"
-
-
-def test_the_publish_row_carries_a_step_not_a_deletion():
-    row = surfaces.match("team/R/authors/Ada/tombstones.jsonl")
-    assert row.walker == "none" and row.delete == "exempt-no-plaintext"
-    assert [(s.fn, s.phase) for s in row.steps] == [
-        ("store.publish_tombstone", "publish")]
 
 
 # ---- a step that raised is a Reached that names the type, never the text ---
@@ -149,10 +140,3 @@ def test_a_raised_step_is_unreached_and_names_only_the_exception_type():
     assert secret not in repr(vars(got)) and secret not in str(list(got))
 
 
-def test_without_a_registered_author_the_own_row_matches_nothing(monkeypatch):
-    """`{own}` is read from the layer that knows the author; until one is
-    registered it matches no directory, so every mirror file reads as the
-    open gap rather than as a file forget rewrites."""
-    monkeypatch.setattr(surfaces, "_own_author", surfaces._no_author)
-    row = surfaces.match("team/R/authors/anyone/s1.json")
-    assert row.delete == "known-gap" and row.issue == "#600"

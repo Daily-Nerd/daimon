@@ -81,9 +81,6 @@ def main() -> int:
     # Opportunistic self-heal runs regardless of whether a briefing printed: a
     # failed serialize leaves NO checkpoint, exactly the case where heal matters.
     lib.spawn_heal(cli, cwd)
-    # Opportunistic team sync (#113): detached, gated on a real sidecar remote
-    # existing (cheap dir scan inside) — never blocks or delays the briefing.
-    lib.spawn_team_sync(cli, cwd)
     # Orphan catch-up sweep (#185): recovers a `claude --resume` fork whose
     # SessionEnd never fired (app-quit kills hooks) by scanning this project's
     # transcript directory at the NEXT session's start instead. Runs LAST, after

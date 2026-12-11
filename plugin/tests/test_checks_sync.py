@@ -304,15 +304,6 @@ def test_the_sync_s_files_are_declared_in_the_surface_registry(shape):
     assert entry[0].delete == "rewrite"
 
 
-@pytest.mark.parametrize("shape", ["checks/manifest.json", "checks/*.sh"])
-def test_the_sync_s_files_appear_in_the_foreign_apply_gap(shape):
-    """A foreign tombstone apply walks the bucket json and nothing else, so
-    it does not reach these. The gap is registry-derived, and a new plaintext
-    surface widening it on its own is the safe direction (#620)."""
-    from daimon_briefing import surfaces
-    assert shape in surfaces.foreign_apply_gap()
-
-
 def test_the_manifest_is_json_a_reader_outside_python_can_parse(
         tmp_checkpoint_dir):
     _arm()

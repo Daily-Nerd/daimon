@@ -320,7 +320,7 @@ def _status_data(monkeypatch):
     world = cli._status_world(project)
     return {k: world[k] for k in (
         "project", "proj", "glob", "same", "last", "outstanding", "identity",
-        "health", "team", "crash", "recall_error", "recall_index", "receipts",
+        "health", "team_removed", "crash", "recall_error", "recall_index", "receipts",
         "capture_alarm", "hook_drift", "rescue_gap", "rescue_posture",
         "rescue_window_errors", "forget_hits", "requests", "handoff",
         "checks", "ledgers", "lost", "serialize_log_cut")} | {

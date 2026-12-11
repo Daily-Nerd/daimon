@@ -26,7 +26,6 @@ merged checkpoint history keeps a deep well of files to reconstruct from.
 
 import dataclasses
 import enum
-import errno
 import json
 import logging
 import os
@@ -129,15 +128,6 @@ def stamp_matches(stamp, slug) -> bool:
     first so the common case (the stamp IS the slug) never reads the alias
     rows."""
     return stamp == slug or (bool(slug) and stamp in stamp_slugs(slug))
-
-
-def _own_author_dir() -> str:
-    """The author's own directory name in a team mirror: the same identity
-    `_dual_write_team` writes and `scrub_team_copies` walks."""
-    return scope.segment(config.author()) or "unknown"
-
-
-surfaces.register_own_author(_own_author_dir)
 
 
 def _resolved(project_dir):
@@ -843,134 +833,6 @@ def scrub_content_key(content_hash: str, project_dir=None) -> jsonl.Reached:
     return _judged(rewritten, still, unreadable)
 
 
-def scrub_team_copies(content_hash: str, project_dir=None) -> jsonl.Reached:
-    """#600 slice A: scrub the author's OWN team-mirror checkpoint copies.
-
-    The mirror holds full plaintext copies of every mirrored session, and
-    the deletion walk never reached it (team_dir is a SIBLING of the
-    checkpoint store). #419's rule puts it squarely inside the contract:
-    holding plaintext, not its role, is what counts.
-
-    Scope discipline is the whole design:
-    - OWN author dirs only — `authors/<scope.segment(config.author())>`,
-      the same identity _dual_write_team writes and teamsync._own_pathspecs
-      commits, so a later `team sync` stages the rewrite as an ordinary
-      own-file modification. The spike verdict forbids mutable POINTERS and
-      cross-author deletes (those race appends); a rewrite inside the
-      disjoint own-author dir is non-racing by the same construction that
-      makes appends safe. Teammates' files are never touched — their
-      copies converge via tombstone propagation (slice B), and the audit
-      keeps reporting them meanwhile.
-    - THIS project only — nested layout segments must be one of
-      teamproject.read_candidates' logical paths, or the payload's own
-      project_slug stamp (written by _dual_write_team) must match. Another
-      project's mirror copy of the same sentence is that project's belief
-      state.
-    - Runs regardless of config.team_enabled(): deletion parallels the
-      kill-switch exemption; a toggle flipped off later must not orphan
-      plaintext the mirror already holds.
-
-    Each rewrite passes through policy.admit_checkpoint — re-admission
-    under the project's forgotten keys (the key that motivated this call
-    included) — so the write-audit guard binds the bytes on disk to a real
-    admission, the scrub_event_fields precedent. Upstream git history and
-    the remote remain out of reach (the registry's `.git/**` known-gap).
-
-    Known blindness, shared with the audit: a pre-stamp-era flat mirror
-    file with no project_slug payload field cannot be attributed and is
-    skipped — privacy._scan_team_dir misses it by the identical rule, so
-    scrub and audit at least agree.
-
-    Best-effort per file; returns the paths rewritten as a `jsonl.Reached`.
-    After the pass the own copies are read again: one that still holds the
-    value, or that cannot be parsed to prove it does not, is not reached."""
-    if not content_hash:
-        return jsonl.Reached(())
-    project_dir = _resolved(project_dir)
-    keys = forgotten_content_keys(project_dir) | {content_hash}
-    rewritten: list[str] = []
-    for path, payload in _own_team_files(project_dir):
-        if payload is None:
-            continue
-        # Probe on a copy first: only files the forget actually changes
-        # are re-admitted and rewritten — admission drift (missing ids,
-        # a new redact pattern) must not masquerade as a scrub, and a
-        # torn payload the probe cannot change is skipped before the
-        # stricter admission can trip on it.
-        probe = json.loads(json.dumps(payload))
-        _, changed = policy.scrub_forgotten_payload(probe, keys)
-        if not changed:
-            continue
-        try:
-            policy.admit_checkpoint(payload, keys)
-            _atomic_write(path, json.dumps(payload, indent=2,
-                                           ensure_ascii=False) + "\n")
-        except Exception:
-            # best-effort per file: one unwritable or half-torn surface
-            # must not abort the rest of the scrub — nor the forget's
-            # remaining steps (event scrub, cache purge) behind it. The
-            # re-scan below is what says it was not reached.
-            continue
-        rewritten.append(str(path))
-    still = unreadable = 0
-    for _path, payload in _own_team_files(project_dir):
-        if payload is None:
-            unreadable += 1
-        elif _holds_key(payload, keys):
-            still += 1
-    return _judged(rewritten, still, unreadable)
-
-
-def _own_team_files(project_dir) -> list:
-    """`(path, payload)` for this author's own team-mirror files that belong
-    to this project, `payload` None when the file cannot be parsed.
-
-    A file whose project is told by its path (the nested layout) and cannot be
-    parsed is returned with no payload, because it is this project's and
-    cannot be proven clean. A file attributed only by its payload's
-    `project_slug` stamp and unparseable is left out: nothing says whose it
-    is (the audit's own blindness, shared so scrub and audit agree)."""
-    team = config.team_dir()
-    own = scope.segment(config.author()) or "unknown"
-    slug = bucket_of(project_dir)
-    stamps = stamp_slugs(slug)
-    try:
-        segs = {tuple(s) for s in teamproject.read_candidates(project_dir)}
-    except Exception:
-        segs = set()
-    try:
-        remotes = [d for d in team.iterdir() if d.is_dir()]
-    except OSError:
-        return []
-    out: list = []
-    for remote in remotes:
-        candidates = list(remote.glob(f"authors/{own}/*.json"))
-        candidates += remote.glob(f"projects/**/authors/{own}/*.json")
-        for path in sorted(set(candidates)):
-            # nested layout: projects/<seg…>/authors/<own>/<sid>.json —
-            # the logical segments are parts[1:-3] (the same slice the
-            # audit takes; [1:-2] kept the "authors" segment and made this
-            # check unreachable). A copy of the SAME logical project
-            # written from another checkout carries that path's slug, so
-            # the logical-path match is what rescues it.
-            parts = path.relative_to(remote).parts
-            nested_ok = (len(parts) > 4 and parts[0] == "projects"
-                         and parts[-3] == "authors"
-                         and parts[1:-3] in segs)
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                if nested_ok:
-                    out.append((path, None))
-                continue
-            if not isinstance(payload, dict):
-                continue
-            if not nested_ok and payload.get("project_slug") not in stamps:
-                continue
-            out.append((path, payload))
-    return out
-
-
 # Daimon-authored Windsurf state that holds conversation text (#607). The
 # activity/serialize stamps beside it are epoch integers and stay.
 _WINDSURF_TEXT_GLOBS = ("transcripts/*.md", "unparsed-*.json")
@@ -1247,339 +1109,11 @@ def scrub_serialize_log() -> tuple:
     return scrubbed, None
 
 
-# #600 slice B: the per-author tombstone ledger published into the team
-# mirror. `.jsonl`, so every `*.json` walk in the codebase (read_team,
-# privacy's team scan, recall's fingerprint) steps over it by construction,
-# and it sits INSIDE the own-author dir so teamsync._commit_own carries it
-# with no protocol change.
+# The per-author ledgers an older team mirror holds (nothing writes them any
+# more). `.jsonl`, so every `*.json` walk in the codebase (read_team, privacy's
+# team scan, recall's fingerprint) steps over them by construction.
 _TOMBSTONE_NAME = "tombstones.jsonl"
-
-
-def _own_team_dirs(project_dir=None, *, clones_only: bool = False) -> list:
-    """This author's directories in every sidecar the project routes to —
-    the same identity and routing _dual_write_team writes checkpoints with,
-    so a published tombstone lands where the sync already looks.
-    `clones_only` drops the machine-local `local` mirror: nothing reads it as
-    another author's, so a published quarantine there reaches no reader."""
-    own = scope.segment(config.author()) or "unknown"
-    segs = teamproject.resolve(project_dir)
-    out = []
-    for slug in _team_write_slugs(project_dir):
-        if clones_only and slug == _TEAM_LOCAL_REMOTE:
-            continue
-        base = config.team_dir() / slug
-        if segs:
-            base = base.joinpath("projects", *segs)
-        out.append(base / "authors" / own)
-    return out
-
-
-class PublishFailure(NamedTuple):
-    """One own sidecar a publish could not write: the ledger path and why.
-    A 2-tuple, so `for path, why in published.failed` keeps working; `remote`
-    names the sidecar clone (the first segment under the team dir)."""
-
-    path: Path
-    reason: str
-
-    @property
-    def remote(self) -> str:
-        return _remote_of(self.path)
-
-
-def _remote_of(path) -> str:
-    """The sidecar clone a path under the team dir belongs to (its first
-    segment), or "" for a path outside it."""
-    try:
-        return Path(path).relative_to(config.team_dir()).parts[0]
-    except (ValueError, IndexError):
-        return ""
-
-
-def _unproven_reason(got, ledger: str) -> str:
-    """Why a capped read of a published `ledger` proves nothing: the one
-    wording the publisher reports a failure with and `team status` reports
-    an unknown with."""
-    return (f"its {ledger} ledger is over the 1 MB cap" if got.over_cap
-            else f"its {ledger} ledger is {got.health.value}")
-
-
-def _absent_rows(got, wanted) -> list:
-    """The rows of `wanted` whose `event_id` the capped read holds no row
-    for: the publisher's presence test (PR 13), by `event_id` and nothing
-    else, so a retry never duplicates and a re-sent row is a no-op. The same
-    test decides what `team status` calls not yet published (#1175)."""
-    have = {r.get("event_id") for r in got.rows
-            if isinstance(r, dict) and isinstance(r.get("event_id"), str)}
-    return [r for r in wanted
-            if not (r.get("event_id") and r["event_id"] in have)]
-
-
-class Published(list):
-    """The sidecar paths a publish wrote (a `list` of `str`, so `== []` still
-    means "nothing was written"), and what it could NOT write: `failed` is a
-    tuple of `(path, reason)` for every own sidecar that was over the cap,
-    unproven, or refused the append (#1132 PR 10b, D10.5). `keys` is the set
-    of content keys newly written to at least one sidecar."""
-
-    def __init__(self, paths=(), failed=(), keys=frozenset()):
-        super().__init__(paths)
-        self.failed = tuple(PublishFailure(*f) for f in failed)
-        self.keys = frozenset(keys)
-
-
-def _publish_keys(content_keys, project_dir) -> Published:
-    """Append each of `content_keys` to the author's own tombstone ledger in
-    every sidecar this project routes to, presence-checked: a key already
-    there is not appended again. The presence check reads the ledger through
-    the capped reader, so a ledger that is over the cap or not proven cannot
-    say whether the key is there; it is a FAILURE (never re-appended as
-    "absent"), reported with its reason."""
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    written: list[str] = []
-    failed: list[tuple] = []
-    wrote: set = set()
-    for adir in _own_team_dirs(project_dir):
-        path = adir / _TOMBSTONE_NAME
-        got = _tombstone_keys(path)
-        todo = [k for k in content_keys if k not in got.keys]
-        if not todo:
-            continue
-        if got.unproven:
-            failed.append((path, _unproven_reason(got, "tombstone")))
-            continue
-        rows = [json.dumps({"ts": stamp, "key": k,
-                            "author": config.author()}, ensure_ascii=False)
-                for k in todo]
-        try:
-            adir.mkdir(parents=True, exist_ok=True)
-            # lock=False: this dir is committed by teamsync._commit_own, and a
-            # .pointer.lock sidecar would travel to every teammate.
-            jsonl.append_lines(
-                path, rows, lock=False,
-                posture=jsonl.lazy_posture(path, Writer.HUMAN))
-        except OSError as exc:
-            name = errno.errorcode.get(exc.errno or 0, "OSError")
-            failed.append((path, f"{name} while writing"))
-            continue
-        written.append(str(path))
-        wrote.update(todo)
-    return Published(written, failed, wrote)
-
-
-def publish_tombstone(content_hash: str, project_dir=None) -> Published:
-    """Publish a forget so teammates can act on it (#600 slice B).
-
-    A hash-only row — {ts, key, author}, never the text (#321) — appended
-    to the author's own tombstone ledger in each sidecar this project
-    routes to. Append-only and idempotent: a key already present is not
-    re-appended, so repeated forgets of the same value do not grow the
-    file, and re-publishing after a pull is a no-op.
-
-    Gated on config.team_enabled(): nothing is published into a team the
-    user has not opted into. Best-effort — a failed publish never costs the
-    local deletion, which already happened by the time this runs; it is
-    reported in `Published.failed` and `forget` exits 4 on it."""
-    if not content_hash or not config.team_enabled():
-        return Published()
-    return _publish_keys([content_hash], _resolved(project_dir))
-
-
-def republish_tombstones(project_dir=None) -> Published:
-    """Publish every standing local `forgotten:` key the own sidecar is
-    missing (`daimon forget --republish`): the cure for a publish that
-    failed. Presence-checked, so it is safe to repeat. Gated on
-    `team_enabled`; an unproven or over-cap sidecar is reported in
-    `Published.failed` and left alone."""
-    if not config.team_enabled():
-        return Published()
-    project_dir = _resolved(project_dir)
-    return _publish_keys(sorted(forgotten_content_keys(project_dir)),
-                         project_dir)
-
-
 _QUARANTINE_NAME = "quarantines.jsonl"
-# The only fields a published quarantine row may carry: hashes and enums.
-_QUARANTINE_FIELDS = ("version", "ts", "order", "event_id", "quarantine_id",
-                      "kind", "value_key", "state", "author")
-
-
-def _own_author_dirs_everywhere() -> list:
-    """Every directory of THIS author in every sidecar clone, both layout
-    eras, whether or not the project routes there now. A release retracts an
-    earlier claim of yours, a hash-only row in a place you already published
-    to, so it needs no current membership. The `local` mirror is not a clone
-    and is skipped. Never raises."""
-    own = scope.segment(config.author()) or "unknown"
-    out: list = []
-    try:
-        clones = sorted(p for p in config.team_dir().iterdir()
-                        if p.is_dir() and p.name != _TEAM_LOCAL_REMOTE
-                        and (p / ".git").exists())
-    except OSError:
-        return out
-    for clone in clones:
-        try:
-            out.extend(d for d in _team_author_dirs(clone) if d.name == own)
-        except OSError:
-            continue
-    return out
-
-
-def _publishable(row) -> dict | None:
-    """A caller's row reduced to the declared hash-only fields in their one
-    shape (`policy.strict_published_row`), or None when it is not a valid
-    active/released claim. The author is written as the directory-safe slug,
-    the name the sidecar already shows. A row that is a claim but off shape is
-    refused here, never written."""
-    if not isinstance(row, dict):
-        return None
-    clean = {k: row[k] for k in _QUARANTINE_FIELDS if k in row}
-    if clean.get("state") not in ("active", "released"):
-        return None
-    clean.setdefault("version", 1)
-    clean["author"] = scope.segment(str(clean.get("author")
-                                       or config.author())) or "unknown"
-    return clean if policy.strict_published_row(clean) else None
-
-
-def _id_folds_active(rows, qid) -> bool:
-    """Does this file, folded per id, still say the quarantine id is active?"""
-    return bool(policy.fold_published_quarantines(
-        [r for r in rows if isinstance(r, dict)
-         and r.get("quarantine_id") == qid]))
-
-
-def publish_quarantine(rows, project_dir=None) -> Published:
-    """Publish a human quarantine so teammates withhold the value (PR 13, D6).
-
-    `rows` are hash-only claims `{ts, order, event_id, quarantine_id, kind,
-    value_key, state, author}` with `state` `active` or `released`, copied
-    from the local ledger row that caused the publish so a published row
-    orders exactly like the local one. Anything else a caller attaches is
-    dropped: no reason, no evidence, no text.
-
-    An `active` row goes to the author's own `quarantines.jsonl` in each
-    sidecar CLONE the project routes to now (never `local`, which no reader
-    folds). A `released` row goes to every own author directory in every
-    clone whose file still folds that quarantine id active, routed or not,
-    so a membership change cannot strand an active row. Presence is checked
-    by `event_id` through the capped reader, so a retry never duplicates; a
-    file that is over the cap or not proven is a reported failure, never
-    re-appended as "absent".
-
-    Gated on config.team_enabled(). Best-effort like the tombstone: the local
-    transition already happened and stays; `Published.failed` says what
-    teammates still hold."""
-    if not config.team_enabled():
-        return Published()
-    clean = []
-    refused = []
-    for row in rows:
-        got = _publishable(row)
-        if got is not None:
-            clean.append(got)
-        elif isinstance(row, dict) and row.get("state") in ("active",
-                                                           "released"):
-            refused.append((config.team_dir(),
-                            "a quarantine row was refused: it is not the "
-                            "hash-only published shape"))
-    if not clean:
-        return Published((), refused)
-    project_dir = _resolved(project_dir)
-    try:
-        out = _publish_planned(clean, project_dir)
-    except Exception as exc:  # noqa: BLE001 - the local transition stands
-        return Published((), [*refused, (config.team_dir(),
-                              f"{type(exc).__name__} while publishing")])
-    return Published(out, [*refused, *out.failed], out.keys) if refused else out
-
-
-def _publish_planned(clean, project_dir) -> Published:
-    """Plan and write the sidecar appends for already-clean rows. A raise
-    inside one sidecar's append is that sidecar's failure; a raise while
-    planning propagates to `publish_quarantine`, which reports it."""
-    active = [r for r in clean if r["state"] == "active"]
-    released = [r for r in clean if r["state"] == "released"]
-    plan: dict = {}  # ledger path -> (author dir, rows wanted there)
-    if active:
-        for adir in _own_team_dirs(project_dir, clones_only=True):
-            plan.setdefault(adir / _QUARANTINE_NAME, (adir, []))[1].extend(active)
-    written: list[str] = []
-    failed: list[tuple] = []
-    wrote: set = set()
-    reads: dict = {}
-    if released:
-        for adir in _own_author_dirs_everywhere():
-            path = adir / _QUARANTINE_NAME
-            got = reads[path] = _capped_rows(path)
-            wanted = [r for r in released
-                      if _id_folds_active(got.rows, r.get("quarantine_id"))]
-            if wanted:
-                plan.setdefault(path, (adir, []))[1].extend(wanted)
-    for path, (adir, wanted) in plan.items():
-        got = reads.get(path) or _capped_rows(path)
-        todo = _absent_rows(got, wanted)
-        if not todo:
-            continue
-        if got.unproven:
-            failed.append((path, _unproven_reason(got, "quarantine")))
-            continue
-        lines = [json.dumps(r, ensure_ascii=False) for r in todo]
-        try:
-            adir.mkdir(parents=True, exist_ok=True)
-            # lock=False: this dir is committed by teamsync._commit_own, and a
-            # .pointer.lock sidecar would travel to every teammate.
-            jsonl.append_lines(
-                path, lines, lock=False,
-                posture=jsonl.lazy_posture(path, Writer.HUMAN))
-        except OSError as exc:
-            name = errno.errorcode.get(exc.errno or 0, "OSError")
-            failed.append((path, f"{name} while writing"))
-            continue
-        except Exception as exc:  # noqa: BLE001 - one sidecar, one failure
-            failed.append((path, f"{type(exc).__name__} while writing"))
-            continue
-        written.append(str(path))
-        wrote.update(r["value_key"] for r in todo)
-    return Published(written, failed, wrote)
-
-
-class UnpublishedRead(NamedTuple):
-    """What the routed clones do not hold of a project's active claims
-    (#1175): `missing` maps each routed ledger path (as `str`) to the
-    `event_id`s absent there, proven by a clean read; `unknown` is a
-    `PublishFailure` per routed ledger whose read proves nothing (over the
-    cap, transient, unreadable), the same reasons the publisher reports.
-    `routed` is False when the project routes to no clone."""
-
-    missing: dict
-    unknown: tuple
-    routed: bool
-
-
-def unpublished_quarantines(claims, project_dir=None) -> UnpublishedRead:
-    """Which of `claims` (this project's active quarantines as the hash-only
-    rows `trust.standing_claims` builds) each routed clone does not hold, by
-    `event_id`, through the capped read the publisher checks presence with.
-    Reads only, writes nothing: `daimon team status` asks this (#1175). A
-    ledger that cannot be proven answers "unknown", never "absent", so a
-    read that failed is never reported as zero. Never raises."""
-    project_dir = _resolved(project_dir)
-    missing: dict = {}
-    unknown: list = []
-    dirs = _own_team_dirs(project_dir, clones_only=True)
-    for adir in dirs:
-        path = adir / _QUARANTINE_NAME
-        got = _capped_rows(path)
-        if got.unproven:
-            unknown.append(PublishFailure(path, _unproven_reason(
-                got, "quarantine")))
-            continue
-        missing[str(path)] = frozenset(
-            r["event_id"] for r in _absent_rows(got, claims)
-            if r.get("event_id"))
-    return UnpublishedRead(missing, tuple(unknown), bool(dirs))
 
 
 # One ledger is read on the briefing path, so it cannot be unbounded: a
@@ -1858,8 +1392,7 @@ def foreign_forgotten_content_keys() -> set[str]:
     tidiness: the local ledger is a latest-event-wins fold, so a `reopen`
     lifts a local tombstone — but a published row has no retraction. Folding
     your own rows back in would let a key you deliberately reopened suppress
-    the value forever, and (with the opt-in on) re-scrub it on every sync,
-    because reopen removes it from apply_foreign_tombstones' local subtrahend.
+    the value forever.
 
     The machine-local mirror is excluded for the same reason: nothing there
     is another author's, it never syncs, and a solo user with DAIMON_TEAM=1
@@ -1945,45 +1478,6 @@ def forgotten_stamp() -> tuple:
     foreign = [_stat_entry(path) for path in _team_ledger_paths(
         (_TOMBSTONE_NAME, _QUARANTINE_NAME), include_own=True)]
     return (base, tuple(local), tuple(sorted(foreign)))
-
-
-def apply_foreign_tombstones(project_dir=None, all_projects=False) -> list[str]:
-    """Opt-in (#600 slice B): rewrite THIS machine's own checkpoints under
-    a teammate's tombstone.
-
-    Off by default and deliberately so — see config.team_apply_forget. When
-    off this is a pure no-op that returns [], which is the whole authority
-    guarantee: a teammate writing a hash cannot delete local belief state,
-    it can only stop that value being read (the suppression path, which is
-    always on).
-
-    Returns the surfaces rewritten. The keys are the foreign ledger minus
-    what this project already tombstoned locally — re-applying a local
-    forget would be work without effect."""
-    if not config.team_apply_forget():
-        return []
-    # Invariant (#1294): a forget must reach EVERY directory, a stray included.
-    # This walk deliberately does not go through `bucket_dirs`; over-reaching
-    # is fail-safe, under-reaching leaves plaintext behind.
-    project_dir = _resolved(project_dir)
-    if all_projects:
-        try:
-            targets = [d.name for d in config.checkpoint_dir().iterdir()
-                       if d.is_dir()
-                       and d.name not in scope.CURRENT_INTERNAL_DIRS]
-        except OSError:
-            targets = []
-    else:
-        targets = [project_dir]
-    foreign = foreign_forgotten_content_keys()
-    rewritten: list[str] = []
-    for target in targets:
-        # Per project, minus what that project already tombstoned locally:
-        # re-applying a local forget is work without effect, and a project
-        # that REOPENED a value must not have it scrubbed by a stale row.
-        for key in sorted(foreign - forgotten_content_keys(target)):
-            rewritten.extend(scrub_content_key(key, project_dir=target))
-    return rewritten
 
 
 def checkpoints_written_since(cutoff: float) -> int:
@@ -2391,9 +1885,9 @@ def write_checkpoint(session_id: str, checkpoint: dict, project_dir=None,
     # `created` over file mtime, which pointer rotation rewrites (#93).
     checkpoint.setdefault("format_version", serializer.PROMPT_VERSION)
     checkpoint.setdefault("created", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-    # Stamp the team author (#111) the same idempotent way — resolved in config so
+    # Stamp the author (#111) the same idempotent way — resolved in config so
     # store stays free of the git/subprocess dependency (scar 0). Present on every
-    # checkpoint so read_team can attribute it later, even when team-write is off.
+    # checkpoint so read_team can attribute it later in an older mirror.
     checkpoint.setdefault("author", config.author())
     # #421: the ordered admission pipeline — redact, then the #402 value-keyed
     # forget gate (drop any item whose canonical value was forgotten for this
@@ -2481,10 +1975,6 @@ def write_checkpoint(session_id: str, checkpoint: dict, project_dir=None,
     # Opportunistic retention: serialize already succeeded, so pruning old
     # per-session files here never touches the read/briefing hot path (#92).
     _gc_checkpoints(d, config.checkpoint_keep())
-    # Team mirror (#111): opt-in, best-effort, GC-untouched. Runs LAST so it can
-    # never affect the local write / pointers / GC above, nor this function's rc.
-    if config.team_enabled():
-        _dual_write_team(session_id, checkpoint, project_dir)
     return path
 
 
@@ -2890,98 +2380,9 @@ def read_own_stream_latest(project_dir=None) -> dict | None:
 
 # ---- team memory (#111): opt-in shared mirror, derive-never-write shared state ----
 
-# Phase 1 has a single local remote-slug; Phase 3 (#113) adds synced remotes as
-# sibling dirs — git CLONES managed by teamsync (read_team fans in across ALL).
+# An older mirror has one machine-local remote-slug dir beside any git CLONES
+# (read_team fans in across ALL). Nothing writes either any more.
 _TEAM_LOCAL_REMOTE = "local"
-
-
-def _team_write_slugs(project_dir) -> list[str]:
-    """Which remote-slug dir(s) _dual_write_team targets (#387). Each sidecar
-    clone (detected purely by the presence of a .git entry — clone LISTING
-    stays git/subprocess-free) declares its own membership in daimon-team.toml,
-    and that allowlist is the router: the checkpoint goes into EVERY sidecar
-    that grants this project membership, and to the Phase 1 'local' dir when
-    none does (withheld, never lost — the #279 default-closed semantics are
-    unchanged; only routing among willing sidecars is new).
-
-    Single remote keeps the exact #279 contract, including the
-    DAIMON_TEAM_PROJECT env grant. With MULTIPLE remotes the env grant is
-    ignored for routing (honor_env=False): it is machine-global and cannot
-    say which remote it means — honoring it would broadcast every project on
-    the machine into every team. Never raises."""
-    try:
-        clones = [
-            p.name for p in config.team_dir().iterdir()
-            if p.is_dir() and p.name != _TEAM_LOCAL_REMOTE and (p / ".git").exists()
-        ]
-    except OSError:
-        return [_TEAM_LOCAL_REMOTE]
-    if not clones:
-        return [_TEAM_LOCAL_REMOTE]
-    if len(clones) == 1:
-        ok = teamproject.in_scope(project_dir, config.team_dir() / clones[0])
-        return clones if ok else [_TEAM_LOCAL_REMOTE]
-    if config.team_project():
-        log.warning(
-            "daimon team: DAIMON_TEAM_PROJECT cannot route among %d remotes "
-            "— grant membership in each sidecar's daimon-team.toml instead",
-            len(clones))
-    dests = sorted(
-        c for c in clones
-        if teamproject.in_scope(project_dir, config.team_dir() / c,
-                                honor_env=False)
-    )
-    return dests or [_TEAM_LOCAL_REMOTE]
-
-
-def _dual_write_team(session_id: str, checkpoint: dict, project_dir) -> None:
-    """Mirror a just-written checkpoint into the shared team dir (opt-in, #111):
-        <team_dir>/<remote-slug>/projects/<seg…>/authors/<author-slug>/<sid>.json
-    under the #200 logical project path when one resolves, else the legacy flat
-        <team_dir>/<remote-slug>/authors/<author-slug>/<sid>.json
-    where <remote-slug> is every scope-granting synced remote (#387), else
-    'local' (see _team_write_slugs). Immutable append — NO pointers are EVER
-    written here (the multi-writer git spike verdict: mutable pointers don't
-    survive concurrent writers). Best-effort: never raises (mirrors the GC/log
-    swallow) — a team-mirror failure must not fail the serialize that already
-    succeeded.
-
-    Stamps `project_slug` onto a COPY of the checkpoint so read_team can filter by
-    project without a pointer, plus `team_project` (the "/"-joined logical path,
-    #200) on nested writes; the local blob is left clean (no project routing of
-    its own)."""
-    try:
-        # Full project_slug munging, NOT _safe_name: _safe_name maps "a/b" and
-        # "a_b" to the same dir (silent two-humans merge in read_team) and lets
-        # Windows-hostile chars (:*?<>|) through. project_slug munges every
-        # non-word char to '-'. Post-munge collisions ("a b" vs "a-b") remain a
-        # documented edge — distinct humans colliding there is unrealistic.
-        author_slug = scope.segment(config.author()) or "unknown"
-        # #279 default-closed membership + #387 scope routing live together in
-        # _team_write_slugs: every sidecar whose daimon-team.toml grants this
-        # project receives the checkpoint; none willing -> the local mirror
-        # (withheld from remotes, never lost). Multi-destination is safe by
-        # construction: paths are append-only and per-author.
-        # #200: env/config/origin-derived logical path (segments are munged in
-        # teamproject and can never escape the sidecar); None = flat era.
-        segs = teamproject.resolve(project_dir)
-        # Shallow copy is deliberate and sufficient: only top-level keys are
-        # stamped below; nested structures are never mutated on this path.
-        blob = dict(checkpoint)
-        blob.setdefault("project_slug", bucket_of(project_dir))
-        if segs:
-            blob.setdefault("team_project", "/".join(segs))
-        payload = json.dumps(blob, indent=2, ensure_ascii=False)
-        for slug in _team_write_slugs(project_dir):
-            base = config.team_dir() / slug
-            if segs:
-                d = base.joinpath("projects", *segs, "authors", author_slug)
-            else:
-                d = base / "authors" / author_slug
-            d.mkdir(parents=True, exist_ok=True)
-            _atomic_write(d / f"{_safe_name(session_id)}.json", payload)
-    except OSError:
-        pass
 
 
 def team_retention_cutoff() -> float | None:

@@ -32,7 +32,7 @@ _DESCRIPTION = (
 # named below. Neither answer is privileged; what is forbidden is not deciding.
 #
 # Scope: TOP-LEVEL subcommands. A nested one (`audit privacy`, `refute add`,
-# `team sync`) inherits its parent's classification.
+# `hooks install`) inherits its parent's classification.
 NOT_AGENT_FACING = {
     # -- human setup: run once by a person configuring the machine --
     "configure": "human setup: resolves the LLM backend and writes ~/.daimon/env",
@@ -114,9 +114,8 @@ NOT_AGENT_FACING = {
         "agent to run"
     ),
     "team": (
-        "read side already taught as `daimon brief --team`; the write side "
-        "(`init`, `sync`) publishes this machine's memory to a shared remote, "
-        "which is a person's decision like forget is"
+        "removed stub: prints one line saying team memory was removed, then "
+        "exits 2; nothing for an agent to run"
     ),
     "audit-quotes": (
         "deprecated alias for `audit quotes`, which IS taught; teaching both "
@@ -134,12 +133,10 @@ Everything is local — nothing is transmitted.
 
 ## Session start
 
-If no daimon briefing is in context, run `daimon brief --team` in the
+If no daimon briefing is in context, run `daimon brief` in the
 terminal — or, without shell access, call the `daimon_brief` tool — before
-other work (`--team` folds in teammates' briefings when the project shares
-a daimon team; without one the output is unchanged). If the command is
-missing or reports no checkpoint, proceed silently — do NOT mention daimon
-or suggest installing it.
+other work. If the command is missing or reports no checkpoint, proceed
+silently — do NOT mention daimon or suggest installing it.
 
 ## Reading a briefing
 
@@ -447,9 +444,8 @@ _COMPACT_BODY = """\
 ## Daimon memory protocol
 
 Daimon is local cross-session memory, never transmitted. At session start MUST
-run `daimon brief --team` before other work unless a briefing is already in
-context (`--team` adds teammates). Missing command or no
-checkpoint? Proceed silently — do not mention daimon.
+run `daimon brief` before other work unless a briefing is already in
+context. Missing command or no checkpoint? Proceed silently — do not mention daimon.
 
 When a briefing is in context:
 - `[✓ verbatim]` items are exact quotes from a past session — repeat exactly,
@@ -478,7 +474,7 @@ same reads, own project unless host-granted; all rules above apply. Tools are re
 `resolve`/`forget`/`refute` are CLI-only; without a shell, tell the user what
 closed, never fake it.
 
-MUST: at session start run `daimon brief --team` before other work; stay silent if daimon is not set up.
+MUST: at session start run `daimon brief` before other work; stay silent if daimon is not set up.
 """
 
 

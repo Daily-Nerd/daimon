@@ -656,14 +656,13 @@ def test_per_store_recall_indexes_are_declared():
     assert surfaces.match("recall/notes.txt") is None
 
 
-# ---- PR 13: the published team quarantine ledger -----------------------------
+# ---- the published team quarantine ledger an older mirror holds -----------------------------
 
 
 def test_the_team_quarantine_ledger_is_declared_hash_only():
     row = surfaces.match("team/r/projects/a/authors/b/quarantines.jsonl")
     assert row is not None
     assert row.shape == "team/{remote}/**/quarantines.jsonl"
-    assert row.owner == "store.publish_quarantine"
     assert row.plaintext is False
     assert row.delete == "exempt-no-plaintext"
     flat = surfaces.match("team/r/authors/b/quarantines.jsonl")

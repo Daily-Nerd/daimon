@@ -18,7 +18,7 @@ import pytest
 import json
 import time
 
-from daimon_briefing import (buckets, capture, config, privacy, scope, store,
+from daimon_briefing import (buckets, capture, config, privacy, store,
                              view, worldcheck)
 from daimon_briefing.cli import stats
 from daimon_briefing.store import Admit
@@ -113,16 +113,6 @@ def _team_file(rel, stamp, **extra):
                                 "created": "2026-10-01T00:00:00Z", **extra}),
                     encoding="utf-8")
     return path
-
-
-def test_own_team_files_follow_a_merged_away_stamp_only_through_an_alias(
-        tmp_path):
-    proj = _project(tmp_path)
-    own = scope.segment(config.author()) or "unknown"
-    path = _team_file(f"remote/authors/{own}/s1.json", G)
-    assert store._own_team_files(proj) == []
-    _plant_alias(G, _bucket(proj))
-    assert [p for p, _payload in store._own_team_files(proj)] == [path]
 
 
 @pytest.mark.usefixtures("team_on")

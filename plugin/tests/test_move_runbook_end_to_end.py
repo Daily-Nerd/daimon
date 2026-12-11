@@ -18,7 +18,7 @@ between the machines, the way it does for a person.
 
 Not covered, and said so: ssh (the page's destination is a plain path here),
 Windows (see test_identity_windows_semantics.py for the comparisons), and
-`team sync` against a real remote.
+a team mirror: team memory was removed, so the page copies nothing of it.
 """
 
 import os
@@ -146,7 +146,7 @@ def _seed_old_machine(old, old_app):
     (old.dot / "keys").mkdir()
     (old.dot / "keys" / "signing.seed").write_text("seed", encoding="utf-8")
     (old.dot / "keys" / "signing.pub.json").write_text("{}", encoding="utf-8")
-    (old.dot / "team" / "local").mkdir(parents=True)
+    (old.dot / "team" / "local").mkdir(parents=True)  # an older mirror
     (old.dot / "team" / "local" / "mine.json").write_text("{}", encoding="utf-8")
     (old.dot / "env").write_text("DAIMON_AUTHOR=alice\n", encoding="utf-8")
     return ckpt
@@ -158,11 +158,9 @@ def _copy(old, new):
     blocks = [b for b in _fences() if "rsync" in b]
     assert blocks, "the page has no rsync block"
     new.dot.mkdir(parents=True, exist_ok=True)
-    (new.dot / "team").mkdir(exist_ok=True)
     (new.dot / "keys").mkdir(exist_ok=True)
     env = dict(os.environ, HOME=str(old.home),
                DEST_CKPT=str(new.dot / "checkpoints"),
-               DEST_TEAM=str(new.dot / "team"),
                DEST_KEYS=str(new.dot / "keys"),
                DEST_ENV=str(new.dot / "env"))
     for var in DAIMON_VARS:
@@ -213,7 +211,7 @@ def test_the_moved_project_finds_its_history_by_the_runbook(world):
     assert (moved / "S-old-1.json").read_bytes() == flat_before
     assert (moved / "S-old-1.receipt").exists() == (ckpt / "S-old-1.receipt").exists()
     assert (moved / bucket / "root").read_text().strip() == str(old_app)
-    assert (new.dot / "team" / "local" / "mine.json").is_file()
+    assert not (new.dot / "team").exists()  # team memory was removed: not copied
     assert (new.dot / "keys" / "signing.seed").is_file()
     assert (new.dot / "keys" / "signing.pub.json").is_file()
     assert (new.dot / "env").is_file()
@@ -325,6 +323,6 @@ def test_the_spanish_page_carries_the_same_commands():
 def test_the_page_never_assumes_the_default_home_without_a_variable():
     """Paths resolve through configuration: each directory is the variable the
     configuration reads, with the default only as the fallback."""
-    for var in ("DAIMON_CHECKPOINT_DIR", "DAIMON_TEAM_DIR", "DAIMON_KEYS_DIR",
-                "DAIMON_ENV_FILE"):
+    for var in ("DAIMON_CHECKPOINT_DIR", "DAIMON_KEYS_DIR", "DAIMON_ENV_FILE"):
         assert var in TEXT
+    assert "DAIMON_TEAM_DIR" not in TEXT  # team memory was removed

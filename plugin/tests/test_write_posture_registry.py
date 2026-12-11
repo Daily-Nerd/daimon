@@ -49,12 +49,6 @@ def test_the_quarantine_sidecar_is_a_human_write_target():
     assert dict(row.write) == {HUMAN: _H}
 
 
-@pytest.mark.parametrize("name", ["tombstones.jsonl", "quarantines.jsonl"])
-def test_the_own_team_ledgers_proceed_in_every_state(name):
-    row = surfaces.match(f"team/r/projects/a/authors/b/{name}")
-    assert dict(row.write) == {HUMAN: (PROCEED, PROCEED, PROCEED)}
-
-
 def test_the_recall_delivery_log_is_an_emitter_write():
     row = surfaces.match("logs/recall-delivery.jsonl")
     assert dict(row.write) == {EMITTER: _E}
@@ -73,8 +67,6 @@ def test_no_other_row_declares_a_write_posture():
         "checkpoints/{slug}/*.quarantined-lines",
         "checkpoints/{slug}/relations.jsonl",
         "checkpoints/{slug}/trust.jsonl",
-        "team/{remote}/**/tombstones.jsonl",
-        "team/{remote}/**/quarantines.jsonl",
         "logs/recall-delivery.jsonl",
         "checkpoints/.peers/inbound.jsonl",
     }

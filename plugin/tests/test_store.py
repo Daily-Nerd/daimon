@@ -7,6 +7,7 @@ import pytest
 
 from daimon_briefing import config, jsonl, normalize, serializer, store
 from daimon_briefing.surfaces import Writer
+from tests import _team_mirror as _mirror
 
 _ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
@@ -617,6 +618,13 @@ def test_gc_orders_by_created_stamp_with_mtime_fallback(tmp_checkpoint_dir, monk
 # ---- team memory (#111): author stamping, dual-write, read_team ----
 
 
+def _mirror_write(session_id, cp, project_dir=None):
+    """The teammate copy the removed dual write used to lay down, for the
+    author the test's environment names."""
+    return _mirror.checkpoint(session_id, cp, project_dir,
+                              author=config.author())
+
+
 def _team_author_dir(author_slug: str) -> Path:
     return config.team_dir() / "local" / "authors" / author_slug
 
@@ -635,86 +643,6 @@ def test_write_does_not_overwrite_existing_author(tmp_checkpoint_dir, sample_che
     assert blob["author"] == "grace"  # setdefault: idempotent, never re-stamps
 
 
-def test_dual_write_off_by_default(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.delenv("DAIMON_TEAM", raising=False)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("S-a", sample_checkpoint, writer=Writer.HUMAN)
-    assert not config.team_dir().exists()  # DAIMON_TEAM unset → zero team files
-
-
-def test_dual_write_creates_team_file(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("S-a", sample_checkpoint, project_dir="/repo/x", writer=Writer.HUMAN)
-    path = _team_author_dir("ada") / "S-a.json"
-    assert path.exists()
-    blob = json.loads(path.read_text(encoding="utf-8"))
-    assert blob["session_id"] == "S-prev"  # the checkpoint's own id field
-    assert blob["author"] == "ada"
-
-
-def test_dual_write_author_slug_full_munging(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    # Author names must use the full project_slug munging, not _safe_name:
-    # under _safe_name "a/b" -> "a_b" collides with the literal author "a_b",
-    # silently merging two humans in read_team. Windows-hostile chars (:*?<>|)
-    # must be munged away too.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "a/b")
-    store.write_checkpoint("S-1", {**sample_checkpoint, "session_id": "S-1"}, writer=Writer.HUMAN)
-    monkeypatch.setenv("DAIMON_AUTHOR", "a_b")
-    store.write_checkpoint("S-2", {**sample_checkpoint, "session_id": "S-2"}, writer=Writer.HUMAN)
-    authors_root = config.team_dir() / "local" / "authors"
-    dirs = sorted(p.name for p in authors_root.iterdir())
-    assert dirs == ["a-b", "a_b"]  # distinct dirs — no silent merge
-    monkeypatch.setenv("DAIMON_AUTHOR", "eve:*?<>|smith")
-    store.write_checkpoint("S-3", {**sample_checkpoint, "session_id": "S-3"}, writer=Writer.HUMAN)
-    names = {p.name for p in authors_root.iterdir()}
-    assert not any(c in n for n in names for c in ':*?<>|"')
-
-
-def test_dual_write_stamps_project_slug(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    # project_slug was once a team-only stamp; the local file now carries it too
-    # (durable attribution — pointer rotation expires, a stamp doesn't). Both
-    # copies must agree.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("S-a", sample_checkpoint, project_dir="/repo/x", writer=Writer.HUMAN)
-    blob = json.loads((_team_author_dir("ada") / "S-a.json").read_text(encoding="utf-8"))
-    assert blob["project_slug"] == store.project_slug("/repo/x")
-    local = json.loads((tmp_checkpoint_dir / "S-a.json").read_text(encoding="utf-8"))
-    assert local["project_slug"] == blob["project_slug"]
-
-
-def test_dual_write_no_pointers_in_team_dir(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("S-a", sample_checkpoint, project_dir="/repo/x", writer=Writer.HUMAN)
-    names = {p.name for p in _team_author_dir("ada").iterdir()}
-    assert names == {"S-a.json"}  # immutable append-only, NEVER a latest.json pointer
-
-
-def test_dual_write_failure_does_not_break_serialize(tmp_checkpoint_dir, sample_checkpoint, monkeypatch, tmp_path):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    # Point the team dir UNDER a regular file so mkdir(parents=True) raises OSError.
-    blocker = tmp_path / "blocker"
-    blocker.write_text("not a dir", encoding="utf-8")
-    monkeypatch.setattr(config, "team_dir", lambda: blocker / "team")
-    out = store.write_checkpoint("S-a", sample_checkpoint, writer=Writer.HUMAN)  # must NOT raise
-    assert out.exists()  # local write intact
-    assert store.read_own_stream_latest() is not None
-
-
-def test_gc_ignores_team_dir(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    monkeypatch.setenv("DAIMON_CHECKPOINT_KEEP", "1")  # aggressive GC
-    _write_seq(sample_checkpoint, ["S1", "S2", "S3"], project_dir="/repo/x")
-    # GC pruned the flat store down to 1, but every team mirror survives untouched.
-    team_files = {p.name for p in _team_author_dir("ada").iterdir()}
-    assert team_files == {"S1.json", "S2.json", "S3.json"}
-
-
 def test_read_team_empty_when_no_dir(tmp_checkpoint_dir, monkeypatch):
     assert store.read_team(project_dir="/repo/x") == []
 
@@ -731,11 +659,11 @@ def test_read_team_newest_per_author_for_project(tmp_checkpoint_dir, sample_chec
     # ada writes two checkpoints for /repo/x; newest by created must win.
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     ada_new = _ago(10)
-    store.write_checkpoint("a-old", {**sample_checkpoint, "created": _ago(100)}, project_dir="/repo/x", writer=Writer.HUMAN)
-    store.write_checkpoint("a-new", {**sample_checkpoint, "created": ada_new}, project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("a-old", {**sample_checkpoint, "created": _ago(100)}, project_dir="/repo/x")
+    _mirror_write("a-new", {**sample_checkpoint, "created": ada_new}, project_dir="/repo/x")
     # grace writes one checkpoint for /repo/x.
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", {**sample_checkpoint, "created": _ago(50)}, project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("g-1", {**sample_checkpoint, "created": _ago(50)}, project_dir="/repo/x")
 
     team = store.read_team(project_dir="/repo/x")
     by_author = {author: cp for author, cp in team}
@@ -750,8 +678,8 @@ def test_read_team_filters_by_project(tmp_checkpoint_dir, sample_checkpoint, mon
     # caller's dict via setdefault, so a REUSED dict carries the first write's
     # slug into the second — both blobs stamped /repo/x and the filter below
     # never exercised. Production builds a fresh dict per serialize.
-    store.write_checkpoint("a-x", {**sample_checkpoint}, project_dir="/repo/x", writer=Writer.HUMAN)
-    store.write_checkpoint("a-y", {**sample_checkpoint}, project_dir="/repo/y", writer=Writer.HUMAN)
+    _mirror_write("a-x", {**sample_checkpoint}, project_dir="/repo/x")
+    _mirror_write("a-y", {**sample_checkpoint}, project_dir="/repo/y")
     team = store.read_team(project_dir="/repo/x")
     authors = [a for a, _ in team]
     assert authors == ["ada"]
@@ -800,9 +728,9 @@ def test_read_team_retention_filters_old_checkpoints(tmp_checkpoint_dir, sample_
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_TEAM_RETENTION_DAYS", "30")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("a-old", _stamped(sample_checkpoint, "a-old", 40), project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("a-old", _stamped(sample_checkpoint, "a-old", 40), project_dir="/repo/x")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-new", _stamped(sample_checkpoint, "g-new", 1), project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("g-new", _stamped(sample_checkpoint, "g-new", 1), project_dir="/repo/x")
 
     team = store.read_team(project_dir="/repo/x")
     assert [a for a, _ in team] == ["grace"]  # ada aged out of the READ window
@@ -814,7 +742,7 @@ def test_read_team_retention_zero_keeps_all(tmp_checkpoint_dir, sample_checkpoin
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_TEAM_RETENTION_DAYS", "0")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("a-ancient", _stamped(sample_checkpoint, "a-ancient", 4000), project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("a-ancient", _stamped(sample_checkpoint, "a-ancient", 4000), project_dir="/repo/x")
     team = store.read_team(project_dir="/repo/x")
     assert [a for a, _ in team] == ["ada"]
 
@@ -823,7 +751,7 @@ def test_read_team_retention_default_is_generous(tmp_checkpoint_dir, sample_chec
     # Default 365 days: a months-old teammate checkpoint still surfaces.
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("a-90d", _stamped(sample_checkpoint, "a-90d", 90), project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("a-90d", _stamped(sample_checkpoint, "a-90d", 90), project_dir="/repo/x")
     assert [a for a, _ in store.read_team(project_dir="/repo/x")] == ["ada"]
 
 
@@ -837,48 +765,21 @@ def _nested_author_dir(logical: str, author_slug: str) -> Path:
             ).joinpath(*logical.split("/")) / "authors" / author_slug
 
 
-def test_dual_write_nested_under_resolved_project(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api gateway")
-    store.write_checkpoint("S-a", sample_checkpoint, project_dir="/repo/x", writer=Writer.HUMAN)
-    path = _nested_author_dir("core/api-gateway", "ada") / "S-a.json"
-    assert path.exists()
-    blob = json.loads(path.read_text(encoding="utf-8"))
-    # `team_project` = the "/"-joined logical path, ALONGSIDE the legacy stamp.
-    assert blob["team_project"] == "core/api-gateway"
-    assert blob["project_slug"] == store.project_slug("/repo/x")
-    # No flat-era copy: the nested path replaced it, not duplicated it.
-    assert not (_team_author_dir("ada") / "S-a.json").exists()
-
-
-def test_dual_write_flat_when_unresolved(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    # No env, /repo/x is not a git repo → tier 4 → TODAY'S flat behavior exactly.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("S-a", sample_checkpoint, project_dir="/repo/x", writer=Writer.HUMAN)
-    path = _team_author_dir("ada") / "S-a.json"
-    assert path.exists()
-    blob = json.loads(path.read_text(encoding="utf-8"))
-    assert "team_project" not in blob
-    assert not (config.team_dir() / "local" / "projects").exists()
-
-
 def test_read_team_merges_both_eras_newest_wins(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     # Legacy flat era: ada's OLD checkpoint (stamp filter must admit it).
-    store.write_checkpoint("a-flat", _stamped(sample_checkpoint, "a-flat", 100),
-                           project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("a-flat", _stamped(sample_checkpoint, "a-flat", 100),
+                           project_dir="/repo/x")
     # Nested era: ada's NEWER checkpoint under the resolved project.
     monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api")
-    store.write_checkpoint("a-nested", _stamped(sample_checkpoint, "a-nested", 10),
-                           project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("a-nested", _stamped(sample_checkpoint, "a-nested", 10),
+                           project_dir="/repo/x")
     # grace only ever wrote in the flat era.
     monkeypatch.delenv("DAIMON_TEAM_PROJECT")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-flat", _stamped(sample_checkpoint, "g-flat", 50),
-                           project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("g-flat", _stamped(sample_checkpoint, "g-flat", 50),
+                           project_dir="/repo/x")
 
     monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api")
     team = store.read_team(project_dir="/repo/x")
@@ -891,12 +792,12 @@ def test_read_team_none_resolution_reads_legacy_only(tmp_checkpoint_dir, sample_
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api")
-    store.write_checkpoint("a-nested", _stamped(sample_checkpoint, "a-nested", 10),
-                           project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("a-nested", _stamped(sample_checkpoint, "a-nested", 10),
+                           project_dir="/repo/x")
     monkeypatch.delenv("DAIMON_TEAM_PROJECT")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-flat", _stamped(sample_checkpoint, "g-flat", 5),
-                           project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("g-flat", _stamped(sample_checkpoint, "g-flat", 5),
+                           project_dir="/repo/x")
     # Resolution now yields None (/repo/x is not a repo, no env) → legacy only.
     team = store.read_team(project_dir="/repo/x")
     assert [a for a, _ in team] == ["grace"]
@@ -920,11 +821,11 @@ def test_read_team_nested_retention_applies(tmp_checkpoint_dir, sample_checkpoin
     monkeypatch.setenv("DAIMON_TEAM_RETENTION_DAYS", "30")
     monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("a-old", _stamped(sample_checkpoint, "a-old", 40),
-                           project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("a-old", _stamped(sample_checkpoint, "a-old", 40),
+                           project_dir="/repo/x")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-new", _stamped(sample_checkpoint, "g-new", 1),
-                           project_dir="/repo/x", writer=Writer.HUMAN)
+    _mirror_write("g-new", _stamped(sample_checkpoint, "g-new", 1),
+                           project_dir="/repo/x")
     team = store.read_team(project_dir="/repo/x")
     assert [a for a, _ in team] == ["grace"]  # ada aged out of the READ window
     # NO physical deletes — the nested era is append-only too.

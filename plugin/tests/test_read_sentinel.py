@@ -268,8 +268,6 @@ case("cli:audit-quotes", "default", A("audit-quotes"), rc=(0, 1, 3),
      dests=("project", "all", "top"))
 case("cli:check sync", "default", A("check", "sync"), rc=(0, 1),
      dests=("check", "json", "project"))
-case("cli:team status", "default", A("team", "status"), rc=(0, 1),
-     dests=("json",))
 case("cli:heal", "dry", A("heal", "--dry-run"), dests=("dry_run",))
 case("cli:heal", "all", A("heal", "--all", "--dry-run"), dests=("all",))
 case("cli:heal", "scoped",
@@ -357,10 +355,6 @@ case("cli:resolve", "foreignq-agent", A("resolve", I("foreignq"), "--by",
      "agent", "--evidence", "quoted"), rc=(2,), dests=("target", "by"))
 case("cli:reverify", "foreignq", A("reverify", I("foreignq"), "--evidence",
      "checked"), tty=True, rc=(2,), dests=("target",))
-case("cli:trust republish", "tty", A("trust", "republish"), tty=True,
-     rc=(0, 1, 2, 4))
-case("cli:trust republish", "agent", A("trust", "republish", "--by", "agent"),
-     rc=(0, 1, 2, 4), dests=("by",))
 case("cli:trust repair", "dry", A("trust", "repair", "--dry-run"),
      dests=("dry_run",))
 case("cli:ledger repair", "dry", A("ledger", "repair", "trust", "--dry-run"),
@@ -460,14 +454,12 @@ case("cli:forget", "no-match", A("forget", "zzzqqq"), tty=True, rc=(0, 1),
      dests=("target",))
 case("cli:forget", "dry", A("forget", I("question"), "--dry-run"), tty=True,
      rc=(0, 1, 2), dests=("dry_run", "project"), axes=("STDIN_TTY",))
-case("cli:forget", "republish", A("forget", "--republish"), tty=True,
-     rc=(0, 1, 4), dests=("project", "republish"))
 # finishing what a forget left: every standing tombstone, every phase, from a
 # person's terminal; it binds no item and prints counts and surface names
 case("cli:forget", "resume", A("forget", "--resume"), tty=True,
      rc=(0, 1, 4), dests=("resume",))
-case("cli:forget", "resume-publish", A("forget", "--resume", "--only",
-     "publish"), tty=True, rc=(0, 1, 4), dests=("only",))
+case("cli:forget", "resume-derived", A("forget", "--resume", "--only",
+     "derived"), tty=True, rc=(0, 1, 4), dests=("only",))
 # a real forget of the quarantined sentinel by its exact id, from a person's
 # terminal: the receipt prints the content hash of the value just forgotten
 case("cli:forget", "receipt", A("forget", I("question"), "--reason", "r"),
@@ -528,7 +520,7 @@ no_items("surveys bucket names, recorded roots and counts, never item text, "
 no_items("writes or migrates; reads names of buckets, never item text",
          "cli:bucket migrate", "cli:bucket merge", "cli:bucket stamp",
          "cli:bucket adopt", "cli:bucket remap",
-         "cli:team init", "cli:team sync",
+         "cli:team init", "cli:team sync", "cli:team status",
          "cli:write-checkpoint", "cli:serialize", "cli:import",
          "cli:handoff", "cli:loops add", "cli:loops block",
          "cli:refute add", "cli:ruling propose", "cli:ruling check try")
@@ -759,17 +751,12 @@ KEY_EXEMPT = {
 # their written bytes and still reads everything they print (a person's
 # commands; the agent run is refused).
 KEY_EXEMPT_WRITE = {
-    ("cli:forget", "republish"):
-        "re-publishing a tombstone writes its key into the team sidecar",
     ("cli:forget", "resume"):
         "finishing a forget writes the missing key row into the events "
         "ledger, which is where the key lives",
     ("cli:unforget", "id"):
         "the lift appends its rows on the very refs the forget wrote, inside "
         "the events ledger where those refs live",
-    ("cli:forget", "resume-publish"):
-        "the publish phase writes the key into the team sidecar, as "
-        "republish does",
 }
 
 
@@ -984,10 +971,6 @@ HUMAN_RAW = {
 WRITE_CARRY = {
     ("cli:serialize", "carry"):
         "carries the previous checkpoint into the new one (scar 0096 plants)",
-    ("store._dual_write_team", "mirror"):
-        "copies the checkpoint into the author's team mirror",
-    ("cli:team sync", "publish"):
-        "publishes own author dirs to the sidecar remote",
     ("cli:forget", "receipt"):
         "rewrites the live checkpoint without the forgotten value; every other "
         "byte, the withheld ones included, stays (tests/test_forget_*.py)",
@@ -1127,8 +1110,8 @@ NO_ITEM_READ = {("cli:status", "default"), ("cli:status", "json")}
 NO_ITEM_READ |= {(s, t) for (s, t) in CASES
                  if s == "cli:anchor" and t != "attach"}
 # `forget --republish` publishes tombstone keys already recorded; it binds no item
-NO_ITEM_READ |= {("cli:forget", "republish"), ("cli:forget", "resume"),
-                  ("cli:forget", "resume-publish")}
+NO_ITEM_READ |= {("cli:forget", "resume"),
+                  ("cli:forget", "resume-derived")}
 # an agent's `unforget` is refused at the gate, before any read
 NO_ITEM_READ |= {("cli:unforget", "agent")}
 
@@ -1159,9 +1142,9 @@ def test_a_converted_surface_reaches_the_view():
 
 
 def test_the_unconverted_surfaces_are_pinned_and_only_shrink():
-    # 19 after 11c; PR 13 adds `cli:trust republish`, which prints counts
-    # and a hash-only publish result and reads no item.
-    assert len(NO_PROSE_READ) == 20, sorted(NO_PROSE_READ)
+    # 19 after 11c; PR 13 added `cli:trust republish` (gone with team memory).
+    # `cli:team status` is gone too: the stub reads nothing.
+    assert len(NO_PROSE_READ) == 18, sorted(NO_PROSE_READ)
 
 
 def test_a_hook_surface_reaches_the_view():

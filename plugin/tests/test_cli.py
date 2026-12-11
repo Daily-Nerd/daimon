@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import cli
+from tests import _team_mirror as _mirror
 from tests.conftest import FIXTURES
 from daimon_briefing.surfaces import Writer
 
@@ -807,7 +808,7 @@ def test_cli_status_json_shape(
     assert rc == 0
     data = json.loads(capsys.readouterr().out)
     assert set(data) == {"project", "global", "last_serialize", "outstanding",
-                         "siblings", "health", "team", "crash", "disabled",
+                         "siblings", "health", "crash", "disabled",
                          "skipped_recent", "recall_error", "recall_index",
                          "receipts", "capture_alarm", "hook_drift",
                          "plugin_drift", "skill_drift", "rescue_gap",
@@ -826,7 +827,7 @@ def test_cli_status_json_shape(
     assert data["plugin_drift"] is None  # #554 no plugin installed -> null
     assert data["capture_alarm"] is None  # #265 FAIL-only probe silent by default
     assert data["forget_hits"]["count"] == 0  # #404 nothing suppressed yet
-    assert data["team"] is None  # no team remote configured -> explicit null (#113)
+    assert "team" not in data  # team memory was removed; the key is gone
     assert data["receipts"] is None  # #204 feature off -> explicit null
     assert data["project"]["exists"] is True
     assert data["project"]["session_id"] == "S-prev"
@@ -4177,12 +4178,11 @@ def test_serialize_forwards_none_project_to_harvest(
 
 
 def test_cli_brief_team_shows_teammate(tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
-    from daimon_briefing import store
 
     proj = str((tmp_path / "proj").resolve())
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", sample_checkpoint, project_dir=proj, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
 
     rc = cli.main(["brief", "--team", "--project", proj])
@@ -4270,7 +4270,7 @@ def test_cli_brief_team_withholds_a_teammate_item_the_reader_resolved(
     proj = str((tmp_path / "proj").resolve())
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", sample_checkpoint, project_dir=proj, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     ids = _teammate_decision_ids(proj)
     store.append_event(ids["Single-pass for Slice 1, chunking is Slice 2"], "resolved",
@@ -4347,7 +4347,7 @@ def test_team_briefings_with_an_events_fold_that_raises_withhold_nothing(
     proj = str((tmp_path / "proj").resolve())
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", sample_checkpoint, project_dir=proj, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     ids = _teammate_decision_ids(proj)
     store.append_event(ids["Single-pass for Slice 1, chunking is Slice 2"], "resolved",
@@ -4383,13 +4383,13 @@ def test_team_briefings_close_when_the_quarantine_ledger_cannot_be_read(
     none is shown: the whole teammate section drops. The liveness control is
     the same store with a readable ledger, where only the quarantined item is
     withheld."""
-    from daimon_briefing import cli as cli_lib, store, trust
+    from daimon_briefing import cli as cli_lib, trust
     from daimon_briefing.cli.brief import _TeamCounts
 
     proj = str((tmp_path / "proj").resolve())
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", sample_checkpoint, project_dir=proj, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     trust.propose(text="Adopt the D-007 prompt for the serializer",
                   kind="decision", reason="fabricated finding",
@@ -4429,9 +4429,9 @@ def test_cli_brief_team_withheld_note_counts_the_teammates_item(
     # directory, so a fixture object written twice mirrors the second file
     # under the first author's name and the teammate renders twice.
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", copy.deepcopy(sample_checkpoint), project_dir=proj, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("g-1", copy.deepcopy(sample_checkpoint), project_dir=proj)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("a-1", copy.deepcopy(sample_checkpoint), project_dir=proj, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("a-1", copy.deepcopy(sample_checkpoint), project_dir=proj)
     ids = _teammate_decision_ids(proj)
     store.append_event(ids["Single-pass for Slice 1, chunking is Slice 2"], "resolved",
                        project_dir=proj, source="cli", writer=Writer.HUMAN)
@@ -4456,7 +4456,7 @@ def test_cli_brief_team_resolved_item_does_not_take_a_capped_slot(
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_MAX_BRIEFING_DECISIONS", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", sample_checkpoint, project_dir=proj, writer=Writer.HUMAN)
+    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     ids = _teammate_decision_ids(proj)
     store.append_event(ids["Single-pass for Slice 1, chunking is Slice 2"], "resolved",
@@ -6825,16 +6825,6 @@ def test_configure_interactive_api_key_uses_getpass(monkeypatch, capsys):
     assert rc == 0
     assert written.get("DAIMON_LLM_API_KEY") == "sk-secret"
     assert not any("api_key" in q for q in asked)
-
-
-def test_team_sync_project_flag_warns_ignored(monkeypatch, capsys):
-    # `team sync --project` is accepted "for CLI symmetry" but does nothing —
-    # a scoped sync must say it's ignored, not silently sync everything.
-    from daimon_briefing import teamsync
-    monkeypatch.setattr(teamsync, "git_available", lambda: False)
-    rc = cli.main(["team", "sync", "--project", "/repo/x"])
-    assert rc == 0
-    assert "project" in capsys.readouterr().err.lower()
 
 
 # ---- #28 S1: transcript path on spawn lines — hung sessions become healable ----
@@ -10596,14 +10586,6 @@ def test_anchor_attach_warms_index(tmp_checkpoint_dir, tmp_path, capsys, monkeyp
     assert calls == [1]
 
 
-def test_team_sync_warms_index(tmp_checkpoint_dir, capsys, monkeypatch):
-    from daimon_briefing import teamsync
-    monkeypatch.setattr(teamsync, "sync", lambda: [])
-    calls = _count_warm(monkeypatch)
-    assert cli.main(["team", "sync"]) == 0
-    assert calls == [1]
-
-
 # ---- #259: zero-match scoped recall reports WHERE matches exist (counts only) ----
 
 
@@ -10992,7 +10974,7 @@ def test_heartbeat_touch_never_raises(monkeypatch, tmp_log_dir):
     assert ledger.heartbeat_age("S-ok") is None
 
 
-# ---- #368: configure --init wizard — guided env + team setup ----
+# ---- #368: configure --init wizard — guided env setup ----
 #
 # The two highest-friction onboarding moments (backend setup, team setup)
 # had no guided path: env hand-edited from a 20-knob reference page, team
@@ -11009,34 +10991,25 @@ def _wizard_env(monkeypatch, tmp_path, tty):
 
 
 def test_configure_init_noninteractive_flags(monkeypatch, tmp_path, capsys):
-    from daimon_briefing import config, teamsync
+    from daimon_briefing import config
     _wizard_env(monkeypatch, tmp_path, tty=False)
-    inits = []
-    monkeypatch.setattr(teamsync, "init",
-                        lambda url, project_dir=None: inits.append(url) or tmp_path)
     rc = cli.main(["configure", "--init", "--backend", "claude-cli",
-                   "--timeout", "600", "--author", "kb",
-                   "--team-remote", "git@example.com:t.git"])
+                   "--timeout", "600", "--author", "kb"])
     assert rc == 0
     values = config._file_values()
     assert values["DAIMON_LLM_BACKEND"] == "claude-cli"
     assert values["DAIMON_TIMEOUT"] == "600"
-    assert values["DAIMON_TEAM"] == "1"
     assert values["DAIMON_AUTHOR"] == "kb"
-    assert inits == ["git@example.com:t.git"]
+    assert "DAIMON_TEAM" not in values
 
 
 def test_configure_init_interactive_full_walk(monkeypatch, tmp_path, capsys):
-    from daimon_briefing import config, teamsync
+    from daimon_briefing import config
     _wizard_env(monkeypatch, tmp_path, tty=True)
-    inits = []
-    monkeypatch.setattr(teamsync, "init",
-                        lambda url, project_dir=None: inits.append(url) or tmp_path)
     answers = iter([
         "litellm", "", "M",          # backend, base_url(blank), model
         "600",                        # timeout
         "n",                          # skip the probe
-        "y", "kb", "git@example.com:t.git",  # team walk
     ])
     monkeypatch.setattr(cli, "_prompt", lambda q: next(answers))
     monkeypatch.setattr(cli.getpass, "getpass", lambda prompt="": "K")
@@ -11045,17 +11018,15 @@ def test_configure_init_interactive_full_walk(monkeypatch, tmp_path, capsys):
     values = config._file_values()
     assert values["DAIMON_LLM_MODEL"] == "M"
     assert values["DAIMON_TIMEOUT"] == "600"
-    assert values["DAIMON_TEAM"] == "1"
-    assert values["DAIMON_AUTHOR"] == "kb"
-    assert inits == ["git@example.com:t.git"]
+    assert "DAIMON_TEAM" not in values
     # ends with the same health verdict `daimon status` prints
     assert "identity:" in capsys.readouterr().out.lower()
 
 
-def test_configure_init_interactive_declines_team(monkeypatch, tmp_path, capsys):
+def test_configure_init_interactive_never_offers_team_memory(monkeypatch, tmp_path, capsys):
     from daimon_briefing import config
     _wizard_env(monkeypatch, tmp_path, tty=True)
-    answers = iter(["claude-cli", "", "n", "n"])  # backend, timeout blank, no probe, no team
+    answers = iter(["claude-cli", "", "n"])  # backend, timeout blank, no probe
     monkeypatch.setattr(cli, "_prompt", lambda q: next(answers))
     rc = cli.main(["configure", "--init"])
     assert rc == 0
@@ -11087,18 +11058,6 @@ def test_configure_init_probe_accept_runs_backend_test(monkeypatch, tmp_path, ca
     assert "backend test: ok" in capsys.readouterr().out
 
 
-def test_configure_init_team_init_failure_returns_error(monkeypatch, tmp_path, capsys):
-    from daimon_briefing import teamsync
-    _wizard_env(monkeypatch, tmp_path, tty=False)
-    def _boom(url, project_dir=None):
-        raise teamsync.TeamError("remote unreachable")
-    monkeypatch.setattr(teamsync, "init", _boom)
-    rc = cli.main(["configure", "--init", "--backend", "claude-cli",
-                   "--team-remote", "git@example.com:t.git"])
-    assert rc == 1
-    assert "remote unreachable" in capsys.readouterr().err
-
-
 def test_configure_init_refuses_sub_floor_timeout(monkeypatch, tmp_path, capsys):
     # Scar fence: DAIMON_TIMEOUT is a TOTAL budget; real serialize/merge
     # calls run 80-250s each — the wizard must never write a sub-420 value.
@@ -11117,39 +11076,6 @@ def test_configure_init_noninteractive_without_flags_guides(monkeypatch,
     assert cli.main(["configure", "--init"]) == 0
     assert "--init needs a terminal" in capsys.readouterr().out
     assert not env_file.exists()
-
-
-# ---- #387: team status shows where the current project routes ----
-
-
-def test_team_status_shows_project_routing(monkeypatch, capsys,
-                                           tmp_checkpoint_dir):
-    from daimon_briefing import store, teamsync
-    monkeypatch.setattr(teamsync, "git_available", lambda: True)
-    monkeypatch.setattr(teamsync, "team_status", lambda: [
-        {"slug": "team-a", "branch": "main", "freshness": "fresh",
-         "unpushed": 0, "pending": 0, "authors": [], "config_warning": None,
-         "scope": ["github.com/org/alpha"]}])
-    monkeypatch.setattr(store, "_team_write_slugs", lambda project: ["team-a"])
-    assert cli.main(["team", "status"]) == 0
-    assert "this project writes to: team-a" in capsys.readouterr().out
-
-
-def test_team_status_routing_names_local_degrade(monkeypatch, capsys,
-                                                 tmp_checkpoint_dir):
-    # The #387 trap made visible: when no sidecar grants membership, status
-    # says so instead of letting checkpoints quietly stay local.
-    from daimon_briefing import store, teamsync
-    monkeypatch.setattr(teamsync, "git_available", lambda: True)
-    monkeypatch.setattr(teamsync, "team_status", lambda: [
-        {"slug": "team-a", "branch": "main", "freshness": "fresh",
-         "unpushed": 0, "pending": 0, "authors": [], "config_warning": None,
-         "scope": []}])
-    monkeypatch.setattr(store, "_team_write_slugs", lambda project: ["local"])
-    assert cli.main(["team", "status"]) == 0
-    out = capsys.readouterr().out
-    assert "this project writes to: local" in out
-    assert "no remote grants it membership" in out
 
 
 # ---- #383: preflight must not kill the no-key rescue on explicit litellm ----

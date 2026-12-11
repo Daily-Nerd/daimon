@@ -42,10 +42,9 @@ Documented limitations (honest absences, not covered by this audit)
   the sqlite3 module to intercept them would test the mock, not the seam.
   The db is a DERIVED index — rebuilt at any time from checkpoint files that
   themselves passed the seam — and it lives outside the audited roots.
-- git subprocess writes (team sidecar clone/commit/fetch in teamsync) happen
-  in a child process, invisible to in-process patches. The sidecar's PYTHON-
-  side writes (scaffolding on `team init`, the dual-write mirror) ARE audited
-  — the mirror is governed, the scaffolding is ratcheted below.
+- team memory was removed: no verb writes under the `team` root any more, and
+  the drive runs with DAIMON_TEAM=1 to prove it (see
+  `test_no_command_writes_under_the_team_dir`).
 - builtin open() is not routed through pathlib.Path.open; the only such
   writer under the roots is store._pointer_lock's flock sidecar dotfile,
   which carries no content (opened "a+", never written).
@@ -63,8 +62,6 @@ import io
 import json
 import os
 import re
-import shutil
-import subprocess
 import sys
 import threading
 import types
@@ -75,7 +72,7 @@ import pytest
 
 from daimon_briefing import (amendments, buckets, cli, config, policy,
                              refutations, relations, requests, schema, store,
-                             teamsync, trust)
+                             trust)
 
 from daimon_briefing.surfaces import Writer
 from tests import _leaves
@@ -103,14 +100,6 @@ KNOWN_BYPASSES = frozenset({
     # age reaper (chunk_cache_days), and `daimon forget` purges it wholesale
     # (#422, incl. the pre-redaction window, #429).
     ("serialize", "checkpoints/.chunk-cache/*"),
-    # teamsync.init scaffolding on an EMPTY remote: a stub README and the #279
-    # scope-seed daimon-team.toml. Repo furniture, not belief bytes — no
-    # checkpoint content can reach either file.
-    ("team init", "team/{remote}/README.md"),
-    ("team init", "team/{remote}/daimon-team.toml"),
-    # #1174: the merge=union rules for the published ledgers, fixed content
-    # from teamsync.LEDGER_UNION_GLOBS. Same furniture as the two above.
-    ("team init", "team/{remote}/.gitattributes"),
     # buckets.migrate (#963): a one-shot MOVE of bytes that already passed the
     # seam when they were first written. Nothing new is admitted here — the
     # merge appends legacy ledger lines the target does not already hold, and
@@ -174,14 +163,6 @@ KNOWN_BYPASSES = frozenset({
     ("trust repair", "checkpoints/{slug}/trust.jsonl"),
     ("trust repair", "checkpoints/{slug}/trust.quarantined-lines"),
     ("trust repair", "checkpoints/{slug}/.ledger-census"),
-    # forget's team publish (#600 slice B): one {ts, key, author} row, the
-    # canonical hash and never the text, appended to the author's own
-    # tombstone sidecar. There is no prose to admit. It used to read as
-    # governed only because the same stack frame still held the checkpoint the
-    # splice had just admitted, and the publish ran after it; the publish
-    # phase now runs second, ahead of every scrub, so the correlation no longer
-    # reaches it and the bypass is stated instead of inherited.
-    ("forget", "team/local/authors/ada/tombstones.jsonl"),
     # transport ingest (D1): one custody or hold row appended to the machine's
     # own transport ledger. It is not a belief and not a checkpoint: the body
     # passed `peer_messages.admit`, which HOLDS a message whose prose matches a
@@ -438,17 +419,10 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         ctx["ids"] = _ids_by_text(proj)
 
     def r_team_init():
-        if shutil.which("git") is None:  # matches test_teamsync's requirement
-            pytest.skip("git not on PATH — team recipes need it")
-        bare = tmp_path / "origin" / "team-mem.git"
-        bare.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "init", "--bare", "-b", "main", str(bare)],
-                       check=True, capture_output=True, timeout=30)
-        remote = teamsync.remote_slug(str(bare))
-        audit.placeholders[remote] = "{remote}"
-        run(["team", "init", str(bare)], 0)
-        # Team mirroring ON for the rest of the drive, so write_checkpoint's
-        # dual-write path into team_dir is exercised (and must be governed).
+        # Team memory was removed: the verb is a stub that exits 2. Team
+        # mirroring stays ON for the rest of the drive, so a write under the
+        # team root by any later verb would be recorded.
+        run(["team", "init", "git@example.com:org/team-mem.git"], 2)
         monkeypatch.setenv("DAIMON_TEAM", "1")
 
     def r_serialize():
@@ -802,12 +776,6 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         # ctx["trust_id"] is active after r_trust_confirm; release lifts it.
         run(["trust", "release", ctx["trust_id"]], 0)
 
-    def r_trust_republish():
-        # A person at the (patched) terminal re-sends the standing
-        # quarantines; no team is enabled in this drive, so nothing is
-        # written and the verb says so.
-        run(["trust", "republish"], 0)
-
     def _plant_torn(ledger_path):
         # builtin open(), not Path.open: the audit patches the latter, and
         # this is the fixture breaking the ledger, not a daimon write.
@@ -1096,10 +1064,10 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         assert _T_FORGET not in texts  # forget gate dropped the re-assertion
 
     def r_team_sync():
-        run(["team", "sync"], 0)
+        run(["team", "sync"], 2)
 
     def r_team_status():
-        run(["team", "status"], 0)
+        run(["team", "status"], 2)
 
     def r_configure():
         run(["configure", "--backend", "command", "--command", "true",
@@ -1201,7 +1169,6 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         ("trust", "confirm"): r_trust_confirm,
         ("trust", "dismiss"): r_trust_dismiss,
         ("trust", "release"): r_trust_release,
-        ("trust", "republish"): r_trust_republish,
         ("trust", "repair"): r_trust_repair,
         ("ledger", "repair"): r_ledger_repair,
         ("request", "open"): r_request_open,
@@ -1301,7 +1268,7 @@ def test_every_command_write_carries_an_admit_frame(
 
     assert saw("write-checkpoint", "latest.json")   # pointer writes
     assert saw("serialize", "latest.json")          # serialize's store path
-    assert saw("serialize", "guard-serialize.json", "team")  # team dual-write
+    assert saw("serialize", "guard-serialize.json", "checkpoints")
     assert saw("resolve", "events.jsonl")           # admit_row on the ledger
     assert saw("forget", "events.jsonl")            # tombstone append
     assert saw("refute add", "refutations.jsonl")  # negative ledger append
@@ -1317,6 +1284,17 @@ def test_every_command_write_carries_an_admit_frame(
         "forget never exercised (or never governed) the events.jsonl rewrite"
     assert saw("heal", "forget-hits.jsonl")         # capture-time forget drop
     assert saw("anchor", "latest.json")             # --attach rewrite
+
+
+def test_no_command_writes_under_the_team_dir(
+        write_audit, tmp_path, monkeypatch, capsys):
+    """With DAIMON_TEAM=1 for the whole drive, no verb writes a byte under
+    the team root: team memory's write half is gone."""
+    proj = _setup_env(tmp_path, monkeypatch)
+    _drive_all(write_audit, tmp_path, monkeypatch, proj)
+    under_team = [(cmd, str(rel)) for cmd, label, rel, _g, _f
+                  in write_audit.records if label == "team"]
+    assert under_team == []
 
 
 def _observed_shapes(audit):

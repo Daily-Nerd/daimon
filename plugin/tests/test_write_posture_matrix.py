@@ -22,13 +22,11 @@ from daimon_briefing.surfaces import Writer
 from tests.test_write_posture_registry import EXPECTED as REGISTRY_EXPECTED
 
 _H = REGISTRY_EXPECTED["events.jsonl"][Writer.HUMAN]
-# The registry test's table covers the bucket ledgers; the sidecar, the own
-# team tombstones and the cure-only policy tombstones are added here.
+# The registry test's table covers the bucket ledgers; the sidecar and the
+# cure-only policy tombstones are added here.
 EXPECTED = {
     **REGISTRY_EXPECTED,
     "events.quarantined-lines": {Writer.HUMAN: _H},
-    "tombstones.jsonl": {Writer.HUMAN: (W.PROCEED, W.PROCEED, W.PROCEED)},
-    "quarantines.jsonl": {Writer.HUMAN: (W.PROCEED, W.PROCEED, W.PROCEED)},
 }
 
 PROJECT = "/p/write-matrix"
@@ -48,25 +46,7 @@ STATES = {
 }
 
 
-TEAM_LEDGERS = ("tombstones.jsonl", "quarantines.jsonl")
-
-
-@pytest.fixture(autouse=True)
-def _team_grant(monkeypatch):
-    """The env grant routes PROJECT into a fake sidecar clone (a `.git` entry
-    is all the router looks for): `local` is never a publish target for a
-    quarantine, so its ledger needs a clone to land in."""
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "squad/matrix")
-
-
 def _path(name):
-    if name in TEAM_LEDGERS:
-        if name == "quarantines.jsonl":
-            (config.team_dir() / "r1" / ".git").mkdir(parents=True,
-                                                      exist_ok=True)
-        [adir] = store._own_team_dirs(PROJECT)
-        adir.mkdir(parents=True, exist_ok=True)
-        return adir / name
     d = config.checkpoint_dir() / store.project_slug(PROJECT)
     d.mkdir(parents=True, exist_ok=True)
     return d / name
@@ -96,10 +76,6 @@ def _damage(monkeypatch, path, how):
         monkeypatch.setattr(jsonl.time, "sleep", lambda _s: None)
 
 
-# Real-writer cells where the capped reader, not the posture, decides.
-CAPPED_READER_REFUSES = {"garbage", "undecodable", "transient", "os-error"}
-
-
 def _expected(name, writer, index):
     if writer is Writer.CURE or index is None:
         return W.PROCEED
@@ -108,11 +84,6 @@ def _expected(name, writer, index):
 
 # One real writer per ledger: (callable(writer) -> bool "row landed").
 ROW = {"event": "proposed", "item_id": "o-aaaaaaaaaaaa"}
-QROW = {"version": 1, "ts": "2026-10-09T12:00:00Z", "order": 1,
-        "event_id": "e" * 32, "quarantine_id": "tr-0123456789ab",
-        "kind": "decision", "value_key": "0123456789abcdef", "state": "active",
-        "author": "ada"}
-
 
 def _writers():
     return {
@@ -135,14 +106,6 @@ def _writers():
             [("o-1", "pr-state", "confirmed", "a" * 64)], project_dir=PROJECT),
         "forget-hits.jsonl": lambda w: store.record_forget_hits(
             [{"text": "a value"}], project_dir=PROJECT),
-        # The own team sidecar: PROCEED in every state by the registry, but
-        # `publish_tombstone` also reads it through the capped reader, and a
-        # ledger it cannot prove is a failure, never re-appended as absent.
-        "tombstones.jsonl": lambda w: bool(store.publish_tombstone(
-            "f" * 64, project_dir=PROJECT)),
-        # The same for the published quarantine ledger (PR 13).
-        "quarantines.jsonl": lambda w: bool(store.publish_quarantine(
-            [QROW], project_dir=PROJECT)),
     }
 
 
@@ -174,9 +137,6 @@ COUNTERS = {"verification.jsonl", "worldcheck-outcomes.jsonl",
     if c[0] in _writers() and not (c[0] in COUNTERS and c[2] is Writer.CURE)])
 def test_the_real_writer_does_what_its_posture_says(
         tmp_checkpoint_dir, monkeypatch, name, state, writer):
-    if name in TEAM_LEDGERS:
-        monkeypatch.setenv("DAIMON_TEAM", "1")
-        monkeypatch.setenv("DAIMON_AUTHOR", "Ada")
     how, index = STATES[state]
     path = _path(name)
     _damage(monkeypatch, path, how)
@@ -186,8 +146,6 @@ def test_the_real_writer_does_what_its_posture_says(
     if name in COUNTERS:
         # Counters: the only class is EMITTER, so judge them as one.
         assert writer is Writer.EMITTER
-    if name in TEAM_LEDGERS and state in CAPPED_READER_REFUSES:
-        posture = W.SKIP  # not a posture: the capped reader's failure
     with jsonl.surface_refusals():
         if posture is W.REFUSE and writer is not Writer.CURE:
             with pytest.raises(jsonl.Refused):

@@ -10,6 +10,7 @@ from daimon_briefing import (cli, config, inspector, normalize, provenance,
                               recall, redact, schema, scoring, store,
                               transcript)
 from daimon_briefing.surfaces import Writer
+from tests import _team_mirror as _mirror
 
 pytestmark = pytest.mark.usefixtures("attended")
 
@@ -812,23 +813,16 @@ def test_why_cli_source_flag_prints_withheld_line_when_project_forgot(
 
 
 def _publish_foreign_tombstone(text, *, author, project, monkeypatch):
-    """A teammate's forget landing here through the real #600 slice B writer
-    (store.publish_tombstone), inside a genuine synced remote rather than the
-    machine-local mirror ('local') that foreign_forgotten_content_keys
-    deliberately excludes (see its own docstring: a solo user's own publish
-    into 'local' must never read back as someone else's deletion).
-
-    DAIMON_TEAM_PROJECT stands in for a real daimon-team.toml grant:
-    teamproject.in_scope's honor_env branch returns True on that alone for a
-    single-remote setup, so the write routes into the fake 'team-a' clone
-    instead of falling back to 'local' for want of membership config."""
+    """A teammate's forget row, planted by hand in a genuine synced remote
+    rather than the machine-local mirror ('local') that
+    foreign_forgotten_content_keys deliberately excludes (see its own
+    docstring: a solo user's own row in 'local' must never read back as
+    someone else's deletion)."""
     monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_TEAM_PROJECT", "shared")
-    (config.team_dir() / "team-a" / ".git").mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DAIMON_AUTHOR", author)
+    _mirror.clone("team-a")
     content_hash = normalize.content_key(text)
-    published = store.publish_tombstone(content_hash, project_dir=project)
-    assert published, "fixture bug: the publish itself must land somewhere"
+    _mirror.tombstone(content_hash, author=author, remote="team-a")
     return content_hash
 
 
@@ -922,9 +916,8 @@ def test_why_refuses_source_after_the_readers_own_published_forget(
     ])
 
     assert cli.main(["forget", canary, "--project", _PROJECT]) == 0
-    published = list(config.team_dir().rglob(store._TOMBSTONE_NAME))
-    assert published and any(p.parent.name == "alice" for p in published), (
-        "fixture bug: the forget must have published as the reading author")
+    _mirror.tombstone(normalize.content_key(canary), author="alice",
+                      remote="team-a")
 
     result = inspector.inspect_item(_PROJECT, _ITEM_ID, include_source=True)
 

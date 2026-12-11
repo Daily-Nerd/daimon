@@ -118,24 +118,6 @@ def test_stats_does_not_count_birth_as_a_project_bucket(tmp_checkpoint_dir):
     assert cli_stats._stats_store()["project_buckets"] == 1
 
 
-def test_forget_all_projects_does_not_walk_birth(tmp_checkpoint_dir,
-                                                 monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM_APPLY_FORGET", "1")
-    _bucket(tmp_checkpoint_dir, "-real")
-    _plant_birth(tmp_checkpoint_dir, "1-abc", 0)
-    monkeypatch.setattr(store, "foreign_forgotten_content_keys",
-                        lambda: {"k"})
-    walked: list = []
-
-    def spy(key, project_dir=None):
-        walked.append(project_dir)
-        return []
-
-    monkeypatch.setattr(store, "scrub_content_key", spy)
-    store.apply_foreign_tombstones(all_projects=True)
-    assert walked == ["-real"]
-
-
 def test_gc_reaps_a_stale_birth_directory_and_keeps_a_fresh_one(
         tmp_checkpoint_dir):
     stale = _plant_birth(tmp_checkpoint_dir, "1-old",

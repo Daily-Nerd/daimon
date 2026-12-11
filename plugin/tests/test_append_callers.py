@@ -7,7 +7,6 @@ bucket ledger and nowhere else.
 
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
 
@@ -15,14 +14,6 @@ from daimon_briefing import config, jsonl, recall_telemetry, store
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/append-callers"
-KEY_A = "a" * 64
-KEY_B = "b" * 64
-
-
-@pytest.fixture
-def team(monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "Ada")
 
 
 @pytest.fixture
@@ -60,24 +51,17 @@ def _hits(n):
     return store._forget_hits_path(PROJECT)
 
 
-def _tombstone(n):
-    written = store.publish_tombstone((KEY_A, KEY_B)[n - 1], project_dir=PROJECT)
-    assert written
-    return Path(written[0])
-
-
 HEALING = [
     pytest.param(_event, id="events"),
     pytest.param(_verification, id="verification"),
     pytest.param(_hits, id="forget-hits"),
-    pytest.param(_tombstone, id="team-tombstones"),
     pytest.param(_delivery, id="recall-delivery"),
 ]
 
 
 @pytest.mark.parametrize("appender", HEALING)
 def test_a_torn_tail_is_terminated_before_the_next_row_lands(
-        appender, tmp_checkpoint_dir, team, logs):
+        appender, tmp_checkpoint_dir, logs):
     path = appender(1)
     whole = path.read_bytes()
     torn = whole[:-6]
@@ -92,8 +76,7 @@ def test_a_torn_tail_is_terminated_before_the_next_row_lands(
 
 
 @pytest.mark.parametrize("appender", HEALING)
-def test_a_clean_tail_gets_no_blank_line(appender, tmp_checkpoint_dir, team,
-                                         logs):
+def test_a_clean_tail_gets_no_blank_line(appender, tmp_checkpoint_dir, logs):
     path = appender(1)
     appender(2)
     assert b"\n\n" not in path.read_bytes()
@@ -163,25 +146,11 @@ def test_telemetry_rows_stay_compact_and_unescaped(tmp_checkpoint_dir, logs):
                                   separators=(",", ":"))
 
 
-def test_tombstone_row_bytes_are_the_ensure_ascii_false_dump(
-        tmp_checkpoint_dir, team):
-    path = _tombstone(1)
-    line = path.read_text(encoding="utf-8")
-    assert line == json.dumps(json.loads(line), ensure_ascii=False) + "\n"
-    assert set(json.loads(line)) == {"ts", "key", "author"}
-
-
 # ---- where the lock sidecar lands --------------------------------------
 
 def test_a_bucket_ledger_append_leaves_the_lock_beside_it(tmp_checkpoint_dir):
     path = _event(1)
     assert (path.parent / jsonl.LOCK_NAME).exists()
-
-
-def test_a_team_tombstone_append_leaves_no_lock_in_the_team_dir(
-        tmp_checkpoint_dir, team):
-    _tombstone(1)
-    assert list(config.team_dir().rglob(jsonl.LOCK_NAME)) == []
 
 
 def test_a_log_append_leaves_no_lock_under_logs(tmp_checkpoint_dir, logs):
