@@ -47,7 +47,6 @@ def test_plaintext_never_pairs_with_exempt():
 
 def test_known_gaps_name_their_tracking_issue():
     gaps = [s for s in surfaces.SURFACES if s.delete == "known-gap"]
-    assert gaps, "the team mirror gap (#600) must be declared, not hidden"
     for s in gaps:
         assert s.issue, f"{s.shape}: a known gap must cite its issue"
 
@@ -118,10 +117,7 @@ def test_match_classifies_write_audit_patterns():
         == "append-tombstone"
     assert surfaces.match("checkpoints/{hash}.json").plaintext is True
     assert surfaces.match("checkpoints/{slug}/S1.json").plaintext is True
-    assert surfaces.match("team/{remote}/README.md").delete \
-        == "exempt-no-plaintext"
-    assert surfaces.match("team/{remote}/projects/p/authors/a/S1.json").delete \
-        == "known-gap"
+    assert surfaces.match("team/{remote}/projects/p/authors/a/S1.json") is None
     assert surfaces.match("checkpoints/latest.json.bak-1782874461") is None
     assert surfaces.match("somewhere/unregistered.bin") is None
 
@@ -359,10 +355,8 @@ def test_no_ledger_column_is_filled_on_a_non_jsonl_shape():
             assert s.shape in jsonl | machine, (
                 f"{s.shape}: ledger column on a non-ledger")
     # The write column also governs the two append-only ledgers outside a
-    # bucket (the own team tombstones, the recall delivery log).
-    outside = {"team/{remote}/**/tombstones.jsonl",
-               "team/{remote}/**/quarantines.jsonl",
-               "logs/recall-delivery.jsonl"} | machine
+    # bucket (the recall delivery log).
+    outside = {"logs/recall-delivery.jsonl"} | machine
     for s in surfaces.SURFACES:
         if s.write:
             assert s.shape in jsonl | outside, (
@@ -372,7 +366,7 @@ def test_no_ledger_column_is_filled_on_a_non_jsonl_shape():
 def test_a_step_is_declared_only_where_a_forget_acts():
     """The forget registry's `steps` column is not a ledger column: any row a
     forget walks carries it (checkpoint copies, logs, caches), and the two
-    rows whose step is not a deletion (the team publish, the derived caches)
+    rows whose step is not a deletion (the derived caches)
     carry it too. A row nothing acts on carries none."""
     for s in surfaces.SURFACES:
         if s.steps:
@@ -656,22 +650,12 @@ def test_per_store_recall_indexes_are_declared():
     assert surfaces.match("recall/notes.txt") is None
 
 
-# ---- the published team quarantine ledger an older mirror holds -----------------------------
+# ---- the old team directory is no longer a declared surface ----------------------------
 
 
-def test_the_team_quarantine_ledger_is_declared_hash_only():
-    row = surfaces.match("team/r/projects/a/authors/b/quarantines.jsonl")
-    assert row is not None
-    assert row.shape == "team/{remote}/**/quarantines.jsonl"
-    assert row.plaintext is False
-    assert row.delete == "exempt-no-plaintext"
-    flat = surfaces.match("team/r/authors/b/quarantines.jsonl")
-    assert flat is row
-    # Declared before the `*.json` known-gap row, which would otherwise be
-    # the first match for nothing but would still be the wrong neighbour.
-    shapes = [s.shape for s in surfaces.SURFACES]
-    assert (shapes.index("team/{remote}/**/quarantines.jsonl")
-            < shapes.index("team/{remote}/**/*.json"))
+def test_the_old_team_directory_declares_no_surface():
+    assert surfaces.match("team/r/projects/a/authors/b/quarantines.jsonl") is None
+    assert not [s for s in surfaces.SURFACES if s.shape.startswith("team/")]
 
 
 def test_quarantines_jsonl_is_in_no_bucket_registry():

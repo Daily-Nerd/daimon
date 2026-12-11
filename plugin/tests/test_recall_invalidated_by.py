@@ -19,12 +19,11 @@ fingerprint INPUT so new evidence rebuilds the index instead of serving
 stale rows (#245's lesson, applied to a second ledger).
 """
 
-import pytest
 import json
 import sqlite3
 
 from daimon_briefing import config, recall, store, worldcheck
-from tests.test_recall import _cp, _write_team_file
+from tests.test_recall import _cp, _write_author_file
 from daimon_briefing.surfaces import Writer
 
 
@@ -157,21 +156,19 @@ def test_latest_evidence_wins_by_timestamp_never_line_order(
         "receipt:receipt-invalid@2026-08-29T10:00:00Z"
 
 
-@pytest.mark.usefixtures("team_on")
-def test_machine_local_evidence_never_brands_a_teammates_copy(
+def test_machine_local_evidence_never_brands_another_authors_copy(
         tmp_checkpoint_dir, monkeypatch):
     """#836 review: receipt evidence is about THIS install's checkpoint
-    bytes, so the write is author-scoped — a teammate's mirrored row of the
+    bytes, so the write is author-scoped — another author's row of the
     SAME item id stays unmarked."""
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     store.write_checkpoint("S-1", _cp("S-1", questions=[
         _item("the axolotl exporter claim was verified", "o-111aaa")],
         created="2026-08-01T00:00:00Z"), project_dir="/repo/x", writer=Writer.HUMAN)
     # A FRESH dict for the team copy: write_checkpoint stamps author/created
-    # into the dict it is handed, and _write_team_file's setdefault would
-    # keep those stamps. No `created` either — a stamped 08-01 date would
-    # age out of the #113 team retention window and never index.
-    _write_team_file("bea", "S-bea", _cp("S-bea", questions=[
+    # into the dict it is handed, and _write_author_file's setdefault would
+    # keep those stamps.
+    _write_author_file("bea", "S-bea", _cp("S-bea", questions=[
         _item("the axolotl exporter claim was verified", "o-111aaa")]),
         project_dir="/repo/x")
     _write_ledger(store.project_slug("/repo/x"), [_receipt_row("o-111aaa")])

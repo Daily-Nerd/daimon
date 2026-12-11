@@ -3,18 +3,20 @@
 A forget now stands on the item id, on every sibling id and on a key ref of
 its own, so lifting it means lifting all of them in one append. The verb is
 human-only, binds by the exact id the forget receipt printed, and says out loud
-when something else still withholds the value (another project, a teammate's
-published row, a ledger it could not prove) instead of reporting a lift that
+when something else still withholds the value (another project or a
+ledger it could not prove) instead of reporting a lift that
 did not happen.
 """
+import inspect
 import json
 from datetime import datetime
 
 import pytest
 
-from daimon_briefing import cli, config, forget, jsonl, normalize, store, view
+from daimon_briefing import (cli, config, forget, jsonl, normalize, store,
+                             view)
+from daimon_briefing.cli import lifecycle
 from daimon_briefing.surfaces import Writer
-from tests import _team_mirror as _mirror
 
 PROJECT = "/p/unforget"
 OTHER = "/p/unforget-other"
@@ -125,7 +127,6 @@ def test_one_append_lifts_the_id_the_siblings_and_the_key_ref(
         assert row["source"] == "cli-tty" and row["note"] == "was wrong to forget"
     assert KEY not in store.forgotten_content_keys(PROJECT)
     assert store.project_standing(PROJECT) == {}
-    assert "the row your teammates already folded stays" in out
     assert KEY not in out and VALUE not in out and "forgotten-key" not in out
 
 
@@ -244,27 +245,6 @@ def test_another_project_that_forgot_the_value_keeps_it_withheld(
     assert KEY not in store.forgotten_content_keys(PROJECT)
 
 
-def _teammate_publishes(key=KEY, author="Grace"):
-    adir = config.team_dir() / "team-a" / "authors" / author
-    adir.mkdir(parents=True)
-    with open(adir / store._TOMBSTONE_NAME, "ab") as handle:
-        handle.write((json.dumps({"ts": "2026-08-02T00:00:00Z", "key": key,
-                                  "author": author}) + "\n").encode())
-
-
-@pytest.mark.usefixtures("team_on")
-def test_a_teammates_published_row_keeps_it_withheld(tmp_checkpoint_dir, tty,
-                                                     monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    decision, _ = _forgotten(tty)
-    _teammate_publishes()
-    capsys.readouterr()
-    assert _unforget(decision) == 4
-    out = capsys.readouterr().out
-    assert "withheld by a teammate's published row" in out
-    assert "Grace" not in out and "team-a" not in out
-    assert KEY not in store.forgotten_content_keys(PROJECT)
-
 
 def test_a_ledger_that_cannot_be_proven_is_exit_4_with_no_name(
         tmp_checkpoint_dir, tty, capsys):
@@ -283,33 +263,6 @@ def test_a_ledger_that_cannot_be_proven_is_exit_4_with_no_name(
     assert "a ledger could not be proven" in out
     assert store.project_slug(OTHER) not in out
 
-
-@pytest.mark.usefixtures("team_on")
-def test_a_teammates_unproven_ledger_is_exit_4(tmp_checkpoint_dir, tty,
-                                               monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    decision, _ = _forgotten(tty)
-    adir = config.team_dir() / "team-a" / "authors" / "Grace"
-    adir.mkdir(parents=True)
-    with open(adir / store._TOMBSTONE_NAME, "ab") as handle:
-        handle.write(b'{"ts": "2026-08-02T00:00:00Z", "key": "00aa')   # torn
-    capsys.readouterr()
-    assert _unforget(decision) == 4
-    assert "a ledger could not be proven" in capsys.readouterr().out
-    assert KEY not in store.forgotten_content_keys(PROJECT)
-
-
-def test_the_own_published_row_stays_after_unforget(
-        tmp_checkpoint_dir, tty, monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    decision, _ = _forgotten(tty)
-    # a row an earlier version published for this forget
-    own = _mirror.tombstone(KEY, author="ada")
-    assert _unforget(decision) == 0
-    capsys.readouterr()
-    assert KEY in own.read_text(encoding="utf-8")
-    assert KEY not in store.foreign_forgotten_content_keys()
 
 
 def test_the_key_of_an_id_is_read_from_its_last_tombstone_row(
@@ -368,8 +321,7 @@ def test_a_retry_after_exit_4_cannot_turn_green_while_a_ledger_is_unproven(
     assert "already lifted here" in capsys.readouterr().out
 
 
-def test_the_lift_proves_itself_through_the_views_machine_wide_set():
-    import inspect
 
-    from daimon_briefing.cli import lifecycle
-    assert "view.machine_sets(" in inspect.getsource(lifecycle._cmd_unforget)
+
+def test_the_lift_reads_the_machine_wide_set_from_the_view():
+    assert "view.forgotten_keys(" in inspect.getsource(lifecycle._cmd_unforget)

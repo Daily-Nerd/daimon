@@ -31,7 +31,6 @@ HOSTGIT = "daimon_briefing/hostgit.py"
 REPO = PLUGIN.parent
 
 _CLI = "runs the `daimon` CLI as a child process; git is never named"
-_TEAM = "team dir only, never a project dir"
 _WHICH = "looks up a non-git executable on PATH; no git or gh involved"
 
 # Standalone host scripts: `hook/` is the source, `daimon_briefing/_hooks/` its
@@ -92,8 +91,6 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
         "locates the vitni CLI",
     ("daimon_briefing/receipts.py", "_run_cli", "subprocess.run"):
         "runs the vitni CLI",
-    ("daimon_briefing/recall.py", "_scan_sources", "path:.git"): _TEAM,
-    ("daimon_briefing/store.py", "read_team", "path:.git"): _TEAM,
     ("daimon_briefing/testing.py", "_refuse_root", "path:.git"):
         "test-sandbox guard: refuses a sandbox root inside a git work tree; "
         "answers nothing about project identity",

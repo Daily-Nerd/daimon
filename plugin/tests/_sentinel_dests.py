@@ -29,7 +29,8 @@ DESTS = {
     },
     "brief": {
         "project": ("OUT", "R1"),
-        "team": ("OUT", "R4"),
+        # accepted and ignored: rule files installed earlier still pass it
+        "team": ("INE", "R6"),
         "slug": ("OUT", "R1"),
         "global_fallback": ("OUT", "R4"),
         "auto": ("OUT", "R4"),
@@ -362,7 +363,6 @@ DESTS = {
     "trust list": {
         "project": ("OUT", "R1"),
         "json": ("OUT", "R4"),
-        "team": ("OUT", "R4"),
     },
     "trust repair": {
         "project": ("OUT", "R1"),

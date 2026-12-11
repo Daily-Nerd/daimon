@@ -52,7 +52,7 @@ miden cosas distintas: `noted` es cuándo se capturó la nota por primera vez,
 `carried 12d` es hace cuánto nadie la verificó. Cada línea cuesta 50 bytes
 dentro del mismo presupuesto, así que un briefing nunca crece más allá de su
 techo; en el peor caso un ítem de menor rango le cede lugar. Solo la sección de
-tu propio proyecto la muestra. Las secciones de compañeros no cambian.
+tu propio proyecto la muestra.
 
 ## El arrastre es acotado, no infinito
 

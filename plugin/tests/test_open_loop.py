@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from daimon_briefing import (api, authority, capture, cli, clock, config, jsonl,
+from daimon_briefing import (api, authority, capture, cli, clock, jsonl,
                              loops, store)
 from daimon_briefing.surfaces import Writer
 
@@ -356,21 +356,6 @@ def test_a_defect_in_absorption_cannot_cost_the_checkpoint(
     _write(["native"], sid="S1")                        # still written
     assert store.read_checkpoint("S1") is not None
 
-
-def test_opening_a_loop_writes_nothing_to_the_team_mirror(
-        tmp_checkpoint_dir, monkeypatch):
-    """Nothing mirrors into the team directory any more, and a pending loop
-    never had a copy there."""
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "Ada")
-    _write(["seed"], sid="S0")
-    before = {p: p.read_bytes() for p in config.team_dir().rglob("*")
-              if p.is_file()}
-    _open()
-    after = {p: p.read_bytes() for p in config.team_dir().rglob("*")
-             if p.is_file()}
-    assert after == before
-    assert not any(TEXT.encode() in b for b in after.values())
 
 
 def test_lookup_and_why_see_a_pending_loop_through_the_view(

@@ -228,7 +228,7 @@ def test_the_bytes_do_not_depend_on_the_plain_flag_or_a_terminal(
 
 # ---- the format version (D20) ----
 
-_FINGERPRINT = "a3afa45f5b3ecc9c20c1eb03ee7d8c6f74178be4bf02c980534fb0c897ad55ac"
+_FINGERPRINT = "ed17f97f5a1ae73a0825c05f85489120d9c81afde4e88465d039179916b5c224"
 
 
 def _marks_fingerprint():
@@ -238,7 +238,7 @@ def _marks_fingerprint():
 
 
 def test_the_format_version_is_the_exported_integer():
-    assert marks.FORMAT_VERSION == 8 == api.BRIEFING_FORMAT
+    assert marks.FORMAT_VERSION == 9 == api.BRIEFING_FORMAT
     assert isinstance(api.BRIEFING_FORMAT, int)
 
 

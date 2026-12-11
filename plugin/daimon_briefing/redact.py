@@ -1,7 +1,7 @@
 """Deterministic capture-time secret redaction (#104) — stdlib only, zero LLM.
 
-Checkpoints persist outside the session and the team mirror replicates them
-to a shared remote, so a quoted secret must never reach disk. Patterns are
+Checkpoints persist outside the session, so a quoted secret must
+never reach disk. Patterns are
 precision-first: each requires a concrete shape (assignment operator, URL
 scheme, key prefix, header keyword) — never bare entropy — so prose
 ("the token budget", "password rotation policy") survives untouched.

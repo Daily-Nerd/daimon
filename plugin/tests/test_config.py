@@ -732,28 +732,7 @@ def test_checkpoint_keep_noninteger_falls_back(monkeypatch):
     assert config.checkpoint_keep() == 100
 
 
-# ---- team memory (#111): opt-in dual-write, team dir, author identity ----
-
-
-def test_team_enabled_opt_in(monkeypatch):
-    monkeypatch.delenv("DAIMON_TEAM", raising=False)
-    assert config.team_enabled() is False
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    assert config.team_enabled() is True
-    monkeypatch.setenv("DAIMON_TEAM", "0")
-    assert config.team_enabled() is False
-
-
-def test_team_dir_from_env(monkeypatch, tmp_path):
-    monkeypatch.setenv("DAIMON_TEAM_DIR", str(tmp_path / "team"))
-    assert config.team_dir() == tmp_path / "team"
-
-
-def test_team_dir_default(monkeypatch):
-    monkeypatch.delenv("DAIMON_TEAM_DIR", raising=False)
-    d = config.team_dir()
-    assert d.name == "team"
-    assert ".daimon" in str(d)
+# ---- author identity ----
 
 
 def test_author_env_wins(monkeypatch):

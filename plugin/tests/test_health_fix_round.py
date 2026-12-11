@@ -11,7 +11,6 @@ import pytest
 
 from daimon_briefing import (cli, config, display, jsonl, recall, requests,
                              store, view)
-from daimon_briefing.jsonl import Health
 from daimon_briefing.surfaces import Writer
 
 OWN = "/p/round-own"
@@ -42,94 +41,12 @@ def _write(project, texts, sid=None):
     return store.project_slug(project)
 
 
-def _seam(monkeypatch, path, result):
-    # The seam changes what a read answers without moving the file's stat, so
-    # the foreign-team memo (keyed on stat) must not hide it.
-    monkeypatch.setattr(store, "_FOREIGN_TEAM_MEMO", None)
-    real = jsonl.read
-    monkeypatch.setattr(
-        jsonl, "read",
-        lambda p, *a, **k: result if p == path else real(p, *a, **k))
-
-
-def _teammate(monkeypatch, text="a teammate decision", author="grace"):
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
-    remote = config.team_dir() / "team-a"
-    (remote / ".git").mkdir(parents=True, exist_ok=True)
-    adir = remote / "projects" / "core" / "x" / "authors" / author
-    adir.mkdir(parents=True, exist_ok=True)
-    (adir / "S1.json").write_text(json.dumps({
-        "session_id": "S1", "created": "2026-10-01T00:00:00Z",
-        "author": author, "team_project": "core/x",
-        "project_slug": store.project_slug(OWN),
-        "working_context": {"recent_decisions": [
-            {"text": text, "trust": "inferred"}]},
-    }), encoding="utf-8")
-    return adir
-
 
 # ---- 1. team closed on own events unproven ----------------------------------
 
 TEAM_CLOSED = ("⚠ this project's events ledger cannot be read; teammates' "
                "checkpoints are not shown; run: daimon status")
 
-
-def test_the_team_closed_line_is_the_one_text():
-    assert display.team_closed_note() == TEAM_CLOSED
-
-
-def test_read_team_admits_nobody_while_the_own_events_ledger_is_unproven(
-        tmp_checkpoint_dir, monkeypatch):
-    _write(OWN, ["our own decision"])
-    monkeypatch.setenv("DAIMON_TEAM", "1")   # after the write: no own mirror copy
-    _teammate(monkeypatch)
-    assert [a for a, _ in store.read_team(project_dir=OWN)] == ["grace"]
-    _seam(monkeypatch, _bucket(OWN) / "events.jsonl",
-          jsonl.Read(Health.UNREADABLE, [], detail="EIO"))
-    assert store.read_team(project_dir=OWN) == []
-    assert view.team(OWN, live=True) == ()
-    assert TEAM_CLOSED in view.team_notes(OWN)
-
-
-def test_a_transient_own_events_ledger_closes_the_team_too(
-        tmp_checkpoint_dir, monkeypatch):
-    _write(OWN, ["our own decision"])
-    _teammate(monkeypatch)
-    _seam(monkeypatch, _bucket(OWN) / "events.jsonl",
-          jsonl.Read(Health.TRANSIENT, [], detail="EBUSY"))
-    assert store.read_team(project_dir=OWN) == []
-
-
-def test_a_degraded_own_events_ledger_keeps_the_team(tmp_checkpoint_dir,
-                                                     monkeypatch):
-    _write(OWN, ["our own decision"])
-    monkeypatch.setenv("DAIMON_TEAM", "1")   # after the write: no own mirror copy
-    _teammate(monkeypatch)
-    with open(_bucket(OWN) / "events.jsonl", "ab") as handle:
-        handle.write(b'{"torn')
-    assert [a for a, _ in store.read_team(project_dir=OWN)] == ["grace"]
-    assert TEAM_CLOSED not in view.team_notes(OWN)
-
-
-def test_brief_team_shows_nothing_of_a_teammate_and_says_why(
-        tmp_checkpoint_dir, monkeypatch, capsys):
-    _write(OWN, ["our own decision"])
-    _teammate(monkeypatch, text=FORGOTTEN)
-    _seam(monkeypatch, _bucket(OWN) / "events.jsonl",
-          jsonl.Read(Health.UNREADABLE, [], detail="EIO"))
-    assert cli.main(["brief", "--project", OWN, "--team"]) == 0
-    out = capsys.readouterr().out
-    assert FORGOTTEN not in out and "grace" not in out
-    assert TEAM_CLOSED in out
-
-
-def test_the_team_closed_line_has_no_tenant_variant(tmp_checkpoint_dir,
-                                                    monkeypatch):
-    _write(OWN, ["our own decision"])
-    monkeypatch.setenv("DAIMON_TENANT_SCOPED", "1")
-    _seam(monkeypatch, _bucket(OWN) / "events.jsonl",
-          jsonl.Read(Health.UNREADABLE, [], detail="EIO"))
-    assert TEAM_CLOSED in view.team_notes(OWN)
 
 
 # ---- 2. sender-degraded -----------------------------------------------------
@@ -200,46 +117,6 @@ def test_the_decision_panel_carries_the_degraded_line(tmp_checkpoint_dir):
 SKIPPED = ("⚠ a teammate's published forget or quarantine ledger cannot be "
            "read; their checkpoints are not admitted")
 
-
-@pytest.mark.usefixtures("team_on")
-def test_recall_carries_the_author_codes(tmp_checkpoint_dir, monkeypatch):
-    adir = _teammate(monkeypatch)
-    (adir / "tombstones.jsonl").write_bytes(b"<<<<<<< HEAD\n")
-    got = recall.query("teammate", all_projects=True)
-    assert "author-skipped" in got.notes
-    assert display.recall_note(got.notes) == SKIPPED
-    # H7: a torn tail is the newest claim, so it skips the author too.
-    (adir / "tombstones.jsonl").write_bytes(b'{"ts": "x", "key": "tor')
-    got = recall.query("teammate", all_projects=True)
-    assert "author-skipped" in got.notes
-    assert display.recall_note(got.notes) == SKIPPED
-    # An over-cap file is read for its head only: skipped, once.
-    monkeypatch.setattr(store, "_MAX_TOMBSTONE_BYTES", 10)
-    (adir / "tombstones.jsonl").write_bytes(
-        json.dumps({"ts": "x", "key": "k" * 16}).encode() + b"\n")
-    got = recall.query("teammate", all_projects=True)
-    assert "author-skipped" in got.notes
-    assert not [n for n in got.notes if n == "author-degraded"]
-    assert display.recall_note(got.notes) == SKIPPED
-
-
-def test_recall_says_nothing_about_authors_when_all_are_proven(
-        tmp_checkpoint_dir, monkeypatch):
-    _teammate(monkeypatch)
-    got = recall.query("teammate", all_projects=True)
-    assert not [n for n in got.notes if n.startswith("author-")]
-
-
-@pytest.mark.usefixtures("team_on")
-def test_the_no_checkpoint_team_branch_prints_the_author_note(
-        tmp_checkpoint_dir, monkeypatch, capsys):
-    adir = _teammate(monkeypatch)
-    (adir / "tombstones.jsonl").write_bytes(b"<<<<<<< HEAD\n")
-    _write("/p/round-elsewhere", ["a decision elsewhere"])
-    assert cli.main(["brief", "--project", OWN, "--team"]) == 0
-    out = capsys.readouterr().out
-    assert "No briefing for this project yet" in out
-    assert SKIPPED in out
 
 
 # ---- 3. memo keys see a chmod ------------------------------------------------
@@ -362,19 +239,6 @@ def test_the_foreign_column_is_declared_on_refutations_and_amendments():
             surfaces.ReadPosture.SKIP_SOURCE,
             surfaces.ReadPosture.SKIP_SOURCE)
 
-
-@pytest.mark.parametrize("data,skip,degraded", [
-    (None, False, False),
-    (b'{"torn', False, True),
-    (b"<<<<<<< HEAD\n", True, False),
-    (b"\xff\xfe\n", True, False)])
-def test_the_foreign_seam_applies_the_registry_column(
-        tmp_checkpoint_dir, data, skip, degraded):
-    _write(ELSE, ["words"])
-    if data:
-        _plant(ELSE, "refutations.jsonl", data)
-    got = store.foreign_ledger(store.project_slug(ELSE), "refutations.jsonl")
-    assert (got.skip, got.degraded) == (skip, degraded)
 
 
 def test_foreign_counts_skip_a_bucket_with_an_unreadable_ledger(
@@ -617,33 +481,6 @@ def test_rich_status_prints_the_request_notes_too(monkeypatch, capsys):
 # ---- 10. cap once per surface -----------------------------------------------
 
 
-@pytest.mark.usefixtures("team_on")
-def test_a_brief_caps_all_of_its_notes_once(tmp_checkpoint_dir, monkeypatch,
-                                            capsys):
-    """Seven ledger notes, forget-incomplete, a skipped sender and an
-    unproven teammate (author-skipped and team-closed) are eleven candidate
-    notes: five lines and one count. The decision-count line's own
-    `elsewhere` note is part of that line, not of the note block."""
-    _write(OWN, ["our own decision"])
-    for name in ("events.jsonl", "refutations.jsonl", "amendments.jsonl",
-                 "relations.jsonl", "request_policy_tombstones.jsonl",
-                 "verification.jsonl", "trust.jsonl"):
-        _plant(OWN, name, b"{\"torn" if name == "trust.jsonl"
-               else b"<<<<<<< HEAD\n")
-    _ask()
-    _plant(SENDER, "requests.jsonl", b"<<<<<<< HEAD\n")
-    adir = _teammate(monkeypatch)
-    (adir / "tombstones.jsonl").write_bytes(b"<<<<<<< HEAD\n")
-    monkeypatch.setenv("DAIMON_PROJECT_DIR", OWN)
-    assert cli.main(["brief", "--project", OWN, "--team"]) == 0
-    warnings = [ln for ln in capsys.readouterr().out.splitlines()
-                if ln.startswith("⚠") and "other project(s)" not in ln]
-    capped = [ln for ln in warnings if "more notes; run: daimon status" in ln]
-    assert len(capped) == 1
-    assert warnings[-1] == capped[0]
-    assert len(warnings) == 6, warnings
-    assert warnings[-1] == "⚠ and 6 more notes; run: daimon status"
-
 
 def test_a_brief_with_few_notes_is_not_capped(tmp_checkpoint_dir,
                                               monkeypatch, capsys):
@@ -714,9 +551,6 @@ def test_ledger_states_can_be_narrowed_to_some_ledgers(tmp_checkpoint_dir):
     assert set(got) == {"trust.jsonl", "events.jsonl"}
 
 
-def test_the_unused_author_helper_is_gone():
-    assert not hasattr(store, "foreign_unproven_authors")
-
 
 def test_jsonl_has_a_public_line_classifier():
     assert jsonl.classify_line('{"a": 1}') == ("row", {"a": 1})
@@ -727,10 +561,6 @@ def test_jsonl_has_a_public_line_classifier():
     assert (jsonl.ROW, jsonl.TORN, jsonl.GARBAGE) == ("row", "torn", "garbage")
 
 
-def test_store_reaches_the_classifier_only_by_its_public_name():
-    import inspect
-    source = inspect.getsource(store._capped_rows)
-    assert "jsonl._" not in source and "jsonl.classify_line" in source
 
 
 def test_prepare_survives_a_join_that_raises(tmp_checkpoint_dir, monkeypatch):
@@ -756,15 +586,6 @@ def test_a_panel_drops_a_warning_that_an_earlier_block_already_said():
 # ---- 15. recall sees a teammate's tombstone ledger break --------------------
 
 
-def _rows(text="teammate"):
-    import sqlite3
-    conn = sqlite3.connect(str(config.recall_db()))
-    try:
-        return [r[0] for r in conn.execute(
-            "SELECT author FROM items WHERE text LIKE ?", (f"%{text}%",))]
-    finally:
-        conn.close()
-
 
 def _meta(key):
     import sqlite3
@@ -785,97 +606,17 @@ def _fresh_limiter():
     recall._forced_at.clear()
 
 
-@pytest.mark.usefixtures("team_on")
-@pytest.mark.skipif(_ROOT, reason="root reads a 000 file")
-def test_a_chmod_alone_changes_the_recall_fingerprint(tmp_checkpoint_dir,
-                                                      monkeypatch):
-    adir = _teammate(monkeypatch)
-    ledger = adir / "tombstones.jsonl"
-    ledger.write_bytes(b"")
-    before = recall._fingerprint()
-    time.sleep(0.01)
-    ledger.chmod(0)
-    try:
-        assert recall._fingerprint() != before
-    finally:
-        ledger.chmod(0o644)
 
 
-@pytest.mark.usefixtures("team_on")
-@pytest.mark.skipif(_ROOT, reason="root reads a 000 file")
-def test_chmod_on_a_teammates_ledger_drops_their_rows_and_notes_it(
-        tmp_checkpoint_dir, monkeypatch, _fresh_limiter):
-    adir = _teammate(monkeypatch)
-    ledger = adir / "tombstones.jsonl"
-    ledger.write_bytes(b"")
-    recall.rebuild()
-    assert _rows() == ["grace"] and _meta("unproven_authors") == []
-    ledger.chmod(0)
-    try:
-        got = recall.query("teammate", all_projects=True)
-        assert got.rows == []
-        assert "author-skipped" in got.notes
-        assert _rows() == [] and _meta("unproven_authors") == ["grace"]
-    finally:
-        ledger.chmod(0o644)
-
-
-@pytest.mark.usefixtures("team_on")
-def test_a_cleared_read_error_rebuilds_without_a_file_change(
-        tmp_checkpoint_dir, monkeypatch, _fresh_limiter):
-    adir = _teammate(monkeypatch)
-    ledger = adir / "tombstones.jsonl"
-    ledger.write_bytes(b"")
-    real = jsonl.read
-    _seam(monkeypatch, ledger, jsonl.Read(Health.UNREADABLE, [], detail="EIO"))
-    recall.rebuild()
-    assert _rows() == [] and _meta("unproven_authors") == ["grace"]
-    monkeypatch.setattr(jsonl, "read", real)       # the error cleared; no stat moved
-    got = recall.query("teammate", all_projects=True)
-    assert [r["author"] for r in got.rows] == ["grace"]
-    assert "author-skipped" not in got.notes
-    assert _meta("unproven_authors") == []
-
-
-@pytest.mark.usefixtures("team_on")
-def test_a_newly_unproven_author_is_dropped_by_a_forced_rebuild(
-        tmp_checkpoint_dir, monkeypatch, _fresh_limiter):
-    adir = _teammate(monkeypatch)
-    ledger = adir / "tombstones.jsonl"
-    ledger.write_bytes(b"")
-    recall.rebuild()
-    _seam(monkeypatch, ledger, jsonl.Read(Health.UNREADABLE, [], detail="EIO"))
-    got = recall.query("teammate", all_projects=True)   # no stat moved
-    assert got.rows == [] and "author-skipped" in got.notes
-    assert _meta("unproven_authors") == ["grace"]
-
-
-@pytest.mark.usefixtures("team_on")
-def test_with_the_window_spent_the_query_says_stale(tmp_checkpoint_dir,
-                                                    monkeypatch,
-                                                    _fresh_limiter):
-    adir = _teammate(monkeypatch)
-    ledger = adir / "tombstones.jsonl"
-    ledger.write_bytes(b"")
-    recall.rebuild()
-    _seam(monkeypatch, ledger, jsonl.Read(Health.UNREADABLE, [], detail="EIO"))
-    recall._forced_at[str(config.recall_db())] = recall._monotonic()
-    got = recall.query("teammate", all_projects=True)
-    assert "stale" in got.notes and "author-skipped" in got.notes
-    assert _rows() == ["grace"]          # the old index, said to be behind
-
-
-@pytest.mark.usefixtures("team_on")
-def test_an_index_without_the_authors_meta_key_is_left_to_the_fingerprint(
-        tmp_checkpoint_dir, monkeypatch, _fresh_limiter):
-    import sqlite3
-    adir = _teammate(monkeypatch)
-    (adir / "tombstones.jsonl").write_bytes(b"")
-    recall.rebuild()
-    conn = sqlite3.connect(str(config.recall_db()))
-    conn.execute("DELETE FROM meta WHERE key = 'unproven_authors'")
-    conn.commit()
-    conn.close()
-    got = recall.query("teammate", all_projects=True)
-    assert [r["author"] for r in got.rows] == ["grace"]
-    assert "stale" not in got.notes
+@pytest.mark.parametrize("data,skip,degraded", [
+    (None, False, False),
+    (b'{"torn', False, True),
+    (b"<<<<<<< HEAD\n", True, False),
+    (b"\xff\xfe\n", True, False)])
+def test_the_foreign_seam_applies_the_registry_column(
+        tmp_checkpoint_dir, data, skip, degraded):
+    _write(ELSE, ["words"])
+    if data:
+        _plant(ELSE, "refutations.jsonl", data)
+    got = store.foreign_ledger(store.project_slug(ELSE), "refutations.jsonl")
+    assert (got.skip, got.degraded) == (skip, degraded)

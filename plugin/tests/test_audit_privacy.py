@@ -258,21 +258,6 @@ def test_missing_recall_db_is_not_created_by_audit(tmp_checkpoint_dir):
     assert not db.exists(), "audit must never create the recall db"
 
 
-def test_foreign_author_row_with_matching_tombstone_is_residue(tmp_checkpoint_dir):
-    from daimon_briefing import recall
-    _write("S1", KEEPER)
-    key = normalize.content_key(CANARY)
-    store.append_event("i-x", f"forgotten:{key}", kind="tombstone",
-                       project_dir=PROJECT, tombstone=True, source="cli", writer=Writer.HUMAN)
-    # Foreign author (different from self_author project slug)
-    _make_recall_db(tmp_checkpoint_dir, [(CANARY, "other-slug", "foreign@example.com")],
-                    recall._fingerprint())
-    result = privacy.audit_project(project_dir=PROJECT)
-    # Foreign author rows answer to machine-global union, so a global tombstone
-    # creates a finding
-    assert any(f["surface"] == "recall-index-residue"
-               and f["content_hash"] == key for f in result["findings"])
-
 
 def test_different_local_project_row_not_flagged(tmp_checkpoint_dir):
     from daimon_briefing import recall
@@ -350,82 +335,6 @@ def test_corrupt_orphan_is_unscannable_not_crash(tmp_checkpoint_dir):
     result = privacy.audit_project(project_dir=PROJECT)
     assert str(orphan) in result["unscannable"]
 
-
-def test_residue_in_team_copy_detected(tmp_checkpoint_dir):
-    _write("S1", KEEPER)
-    key = normalize.content_key(CANARY)
-    store.append_event("i-x", f"forgotten:{key}", kind="tombstone",
-                       project_dir=PROJECT, tombstone=True, source="cli", writer=Writer.HUMAN)
-    slug = store.project_slug(PROJECT)
-    team_file = (config.team_dir() / "github-com-example-memories" / "projects"
-                 / "x" / "y" / "authors" / "someone" / "S9.json")
-    team_file.parent.mkdir(parents=True, exist_ok=True)
-    team_file.write_text(json.dumps({
-        "session_id": "S9", "project_slug": slug,
-        "working_context": {"recent_decisions": [
-            {"text": CANARY, "id": "i-t", "trust": "inferred"}]},
-    }), encoding="utf-8")
-    result = privacy.audit_project(project_dir=PROJECT)
-    assert any(f["surface"] == "team-copy" and f["content_hash"] == key
-               for f in result["findings"])
-
-
-def test_team_cross_project_leak_prevented(tmp_checkpoint_dir):
-    """Team file under author dir NAMED the project slug, but different payload slug → not flagged."""
-    _write("S1", KEEPER)
-    key = normalize.content_key(CANARY)
-    store.append_event("i-x", f"forgotten:{key}", kind="tombstone",
-                       project_dir=PROJECT, tombstone=True, source="cli", writer=Writer.HUMAN)
-    slug = store.project_slug(PROJECT)
-    other_slug = "different-project-slug"
-    # Author dir named SAME as audited project's slug, but payload is different project
-    team_file = (config.team_dir() / "github-com-example-memories" / "projects"
-                 / "x" / "y" / "authors" / slug / "S9.json")
-    team_file.parent.mkdir(parents=True, exist_ok=True)
-    team_file.write_text(json.dumps({
-        "session_id": "S9", "project_slug": other_slug,
-        "working_context": {"recent_decisions": [
-            {"text": CANARY, "id": "i-t", "trust": "inferred"}]},
-    }), encoding="utf-8")
-    result = privacy.audit_project(project_dir=PROJECT)
-    # Must NOT be in findings (payload slug is different, so team file is not this project's)
-    assert not any(f["surface"] == "team-copy" and f["content_hash"] == key
-                   for f in result["findings"])
-
-
-def test_corrupt_team_file_is_unscannable(tmp_checkpoint_dir):
-    """Malformed JSON in team dir → path in unscannable, not a crash."""
-    _write("S1", KEEPER)
-    corrupt_file = config.team_dir() / "github-com-example-memories" / "projects" / "a" / "b"
-    corrupt_file.mkdir(parents=True, exist_ok=True)
-    (corrupt_file / "corrupt.json").write_text("{this is not valid json", encoding="utf-8")
-    result = privacy.audit_project(project_dir=PROJECT)
-    assert str(corrupt_file / "corrupt.json") in result["unscannable"]
-
-
-def test_team_findings_dont_count_toward_surfaces_scanned(tmp_checkpoint_dir):
-    """Team surfaces don't move surfaces_scanned/zero_surfaces; those are checkpoint-only metrics."""
-    # Project with NO local checkpoints, one matching team file
-    key = normalize.content_key(CANARY)
-    store.append_event("i-x", f"forgotten:{key}", kind="tombstone",
-                       project_dir=PROJECT, tombstone=True, source="cli", writer=Writer.HUMAN)
-    slug = store.project_slug(PROJECT)
-    team_file = (config.team_dir() / "github-com-example-memories" / "projects"
-                 / "x" / "y" / "authors" / "someone" / "S9.json")
-    team_file.parent.mkdir(parents=True, exist_ok=True)
-    team_file.write_text(json.dumps({
-        "session_id": "S9", "project_slug": slug,
-        "working_context": {"recent_decisions": [
-            {"text": CANARY, "id": "i-t", "trust": "inferred"}]},
-    }), encoding="utf-8")
-    result = privacy.audit_project(project_dir=PROJECT)
-    # surfaces_scanned should be 0 (no local checkpoints)
-    assert result["surfaces_scanned"] == 0
-    # zero_surfaces should be True (no local checkpoints)
-    assert result["zero_surfaces"] is True
-    # But team finding should still be present
-    assert any(f["surface"] == "team-copy" and f["content_hash"] == key
-               for f in result["findings"])
 
 
 def test_verbatim_note_detected(tmp_checkpoint_dir):
@@ -555,7 +464,6 @@ def test_cli_audit_is_read_only_outside_logs(tmp_checkpoint_dir):
     conn.execute("PRAGMA journal_mode=WAL")
     conn.commit()
     conn.close()                             # clean close removes -wal/-shm
-    _team_file(("acme", "backend"), "someone", "S9", slug, CANARY)
     before = _daimon_home_snapshot()
     assert cli.main(["audit", "privacy", "--project", PROJECT]) == 1, \
         "fixture must exercise the residue path, not the empty path"
@@ -703,14 +611,6 @@ def test_non_dict_item_in_a_checkpoint_list_is_skipped(tmp_checkpoint_dir):
     assert result["findings"] == []
 
 
-def test_team_segments_only_reads_the_nested_layout(tmp_path):
-    root = tmp_path / "team"
-    nested = root / "remote" / "projects" / "acme" / "backend" / "authors" / "me" / "S1.json"
-    assert privacy._team_segments(root, nested) == ("acme", "backend")
-    flat = root / "remote" / "authors" / "me" / "S1.json"
-    assert privacy._team_segments(root, flat) is None
-    assert privacy._team_segments(root, tmp_path / "elsewhere" / "S1.json") is None
-
 
 def test_unreadable_index_location_is_unscannable(tmp_path):
     """`Path.exists()` raises (not returns False) when the parent dir denies
@@ -821,54 +721,6 @@ def test_nested_dir_inside_bucket_is_unscannable(tmp_checkpoint_dir):
 # ---- I2: a teammate's copy is stamped with the WRITER's slug ----
 
 
-def _team_file(segs, author, sid, payload_slug, text, remote="github-com-x"):
-    path = config.team_dir().joinpath(
-        remote, "projects", *segs, "authors", author, f"{sid}.json")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({
-        "session_id": sid, "project_slug": payload_slug,
-        "working_context": {"recent_decisions": [
-            {"text": text, "id": "i-t", "trust": "inferred"}]},
-    }), encoding="utf-8")
-    return path
-
-
-def test_teammate_copy_under_shared_project_path_detected(tmp_checkpoint_dir):
-    """The spec's motivating case. A teammate's mirror of THIS project stamps
-    the writer's own path-derived slug, so payload-slug membership skipped it
-    entirely. The `projects/<segs>/` subtree is the project identity (the same
-    thing store.read_team filters on) — and this machine's own dual-written
-    copy in that subtree is what proves the subtree is ours."""
-    _write("S1", KEEPER)
-    key = normalize.content_key(CANARY)
-    store.append_event("i-x", f"forgotten:{key}", kind="tombstone",
-                       project_dir=PROJECT, tombstone=True, source="cli", writer=Writer.HUMAN)
-    slug = store.project_slug(PROJECT)
-    segs = ("acme", "backend")
-    mine = store.project_slug(config.author()) or "me"
-    _team_file(segs, mine, "S1", slug, KEEPER)         # my own mirror
-    theirs = _team_file(segs, "other-author", "S9",
-                        "-home-them-checkouts-backend", CANARY)
-    result = privacy.audit_project(project_dir=PROJECT)
-    assert any(f["surface"] == "team-copy" and f["content_hash"] == key
-               and f["path"] == str(theirs) for f in result["findings"])
-
-
-def test_teammate_copy_under_resolved_team_path_detected(
-        tmp_checkpoint_dir, monkeypatch):
-    """No local mirror in the subtree at all: the logical path resolves from
-    DAIMON_TEAM_PROJECT (teamproject tier 1), exactly as read_team resolves it."""
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "acme/backend")
-    _write("S1", KEEPER)
-    key = normalize.content_key(CANARY)
-    store.append_event("i-x", f"forgotten:{key}", kind="tombstone",
-                       project_dir=PROJECT, tombstone=True, source="cli", writer=Writer.HUMAN)
-    theirs = _team_file(("acme", "backend"), "other-author", "S9",
-                        "-home-them-checkouts-backend", CANARY)
-    result = privacy.audit_project(project_dir=PROJECT)
-    assert any(f["surface"] == "team-copy" and f["path"] == str(theirs)
-               for f in result["findings"])
-
 
 # ---- I5: best-effort branches must be proven, not assumed ----
 
@@ -941,7 +793,7 @@ def test_render_covers_every_line_shape(capsys):
     render.render_privacy_audit([{
         "slug": None, "surfaces_scanned": 0, "zero_surfaces": True,
         "findings": [{"path": "/t/S9.json", "item_id": "i-t",
-                      "content_hash": "hteam", "surface": "team-copy"}],
+                      "content_hash": "hres", "surface": "checkpoint"}],
         "informational": [{"path": "/t/recall.db", "item_id": "i-r",
                            "content_hash": "hstale",
                            "surface": "stale-index-pending-rebuild"}],
@@ -951,8 +803,7 @@ def test_render_covers_every_line_shape(capsys):
     out = capsys.readouterr().out
     assert "(unknown project)" in out
     assert "WARNING: zero surfaces" in out
-    assert "RESIDUE [team-copy] hash hteam" in out
-    assert "may also exist upstream" in out
+    assert "RESIDUE [checkpoint] hash hres" in out
     assert "stale [stale-index-pending-rebuild] hash hstale" in out
     assert "UNSCANNABLE /t/latest.json.bak-1" in out
     assert "chunk cache: 2 entr(y/ies), oldest 3.0d" in out
@@ -1026,104 +877,18 @@ def test_cli_audit_all_flag(tmp_checkpoint_dir):
 # `findings` never saw it.
 
 
-def _publish_foreign_tombstone(key, remote="team-a", author="grace"):
-    """A teammate's sidecar as it lands here after a pull: a hash-only
-    tombstone row for `key`, published by someone who is not this machine's
-    own author (own-author dirs are excluded from the foreign set on
-    purpose — store.foreign_forgotten_content_keys) and under a REAL remote
-    name, never `local` (the machine-local mirror never syncs and is
-    excluded for the same reason)."""
-    adir = config.team_dir() / remote / "authors" / author
-    adir.mkdir(parents=True, exist_ok=True)
-    (adir / store._TOMBSTONE_NAME).write_text(
-        json.dumps({"ts": "2026-08-02T00:00:00Z", "key": key,
-                    "author": author}) + "\n", encoding="utf-8")
 
 
-def test_foreign_tombstone_plaintext_audits_clean_under_findings(
-        tmp_checkpoint_dir):
-    """Pins the gap this item exists to close: a value only a TEAMMATE
-    forgot answers a different question than "did this project's own
-    forget promise hold" — it must never land in `findings`, which is
-    reserved for THIS project's own tombstone set."""
-    _write("S1", CANARY, KEEPER)
-    _publish_foreign_tombstone(normalize.content_key(CANARY))
-    result = privacy.audit_project(project_dir=PROJECT)
-    key = normalize.content_key(CANARY)
-    assert not any(f["content_hash"] == key for f in result["findings"])
-
-
-@pytest.mark.usefixtures("team_on")
-def test_foreign_tombstone_in_active_topic_is_named_suppressed_present(
-        tmp_checkpoint_dir):
-    """The active_topic singleton sits outside _ITEM_LISTS (#599 class
-    finding) — a suppressed-but-present scan blind to it would miss exactly
-    the surface the residue scan above already had to be taught to see."""
-    store.write_checkpoint("S1", {
-        "session_id": "S1", "created": "2026-08-01T00:00:00Z",
-        "working_context": {
-            "active_topic": {"text": KEEPER, "quote": CANARY,
-                             "trust": "verbatim"},
-            "recent_decisions": [{"text": KEEPER, "trust": "inferred"}]},
-    }, project_dir=PROJECT, writer=Writer.HUMAN)
-    key = normalize.content_key(CANARY)
-    _publish_foreign_tombstone(key)
-    result = privacy.audit_project(project_dir=PROJECT)
-    assert any(f["content_hash"] == key for f in result["suppressed_present"])
-
-
-@pytest.mark.usefixtures("team_on")
-def test_foreign_tombstone_plaintext_is_named_suppressed_present(
-        tmp_checkpoint_dir):
-    _write("S1", CANARY, KEEPER)
-    key = normalize.content_key(CANARY)
-    _publish_foreign_tombstone(key)
-    result = privacy.audit_project(project_dir=PROJECT)
-    hits = [f for f in result["suppressed_present"] if f["content_hash"] == key]
-    assert hits, "a foreign-tombstoned plaintext survivor must be named"
-
-
-def test_suppressed_present_never_double_counts_a_local_tombstone(
-        tmp_checkpoint_dir):
-    """A value BOTH this project's own forget AND a teammate's forget named
-    is a genuine residue finding (this project's own contract failed) —
-    reporting it a second time as merely "suppressed" would understate it."""
-    _write("S1", CANARY, KEEPER)
+def test_another_authors_row_with_matching_tombstone_is_residue(tmp_checkpoint_dir):
+    from daimon_briefing import recall
+    _write("S1", KEEPER)
     key = normalize.content_key(CANARY)
     store.append_event("i-x", f"forgotten:{key}", kind="tombstone",
                        project_dir=PROJECT, tombstone=True, source="cli", writer=Writer.HUMAN)
-    _publish_foreign_tombstone(key)
+    _make_recall_db(tmp_checkpoint_dir, [(CANARY, "other-slug", "other@example.com")],
+                    recall._fingerprint())
     result = privacy.audit_project(project_dir=PROJECT)
-    assert any(f["content_hash"] == key for f in result["findings"])
-    assert not any(f["content_hash"] == key
-                   for f in result["suppressed_present"])
-
-
-def test_suppressed_present_does_not_change_exit_code(tmp_checkpoint_dir):
-    """Opt-in scrub not having run yet is not a broken promise of THIS
-    project's own forget contract — it must not turn a clean audit into
-    residue (exit 1) or cannot-prove (exit 3)."""
-    _write("S1", CANARY, KEEPER)
-    _publish_foreign_tombstone(normalize.content_key(CANARY))
-    result = privacy.audit_project(project_dir=PROJECT)
-    assert privacy.exit_code([result]) == 0
-
-
-def test_suppressed_present_is_absent_with_no_foreign_tombstone(
-        tmp_checkpoint_dir):
-    _write("S1", KEEPER)
-    result = privacy.audit_project(project_dir=PROJECT)
-    assert result["suppressed_present"] == []
-
-
-@pytest.mark.usefixtures("team_on")
-def test_render_privacy_audit_names_suppressed_present(
-        tmp_checkpoint_dir, capsys):
-    _write("S1", CANARY, KEEPER)
-    key = normalize.content_key(CANARY)
-    _publish_foreign_tombstone(key)
-    result = privacy.audit_project(project_dir=PROJECT)
-    render.render_privacy_audit([result])
-    out = capsys.readouterr().out
-    assert "SUPPRESSED" in out
-    assert key in out
+    # Another author's rows answer to the machine-wide forgotten set, so a
+    # tombstone from any local project makes a finding.
+    assert any(f["surface"] == "recall-index-residue"
+               and f["content_hash"] == key for f in result["findings"])

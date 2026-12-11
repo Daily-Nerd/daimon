@@ -152,14 +152,13 @@ daimon trust release quarantine_id [--by agent] [--project PROJECT]
 list project quarantines, candidates first
 
 ```text
-daimon trust list [--project PROJECT] [--json] [--team]
+daimon trust list [--project PROJECT] [--json]
 ```
 
 | argumento | valor | por defecto | descripción |
 | --- | --- | --- | --- |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 | `--json` |  |  | machine-readable output |
-| `--team` |  |  | list the quarantines teammates published instead: kind and count anywhere, author directory and ts at a terminal |
 
 ### `daimon trust repair`
 

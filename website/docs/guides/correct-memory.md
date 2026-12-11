@@ -84,10 +84,8 @@ Unforget takes the id the forget receipt printed, from a person at a terminal
 (an agent has no way to run it), and lifts the forget on every ref that carries
 its key. It restores nothing: the value was removed from every surface, so the
 lift only lets a new capture of the same claim back in. It exits 0 only when
-nothing else still withholds the value; if another project on this machine, a
-teammate's published row or a ledger it could not prove does, it says which
-and exits 4. A published tombstone row has no retraction, so a row an earlier
-version published stays.
+nothing else still withholds the value; if another project on this machine or
+a ledger it could not prove does, it says which and exits 4.
 
 ## `daimon handoff`: the baton
 

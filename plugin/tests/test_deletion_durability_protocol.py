@@ -55,6 +55,7 @@ from daimon_briefing import (
     briefing,
     carry,
     cli,
+    daimon_home,
     config,
     llm,
     normalize,
@@ -316,12 +317,9 @@ def test_deletion_durability_protocol(tmp_checkpoint_dir, monkeypatch,
     # --- Step 6: background job — a serialize with team mirroring on ------
     # Team memory was removed: the switch writes nothing, so there is no
     # mirror copy that could hold the forgotten value.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
     _serialize_and_write("S6", "2026-07-06T00:00:00Z", fake_chat_factory)
-    assert not config.team_dir().exists() or not list(
-        config.team_dir().rglob("*.json"))
-    monkeypatch.delenv("DAIMON_TEAM", raising=False)
-
+    assert not daimon_home.sub("team").exists() or not list(
+        daimon_home.sub("team").rglob("*.json"))
     # --- Step 7: derived artifact — the rendered brief STRING ------------
     stored7 = store.read_latest_body(project_dir=_P, route=store.Route.OWN,
                                      admit=store.Admit.ANY)

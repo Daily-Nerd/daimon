@@ -22,13 +22,11 @@ def test_the_world_holds_what_it_claims(tmp_path, monkeypatch):
     assert set(sw.KINDS) == {"topic", "question", "decision", "belief",
                              "uncertainty", "contradiction"}
     for kind in sw.QUARANTINED:                       # live copies survive
-        own = {p for p in where[kind] if p.endswith("latest.json")
-               and "team" not in p}
+        own = {p for p in where[kind] if p.endswith("latest.json")}
         assert own, kind
         assert any(p.endswith(("S-1.json", "S-2.json")) for p in where[kind])
-    for kind in sw.FORGOTTEN:                         # only the foreign copy
-        assert len(where[kind]) == 1, (kind, where[kind])
-        assert "authors/grace/" in next(iter(where[kind])), kind
+    for kind in sw.FORGOTTEN:                         # no copy survives
+        assert where[kind] == set(), (kind, where[kind])
     ledgers = {p.rsplit("/", 1)[-1] for kind in ("question", "topic")
                for p in where[kind]}
     assert {"events.jsonl", "refutations.jsonl", "requests.jsonl",

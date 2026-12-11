@@ -28,7 +28,7 @@ called out in the "What it does" column.
 
 ## The daimon home
 
-Every directory daimon owns (checkpoints, an older team mirror, logs, keys, checks,
+Every directory daimon owns (checkpoints, logs, keys, checks,
 recall indexes, hook scripts and hook state) lives under one root, `~/.daimon`
 by default. Set `DAIMON_HOME` to an absolute path to move all of them at once,
 for example to keep a work and a personal setup of one OS user apart:
@@ -104,7 +104,7 @@ Deterministic cross-session carry-over of unresolved items.
 | Variable | Default | What it does |
 |---|---|---|
 | `DAIMON_BRIEF_MAX_TOKENS` | `3000` | Token budget for the injected briefing, estimated at 4 bytes per token (no tokenizer dependency). It is folded into one byte budget, `min(DAIMON_BRIEF_MAX_BYTES, DAIMON_BRIEF_MAX_TOKENS * 4)`, that every block of `daimon brief` shares. `0` = unbounded. |
-| `DAIMON_BRIEF_MAX_BYTES` | `9728` | The byte budget for the WHOLE stdout of `daimon brief`, in UTF-8 bytes. UTF-8 bytes are never fewer than the characters or UTF-16 units a host counts, so a byte budget is the safe side of every host limit (table below). The `--label` line, the fallback and in-flight warnings, the handoff baton, the rulings, the request and decision panels, the cognitive body, the code-drift block, the teammates section and the withheld-items note all count against it. When it runs short the briefing drops whole items in one fixed order (stale carried items first, background sections before actionable ones, carried before this session's own) and each section says what it hid. The greeting, standing rulings, the handoff and the newest decisions are never dropped; if those alone exceed the budget the brief says by how much. `0` = unbounded. |
+| `DAIMON_BRIEF_MAX_BYTES` | `9728` | The byte budget for the WHOLE stdout of `daimon brief`, in UTF-8 bytes. UTF-8 bytes are never fewer than the characters or UTF-16 units a host counts, so a byte budget is the safe side of every host limit (table below). The `--label` line, the fallback and in-flight warnings, the handoff baton, the rulings, the request and decision panels, the cognitive body, the code-drift block and the withheld-items note all count against it. When it runs short the briefing drops whole items in one fixed order (stale carried items first, background sections before actionable ones, carried before this session's own) and each section says what it hid. The greeting, standing rulings, the handoff and the newest decisions are never dropped; if those alone exceed the budget the brief says by how much. `0` = unbounded. |
 | `DAIMON_MAX_BRIEFING_DECISIONS` | `10` | Cap on decisions shown in the briefing (render-time view only, the checkpoint keeps all of them). The Decisions note counts what the cap cut. The newest `min(3, cap)` decisions from the last session are always shown. `0` = unbounded. |
 | `DAIMON_BRIEF_GLOBAL_FALLBACK` | header-only | Controls the cross-project global-pointer fallback when a project has no checkpoint of its own. Default shows a header only; set to `full` (or `1`) to inject the full foreign body. A project with no identity never reads the global pointer, and on a `DAIMON_TENANT_SCOPED` home this setting and `brief --global-fallback` have no effect (the flag is refused). |
 | `DAIMON_STALE_DAYS` | `7.0` | Age threshold (days) past which a carried item's effective last-verified stamp (its `last_verified`, else the latest resolutions.jsonl event, else `first_seen`) is stale enough for `brief` to warn about it. `0` warns on every carried item. Past the threshold, the item itself renders as `[? unverified]` with its stored tag and age in a trailing suffix, instead of the stored trust tag (render-time only; `daimon reverify` restores the tag on the next brief). |
@@ -189,15 +189,11 @@ This is a guardrail, not isolation:
 
 ## Team memory
 
-Team memory was removed: nothing writes, syncs or publishes to a team directory. See [team memory was removed](../team/team.md) for what stays on disk. These variables are what remains:
+Team memory was removed: nothing writes, reads, syncs or publishes a team directory, and no variable of it is read. See [team memory was removed](../team/team.md) for what stays on disk. These variables are what remains:
 
 | Variable | Default | What it does |
 |---|---|---|
-| `DAIMON_TEAM` | off | When truthy, an older team directory is still read, so `brief --team` can show what it holds and recall can search it. Nothing writes that directory any more. With it off, nothing reads it. |
 | `DAIMON_AUTHOR` | git `user.name`, then OS user | The name stamped on your own ledger rows and checkpoints. Falls back to `git config user.name`, then the OS username, then `unknown`. |
-| `DAIMON_TEAM_DIR` | `~/.daimon/team` | Where an older team mirror lives. Only read, never written. |
-| `DAIMON_TEAM_PROJECT` | unset | Explicit logical project path used to find this project's files in an older team mirror (relative, e.g. `core/api-gateway`). |
-| `DAIMON_TEAM_RETENTION_DAYS` | `365` | Read-time age window: teammates' checkpoints older than this many days are skipped when reading. `0` = keep all. Never physically deletes from the shared append-only branch. |
 | `DAIMON_LIVE_DELIVERY` | off | When truthy, an undecided request addressed to this project is delivered to a session that was already running when it arrived, at that session's next turn boundary, instead of waiting for its next SessionStart briefing. Render surface only: the ledger stays store-and-forward, the delivered nudge is the same pull-only record the next briefing would have shown, and the verbs that decide stay human-only. Once per session per revision; a `request revise` re-delivers the sharpened ask. Same daimon home only. Default off, briefing-only is the right posture for short sessions, so an always-on consumer turns this on deliberately. |
 
 ## Receipts

@@ -433,7 +433,7 @@
       "owner": "code",
       "disposition": "pass",
       "constraints": {},
-      "notes": "Team-mirror copies only (#111): the shared project path segments."
+      "notes": "Legacy: copies written by the removed team mirror carry it; nothing writes or reads it now, and it stays declared so an old copy still validates."
     },
     {
       "field": "origin_session",

@@ -260,8 +260,6 @@ def recall_note(notes) -> str | None:
     lines = [marks.warning("recall: " + "; ".join(known))] if known else []
     if "forget-incomplete" in notes:
         lines.append(forget_incomplete_note())
-    if "author-skipped" in notes:
-        lines.append(author_skipped_note())
     return "\n".join(lines) or None
 
 
@@ -320,22 +318,6 @@ def sender_skipped_note(count: int, scoped: bool) -> str:
             "some senders skipped: a requests ledger cannot be read")
     return marks.warning(
         f"{count} sender(s) skipped: a requests ledger cannot be read")
-
-
-def author_skipped_note() -> str:
-    """`author-skipped`: a teammate's published ledger (forgets or
-    quarantines) cannot be read, is over the size cap, or has a torn tail."""
-    return marks.warning("a teammate's published forget or quarantine ledger "
-                         "cannot be read; their checkpoints are not admitted")
-
-
-def team_closed_note() -> str:
-    """`team-closed`: this project's own events ledger cannot be read, so no
-    teammate's checkpoint is shown (their copy of a value this project forgot
-    could not be told from any other)."""
-    return marks.warning("this project's events ledger cannot be read; "
-                         "teammates' checkpoints are not shown"
-                         + invite("daimon status", "; run: {}"))
 
 
 def sender_degraded_note(count: int, scoped: bool) -> str:

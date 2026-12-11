@@ -274,8 +274,7 @@ def _withheld_source(reason: str) -> dict:
 
 def _source_refusal(snap, *, item_withheld: bool) -> str | None:
     """Why `--source` must be refused, or None. The sets are the view's own
-    facts: the machine-wide forgotten set (every local project and what
-    teammates published), this project's quarantines, an unreadable trust
+    facts: the machine-wide forgotten set (every local project), this project's quarantines, an unreadable trust
     ledger, then the item itself."""
     if snap is not None:
         if snap.closed:
@@ -388,7 +387,7 @@ def _withheld_result(verdict, lineage, slug, include_source: bool,
     or a forget exists to act on it. The evidence axes keep reporting from the
     textless projection the view took when it withheld the copy
     (`Withheld.receipt`: the quote receipt and the origin stamps), so a
-    teammate's forget does not blank how the item was captured (#1070, H13).
+    forget does not blank how the item was captured (#1070, H13).
     The receipt and the source themselves are not published."""
     projection = verdict.receipt or {}
     evidence = _Evidence(
@@ -479,7 +478,7 @@ def inspect_item(project_dir, item_id: str, *, include_source: bool = False,
     meta = verdict.meta
     index_only = verdict.source == "index"
     # An index row names the session that held a copy, which can be a
-    # teammate's mirror or a carrier: not an origin, so nothing is inferred.
+    # carrier: not an origin, so nothing is inferred.
     ev = _Evidence(item, resolver, infer_source=not index_only)
     receipt, bound, source = ev.receipt, ev.bound, ev.source
     resolution, messages = ev.resolution, ev.messages
@@ -532,7 +531,7 @@ def inspect_item(project_dir, item_id: str, *, include_source: bool = False,
     }
     if index_only:
         reason = next((n.split(":", 1)[1] for n in verdict.notes
-                       if n.startswith("index_only:")), "team-mirror")
+                       if n.startswith("index_only:")), "no-local-file")
         result["index_only"] = {"reason": reason, "note": _INDEX_ONLY_NOTE}
     if include_source:
         refusal = _source_refusal(lineage.snapshot, item_withheld=False)

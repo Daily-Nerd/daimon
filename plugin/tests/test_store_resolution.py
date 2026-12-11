@@ -315,7 +315,6 @@ def _public_entry_points(sub: str):
                                           admit=store.Admit.ANY)),
         ("read_own_stream_latest",
          lambda: store.read_own_stream_latest(project_dir=sub)),
-        ("read_team", lambda: store.read_team(project_dir=sub)),
         ("sessions_since_count",
          lambda: store.sessions_since_count("2020-01-01T00:00:00Z",
                                             project_dir=sub)),
@@ -429,8 +428,6 @@ def test_no_public_entry_point_slugs_the_literal_subdir(
     through `teamproject` rather than `project_slug` is covered too."""
     # Both opt-in gates ON, so the team surfaces reach their resolution instead
     # of short-circuiting to [] before they ever name a bucket.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_TEAM_APPLY_FORGET", "1")
     _repo, sub = repo_and_sub
     call = dict(_public_entry_points(str(sub)))[name]
 

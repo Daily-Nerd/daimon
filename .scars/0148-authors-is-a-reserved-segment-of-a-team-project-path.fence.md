@@ -14,10 +14,11 @@ anchors:
 evidence:
   - commit: 84b5485
   - note: tests/test_teamproject.py::test_env_path_with_the_reserved_segment_never_resolves
+  - note: archived 2026-12-11: teamproject.py and the reserved authors segment were removed with the team read half (by Kibukx, git-config-interactive)
 expires:
   condition: "the sidecar layout names its author level with something a project path cannot contain"
   review_after: 2027-04-09
-status: active
+status: archived
 ---
 
 The sidecar holds checkpoints and published ledgers at `authors/<a>/` and

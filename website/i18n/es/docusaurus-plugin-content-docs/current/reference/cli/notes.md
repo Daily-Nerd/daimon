@@ -45,11 +45,11 @@ Sirve las herramientas de daimon por MCP (stdio).
 
 ### `daimon brief`
 
-Renderiza el briefing del último checkpoint, dónde quedaste, con etiquetas de confianza. `--team` suma lo último del equipo; `--slug <s>` lee el bucket de otro proyecto explícitamente. El briefing también lleva una línea con el conteo de decisiones que están esperando por vos, por ejemplo `3 decisions waiting on you here (2 elsewhere) - daimon decide`, que apunta a `daimon decide`.
+Renderiza el briefing del último checkpoint, dónde quedaste, con etiquetas de confianza. `--slug <s>` lee el bucket de otro proyecto explícitamente. El briefing también lleva una línea con el conteo de decisiones que están esperando por vos, por ejemplo `3 decisions waiting on you here (2 elsewhere) - daimon decide`, que apunta a `daimon decide`.
 
 ### `daimon recall "consulta"`
 
-Búsqueda full-text sobre el historial local + de equipo. `--json` para filas, `--all-projects` para ampliar.
+Búsqueda full-text sobre el historial local. `--json` para filas, `--all-projects` para ampliar.
 
 ### `daimon handoff "Hacé X primero. Ojo con Y."`
 
@@ -83,7 +83,7 @@ Re-verifica cada cita verbatim almacenada contra su transcripción de origen y r
 
 ### `daimon audit privacy`
 
-Prueba el contrato de borrado: hashea cada campo con texto plano en cada superficie (checkpoints, punteros rotados, el registro de eventos, el espejo de equipo, el índice de recall y sus snapshots huérfanos) y reporta todo valor olvidado que haya sobrevivido. Solo lectura. Un valor que solo un compañero de equipo olvidó y que todavía está en texto plano en esta máquina se reporta como `SUPPRESSED-PRESENT`, y esta clase nunca cambia el código de salida, porque nada lo limpia. Cuando el ledger de eventos de algún proyecto no se puede leer, el conjunto de olvidos puede estar incompleto: la verificación del índice de recall no puede probar su resultado, la auditoría lo dice y sale con 3.
+Prueba el contrato de borrado: hashea cada campo con texto plano en cada superficie (checkpoints, punteros rotados, el registro de eventos, el índice de recall y sus snapshots huérfanos) y reporta todo valor olvidado que haya sobrevivido. Solo lectura. Cuando el ledger de eventos de algún proyecto no se puede leer, el conjunto de olvidos puede estar incompleto: la verificación del índice de recall no puede probar su resultado, la auditoría lo dice y sale con 3.
 
 ### `daimon refute list|show|search|guard`
 
@@ -117,7 +117,7 @@ Marca un ítem como resuelto con un evento append-only; el ítem deja de arrastr
 
 ### `daimon trust propose|confirm|dismiss|release|list|show|repair`
 
-Pone en cuarentena un valor del checkpoint que no es seguro usar como base para actuar; mirá [cuarentena](../../concepts/trust-classes.md#cuarentena). `propose --text "…" --kind <belief\|contradiction\|decision\|question\|topic\|uncertainty> --reason "…" --evidence <tipo:ref>` desde un agente (`--by agent`) queda como candidata, y desde una persona en una terminal queda activa de inmediato. `confirm` y `dismiss` deciden una candidata, y `release` levanta una cuarentena activa: todos son solo para humanos y rechazan `--by agent`. `list` muestra primero las candidatas (`--team` lista lo que publicaron tus compañeros, `--json` para máquinas), `show <tr-id>` imprime un registro y `repair` es el alias de `daimon ledger repair trust`.
+Pone en cuarentena un valor del checkpoint que no es seguro usar como base para actuar; mirá [cuarentena](../../concepts/trust-classes.md#cuarentena). `propose --text "…" --kind <belief\|contradiction\|decision\|question\|topic\|uncertainty> --reason "…" --evidence <tipo:ref>` desde un agente (`--by agent`) queda como candidata, y desde una persona en una terminal queda activa de inmediato. `confirm` y `dismiss` deciden una candidata, y `release` levanta una cuarentena activa: todos son solo para humanos y rechazan `--by agent`. `list` muestra primero las candidatas (`--json` para máquinas), `show <tr-id>` imprime un registro y `repair` es el alias de `daimon ledger repair trust`.
 
 ### `daimon anchor <archivo> <símbolo>`
 
@@ -143,7 +143,7 @@ Elimina el contenido de un ítem del disco y del índice, dejando una lápida de
 
 ### `daimon unforget <id>`
 
-Levanta un olvido en esta máquina, solo desde una terminal (no tiene canal de agente). Toma el id exacto que imprimió el recibo del olvido y levanta cada referencia que lleva la clave en un solo append. No restaura nada; una captura nueva de la afirmación se admite de nuevo. Sale con 0 solo cuando nada más retiene el valor; si no, sale con 4 nombrando la clase (otro proyecto de esta máquina, una fila publicada de un compañero, o un ledger que no pudo probar). La fila que publicaste se queda, porque una fila de tombstone no tiene retractación. `--reason` se registra en las filas del levantamiento y `--dry-run` cuenta las referencias sin escribir.
+Levanta un olvido en esta máquina, solo desde una terminal (no tiene canal de agente). Toma el id exacto que imprimió el recibo del olvido y levanta cada referencia que lleva la clave en un solo append. No restaura nada; una captura nueva de la afirmación se admite de nuevo. Sale con 0 solo cuando nada más retiene el valor; si no, sale con 4 nombrando la clase (otro proyecto de esta máquina, o un ledger que no pudo probar). `--reason` se registra en las filas del levantamiento y `--dry-run` cuenta las referencias sin escribir.
 
 ## Coordinar
 

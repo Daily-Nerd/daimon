@@ -1,13 +1,14 @@
 """`daimon brief` and `daimon anchor` (moved out of cli/__init__.py, #1132 PR 5).
 
-The briefing renderer (one body for the plain and rich paths, the team
-briefings and the worldcheck/receipt probes it triggers) and the anchor
+The briefing renderer (one body for the plain and rich paths and the
+worldcheck/receipt probes it triggers) and the anchor
 resolver. Names tests patch (`_note_usage`, `_write_worldcheck_ledger`,
 `_note_receipt_probe_usage`) are reached as `_cli.<name>` by
 `effects_commit`, which writes them after the output. Every name is
 re-exported from `cli`.
 """
 
+import argparse
 import json
 import sys
 import time
@@ -24,7 +25,6 @@ from .. import (
     effects_commit,
     recall,
     render,
-    scope,
     store,
     view,
 )
@@ -101,61 +101,8 @@ def _cmd_anchor(args) -> int:
     return 0
 
 
-class _TeamCounts:
-    """What the Teammates section withheld from the reader, for the brief's
-    trailer note: loops the reader's own ledger resolved, and items the
-    reader's own quarantine removed. A forgotten value is counted nowhere:
-    it has to read as absent."""
-
-    def __init__(self):
-        self.resolved = 0
-        self.quarantined = 0
-        self.notes: tuple = ()
-
-
-def _team_briefings(project, counts: "_TeamCounts | None" = None) -> list:
-    """Per-teammate briefing sections for `brief --team`, EXCLUDING the current
-    author. Returns [(author, sections), ...] newest-first, or [] when the team dir
-    is empty (nothing was ever mirrored). Reuses briefing.build so the #77 decision
-    cap applies to teammates identically. Self is matched by slug — the same dir
-    identity read_team fans in on.
-
-    #981: each teammate checkpoint goes through the view BEFORE it is built
-    (`view.team`), so a resolved item neither prints under Teammates nor takes
-    a capped slot, the same fold every other briefing surface applies. The
-    ledgers that govern are the READER's own: what the reader resolved or
-    quarantined is what the reader stops seeing, on every surface including
-    this one; a teammate's own ledger is theirs and is not read here. An
-    unreadable trust ledger closes the view: no teammate item shows. The
-    blocks carry no stamps (`stamps=False`), as they never did. `counts` is an
-    optional collector the caller can hand in to fold the totals into its
-    trailer."""
-    from .. import view
-    # project_slug munging, matching the author directory name a team mirror used — _safe_name
-    # would re-introduce the "a/b" == "a_b" collision on the self-match.
-    self_slug = scope.segment(config.author())
-    now = time.time()
-    out = []
-    if counts is not None:
-        # #1132 PR 10a: a teammate whose published ledgers cannot be read is not
-        # shown; the trailer says so instead of a shorter list.
-        counts.notes = view.team_notes(project)
-    for author, opened in view.team(project, live=True):
-        if scope.segment(author) == self_slug:
-            continue  # never surface your own state as a teammate
-        prepared = briefing.prepare(project, now, opened=opened, stamps=False)
-        if counts is not None:
-            counts.resolved += prepared.suppressed
-            counts.quarantined += prepared.quarantined
-        b = briefing.build(prepared.checkpoint)
-        if b is None:
-            continue  # nothing worth surfacing for this teammate
-        out.append((author, b))
-    return out
-
-
-def _render_briefing_body(annotated, route, fx, *, teammates,
-                          worldcheck_project=None, team_counts=None,
+def _render_briefing_body(annotated, route, fx, *,
+                          worldcheck_project=None,
                           loops_pointer=True, lead=()) -> int:
     """Shared tail of `brief` and `brief --slug`: render, footnotes,
     and the effects (worldcheck bookkeeping, surfaced stamps) recorded into
@@ -181,21 +128,16 @@ def _render_briefing_body(annotated, route, fx, *, teammates,
 
     # #523: the baton leads the briefing. `briefing.prepare` read it (fail-open);
     # this host only renders it.
-    trailer = briefing.withheld_trailer(annotated, team_counts)
+    trailer = briefing.withheld_trailer(annotated)
     # One cap over every note this brief carries: the #1236 import note of
-    # the body rendered here, the snapshot's, the request joins' (merged in
-    # `briefing.prepare`) and the teammates' (#1132 PR 10a): the teammates'
-    # ride in as `extra_notes`, capped once with the rest.
+    # the body rendered here, the snapshot's and the request joins' (merged in
+    # `briefing.prepare`).
     #
     # #1128: the notes ride INTO render_brief so they are charged to the same
-    # byte budget as the body, HANDOFF and teammates. `printed` is what the
+    # byte budget as the body and HANDOFF. `printed` is what the
     # budgeted brief actually showed of each panel.
-    printed = render.render_brief(annotated, teammates=teammates,
-                                  trailer=trailer,
-                                  loops_pointer=loops_pointer,
-                                  extra_notes=(team_counts.notes
-                                               if team_counts else ()),
-                                  lead=lead)
+    printed = render.render_brief(annotated, trailer=trailer,
+                                  loops_pointer=loops_pointer, lead=lead)
 
     # #1128: worldcheck (#365/#397/#439) ran inside briefing.prepare. Every
     # briefing path opts in explicitly (#1279: this CLI, the MCP tool, the
@@ -279,16 +221,11 @@ def _cmd_brief(args, fx) -> int:
     if slug:
         # Deliberate cross-project read (#243). Explicit-never-automatic is
         # the #94/#95 lesson, so: no global-pointer fallback (the target was
-        # named — somebody else's checkpoint is never an answer), no --team
-        # (fan-in routes by path), and a provenance header so this can never
+        # named — somebody else's checkpoint is never an answer), and a provenance header so this can never
         # masquerade as the current project's briefing.
         if args.project:
             print("error: --slug and --project are two answers to \"which "
                   "bucket\" — pass one", file=sys.stderr)
-            return 2
-        if getattr(args, "team", False):
-            print("error: --team routes by project path and cannot combine "
-                  "with --slug", file=sys.stderr)
             return 2
         # `slug` is a bare slug string, not a path — this survives because
         # project_slug is idempotent on slugs (pinned by its own test).
@@ -302,7 +239,7 @@ def _cmd_brief(args, fx) -> int:
             return 1
         # A named bucket is somebody else's listing: no `daimon loops` pointer.
         return _render_briefing_body(
-            annotated, slug, fx, teammates=None,
+            annotated, slug, fx,
             loops_pointer=False,
             lead=render.brief_note_lines(
                 [f"cross-project briefing — project: {slug}"]))
@@ -359,24 +296,6 @@ def _cmd_brief(args, fx) -> int:
             "Use --global-fallback or DAIMON_BRIEF_GLOBAL_FALLBACK=full to "
             "view that checkpoint here.",
         ])
-        # #223: the foreign body is suppressed above, but --team still means
-        # --team — a fresh project with no checkpoint of its own is exactly
-        # the new-teammate case where reading the team's briefings matters
-        # most. Empty team -> render_teammates no-ops, so a team-less
-        # machine's output stays byte-identical to today.
-        if getattr(args, "team", False):
-            counts = _TeamCounts()
-            render.render_teammates(_team_briefings(project, counts))
-            for note in counts.notes:
-                render.render_brief_line([note])
-            if counts.resolved:
-                render.render_brief_line([
-                    f"{counts.resolved} resolved item(s) withheld "
-                    "(a teammate's)"])
-            if counts.quarantined:
-                render.render_brief_line([
-                    f"{counts.quarantined} quarantined item(s) withheld "
-                    "(a teammate's)"])
         return 0
     # The lines above the briefing are collected, not printed: `render_brief`
     # charges them to the byte budget the host's output limit is measured on.
@@ -392,15 +311,9 @@ def _cmd_brief(args, fx) -> int:
              "checkpoint (fallback), possibly another project's."])
     # #534, #1328: a live serialize of this project says so through the
     # notes `briefing.prepare` returns, on every route and every host.
-    # --team (#111): fan in teammates for THIS project. Empty team → None → the
-    # renderer emits no Teammates section, byte-identical to a non-team briefing.
-    team_counts = _TeamCounts()
-    teammates = (_team_briefings(project, team_counts)
-                 if getattr(args, "team", False) else None)
     return _render_briefing_body(annotated, project, fx,
-                                 teammates=teammates,
                                  worldcheck_project=None if fallback_used
-                                 else project, team_counts=team_counts,
+                                 else project,
                                  loops_pointer=(not fallback_used
                                                 and _cli.loops_lists_project(project)),
                                  lead=lead)
@@ -416,10 +329,10 @@ def register(sub, fmt) -> None:
         "--project",
         help="project directory to brief (default: DAIMON_PROJECT_DIR, then cwd)",
     )
+    # Accepted and ignored: host rule files installed before team memory was
+    # removed still tell the agent to run `daimon brief --team`.
     p_brief.add_argument(
-        "--team", action="store_true",
-        help="also show a 'Teammates' section: each teammate's active topic + "
-             "recent decisions from the shared team memory (#111)",
+        "--team", action="store_true", help=argparse.SUPPRESS,
     )
     p_brief.add_argument(
         "--slug", metavar="SLUG",

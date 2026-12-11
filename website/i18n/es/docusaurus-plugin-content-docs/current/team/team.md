@@ -22,8 +22,12 @@ no existe.
   publish` y `daimon configure --team-remote` se rechazan. `daimon configure
   --init` ya no pregunta por la memoria de equipo. `--author` sigue fijando
   `DAIMON_AUTHOR`, el nombre que se estampa en tus propias filas de ledger.
-- **El forget de un compañero nunca se aplica a tus archivos.**
-  `DAIMON_TEAM_APPLY_FORGET` ya no se lee.
+- **Nada lee el directorio de equipo tampoco.** Recall no lo busca,
+  `daimon brief` no lo muestra, `daimon audit privacy` no lo escanea y el
+  forget de un compañero nunca se aplica. `DAIMON_TEAM`, `DAIMON_TEAM_DIR`,
+  `DAIMON_TEAM_PROJECT`, `DAIMON_TEAM_RETENTION_DAYS` y
+  `DAIMON_TEAM_APPLY_FORGET` ya no se leen, y el archivo `daimon-team.toml` de
+  un clon se ignora.
 - **`daimon brief --team` se sigue aceptando.** Los archivos de reglas
   instalados antes todavía le dicen a los agentes que lo ejecuten, así que la
   opción se queda y el briefing es el que imprime `daimon brief`.
@@ -31,18 +35,26 @@ no existe.
 ## Qué queda en disco
 
 daimon no borra nada por vos. Si usabas la memoria de equipo, `~/.daimon/team`
-(o el directorio que nombra `DAIMON_TEAM_DIR`) y el repositorio remoto quedan
-exactamente como los dejaste. Un directorio dejado por una versión anterior se
-sigue leyendo mientras `DAIMON_TEAM=1` esté definido; un release posterior deja
-de leerlo también.
+(o el directorio que nombraba `DAIMON_TEAM_DIR`) y el repositorio remoto quedan
+exactamente como los dejaste. daimon ya no los abre. Mientras exista
+`~/.daimon/team`, `daimon status` imprime una línea diciendo que se eliminó la
+memoria de equipo.
 
 `daimon forget` ya no llega a ese directorio ni al historial git que hay
-detrás. Un valor que olvidaste puede seguir ahí en texto plano. Para cerrarlo:
+detrás, y `daimon audit privacy` ya no lo escanea. Un valor que olvidaste puede
+seguir ahí en texto plano. Para cerrarlo:
 
-1. Copiá afuera lo que quieras conservar de `~/.daimon/team`.
+1. Copiá afuera lo que quieras conservar de `~/.daimon/team`. Tus propios
+   checkpoints ya están en `~/.daimon/checkpoints`.
 2. Borrá el directorio.
 3. Si usabas un remoto, borrá el repositorio, o reescribí su historial, en el
    host que lo sirve.
 
-`daimon audit privacy` sigue reportando las copias de equipo que encuentre
-hasta que el directorio desaparezca.
+## El índice de recall
+
+El índice de recall ya no incluye el directorio de equipo en el nombre con el
+que se guarda. Un store en una ubicación propia (`--data-dir` o
+`DAIMON_CHECKPOINT_DIR`) recibe por eso un archivo de índice nuevo y lo
+reconstruye en el primer recall después de actualizar; el archivo viejo ya no
+se usa y se puede borrar. El store por defecto conserva `~/.daimon/recall.db` y
+lo reconstruye una vez porque cambió su contenido.

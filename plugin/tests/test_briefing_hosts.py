@@ -6,11 +6,10 @@ import time
 
 import pytest
 
-from daimon_briefing import (amendments, briefing, cli, hooks, mcp_tools,
+from daimon_briefing import (briefing, cli, hooks, mcp_tools,
                              normalize, refutations, requests, store, trust)
 from tests._prepared import render_brief
 from daimon_briefing.surfaces import Writer
-from tests import _team_mirror as _mirror
 
 pytestmark = pytest.mark.usefixtures("attended")
 
@@ -489,58 +488,6 @@ def test_there_is_no_quarantine_line_without_a_quarantine(
 # ---- teammates -------------------------------------------------------------
 
 
-def _team_world(monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror.write_checkpoint("g-1", _cp(Q, KEPT), project_dir=PROJECT)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    _mirror.write_checkpoint("a-1", _cp(KEPT), project_dir=PROJECT)
-
-
-def test_teammate_blocks_carry_no_stamps(tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing.cli.brief import _team_briefings
-    _team_world(monkeypatch)
-    cp = store.read_latest_body(project_dir=PROJECT, route=store.Route.OWN,
-                                admit=store.Admit.ANY)
-    item_id = [d for d in cp["working_context"]["recent_decisions"]
-               if d["text"] == KEPT][0]["id"]
-    amendments.propose(item_id=item_id, change="progressed",
-                       evidence="the PR merged", channel="cli-tty",
-                       project_dir=PROJECT)
-    sections = _team_briefings(PROJECT)
-    assert [a for a, _ in sections] == ["grace"]
-    assert all("_amend" not in d for d in sections[0][1]["decisions"])
-    # the reader's own briefing does carry the stamp
-    own = briefing.prepare(PROJECT, time.time())
-    assert any("_amend" in d
-               for d in own.checkpoint["working_context"]["recent_decisions"])
-
-
-def test_a_teammates_quarantined_item_is_counted_in_the_trailer(
-        tmp_checkpoint_dir, monkeypatch, capsys):
-    _team_world(monkeypatch)
-    _quarantine()
-    rc, out = _brief(capsys, monkeypatch, "--team")
-    assert rc == 0
-    assert Q not in out
-    assert "1 quarantined item(s) withheld (1 a teammate's)" in out
-
-
-def test_the_header_only_team_path_counts_teammates_withheld_items(
-        tmp_checkpoint_dir, monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror.write_checkpoint("g-1", _cp(Q, KEPT), project_dir=PROJECT)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    _quarantine()
-    # the reader has no checkpoint of their own, so the global pointer is
-    # the fallback and the header-only path prints the team section
-    monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/hosts-fresh")
-    assert cli.main(["brief", "--team"]) == 0
-    out = capsys.readouterr().out
-    assert "No briefing for this project yet" in out
-    assert Q not in out
-
 
 # ---- routes ----------------------------------------------------------------
 
@@ -682,12 +629,3 @@ def test_the_noted_line_is_left_off_when_worldcheck_answered_the_claim(
     assert marker in out and "(noted" not in out
 
 
-def test_teammate_items_never_carry_the_noted_stamp(tmp_checkpoint_dir,
-                                                    monkeypatch):
-    from daimon_briefing.cli.brief import _team_briefings
-    _team_world(monkeypatch)
-    cp = store.read_latest_body(project_dir=PROJECT, route=store.Route.OWN,
-                                admit=store.Admit.ANY)
-    assert cp is not None
-    mate = _team_briefings(PROJECT)[0][1]
-    assert all("_noted" not in d for d in mate["decisions"])

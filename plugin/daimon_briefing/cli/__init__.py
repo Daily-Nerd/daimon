@@ -2,7 +2,7 @@
 
     daimon serialize <transcript-file>   transcript -> checkpoint (+latest)
     daimon brief                          latest checkpoint -> briefing on stdout
-    daimon recall <query...>              FTS5 search over local + team
+    daimon recall <query...>              FTS5 search over local
                                          checkpoint history (derived index)
     daimon status [--project DIR] [--json]
                                          checkpoint presence/age + last
@@ -246,7 +246,7 @@ def _note_receipt_probe_usage(project_dir, wc_stats: dict,
             _note_usage(f"{_RECEIPT_PROBE_USAGE_PREFIX}{label}:{slug}")
 
 
-# ---- recall: FTS search over local + team checkpoint history (#112) ----
+# ---- recall: FTS search over local checkpoint history (#112) ----
 
 
 def _refuses_caller_scope(slug=None, all_projects: bool = False,
@@ -570,7 +570,6 @@ from .brief import (  # noqa: E402
     _cmd_anchor,  # noqa: F401 — re-exported for compat
     _cmd_brief,  # noqa: F401 — re-exported for compat
     _render_briefing_body,  # noqa: F401 — re-exported for compat
-    _team_briefings,  # noqa: F401 — re-exported for compat
 )
 from .serialize import (  # noqa: E402
     _attach_serialize_log_handler,  # noqa: F401 — re-exported for compat

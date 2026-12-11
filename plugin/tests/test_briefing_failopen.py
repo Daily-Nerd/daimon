@@ -173,14 +173,6 @@ def test_rich_path_prints_the_trailer(monkeypatch, capsys):
     assert "3 resolved item(s) withheld" in capsys.readouterr().out
 
 
-def test_rich_teammate_panel_shows_the_cap_note(monkeypatch, capsys):
-    pytest.importorskip("rich")
-    monkeypatch.setattr(render, "supports_rich", lambda: True)
-    monkeypatch.setenv("DAIMON_MAX_BRIEFING_DECISIONS", "2")
-    b = briefing.build(_fixture_checkpoint(), now=NOW)
-    render._rich_teammates([("grace", b)])
-    assert "2 of 43 shown" in capsys.readouterr().out
-
 
 # ---- a verdict card the budget cut is not stamped ----
 

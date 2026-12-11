@@ -6,11 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (cli, config, inspector, normalize, provenance,
+from daimon_briefing import (cli, config, inspector, provenance,
                               recall, redact, schema, scoring, store,
                               transcript)
 from daimon_briefing.surfaces import Writer
-from tests import _team_mirror as _mirror
 
 pytestmark = pytest.mark.usefixtures("attended")
 
@@ -82,20 +81,6 @@ def _write_checkpoint(session_id, items, *, project=_PROJECT,
     assert store.write_checkpoint(session_id, checkpoint, project_dir=project, writer=Writer.HUMAN)
     return checkpoint
 
-
-def _write_team_checkpoint(session_id, items, *, project=_PROJECT,
-                           author="alice", created="2026-08-05T10:00:00Z"):
-    """A checkpoint that exists ONLY in the team mirror (#674) — no local flat
-    file, no local bucket — the shape `why`'s own walk (store.project_surfaces)
-    structurally cannot reach, but recall's index (team-scan, #111) does."""
-    checkpoint = _checkpoint(session_id, items, created)
-    checkpoint["author"] = author
-    checkpoint["project_slug"] = store.project_slug(project)
-    d = config.team_dir() / "local" / "authors" / author
-    d.mkdir(parents=True, exist_ok=True)
-    (d / f"{session_id}.json").write_text(
-        json.dumps(checkpoint), encoding="utf-8")
-    return checkpoint
 
 
 def _write_stampless_pointer_checkpoint(session_id, items, *, project=_PROJECT,
@@ -812,135 +797,6 @@ def test_why_cli_source_flag_prints_withheld_line_when_project_forgot(
 # `why --source`; the item itself never checked either half.
 
 
-def _publish_foreign_tombstone(text, *, author, project, monkeypatch):
-    """A teammate's forget row, planted by hand in a genuine synced remote
-    rather than the machine-local mirror ('local') that
-    foreign_forgotten_content_keys deliberately excludes (see its own
-    docstring: a solo user's own row in 'local' must never read back as
-    someone else's deletion)."""
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "shared")
-    _mirror.clone("team-a")
-    content_hash = normalize.content_key(text)
-    _mirror.tombstone(content_hash, author=author, remote="team-a")
-    return content_hash
-
-
-def test_why_withholds_item_text_forgotten_by_a_teammate(
-    tmp_checkpoint_dir, monkeypatch
-):
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    _write_checkpoint("S-containing", [_item()])
-
-    _publish_foreign_tombstone("durable trust decision", author="grace",
-                               project=_PROJECT, monkeypatch=monkeypatch)
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")  # back to the local reader
-
-    result = inspector.inspect_item(_PROJECT, _ITEM_ID)
-
-    assert result["item"]["text"] == {"state": "withheld",
-                                      "reason": "forgotten"}
-    human = "\n".join(inspector.human_lines(result))
-    assert "[withheld: forgotten]" in human
-    assert "durable trust decision" not in human
-
-
-def test_why_still_prints_item_id_and_axes_when_text_is_withheld_by_a_teammate(
-    tmp_checkpoint_dir, monkeypatch
-):
-    """The item id and the evidence axes carry no text of their own; a
-    teammate's forget must not blank them out along with the value."""
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    _write_checkpoint("S-containing", [_item()])
-    _publish_foreign_tombstone("durable trust decision", author="grace",
-                               project=_PROJECT, monkeypatch=monkeypatch)
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-
-    result = inspector.inspect_item(_PROJECT, _ITEM_ID)
-
-    assert result["item"]["item_id"] == _ITEM_ID
-    assert result["item"]["kind"]
-    assert result["axes"]["capture"]
-    assert result["axes"]["provenance"]
-
-
-def test_why_json_carries_withheld_state_for_a_teammates_forgotten_item(
-    tmp_checkpoint_dir, monkeypatch, capsys
-):
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    _write_checkpoint("S-containing", [_item()])
-    _publish_foreign_tombstone("durable trust decision", author="grace",
-                               project=_PROJECT, monkeypatch=monkeypatch)
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-
-    assert cli.main(["why", _ITEM_ID, "--project", _PROJECT, "--json"]) == 0
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["item"]["text"] == {"state": "withheld",
-                                       "reason": "forgotten"}
-
-
-def test_why_source_is_refused_for_a_teammates_tombstone(
-    tmp_checkpoint_dir, monkeypatch
-):
-    """#1066 read only the local ledger. A project whose ONLY tombstone came
-    from a teammate must still withhold the --source window."""
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    _write_checkpoint("S-containing", [_item()])
-    _publish_foreign_tombstone("some unrelated teammate secret",
-                               author="grace", project=_PROJECT,
-                               monkeypatch=monkeypatch)
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-
-    result = inspector.inspect_item(_PROJECT, _ITEM_ID, include_source=True)
-
-    assert result["source_excerpt"] == {"state": "withheld",
-                                        "reason": "forgotten-set"}
-    # The forgotten value is unrelated to this item's own text.
-    assert result["item"]["text"] == "durable trust decision"
-
-
-def test_why_refuses_source_after_the_readers_own_published_forget(
-    tmp_checkpoint_dir, monkeypatch
-):
-    """The author's own forget refuses the window once, through the machine
-    forget set, whether or not its published copy also sits in the shared
-    remote."""
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "shared")
-    (config.team_dir() / "team-a" / ".git").mkdir(parents=True, exist_ok=True)
-    canary = "zqxownforget8842 alice's own forgotten note"
-    _write_checkpoint("S-containing", [
-        _item(),
-        _item(text=canary, item_id="o-canary1", quote=canary),
-    ])
-
-    assert cli.main(["forget", canary, "--project", _PROJECT]) == 0
-    _mirror.tombstone(normalize.content_key(canary), author="alice",
-                      remote="team-a")
-
-    result = inspector.inspect_item(_PROJECT, _ITEM_ID, include_source=True)
-
-    assert result["source_excerpt"] == {"state": "withheld",
-                                        "reason": "forgotten-set"}
-
-
-def test_why_unaffected_when_no_tombstone_exists_anywhere_team_enabled(
-    tmp_checkpoint_dir, monkeypatch
-):
-    """Team mirroring on, teammates present, but nobody forgot anything: the
-    union is empty and `why` behaves exactly as it does with teams off."""
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "shared")
-    (config.team_dir() / "team-a" / ".git").mkdir(parents=True, exist_ok=True)
-    _write_checkpoint("S-containing", [_item()])
-
-    result = inspector.inspect_item(_PROJECT, _ITEM_ID, include_source=True)
-
-    assert result["item"]["text"] == "durable trust decision"
-    assert result["source_excerpt"]["kind"] == "stored-quote"
-
 
 def test_source_helpers_ignore_malformed_messages_and_cap_plain_text():
     assert inspector._message_by_id([
@@ -1120,28 +976,6 @@ def test_recall_exposes_item_id_in_json_and_human_output(
 # ---- #674: why falls back to the recall index when its own walk misses ----
 
 
-@pytest.mark.usefixtures("team_on")
-def test_why_answers_a_team_mirror_only_item_from_the_index(
-    tmp_checkpoint_dir, monkeypatch
-):
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    _write_team_checkpoint("S-team-only", [_item(quote=None)])
-    recall.rebuild()      # the locator reads the index as it stands
-
-    result = inspector.inspect_item(_PROJECT, _ITEM_ID)
-
-    assert result is not None
-    assert result["item"]["text"] == "durable trust decision"
-    assert result["item"]["session_id"] == "S-team-only"
-    assert result["item"]["origin_session"] is None     # a mirror is no origin
-    assert result["item"]["occurrences"] == 1
-    assert result["axes"]["provenance"] == "legacy-unbound"
-    assert result["axes"]["bytes"] == "unknown"
-    assert result["axes"]["current_support"] == "not-checked"
-    assert result["index_only"]["reason"] == "team-mirror"
-    human = "\n".join(inspector.human_lines(result))
-    assert "recall index" in human.lower()
-
 
 def test_why_answers_a_stampless_pointer_attributed_item_from_the_index(
     tmp_checkpoint_dir, monkeypatch
@@ -1160,17 +994,6 @@ def test_why_answers_a_stampless_pointer_attributed_item_from_the_index(
     assert result["item"]["session_id"] == "S-stampless"
     assert result["index_only"]["reason"] == "pointer-attributed-legacy"
 
-
-def test_why_still_refuses_an_id_in_neither_surfaces_nor_index(
-    tmp_checkpoint_dir, monkeypatch, capsys
-):
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    # A populated index for this SAME project, but never for this id — proves
-    # the fallback is precise, not "any index activity counts as a hit".
-    _write_team_checkpoint("S-other", [_item(item_id="o-other000000", quote=None)])
-
-    assert inspector.inspect_item(_PROJECT, _ITEM_ID) is None
-    assert cli.main(["why", _ITEM_ID, "--project", _PROJECT]) == 1
 
 
 def test_why_reports_observed_preceding_tool_context_without_source_read(
@@ -1315,25 +1138,6 @@ def test_human_why_rendering_mentions_unavailable_temporal_context():
                for line in inspector.human_lines(result))
 
 
-def test_forgotten_team_only_item_is_not_resurrected(
-    tmp_checkpoint_dir, monkeypatch
-):
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    _write_team_checkpoint("S-team-forgotten", [_item(quote=None)])
-    assert store.append_event(
-        _ITEM_ID, "forgotten:" + "a" * 64,
-        project_dir=_PROJECT, allow_disabled=True, tombstone=True, source="cli", writer=Writer.HUMAN)
-
-    result = inspector.inspect_item(_PROJECT, _ITEM_ID)
-
-    assert result is not None
-    assert result["axes"]["lifecycle"] == "forgotten"
-    assert "index_only" not in result
-    # The row itself is gone too (recall's own rebuild-time scrub) — the
-    # fallback finding nothing is not what protects this; the scrub is.
-    hits = recall.search("durable trust", project_dir=_PROJECT, all_projects=True)
-    assert not any(h.get("item_id") == _ITEM_ID for h in hits)
-
 
 def test_local_surface_answer_is_unperturbed_by_the_index_fallback(
     tmp_checkpoint_dir, monkeypatch, tmp_path, capsys
@@ -1356,21 +1160,3 @@ def test_local_surface_answer_is_unperturbed_by_the_index_fallback(
     assert "index_only" not in result
 
 
-@pytest.mark.usefixtures("team_on")
-def test_the_locator_does_not_refresh_the_index_so_a_fresh_sync_waits_for_warm(
-    tmp_checkpoint_dir, monkeypatch
-):
-    """An id lookup never rebuilds the index: an item synced after the last
-    build is found only once something has warmed it."""
-    monkeypatch.setenv("DAIMON_AUTHOR", "alice")
-    recall.rebuild()
-
-    assert inspector.inspect_item(_PROJECT, _ITEM_ID) is None
-
-    _write_team_checkpoint("S-fresh", [_item(quote=None)])
-
-    assert inspector.inspect_item(_PROJECT, _ITEM_ID) is None
-    recall.warm()
-    result = inspector.inspect_item(_PROJECT, _ITEM_ID)
-    assert result is not None
-    assert result["item"]["session_id"] == "S-fresh"

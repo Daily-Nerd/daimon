@@ -1,6 +1,6 @@
 """Where daimon's home is, defined once.
 
-Every store daimon owns (checkpoints, team mirror, logs, keys, checks, recall
+Every store daimon owns (checkpoints, logs, keys, checks, recall
 caches, hook state, the env file) lives under one root. The root is
 `DAIMON_HOME` when set, else `~/.daimon`. A per-store variable such as
 `DAIMON_CHECKPOINT_DIR` still wins for its own store; this module only owns

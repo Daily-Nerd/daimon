@@ -25,8 +25,7 @@ all. A caller that holds a `Hold` has nothing it could append or acknowledge.
 The module is pure: it reads no store, no environment and no reading of the
 date, and no file but the packaged handsal registry (through `authority`, once,
 for the act size bound). `local_forgotten` (the content keys the local
-person forgot, `store.all_forgotten_content_keys()`; never the view's set,
-which adds teammates' published tombstones) is handed in. The only sibling
+person forgot, `store.all_forgotten_content_keys()`; never a wider set) is handed in. The only sibling
 modules it imports are the ones that own what it must not copy: `requests`
 (which event belongs to which party, the severity and kind tables, the
 request id shape and the prose limits), `authority` (the pinned handsal

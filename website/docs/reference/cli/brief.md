@@ -18,13 +18,12 @@ See also: [Carry](../../concepts/carry.md).
 render the briefing from the latest checkpoint
 
 ```text
-daimon brief [--project PROJECT] [--team] [--slug SLUG] [--global-fallback] [--auto] [--label]
+daimon brief [--project PROJECT] [--slug SLUG] [--global-fallback] [--auto] [--label]
 ```
 
 | argument | value | default | description |
 | --- | --- | --- | --- |
 | `--project` | `PROJECT` |  | project directory to brief (default: DAIMON_PROJECT_DIR, then cwd) |
-| `--team` |  |  | also show a 'Teammates' section: each teammate's active topic + recent decisions from the shared team memory (#111) |
 | `--slug` | `SLUG` |  | brief another project's bucket by its slug (see `daimon projects`): deliberate cross-project read, provenance-labeled, no fallback (#243) |
 | `--global-fallback` |  |  | when this project has no checkpoint, render the full global checkpoint (possibly another project's) instead of the header-only note (#96) |
 | `--auto` |  |  | mark this render as hook-driven (SessionStart) so `daimon stats` can separate automatic briefings from deliberate re-reads (#54) |
@@ -40,7 +39,7 @@ DAIMON_PLAIN=1 daimon brief
 
 ## `daimon recall`
 
-search local + team checkpoint history (FTS5)
+search local checkpoint history (FTS5)
 
 ```text
 daimon recall query ... [--project PROJECT] [--all-projects] [--slug SLUG] [--json] [--limit LIMIT]

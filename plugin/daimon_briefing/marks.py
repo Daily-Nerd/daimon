@@ -11,11 +11,13 @@ it, and neither may drift from the other.
 # Version 7 adds the peers line (`PEERS_LINE`).
 # Version 8 adds the bare wordings a reader that cannot run the command gets
 # (`*_BARE`, `OWED_CLOSE_BARE`); the parser reads both.
+# Version 9 drops the `(N a teammate's)` suffix of the withheld lines: the
+# Teammates section it counted no longer exists.
 # The version of what `api.parse_briefing` extracts from a briefing, exported
 # as `api.BRIEFING_FORMAT` and never printed into one. Bump it with ANY change
 # to the constants below or to the parser's rules; `test_render_briefing`
 # hashes the constants and fails on a change that did not bump it.
-FORMAT_VERSION = 8
+FORMAT_VERSION = 9
 
 # The first line of every briefing, and what a parser takes as its header
 # once the warnings above it are set aside.
@@ -109,7 +111,6 @@ PEERS_LINE_BARE = ("Messages from other people: {taken} taken, {held} held at "
 # The withheld trailer: what the briefing left out, counted, one line each.
 WITHHELD_RESOLVED = "resolved item(s) withheld"
 WITHHELD_QUARANTINED = "quarantined item(s) withheld"
-WITHHELD_TEAM = " ({n} a teammate's)"
 
 # The anchor drift block (#1402, format 5), printed after the body: a blank
 # line, the title, then one line per drifted item,

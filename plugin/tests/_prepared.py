@@ -104,7 +104,7 @@ def rendered(checkpoint, project_dir=None, worldcheck_project=None, *,
                            furniture=furniture)
 
 
-def render_brief(checkpoint, drift=None, teammates=None, handoff=None,
+def render_brief(checkpoint, drift=None, handoff=None,
                  project_dir=None, worldcheck_project=None, trailer=None,
                  loops_pointer=True, snap=None, notes=(), lead=()):
     """`render.render_brief` for a checkpoint in hand: the same print, from
@@ -114,5 +114,4 @@ def render_brief(checkpoint, drift=None, teammates=None, handoff=None,
         annotated_of(checkpoint, handoff=handoff, project_dir=project_dir,
                      worldcheck_project=worldcheck_project, snap=snap,
                      notes=notes, drift=drift),
-        teammates=teammates, trailer=trailer,
-        loops_pointer=loops_pointer, lead=lead)
+        trailer=trailer, loops_pointer=loops_pointer, lead=lead)

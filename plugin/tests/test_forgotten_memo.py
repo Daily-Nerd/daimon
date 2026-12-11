@@ -3,7 +3,7 @@
 
 import json
 
-from daimon_briefing import config, jsonl, store
+from daimon_briefing import jsonl, store
 
 
 def _bucket(root, name, status):
@@ -55,9 +55,3 @@ def test_a_missing_checkpoint_root_is_empty(tmp_path, monkeypatch):
     assert store.all_forgotten_content_keys() == set()
 
 
-def test_foreign_keys_do_not_resolve_the_author_without_a_sidecar(
-        monkeypatch):
-    def boom():
-        raise AssertionError("author resolved with no sidecar")
-    monkeypatch.setattr(config, "author", boom)
-    assert store.foreign_forgotten_content_keys() == set()

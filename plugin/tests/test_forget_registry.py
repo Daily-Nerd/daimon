@@ -109,14 +109,10 @@ def test_the_phases_are_ordered_tombstone_value_id_wholesale_derived():
                                "derived")
 
 
-def test_every_team_copy_is_a_known_gap_nothing_scrubs():
-    """Team memory's write half is gone: no author directory is rewritten, so
-    every checkpoint copy in an older mirror is the same documented gap."""
+def test_the_old_team_directory_is_no_surface_forget_knows():
     for path in ("team/R/authors/Ada/s1.json",
                  "team/R/projects/a/b/authors/Ada/s1.json"):
-        row = surfaces.match(path)
-        assert row.delete == "known-gap" and row.issue == "#600"
-        assert row.steps == ()
+        assert surfaces.match(path) is None
 
 
 def test_serialize_log_is_its_own_row_ahead_of_the_log_glob():

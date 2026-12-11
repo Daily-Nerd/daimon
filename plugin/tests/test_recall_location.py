@@ -6,6 +6,7 @@ index. conftest points DAIMON_RECALL_DB at tmp for every other test; this
 module turns that override off and moves HOME instead."""
 import hashlib
 import os
+import shutil
 import sqlite3
 import stat
 import time
@@ -32,11 +33,16 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.delenv("DAIMON_RECALL_DB", raising=False)
     monkeypatch.delenv("DAIMON_CHECKPOINT_DIR", raising=False)
-    monkeypatch.delenv("DAIMON_TEAM_DIR", raising=False)
     return h
 
 
-def _digest(ckpt, team):
+def _digest(ckpt):
+    return hashlib.sha256(str(ckpt.resolve()).encode("utf-8")).hexdigest()[:16]
+
+
+def _old_digest(ckpt, team):
+    """The file name an index had before the team directory left the key: a
+    cache of the same store that an upgrade leaves behind."""
     raw = f"{ckpt.resolve()}\0{team.resolve()}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
@@ -60,18 +66,8 @@ def test_other_checkpoint_dir_gets_a_hashed_file_under_recall(home, tmp_path,
                                                              monkeypatch):
     ckpt = tmp_path / "elsewhere"
     monkeypatch.setenv("DAIMON_CHECKPOINT_DIR", str(ckpt))
-    team = home / ".daimon" / "team"
-    want = home / ".daimon" / "recall" / f"{_digest(ckpt, team)}.db"
+    want = home / ".daimon" / "recall" / f"{_digest(ckpt)}.db"
     assert config.recall_db() == want
-
-
-def test_team_dir_is_part_of_the_store_identity(home, tmp_path, monkeypatch):
-    monkeypatch.setenv("DAIMON_CHECKPOINT_DIR", str(tmp_path / "c"))
-    a = config.recall_db()
-    monkeypatch.setenv("DAIMON_TEAM_DIR", str(tmp_path / "t"))
-    b = config.recall_db()
-    assert a != b
-    assert a.parent == b.parent == home / ".daimon" / "recall"
 
 
 def test_the_location_follows_the_environment_at_call_time(home, tmp_path,
@@ -101,9 +97,7 @@ def test_the_explicit_override_still_wins(home, tmp_path, monkeypatch):
 
 def test_a_rebuild_records_which_store_it_indexes(home, tmp_path, monkeypatch):
     ckpt = tmp_path / "ckpt"
-    team = tmp_path / "team"
     monkeypatch.setenv("DAIMON_CHECKPOINT_DIR", str(ckpt))
-    monkeypatch.setenv("DAIMON_TEAM_DIR", str(team))
     ckpt.mkdir()
     recall.rebuild()
     path = config.recall_db()
@@ -111,15 +105,13 @@ def test_a_rebuild_records_which_store_it_indexes(home, tmp_path, monkeypatch):
     meta = dict(sqlite3.connect(str(path)).execute(
         "SELECT key, value FROM meta"))
     assert meta["store"] == str(ckpt.resolve())
-    assert meta["team"] == str(team.resolve())
+    assert "team" not in meta
 
 
-def _build_in(monkeypatch, tmp_path, name, team=None):
+def _build_in(monkeypatch, tmp_path, name):
     ckpt = tmp_path / name
     ckpt.mkdir(exist_ok=True)
     monkeypatch.setenv("DAIMON_CHECKPOINT_DIR", str(ckpt))
-    if team is not None:
-        monkeypatch.setenv("DAIMON_TEAM_DIR", str(team))
     recall.rebuild()
     return ckpt, config.recall_db()
 
@@ -127,10 +119,10 @@ def _build_in(monkeypatch, tmp_path, name, team=None):
 def test_store_caches_lists_every_cache_of_the_audited_store(
         home, tmp_path, monkeypatch):
     ckpt, first = _build_in(monkeypatch, tmp_path, "a")
-    _, sibling = _build_in(monkeypatch, tmp_path, "a", team=tmp_path / "t2")
+    sibling = first.with_name(f"{_old_digest(ckpt, tmp_path / 't2')}.db")
+    shutil.copy2(first, sibling)
     _, other = _build_in(monkeypatch, tmp_path, "b")
     monkeypatch.setenv("DAIMON_CHECKPOINT_DIR", str(ckpt))
-    monkeypatch.delenv("DAIMON_TEAM_DIR", raising=False)
     got = recall.store_caches()
     assert first in got and sibling in got
     assert other not in got
@@ -262,7 +254,7 @@ def _plant_sibling_cache(ckpt, team, rows, fingerprint):
     """A cache of `ckpt` built under a different team dir, as a second
     process with another DAIMON_TEAM_DIR would leave it."""
     path = (config.recall_db().parent
-            / f"{_digest(ckpt, team)}.db")
+            / f"{_old_digest(ckpt, team)}.db")
     conn = sqlite3.connect(str(path))
     conn.executescript(
         "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);"
@@ -544,7 +536,7 @@ def test_forget_under_the_pinned_override_touches_only_the_pinned_file(
             {"text": CANARY, "trust": "inferred"}]}}, project_dir=PROJECT, writer=Writer.HUMAN)
     directory = home / ".daimon" / "recall"
     directory.mkdir(parents=True)
-    bystander = directory / f"{_digest(ckpt, tmp_path / 't2')}.db"
+    bystander = directory / f"{_old_digest(ckpt, tmp_path / 't2')}.db"
     conn = sqlite3.connect(str(bystander))
     conn.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
     conn.execute("INSERT INTO meta VALUES ('store', ?)",
@@ -600,7 +592,7 @@ def test_refresh_is_unreached_when_only_a_sibling_cache_cannot_be_dropped(
     """The default store: its live index sits beside the `recall/` directory
     that holds the sibling caches, so a locked `recall/` stops the drop and
     leaves the rebuild alone."""
-    ckpt = config.recall_store()[0]
+    ckpt = config.recall_store()
     sibling = home / ".daimon" / "recall" / "0123456789abcdef.db"
     sibling.parent.mkdir(parents=True)
     conn = sqlite3.connect(str(sibling))

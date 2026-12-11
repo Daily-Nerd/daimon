@@ -67,10 +67,6 @@ def degrade_note() -> str:
     the host says the reader can run it (#1502)."""
     return (_DEGRADE_HEAD
             + invite("daimon verify-receipt", " (run `{}`)") + ".")
-# #423: a teammate's `verbatim` claim cannot be verified on this machine —
-# receipts resolve against the LOCAL checkpoint dir — so the inbound gate
-# clamps it to inferred and marks it; render states BOTH facts visibly.
-FOREIGN_VERBATIM_NOTE = "[teammate claims verbatim — unverifiable here]"
 
 
 def receipt_degraded(checkpoint) -> bool:
@@ -231,10 +227,6 @@ def _line(item, degraded: bool = False, briefable: bool = False,
         # Epistemic honesty, same philosophy as trust marks: a loop carried
         # from an older session must not read as fresh context (#33 Phase 2).
         base += " [carried]"
-    if item.get("foreign_verbatim_claim"):
-        # #423: the inbound gate clamped a teammate's verbatim claim to
-        # inferred; state both facts — claimed verbatim, unverifiable here.
-        base += f" {FOREIGN_VERBATIM_NOTE}"
     base += corroboration_badge(item)
     because = str(item.get("because") or "").strip()
     if because:
@@ -677,7 +669,7 @@ def _carried_age_days(item, resolutions, now):
         candidates.append(fs)
     if not candidates:
         return None  # no parseable stamp at all: fail open, not stale
-    # #1128: a stamp in the future (clock skew, a teammate's machine) clamps
+    # #1128: a stamp in the future (clock skew, another machine) clamps
     # to age 0, never a negative age that a threshold compare or a sort key
     # would have to special-case.
     return max(0.0, (now - max(candidates)) / 86400.0)
@@ -824,7 +816,7 @@ class Furniture(NamedTuple):
 
     `project` is the gate (I2): the project whose own ledgers the panels were
     read from, None when this read shows no panels, no count and stamps
-    nothing (a slug, a foreign path, a teammate block). Rulings keep their
+    nothing (a slug, a foreign path). Rulings keep their
     wider gate: every briefing read has them."""
     project: str | None = None
     rulings: tuple[str, ...] = ()
@@ -906,7 +898,7 @@ class Annotated(NamedTuple):
     # #523: the project's active baton (`store.active_handoff`: ts, note and
     # the authority `tier` of the row), or None. Read here, once, so every
     # host renders the same section and none reads the events ledger for it
-    # on its own. The teammate blocks (`stamps=False`) carry none.
+    # on its own. A body prepared with `stamps=False` carries none.
     handoff: dict | None = None
     # #1402: the rulings, decision count and request panels every host
     # prints, and the format-version note (one `⚠` line, "" when there is
@@ -1062,8 +1054,8 @@ def coverage_note(checkpoint) -> str | None:
 def prepare_view(project, now, *, live: bool = True, worldcheck_project=None,
                  route=None, stamps: bool = True, opened=None) -> Annotated:
     """#1132 PR 7a: the preparation every reader of a checkpoint shares (the
-    CLI brief, the MCP tool, the Hermes hook, `daimon loops` and the
-    teammates): `view.open` (what the reader may see), then `stamp` (the
+    CLI brief, the MCP tool, the Hermes hook and `daimon loops`):
+    `view.open` (what the reader may see), then `stamp` (the
     transient marks the renderers read), then the optional worldcheck. It
     returns no furniture: `prepare` adds that for the hosts that print a
     briefing, and a reader that lists items (`daimon loops`) stops here, so it
@@ -1071,9 +1063,8 @@ def prepare_view(project, now, *, live: bool = True, worldcheck_project=None,
 
     `route` is the store route (default `Route.OWN`; the CLI brief asks for
     OWN_ELSE_GLOBAL and reads `fell_back` off the result). `live=False`
-    keeps loops a resolution closed. `stamps=False` skips the stamps (the
-    teammate blocks never carried them). `opened` hands in an `Opened` the
-    caller already has (`view.team`) instead of opening `project`.
+    keeps loops a resolution closed. `stamps=False` skips the stamps. `opened` hands in an `Opened` the
+    caller already has instead of opening `project`.
     `worldcheck_project` means one thing: run world evidence.
 
     No try blocks: a ledger that cannot be read is a health value in the
@@ -1115,7 +1106,7 @@ def prepare_view(project, now, *, live: bool = True, worldcheck_project=None,
             # one accounting charges it: never a drop candidate, a warning
             # to a machine reader). A live capture that becomes latest has
             # no door, so all of this ends with it and nothing is left to
-            # clean up. `stamps=False` is the teammate path: no walk, no
+            # clean up. `stamps=False` skips the walk and the
             # note, as it carries no other stamp either.
             age = import_age_days(imported.created, now)
             checkpoint = {**checkpoint, _IMPORT_AGE_KEY: age}
@@ -1151,8 +1142,8 @@ def prepare_view(project, now, *, live: bool = True, worldcheck_project=None,
         notes = display.merge_notes(notes, admission)
     # #1328: a serialize of this project is live, so a fresher checkpoint is
     # being written. It is a fact about the project's store, not about one
-    # route, so it rides the preparation every entrance shares. The teammate
-    # blocks (`stamps=False`) print no notes of their own. Fail-open like the
+    # route, so it rides the preparation every entrance shares. A body
+    # prepared with `stamps=False` prints no notes of its own. Fail-open like the
     # admission note: an advisory line never costs the briefing.
     if stamps:
         try:
@@ -1236,8 +1227,8 @@ def prepare(project, now, *, live: bool = True, worldcheck_project=None,
     (`view.model_read` decides, `ModelRead.own`); neither shows or stamps
     another project's panels. `read` is that decision (`ModelRead`: `own` and
     `cross`); without one the read fails closed, with no panel, no count and no
-    stamp, so no entry point can grant by forgetting. A teammate block
-    (`stamps=False`) has none. The panels read the same joins, and a sender left out or read around is a note
+    stamp, so no entry point can grant by forgetting. A body prepared with
+    `stamps=False` has none. The panels read the same joins, and a sender left out or read around is a note
     of the brief: it joins the notes here, so the brief caps them once."""
     annotated = prepare_view(project, now, live=live,
                              worldcheck_project=worldcheck_project,
@@ -1383,29 +1374,20 @@ def version_note(checkpoint) -> str:
             f"may render partially.")
 
 
-def withheld_trailer(own, team=None) -> list:
+def withheld_trailer(own) -> list:
     """The advisory lines about what the briefing withheld. Resolved loops
     keep their count and wording; a quarantined item gets its own line, only
     when there is one. `own` is the `Annotated` of the reader's briefing (or
-    None), `team` the CLI's teammate counts (`resolved`, `quarantined`) or
-    None: teammates are an opt-in CLI fact, so every other host passes none."""
-    resolved = (own.suppressed if own else 0) + (team.resolved if team else 0)
-    quarantined = ((own.quarantined if own else 0)
-                   + (team.quarantined if team else 0))
+    None)."""
+    resolved = own.suppressed if own else 0
+    quarantined = own.quarantined if own else 0
     trailer = []
     if resolved:
-        # #981: the count covers the Teammates section too, and says how
-        # many were a teammate's, since `status --suppressed` lists only the
-        # reader's own checkpoint.
         note = f"{resolved} {marks.WITHHELD_RESOLVED}"
-        if team and team.resolved:
-            note += marks.WITHHELD_TEAM.format(n=team.resolved)
         trailer.append(note + invite("daimon status --suppressed",
                                      " — `{}` to list"))
     if quarantined:
         note = f"{quarantined} {marks.WITHHELD_QUARANTINED}"
-        if team and team.quarantined:
-            note += marks.WITHHELD_TEAM.format(n=team.quarantined)
         trailer.append(note + invite("daimon trust list",
                                      " — `{}` shows them"))
     return trailer
@@ -2590,8 +2572,6 @@ SECTION_CAPS: dict[str, dict[str, str]] = {
         "api": "supported (at return; preview_briefing writes none)",
         "hermes": "supported"},
     "anchor_drift": dict(_ALL),
-    "teammates": {"cli": "opt-in (--team)", "mcp": _CLI_ONLY,
-                  "api": _CLI_ONLY, "hermes": _CLI_ONLY},
 }
 
 
@@ -2850,7 +2830,6 @@ _TIE_SECTION_RANK = {"beliefs": 0, "uncertainties": 1, "decisions": 2,
                      "open_loops": 3, "external": 4, "contradictions": 5}
 
 _DECISION_FLOOR = 3
-_TEAMMATE_FLOOR = 2
 # The panels in print order, with the command that lists what a collapsed
 # panel hid.
 _PANEL_POINTERS = {"request": "daimon request inbox",
@@ -2929,7 +2908,6 @@ class Selection:
     def __init__(self, kept, dropped, reasons, *, order, totals, cap,
                  stale_days, budget, degraded, furniture, panels,
                  overage, now, reserved=0,
-                 teammate_blocks=(), teammate_header="", kept_teammates=(),
                  collapsed=False, loops_pointer=True, full_quotes=False,
                  notes=(), imported=False, import_age_days=None,
                  anchors=frozenset()):
@@ -2966,9 +2944,6 @@ class Selection:
         # Bytes the caller prints beside the body (HANDOFF, version note,
         # drift block, withheld note), charged to the same budget.
         self.reserved = reserved
-        self.teammate_blocks = list(teammate_blocks)
-        self.teammate_header = teammate_header
-        self.kept_teammates = list(kept_teammates)
         # False on any route where `daimon loops` would list a DIFFERENT
         # project than the one briefed (global fallback, --slug): the note
         # then carries no pointer at all.
@@ -3058,7 +3033,6 @@ def _split_decisions(decisions, cap, now, anchors=frozenset()):
 
 def select(b: dict, budget, now=None, *, degraded: bool = False,
            furniture: Furniture = Furniture(), reserved: int = 0,
-           teammate_blocks=(), teammate_header: str = "",
            loops_pointer: bool = True, full_quotes: bool = False,
            notes=(), handoff: str = "") -> Selection:
     """#1128: decide what the briefing shows. Pure: a function of the
@@ -3091,10 +3065,7 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
 
     One allocator for everything `daimon brief` prints: `budget` bounds the
     body, `reserved` bytes (HANDOFF, version note, drift block, withheld note,
-    never cut) and the teammates block together. `teammate_blocks` are the
-    pre-rendered per-teammate texts, newest first; the first two are protected
-    (a floor of two, plus the header) and the rest are candidates in the
-    background class, dropped before anything actionable and announced.
+    never cut) together.
 
     Quote length (#1129): the deterministic render shows an evidence quote
     as a bounded span (`display.quote_span`), so that is what it costs. The
@@ -3152,12 +3123,6 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
                    ordinal,
                    SECTION_ORDER.index(s))
             cands.append((key, s, idx, it))
-    blocks = list(teammate_blocks)
-    floor_teammates = min(_TEAMMATE_FLOOR, len(blocks))
-    for ti in range(floor_teammates, len(blocks)):
-        # Background class, lightest of all: later (older) teammates first.
-        cands.append(((0, 0, 1, 0, 1, -1.0, -1, 0.0, -ti, len(SECTION_ORDER)),
-                      "teammates", ti, None))
     cands.sort(key=lambda c: c[0])
 
     line_cache: dict = {}
@@ -3188,17 +3153,13 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
         kept["active_topic"] = active
         panels = [_collapse_panel(blk, _PANEL_POINTERS[blk.name])
                   if collapse else list(blk.lines) for blk in panel_blocks]
-        kept_team = [ti for ti in range(len(blocks))
-                     if ("teammates", ti) not in drop_ids]
         sel = Selection(kept, d, r,
                         order=[(s, it) for _, s, _, it in seq],
                         totals=totals, cap=cap,
                         stale_days=stale_days, budget=budget,
                         degraded=degraded, furniture=furniture,
                         panels=panels, overage=overage, now=now,
-                        reserved=reserved, teammate_blocks=blocks,
-                        teammate_header=teammate_header,
-                        kept_teammates=kept_team, collapsed=collapse,
+                        reserved=reserved, collapsed=collapse,
                         loops_pointer=loops_pointer, full_quotes=full_quotes,
                         notes=notes,
                         imported=bool(b.get("imported")),
@@ -3212,9 +3173,8 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
         return build_selection(0, floor_n, False)
 
     def size(sel):
-        # Everything printed: the body, the blocks beside it, the teammates.
-        return (_byte_len(render_selection(sel)) + reserved
-                + _byte_len(teammates_text(sel)))
+        # Everything printed: the body and the blocks beside it.
+        return _byte_len(render_selection(sel)) + reserved
 
     # Stage 1 (kept from #79): shorten monster non-verbatim items before any
     # item is dropped; verbatim text is never rewritten (#30).
@@ -3229,8 +3189,7 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
                   display.quote_span(it.get("quote"), it.get("text"))})
                 for idx, it in entries[s]]
         lookup = {s: dict(entries[s]) for s in _ITEM_SECTIONS}
-        cands = [(k, s, idx, it if s == "teammates" else lookup[s][idx])
-                 for k, s, idx, it in cands]
+        cands = [(k, s, idx, lookup[s][idx]) for k, s, idx, it in cands]
 
     # Pick the protection level: full panels and the full floor; collapsed
     # panels; floor of one. The first that fits with EVERY candidate dropped
@@ -3255,8 +3214,7 @@ def select(b: dict, budget, now=None, *, degraded: bool = False,
 def section_note(sel: Selection, section: str) -> str | None:
     """The one note line for a section that lost items, generated from the
     manifest alone (so its counts cannot disagree with it). None when
-    nothing was lost. Shared by the plain render, the rich render and the
-    teammates block."""
+    nothing was lost. Shared by the plain render and the rich render."""
     lost = sel.dropped.get(section) or []
     if not lost:
         return None
@@ -3296,23 +3254,6 @@ def section_note(sel: Selection, section: str) -> str | None:
             pointer += _STALE_POINTER_SUFFIX
         body += invite(pointer, ". See: {}")
     return f"  ({body})"
-
-
-def teammates_text(sel: Selection) -> str:
-    """The Teammates block for a Selection: the header, the kept per-teammate
-    blocks, and one line saying how many were left out for budget. "" when
-    there are no teammates. Each block starts with a blank line, so the
-    composed text is byte-identical to the old single-pass formatter when
-    nothing is dropped."""
-    if not sel.teammate_blocks:
-        return ""
-    out = "\n" + sel.teammate_header
-    out += "".join(sel.teammate_blocks[i] for i in sel.kept_teammates)
-    lost = len(sel.teammate_blocks) - len(sel.kept_teammates)
-    if lost:
-        out += (f"\n\n  ({lost} more teammate{'s' if lost != 1 else ''} "
-                "not shown for budget)")
-    return out + "\n"
 
 
 def _sel_line(sel: Selection, section: str, item) -> str:
@@ -3417,20 +3358,9 @@ def _validate_llm_render(rendered: str, checkpoint) -> bool:
 
 class Body(NamedTuple):
     """The body of a briefing, rendered: its `text`, what it `printed`
-    whole (the manifest, I4: taken from the branch that actually printed)
-    and the `teammates` text that follows it (budgeted with the body on the
-    deterministic render, whole after an LLM narrative)."""
+    whole (the manifest, I4: taken from the branch that actually printed)."""
     text: str
     printed: Printed
-    teammates: str = ""
-
-
-def _teammates_whole(blocks, header: str) -> str:
-    """The Teammates section with nothing dropped; "" when there are none.
-    The budgeted render composes the same bytes through `teammates_text`."""
-    if not blocks:
-        return ""
-    return "\n" + header + "".join(blocks) + "\n"
 
 
 def skeleton_blocks(snap, notes, furniture: Furniture) -> list[list[str]]:
@@ -3450,8 +3380,7 @@ def skeleton_blocks(snap, notes, furniture: Furniture) -> list[list[str]]:
 
 def render_body(b: dict, checkpoint: dict, furniture: Furniture, *,
                 degraded: bool, notes=(), loops_pointer: bool = True,
-                reserved: int = 0, snap=None, teammate_blocks=(),
-                teammate_header: str = "", llm: bool = False,
+                reserved: int = 0, snap=None, llm: bool = False,
                 handoff=None) -> Body:
     """The body of a briefing that has one. LLM rendering is the ENTRY's
     choice (`llm`, from DAIMON_LLM_BRIEFING at the entries that offer it: the
@@ -3460,7 +3389,7 @@ def render_body(b: dict, checkpoint: dict, furniture: Furniture, *,
     any doubt. Nothing below the entry reads that flag.
 
     One allocator (#1128): `reserved` bytes the caller prints beside the body
-    (and the teammates block) share the one budget. The LLM narrates only what
+    share the one budget. The LLM narrates only what
     `select` kept (the rulings and panels it is handed are charged as
     protected furniture) and the verbatim-quote check runs over that same set.
     The manifest comes from the branch that printed (I4): an LLM narrative
@@ -3488,19 +3417,15 @@ def render_body(b: dict, checkpoint: dict, furniture: Furniture, *,
                 parts.extend("\n".join(blk) for blk in
                              skeleton_blocks(snap, notes, furniture))
                 parts.append(rendered)
-                return Body("\n\n".join(parts), furniture.printed(),
-                            _teammates_whole(teammate_blocks,
-                                             teammate_header))
+                return Body("\n\n".join(parts), furniture.printed())
             log.warning("llm briefing dropped a verbatim quote — "
                         "falling back to the deterministic render")
     sel = select(b, effective_budget(), degraded=degraded, reserved=reserved,
                  furniture=furniture, loops_pointer=loops_pointer,
-                 notes=notes, teammate_blocks=teammate_blocks,
-                 teammate_header=teammate_header,
-                 handoff=baton_note(handoff))
+                 notes=notes, handoff=baton_note(handoff))
     text = render_selection(sel)
     _log_render_size(text, sel.budget)
-    return Body(text, sel.printed(), teammates_text(sel))
+    return Body(text, sel.printed())
 
 
 class Orientation(NamedTuple):
@@ -3516,22 +3441,18 @@ def _lines_text(lines) -> str:
 
 
 def compose(annotated: Annotated, *, orientation: Orientation = Orientation(),
-            lead: str = "", teammate_blocks=(),
-            teammate_header: str = "", trailer=None, extra_notes=(),
+            lead: str = "", trailer=None,
             loops_pointer: bool = True, llm: bool = False) -> Composed:
     """The plain text of a briefing and the cards it printed whole (I3): the
     one layout every plain host prints, so the panels and the furniture around
     them are the same bytes on each by construction. Layout, in order: `lead`
     (the CLI's label and warnings), the baton, the format-version note, the
     body (or, with none, the skeleton and the entry `orientation`), the
-    drift block (`annotated.drift`), the teammates and the withheld `trailer` (None: the lines
-    `withheld_trailer` words for this briefing alone; the CLI passes its own,
-    which add the teammates' counts).
+    drift block (`annotated.drift`) and the withheld `trailer` (None: the lines
+    `withheld_trailer` words for this briefing alone).
 
     The fixed text is `reserved` against the one budget and is never cut; the
-    body and the teammates share what is left. `extra_notes` are notes only
-    the caller knows (the teammates' own), capped once with the rest. A
-    composed text is never written to disk and never commits anything: the
+    body gets what is left. A composed text is never written to disk and never commits anything: the
     caller commits `printed` at its own delivery boundary."""
     checkpoint = annotated.checkpoint
     furniture = annotated.furniture
@@ -3540,8 +3461,7 @@ def compose(annotated: Annotated, *, orientation: Orientation = Orientation(),
     # The body's notes lead with the imported-history note; a briefing with no
     # body prints the reader's notes alone (it describes a body not shown).
     notes = display.merge_notes(
-        annotated.body_notes if b is not None else annotated.notes,
-        extra_notes)
+        annotated.body_notes if b is not None else annotated.notes, ())
     baton = handoff_block(annotated.handoff)
     trailer_text = _lines_text(withheld_trailer(annotated)
                                if trailer is None else trailer)
@@ -3559,9 +3479,7 @@ def compose(annotated: Annotated, *, orientation: Orientation = Orientation(),
         if text:
             text += "\n"
         return Composed(
-            lead + baton + text
-            + _teammates_whole(teammate_blocks, teammate_header)
-            + trailer_text, furniture.printed())
+            lead + baton + text + trailer_text, furniture.printed())
     version = annotated.version_note + "\n" if annotated.version_note else ""
     drift = drift_block(annotated.drift)
     # One allocator (#1128). Fixed text first: the lead, baton, version note,
@@ -3573,11 +3491,10 @@ def compose(annotated: Annotated, *, orientation: Orientation = Orientation(),
     body = render_body(b, checkpoint, furniture,
                        degraded=receipt_degraded(checkpoint), notes=notes,
                        loops_pointer=loops_pointer, reserved=reserved,
-                       snap=snap, teammate_blocks=teammate_blocks,
-                       teammate_header=teammate_header, llm=llm,
+                       snap=snap, llm=llm,
                        handoff=annotated.handoff)
     return Composed(lead + baton + version + body.text + "\n" + drift
-                    + body.teammates + trailer_text, body.printed)
+                    + trailer_text, body.printed)
 
 
 def render(checkpoint: dict, project_dir=None, loops_pointer: bool = True,

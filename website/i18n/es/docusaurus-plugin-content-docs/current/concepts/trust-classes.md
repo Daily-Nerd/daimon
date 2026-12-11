@@ -148,10 +148,6 @@ Qué nunca la gana:
   un chequeo que se pueda saltar.
 - **Sobrevivir al [arrastre](./carry.md).** Un ítem que avanza de sesión en
   sesión es una afirmación copiada N veces, no N avistamientos.
-- **Los compañeros de equipo.** El checkpoint sincronizado de un compañero es
-  inverificable en tu máquina — sus afirmaciones verbatim llegan degradadas a
-  `inferred`, y su sesión de origen no existe en tu directorio de checkpoints.
-  La corroboración de equipo no está en esta versión.
 
 La degradación le gana a la insignia. Cualquier cosa que contradiga un ítem —
 una [resolución](./lifecycle.md), un marcador `superseded-by`, una supersesión

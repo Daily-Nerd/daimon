@@ -3,7 +3,7 @@
 `snapshot(project)` reads every ledger a withhold decision needs, once, as
 data. `classify` turns one checkpoint item and a snapshot into `Visible` or
 `Withheld`, and `live` says whether a loop is still open. The projections
-(`open`, `team`, `lookup_many`, `match`) are the only shapes a reader is
+(`open`, `lookup_many`, `match`) are the only shapes a reader is
 handed, so a value that must not be shown never leaves this module as text.
 
 Pure and read-only: it never writes, never creates a directory and never
@@ -48,13 +48,11 @@ def _frozen(mapping) -> Mapping:
 class Snapshot:
     """Every ledger a withhold decision reads, folded once.
 
-    `forgotten` is the set recall uses (every local project plus what
-    teammates published); it is derived from the events ledgers too, so a
-    fold that raises there empties it and marks events.jsonl UNREADABLE.
-    `quarantined` is this project's own active `(kind, value_key)` pairs plus
-    the pairs teammates published and still claim (D6, machine-wide like
-    `forgotten`, kind-scoped); `quarantine_ids` names the record of each OWN
-    pair only, so a quarantine verdict with no id is a teammate's. `health` maps a ledger file name to what
+    `forgotten` is the set recall uses (every local project); it is derived
+    from the events ledgers too, so a fold that raises there empties it and
+    marks events.jsonl UNREADABLE. `quarantined` is this project's own active
+    `(kind, value_key)` pairs, kind-scoped; `quarantine_ids` names the record
+    of each pair. `health` maps a ledger file name to what
     `jsonl.read` judged it, or UNREADABLE when its fold raised, for EVERY
     bucket ledger the registry declares (`surfaces.bucket_ledger_names`).
     `unscannable` holds, for a ledger the read could not vouch for, why
@@ -574,37 +572,10 @@ def cli_read(*, attended: bool, slug: str | None = None,
                    refusal=config.cli_scope_refusal(), refusal_ok=True)
 
 
-def machine_sets() -> tuple[frozenset, frozenset]:
-    """`(forgotten, foreign_pairs)`, the two machine-wide sets every verdict
-    reads, from ONE walk of the teammates' published ledgers. `forgotten` is
-    every local project's tombstones plus what teammates published;
-    `foreign_pairs` is the `(kind, value_key)` pairs teammates still claim
-    quarantined (own author and the `local` mirror excluded). Memoized in
-    `store`, so a caller that needs them for many buckets asks once."""
-    team = store.foreign_team()
-    return (frozenset(store.all_forgotten_content_keys() | team.keys),
-            team.quarantines)
-
-
-def team_quarantines() -> tuple:
-    """`(kind, author_dir, ts)` for each quarantine a teammate still claims:
-    what `trust list --team` shows. Hashes and enums only, never a value."""
-    return tuple((kind, author, ts)
-                 for author, kind, ts in store.foreign_team().claims)
-
-
-def foreign_pairs() -> frozenset:
-    """The `(kind, value_key)` pairs teammates still claim quarantined: the
-    second half of `machine_sets` for a caller that already holds the
-    forgotten set (a judge given one) and must not walk the local ledgers
-    again."""
-    return store.foreign_team().quarantines
-
-
 def forgotten_keys() -> frozenset:
     """The machine-wide forgotten set, the one `snapshot` reads: every local
-    project's tombstones plus what teammates published."""
-    return machine_sets()[0]
+    project's tombstones."""
+    return frozenset(store.all_forgotten_content_keys())
 
 
 def forgotten_ids(resolutions) -> frozenset:
@@ -710,40 +681,7 @@ def snapshot(project) -> Snapshot:
         return briefing.rulings_read(project, read=refut)
 
     rulings = folded("refutations.jsonl", read_rulings, None)
-    foreign_unproven: list = []
-    healthy: dict = {}
-
-    def machine():
-        try:
-            return machine_sets()
-        except Exception:
-            # A failure of the LOCAL forget fold keeps the old posture (the
-            # events ledger is marked unreadable and the view stays open, #103).
-            # A failure that is not the local fold's is the teammates' sets:
-            # their pairs are unknown, and a reader that cannot prove what is
-            # withheld must not open (O3), so the snapshot closes.
-            local_failed = False
-            try:
-                store.all_forgotten_content_keys()
-            except Exception:  # noqa: BLE001
-                local_failed = True
-            if local_failed:
-                # the teammates' half is healthy and must keep withholding in
-                # this degraded (open) snapshot: their forgets and pairs stay
-                try:
-                    team = store.foreign_team()
-                    healthy.update(keys=team.keys, pairs=team.quarantines)
-                except Exception:  # noqa: BLE001
-                    foreign_unproven.append(True)
-            else:
-                foreign_unproven.append(True)
-            raise
-
-    forgotten, foreign = folded(
-        "events.jsonl", machine, (frozenset(), frozenset()))
-    if healthy:
-        forgotten = forgotten | frozenset(healthy["keys"])
-        foreign = foreign | frozenset(healthy["pairs"])
+    forgotten = folded("events.jsonl", forgotten_keys, frozenset())
     ids = folded("events.jsonl", lambda: forgotten_ids(resolutions),
                  frozenset())
     incomplete = folded("events.jsonl", store.forgotten_incomplete,
@@ -752,13 +690,13 @@ def snapshot(project) -> Snapshot:
         forgotten=forgotten,
         opened_rows=tuple(r for r in rows if isinstance(r, dict)
                           and r.get("kind") == store.OPENED_KIND),
-        quarantined=frozenset(quarantine_ids) | foreign,
+        quarantined=frozenset(quarantine_ids),
         quarantine_ids=_frozen(quarantine_ids),
         quarantine_items=_frozen(quarantine_items),
         resolutions=_frozen(resolutions), amendments=_frozen(amend),
         corroborations=_frozen(corroborations), rulings=rulings,
         requests=_frozen(asks), health=_frozen(health),
-        closed=bool(foreign_unproven) or any(
+        closed=any(
             posture(n, h) is ReadPosture.CLOSED for n, h in health.items()),
         details=_frozen(details), forgotten_ids=ids,
         unscannable=_frozen(unscannable),
@@ -861,24 +799,20 @@ def _is_bare_slug(slug) -> bool:
 
 def _read_judge(slug, forgotten=None) -> tuple[Judge, bool]:
     """`(judge, memoizable)` for a bucket slug, read fresh. A fold that raises
-    (the machine forgotten set, the teammates' pairs, this bucket's forgotten
-    ids) cannot prove that nothing is forgotten or quarantined, so the judge
-    is closed and not memoized. Both branches, the bucket's and the slug-less
-    one, take the same machine-wide sets."""
+    (the machine forgotten set, this bucket's forgotten ids) cannot prove that
+    nothing is forgotten or quarantined, so the judge is closed and not
+    memoized. Both branches, the bucket's and the slug-less one, take the same
+    machine-wide set."""
     bucket = _bucket(slug) if slug else None
     proven = True
     try:
         if forgotten is None:
-            forgotten, foreign = machine_sets()
-        else:
-            foreign = foreign_pairs()
+            forgotten = forgotten_keys()
     except Exception:  # noqa: BLE001
-        forgotten, foreign, proven = (frozenset() if forgotten is None
-                                      else forgotten), frozenset(), False
+        forgotten, proven = frozenset(), False
     if bucket is None:
         return (Judge(dataclasses.replace(Snapshot.empty(),
                                           forgotten=forgotten,
-                                          quarantined=foreign,
                                           closed=not proven)), proven)
     trust_read = jsonl.read(bucket / "trust.jsonl")
     events_read = jsonl.read(bucket / "events.jsonl")
@@ -894,7 +828,7 @@ def _read_judge(slug, forgotten=None) -> tuple[Judge, bool]:
                               events_read.cannot_scan)}
     snap = dataclasses.replace(
         Snapshot.empty(), forgotten=forgotten,
-        quarantined=frozenset(ids) | foreign,
+        quarantined=frozenset(ids),
         quarantine_ids=_frozen(ids), quarantine_items=_frozen(items),
         forgotten_ids=folded,
         health=_frozen({**Snapshot.empty().health,
@@ -1077,23 +1011,6 @@ def projects_notes(own: str | None, listed=None, *,
     return display.cap_notes([*lines, *forgotten_notes()])
 
 
-def team_notes(project=None) -> tuple[str, ...]:
-    """`team-closed` when `project`'s own events ledger cannot be read (no
-    teammate is shown), `author-skipped` for the teammates' published
-    ledgers: an author whose tombstone or quarantine ledger cannot be proven
-    (unreadable, over the cap, or a torn tail) is not admitted (O3)."""
-    tombs = store.foreign_tombstones()
-    lines = []
-    if project is not None:
-        bucket = _bucket(project)
-        if bucket is not None and unproven(
-                jsonl.read(bucket / "events.jsonl").health):
-            lines.append(display.team_closed_note())
-    if tombs.unproven:
-        lines.append(display.author_skipped_note())
-    return tuple(lines)
-
-
 # ---- classify / live ------------------------------------------------------
 
 
@@ -1208,7 +1125,7 @@ def prose_verdict(text, snap: Snapshot, *,
     for key in keys:
         if key in snap.quarantined_keys:
             # Membership by key, whatever the kind; the id is the reader's own
-            # record's when it holds the pair, and None for a teammate's.
+            # record's when it holds the pair.
             own = next((qid for (_kind, value_key), qid
                         in snap.quarantine_ids.items() if value_key == key),
                        None)
@@ -1731,14 +1648,6 @@ def verifications(project) -> tuple[Verification, ...]:
         if isinstance(row, dict))
 
 
-def team(project, *, live: bool) -> tuple:
-    """`((author, Opened), ...)` for the teammates' newest checkpoints
-    (`store.read_team`, which has already applied the inbound gate)."""
-    snap = snapshot(project)
-    return tuple((author, _opened(raw, snap, live))
-                 for author, raw in store.read_team(project_dir=project))
-
-
 def _occurrence(raw: dict) -> tuple:
     return (raw.get("session_id"), raw.get("created"))
 
@@ -1802,7 +1711,7 @@ def _lookup_withheld(verdict: Withheld, item_id: str, notes: tuple = ()) -> With
 def _session_state(session_id, slug) -> str:
     """What an index row's session file is to this project, for a row the
     session-file reader did not open: `missing` (no local file under that
-    name: a teammate's mirrored checkpoint, H12), `stampless` (a local file
+    name: H12), `stampless` (a local file
     with no project stamp: a legacy file recall attributed through the bucket
     pointer, H12), `torn` (a local file that does not parse), `foreign` (a
     file stamped for another project). Only the first two are answered from
@@ -1821,7 +1730,7 @@ def _session_state(session_id, slug) -> str:
     return "missing" if store.stamp_matches(stamp, slug) else "foreign"
 
 
-_INDEX_ONLY = {"missing": "team-mirror", "stampless": "pointer-attributed-legacy"}
+_INDEX_ONLY = {"missing": "no-local-file", "stampless": "pointer-attributed-legacy"}
 _ROW_NOTES = {"torn": "unreadable", "foreign": "foreign-stamp"}
 
 

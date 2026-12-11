@@ -502,7 +502,9 @@ ENVELOPE_RULES: tuple[FieldRule, ...] = (
     FieldRule(
         "envelope", "team_project", "string", True, False, "code", "pass",
         _c(),
-        "Team-mirror copies only (#111): the shared project path segments."),
+        "Legacy: copies written by the removed team mirror carry it; nothing "
+        "writes or reads it now, and it stays declared so an old copy still "
+        "validates."),
     FieldRule(
         "envelope", "origin_session", "string", True, False, "code", "strip",
         _c(stripped_at_serialize=True),

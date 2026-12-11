@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import (authority, clock, config, hostgit, identity, jsonl, normalize,
-               policy, receipts, redact, schema, scope, serializer, surfaces, teamproject)
+               policy, receipts, schema, scope, serializer, surfaces)
 from .surfaces import Writer
 
 log = logging.getLogger("daimon_briefing")
@@ -1109,108 +1109,6 @@ def scrub_serialize_log() -> tuple:
     return scrubbed, None
 
 
-# The per-author ledgers an older team mirror holds (nothing writes them any
-# more). `.jsonl`, so every `*.json` walk in the codebase (read_team, privacy's
-# team scan, recall's fingerprint) steps over them by construction.
-_TOMBSTONE_NAME = "tombstones.jsonl"
-_QUARANTINE_NAME = "quarantines.jsonl"
-
-
-# One ledger is read on the briefing path, so it cannot be unbounded: a
-# teammate publishing a huge file must not make every read pay for it.
-# ~1 MB is ~12k rows, far past any real forget history.
-_MAX_TOMBSTONE_BYTES = 1_000_000
-
-
-class CappedRead(NamedTuple):
-    """The capped read of one published team ledger: its good rows and what
-    the file is. `unproven` is the state a reader must not trust the rows of
-    as COMPLETE: the file was not read (TRANSIENT or an OS error), holds a
-    garbage line, or is over the cap so only its head was read."""
-
-    rows: list
-    health: jsonl.Health
-    over_cap: bool = False
-
-    @property
-    def unproven(self) -> bool:
-        return self.over_cap or self.health in (jsonl.Health.TRANSIENT,
-                                                jsonl.Health.UNREADABLE)
-
-
-class TombstoneRead(NamedTuple):
-    """The capped read of one tombstone ledger: the keys of its good rows and
-    what the file is (see `CappedRead` for `unproven`)."""
-
-    keys: set
-    health: jsonl.Health
-    over_cap: bool = False
-
-    @property
-    def unproven(self) -> bool:
-        return self.over_cap or self.health in (jsonl.Health.TRANSIENT,
-                                                jsonl.Health.UNREADABLE)
-
-
-def _row_keys(rows) -> set[str]:
-    keys: set[str] = set()
-    for row in rows:
-        if isinstance(row, dict):
-            key = row.get("key")
-            if isinstance(key, str) and key.strip():
-                keys.add(key.strip())
-    return keys
-
-
-_OVERCAP_WARNED: set = set()
-
-
-def _capped_rows(path) -> CappedRead:
-    """The rows of one published team ledger and its health. Capped at
-    `_MAX_TOMBSTONE_BYTES`: `jsonl.read` has no bounded mode (it loads the
-    whole file), so an over-cap file is read for its head only and reported
-    `over_cap`. A corrupt row never hides the rest. Never raises."""
-    try:
-        st = path.stat()
-    except FileNotFoundError:
-        return CappedRead([], jsonl.Health.ABSENT)
-    except OSError:
-        return CappedRead([], jsonl.Health.UNREADABLE)
-    if not stat.S_ISREG(st.st_mode):
-        # A directory (or a device) in place of the ledger is unreadable. Its
-        # st_size is a filesystem artefact (4096 on ext4) and must never be
-        # compared with the cap, or it would be reported as an over-cap file.
-        return CappedRead([], jsonl.Health.UNREADABLE)
-    size = st.st_size
-    if size <= _MAX_TOMBSTONE_BYTES:
-        got = jsonl.read(path)
-        return CappedRead(list(got.rows), got.health)
-    # once per stat change of the file, not once per call
-    seen = (str(path), size, st.st_mtime_ns)
-    if seen not in _OVERCAP_WARNED:
-        _OVERCAP_WARNED.add(seen)
-        log.warning("daimon team: %s exceeds %d bytes; reading the first %d "
-                    "only", path.name, _MAX_TOMBSTONE_BYTES,
-                    _MAX_TOMBSTONE_BYTES)
-    try:
-        with path.open("rb") as f:
-            head = f.read(_MAX_TOMBSTONE_BYTES)
-    except OSError:
-        return CappedRead([], jsonl.Health.UNREADABLE, True)
-    rows = []
-    for line in head.decode("utf-8", errors="surrogateescape").splitlines():
-        kind, row = jsonl.classify_line(line)
-        if kind == jsonl.ROW:
-            rows.append(row)
-    return CappedRead(rows, jsonl.Health.DEGRADED, True)
-
-
-def _tombstone_keys(path) -> TombstoneRead:
-    """The keys of one tombstone ledger and its health (see `_capped_rows`)."""
-    got = _capped_rows(path)
-    return TombstoneRead(_row_keys(got.rows), got.health, got.over_cap)
-
-
 class ForeignLedger(NamedTuple):
     """Another bucket's ledger read across the boundary: the `jsonl.Read`,
     whether the registry's foreign column says to leave the source out
@@ -1237,229 +1135,11 @@ def foreign_ledger(slug: str, name: str) -> ForeignLedger:
         and posture is surfaces.ReadPosture.NOTE)
 
 
-class ForeignTombstones(NamedTuple):
-    """Every other author's published tombstones, read once: the union of
-    their keys and the author directory names whose published ledgers are not
-    proven (their claims may be incomplete: O3, their checkpoints are not
-    admitted). A torn tail, an over-cap file or a row version this reader does
-    not know is unproven, not read around."""
-
-    keys: set
-    unproven: frozenset
-
-
-class ForeignTeam(NamedTuple):
-    """Every other author's published team ledgers, read in ONE walk: both
-    files per author directory, one health verdict per author.
-
-    `keys` is the union of forget keys (tombstones). `quarantines` is the
-    union of the `(kind, value_key)` pairs still claimed active, each author
-    file folded per id first (`policy.fold_published_quarantines`). `claims`
-    is `(author_dir, kind, ts)` per active pair claim, for display only.
-    `unproven` is the author directory names with a file that is over the
-    cap, transient, unreadable or has a torn tail (the newest claim cannot be
-    proven: O3, H7); good rows of such a file still contribute, since the
-    sets only grow. An author directory name that is not a plain name
-    (`[\\w.-]+`) is never read and is unproven. `claims` carries only
-    validated shapes: a timestamp that is not an ISO instant reads as ""."""
-
-    keys: frozenset
-    quarantines: frozenset
-    claims: tuple
-    unproven: frozenset
-
-
-_ISO_TS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
-_AUTHOR_DIR = re.compile(r"[\w.-]+")
-# (key, ForeignTeam) of the last real walk. The key is the stat of exactly the
-# files that walk read plus what else changes its answer (scar 0126), so a
-# hit costs one stat per file and never resolves the author.
-_FOREIGN_TEAM_MEMO: tuple | None = None
-
-
-def _active_claims(author: str, rows, pairs) -> list:
-    """`(author, kind, ts)` for each pair in `pairs`: the ts of the newest
-    active row that claimed it."""
-    newest: dict = {}
-    for row in rows:
-        if not isinstance(row, dict) or row.get("state") != "active":
-            continue
-        pair = (row.get("kind"), row.get("value_key"))
-        if pair in pairs:
-            order = row.get("order")
-            order = order if (isinstance(order, int)
-                              and not isinstance(order, bool)) else 0
-            ts = row.get("ts")
-            ts = ts if isinstance(ts, str) and _ISO_TS.fullmatch(ts) else ""
-            if pair not in newest or order >= newest[pair][0]:
-                newest[pair] = (order, ts)
-    return [(author, kind, newest[(kind, key)][1])
-            for kind, key in sorted(pairs) if (kind, key) in newest]
-
-
-def foreign_team() -> ForeignTeam:
-    """The foreign team ledgers, one capped read per file (see
-    `ForeignTeam`). Memoised on the stat of the files it reads: the judge's
-    slug-less path, every memo miss and the recall build all ask, and each
-    must not pay a parse. The memo is skipped while any ledger reads TRANSIENT
-    or UNREADABLE (fail-safe: a read that failed once is retried, at the price
-    of one walk per call until the owner fixes the file). Its key carries
-    `DAIMON_AUTHOR` but not a git identity: an identity changed under a
-    long-lived process keeps the old own-author exclusion until a file moves.
-
-    Never raises: each author's file is read and folded on its own, and one
-    that raises (or sits in a directory that is not a plain name) makes that
-    author unproven while every other author still folds."""
-    global _FOREIGN_TEAM_MEMO
-    if config.team_read_dir() is None:
-        # Team off: no file is read, so nothing is withheld on a teammate's
-        # word and no memo is keyed on a path that is not being read.
-        return ForeignTeam(frozenset(), frozenset(), (), frozenset())
-    names = (_TOMBSTONE_NAME, _QUARANTINE_NAME)
-    key = (str(config.team_read_dir()), _MAX_TOMBSTONE_BYTES,
-           config._get("DAIMON_AUTHOR"),
-           tuple(_stat_entry(p) for p in _team_ledger_paths(
-               names, include_own=True)))
-    memo = _FOREIGN_TEAM_MEMO
-    if memo is not None and memo[0] == key:
-        return memo[1]
-    keys: set = set()
-    pairs: set = set()
-    claims: list = []
-    unproven: set = set()
-    retry = False
-    for path in _team_ledger_paths(names):
-        author = path.parent.name
-        if not _AUTHOR_DIR.fullmatch(author):
-            unproven.add(author)    # never read, never printed raw
-            continue
-        try:
-            got = _capped_rows(path)
-            if got.health in (jsonl.Health.TRANSIENT,
-                              jsonl.Health.UNREADABLE):
-                retry = True
-            if path.name == _TOMBSTONE_NAME:
-                keys |= _row_keys(got.rows)
-            else:
-                mine = policy.fold_published_quarantines(got.rows)
-                if policy.has_unknown_version(got.rows):
-                    unproven.add(author)   # a later row format: skip, upgrade
-                pairs |= mine
-                claims.extend(_active_claims(author, got.rows, mine))
-            # H7: a torn tail is the newest claim, so DEGRADED skips the
-            # author like any other state the file cannot be proven in.
-            if got.unproven or got.health is jsonl.Health.DEGRADED:
-                unproven.add(author)
-        except Exception:  # noqa: BLE001 - one author's file, one verdict
-            unproven.add(author)
-            retry = True
-    team = ForeignTeam(frozenset(keys), frozenset(pairs), tuple(claims),
-                       frozenset(unproven))
-    if not retry:
-        _FOREIGN_TEAM_MEMO = (key, team)
-    return team
-
-
-def _stat_entry(path) -> tuple:
-    """`(path, mtime_ns, ctime_ns, size)` of one file, Nones when it cannot be
-    stat'ed: the one stat shape the forgotten stamp and the foreign memo share."""
-    try:
-        st = os.stat(path)
-    except OSError:
-        return (str(path), None, None, None)
-    return (str(path), st.st_mtime_ns, st.st_ctime_ns, st.st_size)
-
-
-def foreign_tombstones() -> ForeignTombstones:
-    """The foreign tombstone view of `foreign_team()`: keys plus the authors
-    whose published ledgers are unproven. Author directory names are
-    `scope.segment(author)`. Never raises."""
-    team = foreign_team()
-    return ForeignTombstones(set(team.keys), team.unproven)
-
-
-def foreign_quarantines() -> frozenset:
-    """The `(kind, value_key)` pairs other authors still claim quarantined.
-    Own rows and the `local` mirror are excluded: the local ledger is the
-    truth for the reader's own quarantines. Never raises."""
-    return foreign_team().quarantines
-
-
-def foreign_forgotten_content_keys() -> set[str]:
-    """Tombstone keys published by OTHER authors in synced sidecars.
-
-    Own rows are excluded, and that exclusion is load-bearing rather than
-    tidiness: the local ledger is a latest-event-wins fold, so a `reopen`
-    lifts a local tombstone — but a published row has no retraction. Folding
-    your own rows back in would let a key you deliberately reopened suppress
-    the value forever.
-
-    The machine-local mirror is excluded for the same reason: nothing there
-    is another author's, it never syncs, and a solo user with DAIMON_TEAM=1
-    would otherwise poison their own reopen through a dead-end path.
-
-    Bounded on purpose: only the author directories `_team_ledger_paths`
-    finds are visited, so a clone's .git object store is never traversed, and
-    each ledger is capped: a teammate cannot make every briefing pay for an
-    unbounded file. Never raises."""
-    return set(foreign_team().keys)
-
-
-def _team_ledger_paths(names, *, include_own: bool = False,
-                       include_local: bool = False) -> list:
-    """Every published team ledger named in `names` (`tombstones.jsonl`,
-    `quarantines.jsonl`): `<author dir>/<name>` for each author directory
-    `_team_author_dirs` finds in a sidecar, the one walker for the team
-    layout. A path is returned when something exists there, even a directory:
-    the reader then judges it unreadable, which keeps the author unproven
-    rather than silently trusted. A dangling symlink is the exception: it
-    reads as absent, as there is nothing to read.
-
-    `include_own` adds this author's own directories and skips resolving the
-    author, which can fork `git config`: the stamp and the fingerprint only
-    need to notice a change, so they stat a superset and never pay that.
-    `include_local` adds the machine-local `local` mirror, which no reader
-    folds but whose files a fingerprint must still notice.
-
-    Bounded on purpose: the walker descends only `authors/` and
-    `projects/**/authors/`, so a clone's `.git` object store is never
-    traversed. A sidecar that cannot be walked costs only its own paths.
-    Never raises."""
-    out: list = []
-    root = config.team_read_dir()
-    if root is None:
-        return out
-    try:
-        remotes = sorted(d for d in root.iterdir()
-                         if d.is_dir()
-                         and (include_local or d.name != _TEAM_LOCAL_REMOTE))
-    except OSError:
-        return out
-    if not remotes:
-        return out
-    # After the cheap exits: `config.author()` may fork `git config`, and a
-    # machine with no sidecar must not pay that on every briefing.
-    own = None if include_own else (scope.segment(config.author()) or "unknown")
-    for remote in remotes:
-        try:
-            for adir in _team_author_dirs(remote):
-                if own is not None and adir.name == own:
-                    continue
-                out.extend(adir / name for name in names
-                           if os.path.lexists(adir / name))
-        except OSError:
-            continue
-    return out
-
-
 def forgotten_stamp() -> tuple:
     """A cheap key that changes whenever the machine-wide withheld sets can:
-    each local bucket's `events.jsonl` (inode, mtime, size) and each team
-    author directory's tombstone and quarantine ledger (own author included,
-    the `local` mirror not: `_team_ledger_paths` never resolves the author for
-    this). A reader that memoizes a judgement of the sets keys on this, so a
-    forget in ANOTHER bucket, a pulled tombstone or a pulled quarantine or
-    release drops its memo. Plain `os` calls: a build asks for it once per
+    each local bucket's `events.jsonl` (inode, mtime, size). A reader that
+    memoizes a judgement of the sets keys on this, so a forget in ANOTHER
+    bucket drops its memo. Plain `os` calls: a build asks for it once per
     bucket it judges. The name stays: callers outside this package key on it."""
     root = config.checkpoint_dir()
     base = str(root)
@@ -1475,9 +1155,7 @@ def forgotten_stamp() -> tuple:
                           st.st_size))
         except OSError:
             local.append((name, None, None, None, None))
-    foreign = [_stat_entry(path) for path in _team_ledger_paths(
-        (_TOMBSTONE_NAME, _QUARANTINE_NAME), include_own=True)]
-    return (base, tuple(local), tuple(sorted(foreign)))
+    return (base, tuple(local))
 
 
 def checkpoints_written_since(cutoff: float) -> int:
@@ -1887,7 +1565,7 @@ def write_checkpoint(session_id: str, checkpoint: dict, project_dir=None,
     checkpoint.setdefault("created", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     # Stamp the author (#111) the same idempotent way — resolved in config so
     # store stays free of the git/subprocess dependency (scar 0). Present on every
-    # checkpoint so read_team can attribute it later in an older mirror.
+    # checkpoint so a reader can attribute it later.
     checkpoint.setdefault("author", config.author())
     # #421: the ordered admission pipeline — redact, then the #402 value-keyed
     # forget gate (drop any item whose canonical value was forgotten for this
@@ -1907,8 +1585,7 @@ def write_checkpoint(session_id: str, checkpoint: dict, project_dir=None,
     # away after `history` writes, so pointer-derived attribution EXPIRES — a
     # session older than the pointer window would lose its project forever and
     # scoped recall could never surface it again (the exact "forgotten prior
-    # work" proactive recall exists for). Team copies already carry this stamp
-    # (#111); this makes the local flat file carry it too. Never stamped when
+    # work" proactive recall exists for). Never stamped when
     # the project is unknown — a wrong slug is worse than none.
     slug = bucket_of(project_dir)
     if slug:
@@ -2251,8 +1928,8 @@ class Admit(enum.Enum):
     checkpoint (always fine), an UN-ROUTED checkpoint written before a project
     was known and stamped with nobody (stays readable so pre-routing stores
     keep working), and another project's checkpoint (the one to refuse).
-    Membership is decided the way team fan-in decides it, by the payload's own
-    stamp, never by which pointer the read came through."""
+    Membership is decided by the payload's own stamp, never by which pointer
+    the read came through."""
 
     ANY = "any"
     OWN_OR_UNROUTED = "own_or_unrouted"    # + checkpoints belonging to nobody (#791)
@@ -2376,176 +2053,6 @@ def read_own_stream_latest(project_dir=None) -> dict | None:
 # was deleted at #795 stage 4. fallback named a mechanism while callers
 # reasoned about a policy; four defects shipped from its default (#785 #788
 # #790 #792). Route and Admit above are the replacement, both required.
-
-
-# ---- team memory (#111): opt-in shared mirror, derive-never-write shared state ----
-
-# An older mirror has one machine-local remote-slug dir beside any git CLONES
-# (read_team fans in across ALL). Nothing writes either any more.
-_TEAM_LOCAL_REMOTE = "local"
-
-
-def team_retention_cutoff() -> float | None:
-    """Epoch floor for the team-view retention window (#113), or None when
-    retention is disabled (DAIMON_TEAM_RETENTION_DAYS=0). The SINGLE source for
-    every team-dir reader — read_team and the recall index (#120) must agree on
-    which teammate checkpoints have aged out."""
-    days = config.team_retention_days()
-    return (time.time() - days * 86400) if days > 0 else None
-
-
-def _team_author_dirs(remote: Path) -> list[Path]:
-    """Every authors/<author-slug> dir under one remote, BOTH eras (#200):
-    legacy flat authors/* plus nested projects/**/authors/* at any depth.
-    Descent stops at each authors/ dir — author dirs hold only checkpoint
-    files, never further layout. Pure file-ops, never raises."""
-    out: list[Path] = []
-    try:
-        out.extend(p for p in (remote / "authors").iterdir() if p.is_dir())
-    except OSError:
-        pass
-    for cur, dirnames, _files in os.walk(remote / "projects"):
-        if Path(cur).name == "authors":
-            out.extend(Path(cur) / name for name in sorted(dirnames))
-            dirnames[:] = []
-    return out
-
-
-def read_team(project_dir=None) -> list[tuple[str, dict]]:
-    """Newest checkpoint per author in the shared team dir, for the given project.
-
-    Fan-in across every remote-slug, BOTH layout eras (#200) combined:
-      - projects/<candidate…>/authors/* — the logical-path era, for EVERY
-        candidate path (teamproject.read_candidates: the winning tier PLUS the
-        lower tiers' paths when they differ — a repo mapped or env-overridden
-        AFTER it synced keeps its earlier nested history readable, never
-        orphaned). The path IS the project filter, so no stamp check is needed
-        (and several repos mapped to one logical project share one read pool
-        by construction).
-      - authors/*                       — the legacy flat era, filtered by the
-        stamped `project_slug` as always ("old flat sidecars stay readable
-        forever; no migration")
-    When no logical path resolves (teamproject tier 4), only the legacy era is
-    read — exactly the pre-#200 behavior.
-
-    Derive-at-read — there are no pointers to trust: the newest checkpoint per
-    author is chosen by the #93 `created` stamp (file mtime fallback, via
-    _file_recency), exactly as the local GC ranks files. Returns
-    [(author, checkpoint), ...] newest-first by each author's newest checkpoint.
-
-    Legacy project filter: only checkpoints whose stamped `project_slug` matches
-    this project's slug. An unknown project (slug None) reads nothing (#1223).
-
-    Retention (#113): checkpoints older than DAIMON_TEAM_RETENTION_DAYS (by the
-    same _file_recency the ranking uses; 0 = keep all) are skipped AT READ TIME
-    only — NO physical deletes, ever: the shared branch is append-only and
-    deletes race appends (spike verdict).
-
-    Inbound gate (#423): content from a synced remote passes
-    policy.admit_foreign before it can reach the result — scope membership
-    (the same teamproject.in_scope answer the outbound router uses, default
-    closed), local re-redaction, the local forget tombstones, and the foreign
-    verbatim->inferred trust clamp. In-memory only: sidecar files are never
-    rewritten. The machine-local mirror ('local') is this machine's own
-    writes and stays ungated, as do this author's own dual-written copies
-    synced back through a clone (their verbatim claims ARE locally
-    verifiable).
-
-    Pure file-ops, never raises — a missing/broken/torn team dir yields []."""
-    project_dir = _resolved(project_dir)
-    own_events = _events_path(project_dir)
-    if own_events is not None and jsonl.read(own_events).health in (
-            jsonl.Health.TRANSIENT, jsonl.Health.UNREADABLE):
-        # This project's own tombstones cannot all be known, so a teammate's
-        # copy of a value it forgot could not be told from any other: no
-        # foreign checkpoint is admitted (the mirror of an unproven author).
-        return []
-    want_slug = bucket_of(project_dir)
-    if want_slug is None:
-        return []
-    want_stamps = stamp_slugs(want_slug)
-    root = config.team_read_dir()
-    if root is None:
-        return []   # team off: a teammate's files are not read to be shown
-    cutoff = team_retention_cutoff()
-    candidates = teamproject.read_candidates(project_dir)
-    # #600 slice B: a teammate's published tombstone suppresses their value
-    # here too. Always on — suppression is not deletion, it costs a teammate
-    # nothing but the sight of a value they asked to be forgotten, and their
-    # own scrubbed file may not have reached this clone yet.
-    foreign_tombs = foreign_tombstones()
-    forgotten = forgotten_content_keys(project_dir) | foreign_tombs.keys
-    self_author = scope.segment(config.author())
-    # author-slug (dir identity, one per author) -> (recency, author, checkpoint)
-    best: dict[str, tuple[float, str, dict]] = {}
-
-    def _consider(adir: Path, check_stamp: bool, member) -> None:
-        if member is not None and adir.name in foreign_tombs.unproven:
-            # O3: a teammate whose published forgets cannot be read is not
-            # admitted; "no tombstone found" would prove nothing.
-            return
-        try:
-            files = [p for p in adir.iterdir()
-                     if p.is_file() and p.suffix == ".json"]
-        except OSError:
-            return
-        for p in files:
-            try:
-                cp = json.loads(p.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue  # torn/foreign file — skip, never crash the fan-in
-            if not isinstance(cp, dict):
-                continue
-            if check_stamp and cp.get("project_slug") not in want_stamps:
-                continue
-            rec = _file_recency(p)
-            if cutoff is not None and rec < cutoff:
-                continue  # aged out of the read window; file stays on disk
-            if member is not None \
-                    and scope.segment(str(cp.get("author") or adir.name)) \
-                    != self_author:
-                cp = policy.admit_foreign(
-                    cp, member=member, forgotten_keys=forgotten,
-                    redact_fn=redact.redact_text)
-                if cp is None:
-                    continue  # not admitted; the file stays on disk untouched
-            key = adir.name
-            if key not in best or rec > best[key][0]:
-                best[key] = (rec, cp.get("author") or adir.name, cp)
-
-    try:
-        remotes = list(root.iterdir())
-    except OSError:
-        return []
-    # #423 scope, mirroring _team_write_slugs: with a single synced clone the
-    # DAIMON_TEAM_PROJECT env grant counts as explicit intent; with several it
-    # cannot say which remote it means, so only each sidecar's toml answers.
-    clones = [r for r in remotes if r.is_dir()
-              and r.name != _TEAM_LOCAL_REMOTE and (r / ".git").exists()]
-    honor_env = len(clones) <= 1
-    for remote in remotes:
-        # member=None -> the machine-local mirror, ungated; any other dir is
-        # foreign-shaped and must earn admission (default closed, like #279).
-        member = None if remote.name == _TEAM_LOCAL_REMOTE else \
-            teamproject.in_scope(project_dir, remote, honor_env=honor_env)
-        # Nested era (#200): only THIS project's subtrees — every candidate
-        # path (winner + prior-tier locations); the paths filter.
-        for segs in candidates:
-            nested = remote.joinpath("projects", *segs, "authors")
-            try:
-                for adir in nested.iterdir():
-                    _consider(adir, check_stamp=False, member=member)
-            except OSError:
-                pass  # no such subtree in this remote (yet)
-        # Legacy flat era: stamp-filtered, readable forever.
-        try:
-            author_dirs = list((remote / "authors").iterdir())
-        except OSError:
-            continue  # not a remote-shaped dir; skip
-        for adir in author_dirs:
-            _consider(adir, check_stamp=True, member=member)
-    ordered = sorted(best.values(), key=lambda t: t[0], reverse=True)
-    return [(author, cp) for _rec, author, cp in ordered]
 
 
 # ---- #102: append-only resolution events ----
@@ -4003,7 +3510,7 @@ def all_forgotten_content_keys() -> set[str]:
     project dir its content corresponds to, so the inbound forget gate
     suppresses a value forgotten in ANY local project. Over-suppression is
     the fail-safe direction (drop_forgotten's documented posture) — a
-    forgotten value re-surfacing via a teammate is the worse failure.
+    forgotten value re-surfacing is the worse failure.
     Never raises; degrades to the empty set. A bucket whose events ledger
     cannot be read contributes the keys of its good lines and is named by
     `forgotten_incomplete`, so no caller reads the gap as "nothing forgotten".

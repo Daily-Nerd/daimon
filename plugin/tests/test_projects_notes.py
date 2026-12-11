@@ -76,15 +76,3 @@ def test_mcp_keeps_the_array_in_text_and_carries_the_note(closed_store,
     assert got.notes == (NOTE,)
 
 
-@pytest.mark.usefixtures("team_on")
-def test_brief_team_trailer_names_an_author_that_is_not_admitted(
-        tmp_checkpoint_dir, monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
-    remote = config.team_dir() / "team-a"
-    (remote / ".git").mkdir(parents=True, exist_ok=True)
-    adir = remote / "projects" / "core" / "x" / "authors" / "grace"
-    adir.mkdir(parents=True, exist_ok=True)
-    (adir / "tombstones.jsonl").write_bytes(b"<<<<<<< HEAD\n")
-    _write(OWN)
-    assert cli.main(["brief", "--project", OWN, "--team"]) == 0
-    assert "a teammate's published forget or quarantine ledger cannot be read" in capsys.readouterr().out

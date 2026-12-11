@@ -133,9 +133,6 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
         "checkpoint or store-event ts, second resolution, no order or "
         "event_id; the next candidate to move onto the clock if a host "
         "needs byte-identical checkpoints",
-    ("daimon_briefing/store.py", "team_retention_cutoff", "time.time"):
-        "real-machine age or mtime arithmetic (cooldown, reap, retention, "
-        "heartbeat), not a row stamp",
     ("daimon_briefing/store.py", "write_checkpoint", "datetime.now"):
         "checkpoint or store-event ts, second resolution, no order or "
         "event_id; the next candidate to move onto the clock if a host "

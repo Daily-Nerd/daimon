@@ -66,7 +66,6 @@ def test_cli_recall_all_projects_marks_the_foreign_row(
     """The live defect: before this, both lines rendered identically."""
     proj_a = str((tmp_path / "proj-a").resolve())
     proj_b = str((tmp_path / "proj-b").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     store.write_checkpoint("S-a", _cp("S-a", "lemur work in a"),
                            project_dir=proj_a, writer=Writer.HUMAN)
