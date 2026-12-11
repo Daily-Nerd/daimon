@@ -182,3 +182,39 @@ def test_brief_team_flag_is_ignored(tmp_checkpoint_dir, team_on, attended,
 def test_the_apply_forget_key_is_not_read(monkeypatch):
     monkeypatch.setenv("DAIMON_TEAM_APPLY_FORGET", "1")
     assert not hasattr(config, "team_apply_forget")
+
+
+# ---- behaviour around the removal ---------------------------------------
+
+def test_forget_without_a_target_is_a_usage_error(tmp_checkpoint_dir, capsys):
+    assert cli.main(["forget"]) == 2
+    assert "needs a target" in capsys.readouterr().err
+
+
+def test_an_unreadable_team_dir_does_not_break_status(tmp_checkpoint_dir,
+                                                      monkeypatch, capsys):
+    monkeypatch.delenv("DAIMON_TEAM", raising=False)
+
+    def boom():
+        raise OSError("permission denied")
+    monkeypatch.setattr(config, "team_dir", boom)
+    cli.main(["status"])
+    assert "team memory was removed" not in capsys.readouterr().out
+
+
+def test_the_rich_status_prints_the_removal_line_too(tmp_checkpoint_dir,
+                                                     monkeypatch):
+    from daimon_briefing import render
+    seen = []
+
+    class Fake:
+        def __init__(self, *a, **k):
+            pass
+
+        def print(self, *a, **k):
+            seen.append(str(a[0]) if a else "")
+    monkeypatch.setenv("DAIMON_TEAM", "1")
+    monkeypatch.setattr(render, "supports_rich", lambda: True)
+    monkeypatch.setattr("rich.console.Console", Fake)
+    cli.main(["status"])
+    assert any("team memory was removed" in line for line in seen)
