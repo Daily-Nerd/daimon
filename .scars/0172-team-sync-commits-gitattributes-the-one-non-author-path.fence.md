@@ -17,10 +17,11 @@ evidence:
   - commit: de20e79
   - note: tests/test_teamsync.py::test_sync_adopts_a_hand_written_untracked_attributes_file
   - note: tests/test_teamsync.py::test_sync_gives_an_old_clone_the_rules_and_appends_then_merge_by_union
+  - note: archived 2026-12-10: team sync and teamsync.py were removed (#1544); the guarded path no longer exists (by Kibukx, git-config-interactive)
 expires:
   condition: "the merge=union rule moves to .git/info/attributes (per clone, never committed) or git merges append-only ledgers by union without a rule"
   review_after: 2027-04-23
-status: active
+status: archived
 ---
 
 The module docstring says only immutable per-author files are synced and
