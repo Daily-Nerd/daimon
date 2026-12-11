@@ -2,17 +2,20 @@
 
 The only dependency was the TOML backport that read the team project file, and
 that file is no longer read.
+
+Read from the installed distribution's metadata, not by parsing pyproject.toml:
+the stdlib TOML reader only exists from Python 3.11, and the kernel floor is
+3.10, so a test that parses TOML would itself need the dependency it checks.
 """
 import subprocess
 import sys
-import tomllib
-from pathlib import Path
+from importlib import metadata
 
 
 def test_the_package_has_no_runtime_dependency():
-    root = Path(__file__).resolve().parents[1]
-    meta = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))
-    assert meta["project"].get("dependencies", []) == []
+    requires = metadata.requires("daimon-briefing") or []
+    runtime = [r for r in requires if "extra ==" not in r]
+    assert runtime == []
 
 
 def test_the_package_imports_without_tomli():
