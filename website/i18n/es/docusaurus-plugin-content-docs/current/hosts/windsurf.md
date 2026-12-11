@@ -72,7 +72,7 @@ de Cascade:
   evento equivalente a inicio de sesión, así que a diferencia de Claude
   Code/Codex/Gemini el briefing no se inyecta como contexto. Es una
   restricción permanente del host, no un bug — la skill cierra el ciclo desde
-  el lado del agente: instruye a Cascade a ejecutar `daimon brief --team` al
+  el lado del agente: instruye a Cascade a ejecutar `daimon brief` al
   inicio de sesión (mira
   [Enséñale el protocolo al agente](#enséñale-el-protocolo-al-agente)).
 - Fail-open en todas partes; interruptor de apagado `DAIMON_DISABLE=1`.
@@ -126,10 +126,9 @@ El alcance de proyecto es un único archivo de reglas, así que lleva solo el pr
 
 En Windsurf la skill no es solo etiqueta de protocolo — es la vía de entrega
 del briefing. Como Cascade no tiene evento de inicio de sesión donde
-inyectar, la skill instruye al agente a ejecutar `daimon brief --team` en la
-terminal antes de otro trabajo (con los briefings de compañeros incluidos
-cuando el proyecto comparte un equipo daimon; idéntico a `daimon brief` sin
-uno), y a continuar en silencio cuando daimon no está configurado.
+inyectar, la skill instruye al agente a ejecutar `daimon brief` en la
+terminal antes de otro trabajo, y a continuar en silencio cuando daimon no
+está configurado.
 
 Re-ejecuta install después de actualizar `daimon` para refrescar el
 contenido.
@@ -143,5 +142,5 @@ daimon status
 Los briefings se leen con `daimon brief` en una terminal — no se inyectan —
 así que `daimon status` (y no un prompt de inicio de sesión) es la manera de
 confirmar que se escribió un checkpoint tras tu última sesión. Con la skill
-instalada, el agente ejecuta la lectura por sí mismo (`daimon brief --team`)
+instalada, el agente ejecuta la lectura por sí mismo (`daimon brief`)
 al inicio de sesión.

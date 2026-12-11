@@ -166,5 +166,5 @@ next. Full story in [the item lifecycle](../concepts/lifecycle.md).
 - [Configuration](../reference/configuration.md) — every environment variable, including
   the `DAIMON_DISABLE` kill switch.
 - [Hosts](../hosts/index.md) — per-host setup detail and known limitations.
-- [Team memory](../team/team.md) — share checkpoints with teammates through a
-  private git remote (opt-in).
+- [Team memory was removed](../team/team.md): what changed and what an older
+  team directory leaves on disk.

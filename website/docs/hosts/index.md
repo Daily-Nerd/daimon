@@ -76,7 +76,7 @@ trailer. One composer writes it, so the bytes match; see
 
 | Route | Hosts | Request furniture |
 |---|---|---|
-| `daimon brief` run by a hook | Claude Code, Codex, Gemini CLI, Antigravity (session start), Kimi Code (first prompt) | Supported. Anchor drift and `--team` are also CLI-only extras. |
+| `daimon brief` run by a hook | Claude Code, Codex, Gemini CLI, Antigravity (session start), Kimi Code (first prompt) | Supported. Anchor drift is also a CLI-only extra. |
 | MCP `daimon_brief` | Windsurf (no briefing hook, the agent calls the tool), and any other MCP host | Supported. Marked as seen once the response is written. |
 | Hermes in-process hook | Hermes | Supported. |
 | Python API `render_briefing` | Embedding hosts | Supported. Marked as seen on return; `preview_briefing` marks nothing. |
@@ -97,7 +97,7 @@ Every host setup combines up to three pieces, installed independently:
   Claude Code without the plugin).
 - **The skill** (`daimon skill install <host>`) teaches the agent on the other
   side of the hook how to use what the hooks capture — read the briefing at
-  session start (pulling it with `daimon brief --team` when the host injects
+  session start (pulling it with `daimon brief` when the host injects
   nothing, e.g. Windsurf), treat `verbatim` items as immutable quotes, verify
   stale-looking claims before repeating them.
 - **The `daimon` CLI** is the single source of truth every hook shells out to

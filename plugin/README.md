@@ -131,7 +131,7 @@ daimon skill list              # which scopes each host supports
 | `daimon skill install <host>` | Install the agent skill for a host |
 
 Run `daimon --help` or `daimon <command> --help` for the full surface, including
-code anchors (`daimon anchor`) and opt-in team memory (`daimon team`).
+code anchors (`daimon anchor`).
 
 ## Docs
 

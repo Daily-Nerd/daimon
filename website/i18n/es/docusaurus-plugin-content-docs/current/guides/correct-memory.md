@@ -91,8 +91,8 @@ superficies, así que el levantamiento solo deja entrar de nuevo una captura
 nueva de la misma afirmación. Sale con 0 solo cuando nada más retiene el valor;
 si otro proyecto de esta máquina, una fila publicada de un compañero o un ledger
 que no pudo probar lo retiene, dice cuál y sale con 4. Una fila de tombstone
-publicada no tiene retractación, así que la fila que publicaste se queda y tus
-compañeros siguen reteniendo el valor hasta que la levanten.
+publicada no tiene retractación, así que una fila que publicó una versión
+anterior se queda.
 
 ## `daimon handoff`: el batón
 

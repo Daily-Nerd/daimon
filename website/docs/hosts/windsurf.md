@@ -66,7 +66,7 @@ events:
   event, so unlike Claude Code/Codex/Gemini the briefing is not injected as
   context. This is a permanent host constraint, not a bug — the skill closes
   the loop from the agent's side instead: it instructs Cascade to run
-  `daimon brief --team` at session start (see
+  `daimon brief` at session start (see
   [Teach the agent the protocol](#teach-the-agent-the-protocol)).
 - Fail-open everywhere; kill switch `DAIMON_DISABLE=1`.
 
@@ -116,10 +116,8 @@ The project scope is a single rules file, so it carries the protocol alone. This
 
 On Windsurf the skill is not just protocol etiquette — it is the briefing
 delivery path. Because Cascade has no session-start event to inject into,
-the skill instructs the agent to run `daimon brief --team` in the terminal
-before other work (teammates' briefings included when the project shares a
-daimon team; identical to `daimon brief` without one), and to proceed
-silently when daimon is not set up.
+the skill instructs the agent to run `daimon brief` in the terminal
+before other work, and to proceed silently when daimon is not set up.
 
 Re-run install after upgrading `daimon` to refresh the content.
 
@@ -132,4 +130,4 @@ daimon status
 Briefings are read with `daimon brief` in a terminal — not injected — so
 `daimon status` (rather than a session-start prompt) is the way to confirm a
 checkpoint was written after your last session. With the skill installed the
-agent runs the pull itself (`daimon brief --team`) at session start.
+agent runs the pull itself (`daimon brief`) at session start.

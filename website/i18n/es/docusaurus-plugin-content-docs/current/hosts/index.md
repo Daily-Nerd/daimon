@@ -80,7 +80,7 @@ así que los bytes coinciden; mira
 
 | Vía | Hosts | Pedidos y paneles |
 |---|---|---|
-| `daimon brief` ejecutado por un hook | Claude Code, Codex, Gemini CLI, Antigravity (inicio de sesión), Kimi Code (primer prompt) | Soportado. La deriva de anclas y `--team` también son extras solo de la CLI. |
+| `daimon brief` ejecutado por un hook | Claude Code, Codex, Gemini CLI, Antigravity (inicio de sesión), Kimi Code (primer prompt) | Soportado. La deriva de anclas también es un extra solo de la CLI. |
 | MCP `daimon_brief` | Windsurf (sin hook de briefing, el agente llama la herramienta) y cualquier otro host MCP | Soportado. Se marca como visto cuando la respuesta ya se escribió. |
 | Hook en proceso de Hermes | Hermes | Soportado. |
 | API de Python `render_briefing` | Hosts que embeben daimon | Soportado. Se marca como visto al volver; `preview_briefing` no marca nada. |
@@ -103,7 +103,7 @@ independiente:
   plugin).
 - **La skill** (`daimon skill install <host>`) le enseña al agente del otro
   lado del hook cómo usar lo que los hooks capturan — leer el briefing al
-  inicio de sesión (obteniéndolo con `daimon brief --team` cuando el host no
+  inicio de sesión (obteniéndolo con `daimon brief` cuando el host no
   inyecta nada, p. ej. Windsurf), tratar los ítems `verbatim` como citas
   inmutables, verificar afirmaciones que parezcan desactualizadas antes de
   repetirlas.

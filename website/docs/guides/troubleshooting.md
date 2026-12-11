@@ -1,6 +1,6 @@
 ---
 sidebar_position: 7
-description: "When no briefing appears or a capture failed: read status, retry with heal, what each skipped session means, a ledger that cannot be read, and team sync failures."
+description: "When no briefing appears or a capture failed: read status, retry with heal, what each skipped session means, and a ledger that cannot be read."
 ---
 
 # Troubleshooting
@@ -60,16 +60,3 @@ daimon ledger repair events
 ## A `legacy:` line in status
 
 A bucket written before 0.42.0 exists for this project. `daimon bucket migrate` moves it: see [Upgrade daimon](./upgrade.md#upgrading-across-0420).
-
-## Team sync
-
-Sync is fail-open by design: any degraded outcome leaves you on the last synced
-state and never breaks the session.
-
-| Situation | What happens |
-|---|---|
-| Offline | Sync defers; you keep the last synced team state. Your own new checkpoints commit locally and queue for the next push. |
-| Missing git credentials | Git runs non-interactively (`GIT_TERMINAL_PROMPT=0`), it fails fast instead of hanging on a credential prompt, and sync degrades to offline. |
-| Concurrent pushes | A rejected push is benign (a teammate won the race). Daimon integrates their change and retries, bounded to 3 attempts, then warns if still rejected. |
-| Rewritten shared history | Loud warning; daimon leaves your local copy untouched and refuses to auto-repair. Daimon never force-pushes, resolve it manually with git and your team. |
-| Git not installed | Sync is skipped and returns success (rc 0), team memory is simply inactive. |

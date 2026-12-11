@@ -47,10 +47,10 @@ Qué ocurre al olvidar:
   fila del id, así que el valor sigue retenido; `daimon unforget <id>` es lo que
   levanta un olvido (mira abajo).
 - El índice de recall borra las filas del ítem en **todas** las copias
-  históricas de checkpoints de tu índice local — incluidas tus copias
-  locales de los mirrors de equipo — así recall no puede resucitarlo.
-  (Propagar tombstones a los mirrors propios de tus compañeros es un
-  seguimiento deliberado, no está en v1.)
+  históricas de checkpoints de tu índice local, incluidas las copias de un
+  mirror de equipo anterior, así recall no puede resucitarlo. `forget` no
+  llega al directorio del mirror en sí (mirá
+  [se eliminó la memoria de equipo](../team/team.md)).
 - La **caché de chunks** del serializer se purga **por completo**. Esa caché
   guarda salida de extracción pre-redacción durante unos días para que una
   captura interrumpida nunca re-pague sus llamadas al LLM — y como sus
@@ -86,7 +86,7 @@ permanece recuperable para que ninguna verificación pase de forma vacua:
 | 3 | Re-alimentar el **transcript de origen** y re-serializar | no resucita |
 | 4 | Reconstrucción del índice de recall | ausente |
 | 5 | Un arrastre posterior | ausente |
-| 6 | Mirror de escritura dual de equipo | ausente en la copia remota |
+| 6 | Una serialización con `DAIMON_TEAM=1` | no escribe copia de mirror |
 | 7 | Cadena del briefing renderizado | ausente |
 | 8 | Filas SQLite de recall | ausente |
 | 9 | Receipt firmado | vincula los bytes posteriores a la eliminación |
@@ -131,19 +131,17 @@ nunca salen de la máquina". Son afirmaciones distintas, y solo la primera se
 hace:
 
 - La redacción es un **límite de disco**. Corre donde los bytes se persisten
-  o se muestran desde disco — escrituras de checkpoint, el dual-write de
-  equipo, notas de eventos, y las líneas de estado leídas de los logs de
-  crash/error.
+  o se muestran desde disco (escrituras de checkpoint, notas de eventos, y las
+  líneas de estado leídas de los logs de crash/error).
 - **No es un límite de red.** La llamada de serialización envía la
   **transcripción cruda de la sesión** al backend LLM que hayas configurado —
   un backend local lo ve todo, y uno hospedado también. Elegí el backend con
   eso en mente.
 - Atrapa **formas de secreto, no significado sensible**. La lista de patrones
-  es deliberadamente estrecha (mirá [compartir en equipo](../team/team.md)
-  para el inventario exacto): rutas de archivos, nombres de usuario, hosts y
+  es deliberadamente estrecha (mirá los patrones de redacción en el código
+  fuente para el inventario exacto): rutas de archivos, nombres de usuario, hosts y
   correos no son formas de secreto, y una cita almacenada son bytes
-  arbitrarios de transcripción que se sincronizan literales a un remoto de
-  equipo. `forget` es la herramienta para contenido que los patrones no
+  arbitrarios de transcripción que se guardan literales en disco. `forget` es la herramienta para contenido que los patrones no
   pueden conocer.
 - La única excepción acotada en disco es la **caché de chunks**
   pre-redacción descrita arriba: solo local, modo 0600, cosechada por edad,

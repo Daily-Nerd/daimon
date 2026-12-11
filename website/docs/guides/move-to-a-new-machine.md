@@ -23,7 +23,6 @@ On the old machine, with no session running and your editor or agent closed:
 
 ```sh
 OLD_CKPT="${DAIMON_CHECKPOINT_DIR:-$HOME/.daimon/checkpoints}"
-OLD_TEAM="${DAIMON_TEAM_DIR:-$HOME/.daimon/team}"
 OLD_KEYS="${DAIMON_KEYS_DIR:-$HOME/.daimon/keys}"
 OLD_ENV="${DAIMON_ENV_FILE:-$HOME/.daimon/env}"
 ```
@@ -46,17 +45,10 @@ A copy taken while a hook is writing can tear a checkpoint from its receipt, whi
    daimon bucket stamp --scan ~/code --apply
    ```
 
-3. If you use a team repository and have local checkpoints not yet pushed, sync them first, so the copy of the team clones is current:
-
-   ```sh
-   daimon team sync
-   ```
-
-4. Copy. `rsync -a` keeps modification times, and retention reads them. Set the `DEST_` variables to where the files go on the new machine (`you@new-machine:.daimon/checkpoints`, or a folder on an external drive), and create `~/.daimon/team` and `~/.daimon/keys` there first, because `rsync` does not create parent folders.
+3. Copy. `rsync -a` keeps modification times, and retention reads them. Set the `DEST_` variables to where the files go on the new machine (`you@new-machine:.daimon/checkpoints`, or a folder on an external drive), and create `~/.daimon/keys` there first, because `rsync` does not create parent folders.
 
    ```sh
    DEST_CKPT=you@new-machine:.daimon/checkpoints
-   DEST_TEAM=you@new-machine:.daimon/team
    DEST_KEYS=you@new-machine:.daimon/keys
    DEST_ENV=you@new-machine:.daimon/env
    ```
@@ -68,12 +60,6 @@ A copy taken while a hook is writing can tear a checkpoint from its receipt, whi
      --exclude '.chunk-cache/' --exclude '.partials/' --exclude '.birth/' \
      --exclude '*.tmp' --exclude '.pointer.lock' \
      "$OLD_CKPT/" "$DEST_CKPT/"
-   ```
-
-   Your own team mirror (it can outlive the flat files):
-
-   ```sh
-   rsync -a --exclude '*.tmp' --exclude '.pointer.lock' "$OLD_TEAM/local/" "$DEST_TEAM/local/"
    ```
 
    The environment file, once. Edit it on the new machine afterwards, because it holds per-machine settings and secrets:
@@ -93,7 +79,6 @@ A copy taken while a hook is writing can tear a checkpoint from its receipt, whi
 | Copy | Why |
 | --- | --- |
 | `checkpoints/` (minus `.chunk-cache`, `.partials`, `.birth`, `*.tmp`, `.pointer.lock`) | The source of truth: every bucket, every signed `<session>.json` with its `.receipt`. Keep each pair together. |
-| `team/local/` | Your own mirror. `team/<clone>/` only after `daimon team sync`, and it can be fetched again. |
 | `keys/` as a pair, or not at all | `signing.seed` and `signing.pub.json` are one identity. Copy both and every receipt verifies, with one signing identity living on two machines. Copy neither and the new machine signs with a key of its own: new receipts verify, and the old ones, signed by the old key, do not verify here. Never copy only the public file: every new receipt would then fail to verify. This follows from reading the code; it was not run end to end. |
 | `env`, once | Per-machine settings; edit it after copying. |
 
@@ -102,6 +87,7 @@ A copy taken while a hook is writing can tear a checkpoint from its receipt, whi
 | `recall.db`, `recall/` | Derived. Rebuilt on first use. |
 | `recall_seen/`, `checks/`, `hooks/` | Cooldowns, generated checks and installed copies. Reinstall and regenerate (`daimon hooks install`, `daimon check sync`). |
 | `codex/`, `kimi/`, `windsurf/`, `probe/` | Per-host session state of the old machine. |
+| `team/` | Team memory was removed and nothing writes this directory any more. Copy it only if you want to keep what an earlier version left there; see [team memory was removed](../team/team.md). |
 | `logs/` | `serialize.log` says which sessions were captured. Copying it makes `heal` look for transcripts that are not here. |
 
 ## The new machine must start empty
@@ -157,7 +143,7 @@ Clone or copy your projects to their new folders. Then run everything from here 
 
    The briefing is where you left off on the old machine.
 
-6. Your team author name decides which checkpoints are yours. Keep the old one: set `DAIMON_AUTHOR` in `~/.daimon/env` to the old value, or make `git config user.name` the same on both machines.
+6. Your author name is stamped on your own ledger rows. Keep the old one: set `DAIMON_AUTHOR` in `~/.daimon/env` to the old value, or make `git config user.name` the same on both machines.
 
 7. Optional: bring the old transcripts too. Copy `~/.claude/projects/` and import what has no checkpoint yet. The transcripts record the old folder, and `import` accepts them once `remap` or `adopt` has recorded it as a former root of the project:
 
