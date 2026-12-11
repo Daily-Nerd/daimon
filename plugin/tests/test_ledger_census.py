@@ -6,10 +6,10 @@ names, states and counts only: every test that plants a forgotten value also
 asserts the value (and its key) is absent from the output.
 """
 
-import pytest
 import json
 
-from daimon_briefing import config, ledger_census, normalize, schema, surfaces
+from daimon_briefing import (config, daimon_home, ledger_census, normalize,
+                             schema, surfaces)
 
 SLUG = "-census-proj"
 SECRET = "the forgotten sentence nobody may read back"
@@ -111,7 +111,6 @@ def test_checkpoint_scan_can_be_skipped():
     assert "checkpoints" not in result
 
 
-@pytest.mark.usefixtures("team_on")
 def test_machine_files_report_health_only():
     cp = config.checkpoint_dir()
     cp.mkdir(parents=True, exist_ok=True)
@@ -119,20 +118,19 @@ def test_machine_files_report_health_only():
     logs = config.log_dir()
     logs.mkdir(parents=True, exist_ok=True)
     (logs / "checks.jsonl").write_bytes(b"not json\n")
-    tomb = (config.team_dir() / "remote-a" / "authors" / "ada"
-            / "tombstones.jsonl")
-    tomb.parent.mkdir(parents=True)
-    tomb.write_bytes(_line(key="abc"))
     result = ledger_census.census_machine()
     assert result["checkpoints/migrations.jsonl"]["state"] == "degraded"
     assert result["logs/checks.jsonl"]["state"] == "unreadable"
     assert result["logs/recall-delivery.jsonl"]["state"] == "absent"
-    assert result["team/remote-a/authors/ada/tombstones.jsonl"]["state"] == "ok"
     for entry in result.values():
         assert set(entry) == {"state", "torn", "split", "garbage"}
 
 
-def test_machine_census_survives_a_missing_team_dir():
+def test_machine_census_lists_no_team_ledger(tmp_path, monkeypatch):
+    monkeypatch.setenv("DAIMON_HOME", str(tmp_path / "home"))
+    old = daimon_home.sub("team") / "remote-a" / "authors" / "ada"
+    old.mkdir(parents=True)
+    (old / "tombstones.jsonl").write_bytes(_line(key="abc"))
     result = ledger_census.census_machine()
     assert not any(k.startswith("team/") for k in result)
 

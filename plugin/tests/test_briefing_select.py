@@ -493,15 +493,6 @@ def test_rich_path_uses_the_same_order_and_notes(monkeypatch, capsys):
     assert "10 of 43 shown; 9 over the 10-item cap, 24 older not shown" in out
 
 
-def test_teammate_blocks_carry_the_manifest_note(monkeypatch):
-    from daimon_briefing import render
-
-    monkeypatch.setenv("DAIMON_MAX_BRIEFING_DECISIONS", "2")
-    b = _annotated_b()
-    text = render._format_teammates([("grace", b)])
-    assert "(2 of 43 shown; 17 over the 2-item cap, 24 older not shown)" in text
-    assert "earlier decision" not in text
-
 
 def test_build_keeps_every_decision_and_stays_pure(monkeypatch):
     monkeypatch.setenv("DAIMON_MAX_BRIEFING_DECISIONS", "3")

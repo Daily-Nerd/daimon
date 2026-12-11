@@ -183,7 +183,7 @@ def _cmd_serve(args) -> int:
 def register(sub, fmt) -> None:
     """Register this family's parsers on the top-level subparsers."""
     p_recall = sub.add_parser(
-        "recall", help="search local + team checkpoint history (FTS5)",
+        "recall", help="search local checkpoint history (FTS5)",
         epilog="Examples:\n"
                "  daimon recall auth caching\n"
                "  daimon recall gateway --all-projects --json\n",

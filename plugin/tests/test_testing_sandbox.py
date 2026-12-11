@@ -101,7 +101,7 @@ def test_the_sandbox_refuses_a_root_inside_a_git_work_tree(tmp_path):
 
 
 @pytest.mark.parametrize("accessor", [
-    "checkpoint_dir", "log_dir", "team_dir", "recall_seen_dir",
+    "checkpoint_dir", "log_dir", "recall_seen_dir",
     "windsurf_state_dir", "keys_dir", "checks_dir", "claude_projects_dir"])
 def test_the_sandbox_refuses_a_root_inside_a_configured_daimon_dir(
         tmp_path, monkeypatch, accessor):
@@ -249,7 +249,6 @@ def test_render_and_both_seeders_create_nothing_under_home(
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("DAIMON_CHECKPOINT_DIR")
     monkeypatch.delenv("DAIMON_LOG_DIR")
-    monkeypatch.delenv("DAIMON_TEAM_DIR")
     monkeypatch.delenv("DAIMON_RECALL_DB")
     monkeypatch.delenv("DAIMON_RECALL_SEEN_DIR")
     monkeypatch.delenv("DAIMON_WINDSURF_DIR")
@@ -265,7 +264,7 @@ def test_render_and_both_seeders_create_nothing_under_home(
         testing.seed_ruling(str(project), subject="s", verdict=RULING)
         assert DECISION in _brief(capsys)
         # every redirected directory lives under the root
-        for fn in (config.team_dir, config.recall_seen_dir,
+        for fn in (config.recall_seen_dir,
                    config.windsurf_state_dir, config.keys_dir,
                    config.checks_dir, config.claude_projects_dir,
                    config.recall_db):
@@ -299,14 +298,12 @@ def test_the_host_settings_are_applied_but_cannot_move_a_redirected_dir(root):
 
 def test_the_sandbox_inherits_no_flag_from_the_process_env(
         root, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "someone")
     monkeypatch.setenv("DAIMON_TENANT_SCOPED", "1")
     monkeypatch.setenv("DAIMON_RECEIPTS", "1")
     with testing.sandbox(root):
         assert config.is_disabled() is False
         assert config.receipts_enabled() is False
-        assert not config._flag("DAIMON_TEAM")
         assert not config._flag("DAIMON_TENANT_SCOPED")
 
 

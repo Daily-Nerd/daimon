@@ -11,7 +11,7 @@ the sanitizer.
 
 import pytest
 
-from daimon_briefing import hostgit, scope, store, teamproject
+from daimon_briefing import hostgit, scope, store
 from tests.test_hostgit_declare import home  # noqa: F401
 from tests.test_hostgit_sealed import fake_repo
 from tests.test_project_identity_pins import GOLDEN
@@ -30,12 +30,6 @@ def test_the_three_names_agree_on_every_undeclared_input(raw):
 
 def test_a_project_slug_is_untouched_by_the_sanitizer():
     assert scope.segment("-Users-b-code-x") == "-Users-b-code-x"
-
-
-def test_logical_segments_keep_dropping_empties_and_folding_dots():
-    assert teamproject.logical_segments("a b//../c.d/ ") == ("a-b", "--", "c-d")
-    assert teamproject.logical_segments("") == ()
-    assert teamproject.logical_segments(None) == ()
 
 
 def test_a_sealed_declaration_names_a_location_but_never_sanitizes_text(home):  # noqa: F811

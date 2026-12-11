@@ -167,8 +167,7 @@ def injectable(stdout: str) -> str:
     """What a briefing hook prints from `daimon brief`'s stdout: "" when there
     is nothing to say.
 
-    The CLI's own pointer sentence is dropped wherever it sits (a `--team`
-    block can follow it), but a note printed ABOVE it is kept: a folder no
+    The CLI's own pointer sentence is dropped wherever it sits, but a note printed ABOVE it is kept: a folder no
     bucket is bound to has no checkpoint to brief and exactly one thing worth
     saying (the unbound notice). The old test, "the text starts with the
     pointer", read that case as silence, because the notice comes first. A

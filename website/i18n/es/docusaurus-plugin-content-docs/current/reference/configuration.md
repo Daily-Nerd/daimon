@@ -34,7 +34,7 @@ medido, no configuración de usuario.
 
 ## El home de daimon
 
-Todo directorio que daimon posee (checkpoints, un espejo de equipo anterior, logs, claves,
+Todo directorio que daimon posee (checkpoints, logs, claves,
 checks, índices de recall, scripts y estado de los hooks) vive bajo una sola
 raíz, `~/.daimon` por defecto. Define `DAIMON_HOME` con una ruta absoluta para
 mover todos a la vez, por ejemplo para mantener separadas una instalación de
@@ -112,7 +112,7 @@ Arrastre determinista de ítems sin resolver entre sesiones.
 | Variable | Default | Qué hace |
 |---|---|---|
 | `DAIMON_BRIEF_MAX_TOKENS` | `3000` | Presupuesto de tokens para el briefing inyectado, estimado a 4 bytes por token (sin dependencia de tokenizador). Se pliega en un único presupuesto de bytes, `min(DAIMON_BRIEF_MAX_BYTES, DAIMON_BRIEF_MAX_TOKENS * 4)`, que comparten todos los bloques de `daimon brief`. `0` = sin límite. |
-| `DAIMON_BRIEF_MAX_BYTES` | `9728` | El presupuesto de bytes para el stdout COMPLETO de `daimon brief`, en bytes UTF-8. Los bytes UTF-8 nunca son menos que los caracteres o unidades UTF-16 que cuenta un host, así que un presupuesto en bytes queda siempre del lado seguro de cada límite (tabla abajo). La línea de `--label`, los avisos de fallback y de serialize en curso, el bloque de traspaso (handoff), las reglas vigentes, los paneles de solicitudes y decisiones, el cuerpo cognitivo, el bloque de desvío de código, la sección de compañeros de equipo y la nota de ítems ocultos cuentan contra él. Cuando se agota, el briefing suelta ítems completos en un único orden fijo (primero los arrastrados vencidos, las secciones de fondo antes que las accionables, lo arrastrado antes que lo de esta sesión) y cada sección dice qué ocultó. El saludo, las reglas vigentes, el traspaso y las decisiones más nuevas nunca se sueltan; si solo eso ya excede el presupuesto, el briefing dice por cuánto. `0` = sin límite. |
+| `DAIMON_BRIEF_MAX_BYTES` | `9728` | El presupuesto de bytes para el stdout COMPLETO de `daimon brief`, en bytes UTF-8. Los bytes UTF-8 nunca son menos que los caracteres o unidades UTF-16 que cuenta un host, así que un presupuesto en bytes queda siempre del lado seguro de cada límite (tabla abajo). La línea de `--label`, los avisos de fallback y de serialize en curso, el bloque de traspaso (handoff), las reglas vigentes, los paneles de solicitudes y decisiones, el cuerpo cognitivo, el bloque de desvío de código y la nota de ítems ocultos cuentan contra él. Cuando se agota, el briefing suelta ítems completos en un único orden fijo (primero los arrastrados vencidos, las secciones de fondo antes que las accionables, lo arrastrado antes que lo de esta sesión) y cada sección dice qué ocultó. El saludo, las reglas vigentes, el traspaso y las decisiones más nuevas nunca se sueltan; si solo eso ya excede el presupuesto, el briefing dice por cuánto. `0` = sin límite. |
 | `DAIMON_MAX_BRIEFING_DECISIONS` | `10` | Tope de decisiones mostradas en el briefing (solo vista de renderizado, el checkpoint las conserva todas). La nota de Decisiones cuenta lo que el tope recortó. Las `min(3, tope)` decisiones más nuevas de la última sesión siempre se muestran. `0` = sin límite. |
 | `DAIMON_BRIEF_GLOBAL_FALLBACK` | solo encabezado | Controla el fallback al puntero global entre proyectos cuando un proyecto no tiene checkpoint propio. El default muestra solo un encabezado; ponlo en `full` (o `1`) para inyectar el cuerpo foráneo completo. Un proyecto sin identidad nunca lee el puntero global, y en un home con `DAIMON_TENANT_SCOPED` esta variable y `brief --global-fallback` no tienen efecto (el flag se rechaza). |
 | `DAIMON_STALE_DAYS` | `7.0` | Umbral de edad (días) tras el cual el sello efectivo de última verificación de un ítem arrastrado (su `last_verified`, si no el último evento de resolutions.jsonl, si no `first_seen`) está lo bastante desactualizado para que `brief` lo advierta. `0` advierte en cada ítem arrastrado. Pasado el umbral, el ítem mismo se muestra como `[? unverified]` con su etiqueta guardada y su edad en un sufijo final, en lugar de la etiqueta de confianza guardada (solo al renderizar; `daimon reverify` restaura la etiqueta en el siguiente brief). |
@@ -202,15 +202,11 @@ Esto es una barandilla, no aislamiento:
 
 ## Memoria de equipo
 
-Se eliminó la memoria de equipo: nada escribe, sincroniza ni publica en un directorio de equipo. Mirá [se eliminó la memoria de equipo](../team/team.md) para saber qué queda en disco. Estas son las variables que quedan:
+Se eliminó la memoria de equipo: nada escribe, lee, sincroniza ni publica un directorio de equipo, y no se lee ninguna variable suya. Mirá [se eliminó la memoria de equipo](../team/team.md) para saber qué queda en disco. Estas son las variables que quedan:
 
 | Variable | Default | Qué hace |
 |---|---|---|
-| `DAIMON_TEAM` | off | Cuando es verdadero, se sigue leyendo un directorio de equipo anterior, para que `brief --team` pueda mostrar lo que contiene y recall pueda buscar en él. Nada escribe ese directorio. Apagada, nada lo lee. |
 | `DAIMON_AUTHOR` | `user.name` de git, luego el usuario del SO | El nombre que se estampa en tus propias filas de ledger y checkpoints. Cae a `git config user.name`, luego al usuario del SO, luego a `unknown`. |
-| `DAIMON_TEAM_DIR` | `~/.daimon/team` | Dónde vive un espejo de equipo anterior. Solo se lee, nunca se escribe. |
-| `DAIMON_TEAM_PROJECT` | sin definir | Ruta lógica de proyecto explícita usada para encontrar los archivos de este proyecto en un espejo de equipo anterior (relativa, p. ej. `core/api-gateway`). |
-| `DAIMON_TEAM_RETENTION_DAYS` | `365` | Ventana de edad al leer: los checkpoints de compañeros más viejos que esta cantidad de días se omiten al leer. `0` = conservar todos. Nunca borra físicamente de la rama compartida de solo-anexado. |
 | `DAIMON_LIVE_DELIVERY` | off | Cuando es verdadero, un request sin decidir dirigido a este proyecto se entrega a una sesión que ya estaba corriendo cuando llegó, en el siguiente límite de turno de esa sesión, en vez de esperar a su próximo briefing de SessionStart. Solo superficie de render: el ledger sigue siendo store-and-forward, el aviso entregado es el mismo registro pull-only que habría mostrado el próximo briefing, y los verbos que deciden siguen siendo solo humanos. Una vez por sesión y por revisión; un `request revise` vuelve a entregar el pedido afinado. Solo dentro del mismo daimon home. Por defecto apagado, solo-briefing es la postura correcta para sesiones cortas, así que un consumidor siempre-activo lo enciende a conciencia. |
 
 ## Receipts

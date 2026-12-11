@@ -88,7 +88,7 @@ effect = record["row_effects"][event_id]   # {"effect": "landed"|"ignored"|..., 
 
 Acá leer no está libre de registro. Una API de host no tiene un punto posterior, así que el retorno es el límite de entrega: `render_briefing` marca como vistas por quien las envió (una fila `surfaced` en el ledger de este proyecto) las tarjetas de pedidos y de decisiones que su texto imprimió completas, y registra las filas de evidencia del mundo que corrió cuando `DAIMON_WORLDCHECK` está activo. Una tarjeta que el presupuesto de bytes contrajo a un conteo no se marca. `api.preview_briefing` recibe los mismos argumentos, devuelve el mismo texto y las mismas tarjetas en `printed`, y no escribe nada, para quien lee un briefing sin entregárselo a un agente. `api.briefing_text` es el texto de `render_briefing`, así que también marca tarjetas.
 
-`api.parse_briefing(text)` lee un briefing de vuelta (`api.BRIEFING_FORMAT` es su versión, 8). Además de `header`, `standing_rulings`, `items`, `warnings` y `handoff`, devuelve los pedidos, el conteo y el pie, cada campo `None` cuando el texto no tiene esa sección:
+`api.parse_briefing(text)` lee un briefing de vuelta (`api.BRIEFING_FORMAT` es su versión, 9). Además de `header`, `standing_rulings`, `items`, `warnings` y `handoff`, devuelve los pedidos, el conteo y el pie, cada campo `None` cuando el texto no tiene esa sección:
 
 | Campo | Qué contiene |
 |---|---|

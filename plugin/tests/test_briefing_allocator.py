@@ -1,5 +1,5 @@
 """#1128 phase 4: one allocator for everything `daimon brief` prints. The
-HANDOFF, drift block, teammates and the withheld note are charged to the same
+HANDOFF, drift block and the withheld note are charged to the same
 byte budget as the body, and `surfaced` is stamped only for request rows that
 the printed brief actually carried."""
 
@@ -20,23 +20,6 @@ def _plain(monkeypatch):
     monkeypatch.setenv("DAIMON_MAX_BRIEFING_DECISIONS", "10")
 
 
-def _teammates(n=5, per=4):
-    out = []
-    for t in range(n):
-        cp = {
-            "working_context": {
-                "active_topic": {"text": f"teammate {t} topic", "trust": "inferred"},
-                "recent_decisions": [
-                    {"text": f"t{t}-decision-{d} " + "words " * 12,
-                     "trust": "inferred"} for d in range(per)],
-                "open_questions": [],
-            },
-            "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": []},
-        }
-        out.append((f"mate{t}", briefing.build(cp)))
-    return out
-
-
 def _printed(capsys, **kw):
     cp = in_hand(_fixture_checkpoint(), "/repo/x", NOW).checkpoint
     render_brief(cp, **kw)
@@ -50,43 +33,24 @@ def test_total_printed_bytes_stay_within_the_budget(monkeypatch, capsys):
     trailer = ["2 resolved item(s) withheld - `daimon status --suppressed` to list"]
     for budget in (9000, 7000, 5500, 4500):
         monkeypatch.setenv("DAIMON_BRIEF_MAX_BYTES", str(budget))
-        out = _printed(capsys, drift=drift, teammates=_teammates(),
-                       handoff=handoff, trailer=trailer)
+        out = _printed(capsys, drift=drift, handoff=handoff, trailer=trailer)
         assert len(out.encode("utf-8")) <= budget, budget
         assert "hand off" in out and "CODE DRIFT" in out
         assert trailer[0] in out
-        # the floor: two teammates always show
-        assert "[mate0]" in out and "[mate1]" in out
 
 
-def test_teammates_beyond_the_floor_drop_and_are_announced(monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_BRIEF_MAX_BYTES", "4500")
-    out = _printed(capsys, teammates=_teammates())
-    assert "[mate4]" not in out
-    assert "more teammates not shown for budget" in out
+def test_trailer_is_printed_after_the_body(monkeypatch, capsys):
     monkeypatch.setenv("DAIMON_BRIEF_MAX_BYTES", "0")
-    out = _printed(capsys, teammates=_teammates())
-    assert all(f"[mate{t}]" in out for t in range(5))
-    assert "not shown for budget" not in out
-
-
-def test_trailer_is_printed_after_the_teammates(monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_BRIEF_MAX_BYTES", "0")
-    out = _printed(capsys, teammates=_teammates(2), trailer=["a note"])
-    assert out.index("[mate1]") < out.index("a note")
+    out = _printed(capsys, trailer=["a note"])
     assert out.endswith("a note\n")
 
 
-def test_select_charges_reserved_and_teammate_bytes():
+def test_select_charges_the_reserved_bytes():
     b = briefing.build(_fixture_checkpoint(), now=NOW)
-    blocks = ["\n[a]\n  Decisions made:\n  - x\n"] * 4
     free = briefing.select(b, 6000, NOW)
-    tight = briefing.select(b, 6000, NOW, reserved=3000,
-                            teammate_blocks=blocks, teammate_header="Team:")
+    tight = briefing.select(b, 6000, NOW, reserved=3000)
     body = len(briefing.render_selection(tight).encode())
-    team = len(briefing.teammates_text(tight).encode())
-    assert body + team + 3000 <= 6000
-    assert len(tight.kept_teammates) == 2
+    assert body + 3000 <= 6000
     assert body < len(briefing.render_selection(free).encode())
 
 

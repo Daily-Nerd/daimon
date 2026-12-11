@@ -182,8 +182,8 @@ def _heavy_checkpoint_for_byte_ceiling():
 def test_render_brief_plain_total_stdout_bounded_by_byte_ceiling(
         monkeypatch, tmp_checkpoint_dir, capsys):
     # #1044 rework: the ceiling has to bound the WHOLE hook stdout
-    # `render_brief` produces (handoff + body + drift + teammates), not
-    # `render_plain`'s body alone. A real handoff plus drift and teammates
+    # `render_brief` produces (handoff + body + drift), not
+    # `render_plain`'s body alone. A real handoff plus drift
     # printed after the body were exactly the gap the first cut of this fix
     # left open (measured: total 13,202 bytes, handoff 1,211, body ~11,900;
     # capping only the body at 11,264 still landed the total near 12,475).
@@ -207,11 +207,9 @@ def test_render_brief_plain_total_stdout_bounded_by_byte_ceiling(
     handoff = {"ts": "2026-08-04T18:09:41Z", "tier": "human", "note": handoff_note}
     drift = [{"item": {"text": "Adopt D-007 prompt"}, "kind": "soft",
              "anchor": {"qualified_name": "plugin/x.py::run"}}]
-    teammates = _teammate_sections()
 
     render_brief(_heavy_checkpoint_for_byte_ceiling(), drift=drift,
-                        teammates=teammates, handoff=handoff,
-                        project_dir=project)
+                 handoff=handoff, project_dir=project)
     out = capsys.readouterr().out
 
     # #1128: the HANDOFF, the rulings and the drift block are never cut, and
@@ -221,7 +219,6 @@ def test_render_brief_plain_total_stdout_bounded_by_byte_ceiling(
     assert "never let a briefing spill past the host's own preview limit" in out
     assert "bytes over the" in out
     assert "CODE DRIFT" in out
-    assert "Teammates — where they left off:" in out
 
 
 def test_render_brief_plain_body_budget_has_a_floor(monkeypatch,
@@ -1317,46 +1314,6 @@ def test_render_heal_not_forced_omits_force_wording(capsys):
 # ---- Teammates section (#111): attributed, never merged, empty = no-op ----
 
 
-def _teammate_sections():
-    from daimon_briefing import briefing
-    cp = {
-        "working_context": {
-            "active_topic": {"text": "Refactoring the store", "trust": "inferred"},
-            "recent_decisions": [
-                {"text": "Use atomic writes", "trust": "verbatim", "quote": "atomic or bust"},
-            ],
-            "open_questions": [],
-        },
-        "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": []},
-    }
-    return [("grace", briefing.build(cp))]
-
-
-def test_render_brief_teammates_plain(sample_checkpoint, capsys):
-    render_brief(sample_checkpoint, teammates=_teammate_sections())
-    out = capsys.readouterr().out
-    assert "Teammates — where they left off:" in out
-    assert "[grace]" in out
-    assert "Active topic: Refactoring the store" in out
-    assert "Use atomic writes" in out
-
-
-def test_render_brief_teammates_none_is_noop(sample_checkpoint, capsys):
-    render_brief(sample_checkpoint, teammates=None)
-    without = capsys.readouterr().out
-    render_brief(sample_checkpoint, teammates=[])
-    empty = capsys.readouterr().out
-    assert without == empty
-    assert "Teammates" not in without  # empty team → byte-identical, no section
-
-
-def test_render_brief_teammates_rich_smoke(monkeypatch, sample_checkpoint, capsys):
-    monkeypatch.setattr(render, "supports_rich", lambda: True)
-    render_brief(sample_checkpoint, teammates=_teammate_sections())
-    out = capsys.readouterr().out
-    assert "grace" in out
-    assert "Refactoring the store" in out
-
 
 # ---- skill: `daimon skill list|install|uninstall` (#66) --------------------
 
@@ -1931,42 +1888,6 @@ def test_rich_stats_omits_verification_when_nothing_rejected(monkeypatch):
 
 # ---- #423: foreign-verbatim label in the Teammates section, both paths ----
 
-
-def _marked_teammates():
-    """One teammate whose active topic AND decision both carry the inbound
-    gate's foreign_verbatim_claim marker (trust already clamped)."""
-    return [("grace", {
-        "active_topic": {"text": "Hardening the ingest gate",
-                         "trust": "inferred", "foreign_verbatim_claim": True},
-        "decisions": [
-            {"text": "Ship the ingest gate tomorrow", "trust": "inferred",
-             "foreign_verbatim_claim": True},
-            {"text": "Keep the pelican path", "trust": "inferred"},
-        ],
-        "decisions_overflow": 0,
-    })]
-
-
-def test_plain_teammates_labels_foreign_verbatim_claim(monkeypatch, capsys):
-    monkeypatch.setenv("DAIMON_PLAIN", "1")
-    render.render_teammates(_marked_teammates())
-    out = capsys.readouterr().out
-    topic_line = next(ln for ln in out.splitlines() if "Active topic" in ln)
-    assert "unverifiable here" in topic_line  # label rides the topic line too
-    dec_line = next(ln for ln in out.splitlines() if "Ship the ingest" in ln)
-    assert "unverifiable here" in dec_line
-    unmarked = next(ln for ln in out.splitlines() if "pelican" in ln)
-    assert "unverifiable here" not in unmarked  # never claimed — no label
-
-
-def test_rich_teammates_labels_foreign_verbatim_claim(monkeypatch, capsys):
-    monkeypatch.setattr(render, "supports_rich", lambda: True)
-    render.render_teammates(_marked_teammates())
-    out = capsys.readouterr().out
-    assert "Teammate" in out and "grace" in out
-    # Both the marked topic and the marked decision carry the label; the
-    # unmarked decision does not (2 labels exactly).
-    assert out.count("unverifiable here") == 2
 
 
 # ---- ledger: refute/ruling/amend record cards (#707) -------------------------

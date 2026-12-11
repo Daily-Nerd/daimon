@@ -145,36 +145,11 @@ def test_configure_init_author_flag_sets_only_the_author(monkeypatch, tmp_path,
 
 # ---- status carries no team line ----------------------------------------
 
-def test_status_json_has_no_team_key(tmp_checkpoint_dir, team_on, capsys):
+def test_status_json_has_no_team_key(tmp_checkpoint_dir, capsys, monkeypatch):
+    monkeypatch.setenv("DAIMON_TEAM", "1")
     assert cli.main(["status", "--json"]) in (0, 1)
     data = json.loads(capsys.readouterr().out)
     assert "team" not in data
-
-
-def test_status_says_team_memory_was_removed_only_where_something_is_left(
-        tmp_checkpoint_dir, monkeypatch, capsys):
-    monkeypatch.delenv("DAIMON_TEAM", raising=False)
-    assert not config.team_dir().exists()
-    cli.main(["status"])
-    assert "team memory was removed" not in capsys.readouterr().out
-    config.team_dir().mkdir(parents=True)
-    cli.main(["status"])
-    out = capsys.readouterr().out
-    assert out.count("team memory was removed") == 1
-    config.team_dir().rmdir()
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    cli.main(["status"])
-    assert capsys.readouterr().out.count("team memory was removed") == 1
-
-
-def test_brief_team_flag_is_ignored(tmp_checkpoint_dir, team_on, attended,
-                                    sample_checkpoint, capsys):
-    store.write_checkpoint("S-a", sample_checkpoint, project_dir=PROJECT,
-                           writer=Writer.HUMAN)
-    assert cli.main(["brief", "--project", PROJECT]) == 0
-    plain = capsys.readouterr().out
-    assert cli.main(["brief", "--team", "--project", PROJECT]) == 0
-    assert capsys.readouterr().out == plain
 
 
 # ---- config: write-side keys are not read -------------------------------

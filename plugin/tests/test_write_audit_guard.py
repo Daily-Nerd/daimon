@@ -12,7 +12,7 @@ Mechanism
 ---------
 The `write_audit` fixture patches `store._atomic_write` AND
 `pathlib.Path.open` (write/append/create modes), recording every write that
-lands under `config.checkpoint_dir()` or `config.team_dir()` (the conftest
+lands under `config.checkpoint_dir()` or the old team directory (the conftest
 isolation makes those tmp-rooted, so the audit is total for Python-level file
 I/O). It also wraps `policy.admit_checkpoint` and `policy.admit_row` to
 register the exact objects they admitted. A recorded write is GOVERNED when:
@@ -70,7 +70,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (amendments, buckets, cli, config, policy,
+from daimon_briefing import (amendments, buckets, cli, config, daimon_home,
+                             policy,
                              refutations, relations, requests, schema, store,
                              trust)
 
@@ -276,7 +277,7 @@ def write_audit(monkeypatch):
     roots, and register every object the policy seam admits."""
     audit = WriteAudit()
     audit.add_root("checkpoints", config.checkpoint_dir())
-    audit.add_root("team", config.team_dir())
+    audit.add_root("team", daimon_home.sub("team"))
 
     orig_atomic = store._atomic_write
 
@@ -423,8 +424,6 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         # mirroring stays ON for the rest of the drive, so a write under the
         # team root by any later verb would be recorded.
         run(["team", "init", "git@example.com:org/team-mem.git"], 2)
-        monkeypatch.setenv("DAIMON_TEAM", "1")
-
     def r_serialize():
         ts = _transcript_copy(tmp_path, "guard-serialize.md")
         # Force the CHUNKED path so the pre-admission chunk cache write is

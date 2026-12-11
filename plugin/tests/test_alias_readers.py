@@ -14,7 +14,6 @@ refused exactly as before, then a planted alias row admits it. A row for an
 unrelated pair changes nothing.
 """
 
-import pytest
 import json
 import time
 
@@ -103,30 +102,6 @@ def test_admit_payload_still_refuses_a_stamp_that_is_no_alias(tmp_path):
     assert got.checkpoint is None and got.refused.slug == OTHER
 
 
-# ---- team readers ---------------------------------------------------------------------------
-
-
-def _team_file(rel, stamp, **extra):
-    path = config.team_dir() / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"project_slug": stamp, "author": "ada",
-                                "created": "2026-10-01T00:00:00Z", **extra}),
-                    encoding="utf-8")
-    return path
-
-
-@pytest.mark.usefixtures("team_on")
-def test_read_team_flat_era_follows_a_merged_away_stamp_only_through_an_alias(
-        tmp_path):
-    proj = _project(tmp_path)
-    _team_file("local/authors/ada/s1.json", G, note="old machine")
-    assert store.read_team(proj) == []
-    _plant_alias(G, _bucket(proj))
-    got = store.read_team(proj)
-    assert [(author, cp["note"]) for author, cp in got] == [
-        ("ada", "old machine")]
-
-
 # ---- capture: an origin checkpoint must belong to this project ------------------------------
 
 
@@ -155,28 +130,10 @@ def test_json_surface_membership_follows_a_merged_away_stamp_only_through_an_ali
     proj = _project(tmp_path)
     slug = _bucket(proj)
     path = _flat_session("old", G)
-    assert privacy._scan_json_surface(path, slug, set(), "flat")[2] is False
+    assert privacy._scan_json_surface(path, slug, set(), "flat")[1] is False
     _plant_alias(G, slug)
-    assert privacy._scan_json_surface(path, slug, set(), "flat")[2] is True
+    assert privacy._scan_json_surface(path, slug, set(), "flat")[1] is True
 
-
-def test_team_scan_membership_follows_a_merged_away_stamp_only_through_an_alias(
-        tmp_path, monkeypatch):
-    proj = _project(tmp_path)
-    slug = _bucket(proj)
-    path = _team_file("remote/authors/ada/s1.json", G)
-    seen = []
-
-    def spy(payload, p, keys, surface, *a, **k):
-        seen.append(p)
-        return [], []
-
-    monkeypatch.setattr(privacy, "_payload_findings", spy)
-    privacy._scan_team_dir(slug, set(), proj, [])
-    assert seen == []
-    _plant_alias(G, slug)
-    privacy._scan_team_dir(slug, set(), proj, [])
-    assert seen == [path]
 
 
 # ---- the sibling readers: view, worldcheck, stats ----------------------------------------------

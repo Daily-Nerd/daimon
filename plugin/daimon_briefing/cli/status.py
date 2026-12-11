@@ -18,6 +18,7 @@ import daimon_briefing.cli as _cli
 from .. import (
     buckets,
     config,
+    daimon_home,
     display,
     effects_commit,
     hostgit,
@@ -593,18 +594,20 @@ def _status_ledgers(slug, outstanding=()) -> dict | None:
 
 
 def _team_removed_line() -> str | None:
-    """One line, only where something of team memory is left on this machine:
-    the DAIMON_TEAM switch is set or the team directory exists. Nothing reads,
-    writes or scrubs that directory any more, so say so once and silently
-    skip everyone else. Never raises."""
+    """One line, only where the old team directory is still on this machine:
+    team memory was removed, so nothing reads, writes or scrubs it any more.
+    The default location is only looked at (one stat), never opened; no
+    environment key points anywhere else. Silent for everyone else. Never
+    raises."""
     try:
-        left = config.team_enabled() or config.team_dir().exists()
+        left = daimon_home.sub("team").exists()
     except OSError:
         left = False
     if not left:
         return None
-    return ("team memory was removed: the team directory is no longer written "
-            "or scrubbed by daimon; copy out what you want, then delete it")
+    return ("team memory was removed: the old team directory in the daimon "
+            "home is no longer read, written or scrubbed by daimon; copy out "
+            "what you want, then delete it")
 
 
 def _status_world(project_arg=None) -> dict:
@@ -725,10 +728,10 @@ def _status_world(project_arg=None) -> dict:
                             incomplete=identity["incomplete"],
                             unbound=bucket_identity.is_unbound(project),
                             split=bucket_identity.has_split_bucket(project))
-    # One line for the one machine that still has a team directory or the
-    # DAIMON_TEAM switch: team memory was removed. Silent for everyone else.
+    # One line for a machine that still has the old team directory: team
+    # memory was removed. Silent for everyone else.
     team_removed = _team_removed_line()
-    # One receipts line, only when the feature is on (#204) — mirrors the team
+    # One receipts line, only when the feature is on (#204) — mirrors the removal
     # line's "no line when unused" rule so status stays quiet by default.
     receipts_line = receipts.status_line(project)
     # #404: forget-suppression hit accounting — the count + most-recent stamp,

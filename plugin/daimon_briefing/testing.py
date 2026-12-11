@@ -43,7 +43,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import NamedTuple
 
-from . import config, daimon_home, refutations, schema, store, teamproject
+from . import config, daimon_home, refutations, schema, store
 from .clock import Clock, StepClock, use as deterministic
 from .surfaces import Writer
 
@@ -95,7 +95,7 @@ def _refuse_root(root: Path) -> None:
                              f"({here})")
     # The real daimon home, wherever DAIMON_HOME puts it: a sandbox inside it
     # would be a throwaway store nested in the real one.
-    configured = (daimon_home.root(), config.checkpoint_dir(), config.log_dir(), config.team_dir(),
+    configured = (daimon_home.root(), config.checkpoint_dir(), config.log_dir(),
                   config.recall_db(), config.recall_seen_dir(),
                   config.windsurf_state_dir(), config.keys_dir(),
                   config.checks_dir(), config.claude_projects_dir())
@@ -106,7 +106,6 @@ def _refuse_root(root: Path) -> None:
 
 
 def _clear_caches() -> None:
-    teamproject._cache.clear()
     config._git_toplevel.cache_clear()
 
 
@@ -127,7 +126,6 @@ def sandbox(root, *, settings: Mapping[str, str] | None = None,
     dirs = {
         "DAIMON_CHECKPOINT_DIR": base / "checkpoints",
         "DAIMON_LOG_DIR": base / "logs",
-        "DAIMON_TEAM_DIR": base / "team",
         "DAIMON_RECALL_SEEN_DIR": base / "recall_seen",
         "DAIMON_WINDSURF_DIR": base / "windsurf",
         "DAIMON_KEYS_DIR": base / "keys",

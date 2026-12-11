@@ -38,7 +38,6 @@ from .. import (
 from ..effects import Effects
 from ..surfaces import PHASES, Writer
 from . import _observe
-from ._ledger import refuse_teammate_pair
 
 
 def _human_cli_channel(verb: str, *, agent_path: bool = False) -> str | None:
@@ -143,9 +142,6 @@ def _cmd_resolve(args) -> int:
             _cli._note_usage("resolve:withheld")
             print(f"error: {found.exact.item_id} is withheld (trust ledger "
                   "unreadable); daimon trust repair", file=sys.stderr)
-            return 2
-        if refuse_teammate_pair("resolve", found.exact,
-                                str(found.exact.item_id)):
             return 2
         if by_agent:
             _cli._note_usage("resolve:withheld")
@@ -548,10 +544,6 @@ def _cmd_forget(args) -> int:
                          if it_ is target)
         cand = view.label(project, bound_row, snap)
         verdict, shown_kind = cand.verdict, cand.label
-        # A teammate's pair: the human exemption below exists for the owner of
-        # a quarantine, so this is refused on every channel (H8).
-        if refuse_teammate_pair("forget", verdict, args.target):
-            return 2
         if verdict is not None and verdict.reason == "quarantine" and not human:
             _cli._note_usage("forget:withheld")
             print(f"error: {args.target} is withheld "
@@ -793,9 +785,8 @@ def _cmd_unforget(args) -> int:
     forget receipt printed and lifts the forget on EVERY ref that carries its
     key, in one append; it restores nothing, because the value was removed from
     every surface. It proves the lift or exits 4: the value counts as lifted
-    only when no other project, no teammate's published row and no ledger it
-    could not prove still withholds it. The published row stays: a published
-    tombstone has no retraction."""
+    only when no other project and no ledger it could not prove still
+    withholds it."""
     # The gate comes first and looks at nothing: an unknown id, a forgotten one
     # and a dry run all meet the same refusal on an agent channel, so the verb
     # cannot be used to ask whether an id was forgotten.
@@ -817,7 +808,7 @@ def _cmd_unforget(args) -> int:
         # proves the rest, so a retry after an exit 4 cannot turn green
         # without the cause being fixed
         return _lift_verdict(key, 0, wrote=False,
-                             held=key in view.machine_sets()[0])
+                             held=key in view.forgotten_keys())
     dry_run = getattr(args, "dry_run", False)
     lifted = forget.lift(project, key, reason=args.reason or "",
                          source=_observe.event_source(), dry_run=dry_run)
@@ -830,7 +821,7 @@ def _cmd_unforget(args) -> int:
         return 1
     _cli._note_usage("unforget")
     return _lift_verdict(key, len(lifted.refs), wrote=True,
-                         held=key in view.machine_sets()[0])
+                         held=key in view.forgotten_keys())
 
 
 def _lift_verdict(key: str, n: int, *, wrote: bool, held: bool) -> int:
@@ -838,8 +829,7 @@ def _lift_verdict(key: str, n: int, *, wrote: bool, held: bool) -> int:
     from the machine-wide set (`held` False) and no ledger was left unproven;
     otherwise exit 4 with the CLASS of what still withholds it, never a project
     or an author. Every exit 0 of the verb passes through here."""
-    unproven = bool(store.forgotten_incomplete()
-                    or store.foreign_tombstones().unproven)
+    unproven = bool(store.forgotten_incomplete())
     lines = []
     if wrote:
         lines.append(f"lifted the forget on this machine: {n} ref(s) written")
@@ -850,17 +840,9 @@ def _lift_verdict(key: str, n: int, *, wrote: bool, held: bool) -> int:
                      "withholds that value")
     reasons = []
     if held:
-        # the machine-wide set is the local projects' keys plus what teammates
-        # published, so a key held by no local project is a teammate's
-        if key in store.all_forgotten_content_keys():
-            reasons.append("still withheld by another project on this machine")
-        else:
-            reasons.append("withheld by a teammate's published row; they "
-                           "lift it")
+        reasons.append("still withheld by another project on this machine")
     if unproven:
         reasons.append("a ledger could not be proven; run daimon status")
-    lines.append("the row your teammates already folded stays: a published "
-                 "tombstone has no retraction")
     lines.extend(f"not fully lifted: {why}" for why in reasons)
     render.render_lifecycle_lines(lines)
     return 4 if reasons else 0
@@ -1001,9 +983,6 @@ def _cmd_reverify(args) -> int:
             _cli._note_usage("reverify:withheld")
             print(f"error: {found.exact.item_id} is withheld (trust ledger "
                   "unreadable); daimon trust repair", file=sys.stderr)
-            return 2
-        if refuse_teammate_pair("reverify", found.exact,
-                                str(found.exact.item_id)):
             return 2
         bound = found.exact
         # no anchor shortcut and no candidate shortcut: the value is not

@@ -396,7 +396,7 @@ class PeerCount:
 @dataclass(frozen=True)
 class Withheld:
     """The withheld trailer: how many resolved and quarantined items the
-    briefing left out. A count a teammate's checkpoint added is included."""
+    briefing left out."""
 
     resolved: int = 0
     quarantined: int = 0

@@ -273,7 +273,7 @@ def test_a_team_mirror_row_is_answered_as_index_only(aged_out):
     assert got.item["id"] == "o-dddddddddddd"
     assert got.item["origin_session"] == "T-1"
     assert got.field.kind == "question"
-    assert "index_only:team-mirror" in got.notes
+    assert "index_only:no-local-file" in got.notes
     assert got.meta.author == "grace" and got.meta.session_id == "T-1"
 
 

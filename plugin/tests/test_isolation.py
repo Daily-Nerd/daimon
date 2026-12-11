@@ -25,14 +25,6 @@ def test_checkpoint_dir_isolated_from_real_home():
     assert config.checkpoint_dir() != Path.home() / ".daimon" / "checkpoints"
 
 
-def test_team_dir_isolated_from_real_home():
-    # The #111 team mirror must never resolve to the developer's real home, or a
-    # dual-write test would leak checkpoints into it (and read_team would read it).
-    # Relies on conftest's autouse DAIMON_TEAM_DIR redirection: remove that
-    # fixture line and THIS test fails — that failure is the guard working.
-    assert config.team_dir() != Path.home() / ".daimon" / "team"
-
-
 def test_recall_db_isolated_from_real_home():
     # The #112 recall index must never resolve to the developer's real home, or
     # a recall test would rebuild/clobber the real derived index (and scan the
@@ -73,11 +65,11 @@ def test_subprocess_inherits_the_throwaway_home():
 
 def test_every_home_derived_default_lands_outside_the_real_home(monkeypatch):
     # Drop the per-path overrides so the defaults resolve from HOME alone.
-    for var in ("DAIMON_CHECKPOINT_DIR", "DAIMON_LOG_DIR", "DAIMON_TEAM_DIR",
+    for var in ("DAIMON_CHECKPOINT_DIR", "DAIMON_LOG_DIR",
                 "DAIMON_RECALL_DB", "DAIMON_RECALL_SEEN_DIR",
                 "DAIMON_WINDSURF_DIR", "DAIMON_CHECKS_DIR"):
         monkeypatch.delenv(var)
     real = _account_home()
     for resolved in (config.checkpoint_dir(), config.log_dir(),
-                     config.team_dir(), config.recall_db()):
+                     config.recall_db()):
         assert real not in resolved.resolve().parents

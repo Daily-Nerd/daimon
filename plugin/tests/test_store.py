@@ -1,13 +1,11 @@
 import json
 import re
 import time as _time
-from pathlib import Path
 
 import pytest
 
-from daimon_briefing import config, jsonl, normalize, serializer, store
+from daimon_briefing import jsonl, serializer, store
 from daimon_briefing.surfaces import Writer
-from tests import _team_mirror as _mirror
 
 _ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
@@ -618,16 +616,6 @@ def test_gc_orders_by_created_stamp_with_mtime_fallback(tmp_checkpoint_dir, monk
 # ---- team memory (#111): author stamping, dual-write, read_team ----
 
 
-def _mirror_write(session_id, cp, project_dir=None):
-    """The teammate copy the removed dual write used to lay down, for the
-    author the test's environment names."""
-    return _mirror.checkpoint(session_id, cp, project_dir,
-                              author=config.author())
-
-
-def _team_author_dir(author_slug: str) -> Path:
-    return config.team_dir() / "local" / "authors" / author_slug
-
 
 def test_write_stamps_author(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
@@ -643,76 +631,6 @@ def test_write_does_not_overwrite_existing_author(tmp_checkpoint_dir, sample_che
     assert blob["author"] == "grace"  # setdefault: idempotent, never re-stamps
 
 
-def test_read_team_empty_when_no_dir(tmp_checkpoint_dir, monkeypatch):
-    assert store.read_team(project_dir="/repo/x") == []
-
-
-def test_read_team_newest_per_author_for_project(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    # Stamps are RELATIVE (days ago) so they stay inside the #113 default
-    # 365-day read-time retention window regardless of the wall clock.
-    import time as _t
-
-    def _ago(days):
-        return _t.strftime("%Y-%m-%dT%H:%M:%SZ", _t.gmtime(_t.time() - days * 86400))
-
-    # ada writes two checkpoints for /repo/x; newest by created must win.
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    ada_new = _ago(10)
-    _mirror_write("a-old", {**sample_checkpoint, "created": _ago(100)}, project_dir="/repo/x")
-    _mirror_write("a-new", {**sample_checkpoint, "created": ada_new}, project_dir="/repo/x")
-    # grace writes one checkpoint for /repo/x.
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror_write("g-1", {**sample_checkpoint, "created": _ago(50)}, project_dir="/repo/x")
-
-    team = store.read_team(project_dir="/repo/x")
-    by_author = {author: cp for author, cp in team}
-    assert set(by_author) == {"ada", "grace"}
-    assert by_author["ada"]["created"] == ada_new  # newest ada
-
-
-def test_read_team_filters_by_project(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    # Fresh dict per write (#202): write_checkpoint stamps project_slug on the
-    # caller's dict via setdefault, so a REUSED dict carries the first write's
-    # slug into the second — both blobs stamped /repo/x and the filter below
-    # never exercised. Production builds a fresh dict per serialize.
-    _mirror_write("a-x", {**sample_checkpoint}, project_dir="/repo/x")
-    _mirror_write("a-y", {**sample_checkpoint}, project_dir="/repo/y")
-    team = store.read_team(project_dir="/repo/x")
-    authors = [a for a, _ in team]
-    assert authors == ["ada"]
-    # only the /repo/x checkpoint is returned for ada
-    assert team[0][1]["project_slug"] == store.project_slug("/repo/x")
-    assert team[0][1]["session_id"] == sample_checkpoint["session_id"]
-
-
-def test_read_team_skips_unlistable_author_entry(tmp_checkpoint_dir):
-    # A stray FILE where an author dir belongs (half-synced sidecar, foreign
-    # junk) makes iterdir raise — the fan-in must skip it, not crash (#202).
-    authors = _team_author_dir("ada").parent
-    authors.mkdir(parents=True, exist_ok=True)
-    (authors / "not-a-dir").write_text("junk", encoding="utf-8")
-    assert store.read_team(project_dir="/repo/x") == []
-
-
-def test_read_team_skips_non_dict_checkpoint(tmp_checkpoint_dir):
-    # Valid JSON that isn't an object (a list, a string) is foreign data,
-    # skipped like a torn file (#202).
-    d = _team_author_dir("ada")
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "weird.json").write_text('[1, 2]', encoding="utf-8")
-    assert store.read_team(project_dir="/repo/x") == []
-
-
-def test_read_team_never_raises_on_garbage(tmp_checkpoint_dir, monkeypatch):
-    author_dir = _team_author_dir("ada")
-    author_dir.mkdir(parents=True, exist_ok=True)
-    (author_dir / "torn.json").write_text("{not json", encoding="utf-8")
-    # a torn file must be skipped, not crash the fan-in
-    assert store.read_team(project_dir="/repo/x") == []
-
 
 # ---- team retention (#113): read-time age filter, NO physical deletes ----
 
@@ -724,112 +642,11 @@ def _stamped(sample_checkpoint, sid, days_ago):
     return {**sample_checkpoint, "session_id": sid, "created": created}
 
 
-def test_read_team_retention_filters_old_checkpoints(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_TEAM_RETENTION_DAYS", "30")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    _mirror_write("a-old", _stamped(sample_checkpoint, "a-old", 40), project_dir="/repo/x")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror_write("g-new", _stamped(sample_checkpoint, "g-new", 1), project_dir="/repo/x")
-
-    team = store.read_team(project_dir="/repo/x")
-    assert [a for a, _ in team] == ["grace"]  # ada aged out of the READ window
-    # NO physical deletes — the shared branch is append-only; the file remains.
-    assert (_team_author_dir("ada") / "a-old.json").exists()
-
-
-def test_read_team_retention_zero_keeps_all(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_TEAM_RETENTION_DAYS", "0")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    _mirror_write("a-ancient", _stamped(sample_checkpoint, "a-ancient", 4000), project_dir="/repo/x")
-    team = store.read_team(project_dir="/repo/x")
-    assert [a for a, _ in team] == ["ada"]
-
-
-def test_read_team_retention_default_is_generous(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    # Default 365 days: a months-old teammate checkpoint still surfaces.
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    _mirror_write("a-90d", _stamped(sample_checkpoint, "a-90d", 90), project_dir="/repo/x")
-    assert [a for a, _ in store.read_team(project_dir="/repo/x")] == ["ada"]
-
 
 # ---- project-first team layout (#200): nested writes + both-era reads ----
 # DAIMON_TEAM_PROJECT (tier 1) drives resolution here — no git repos needed;
 # the git-backed tiers are exercised in test_teamproject.py.
 
-
-def _nested_author_dir(logical: str, author_slug: str) -> Path:
-    return (config.team_dir() / "local" / "projects"
-            ).joinpath(*logical.split("/")) / "authors" / author_slug
-
-
-def test_read_team_merges_both_eras_newest_wins(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    # Legacy flat era: ada's OLD checkpoint (stamp filter must admit it).
-    _mirror_write("a-flat", _stamped(sample_checkpoint, "a-flat", 100),
-                           project_dir="/repo/x")
-    # Nested era: ada's NEWER checkpoint under the resolved project.
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api")
-    _mirror_write("a-nested", _stamped(sample_checkpoint, "a-nested", 10),
-                           project_dir="/repo/x")
-    # grace only ever wrote in the flat era.
-    monkeypatch.delenv("DAIMON_TEAM_PROJECT")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror_write("g-flat", _stamped(sample_checkpoint, "g-flat", 50),
-                           project_dir="/repo/x")
-
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api")
-    team = store.read_team(project_dir="/repo/x")
-    by_author = {author: cp for author, cp in team}
-    assert set(by_author) == {"ada", "grace"}  # both eras fan in
-    assert by_author["ada"]["session_id"] == "a-nested"  # newest across eras
-
-
-def test_read_team_none_resolution_reads_legacy_only(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api")
-    _mirror_write("a-nested", _stamped(sample_checkpoint, "a-nested", 10),
-                           project_dir="/repo/x")
-    monkeypatch.delenv("DAIMON_TEAM_PROJECT")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror_write("g-flat", _stamped(sample_checkpoint, "g-flat", 5),
-                           project_dir="/repo/x")
-    # Resolution now yields None (/repo/x is not a repo, no env) → legacy only.
-    team = store.read_team(project_dir="/repo/x")
-    assert [a for a, _ in team] == ["grace"]
-
-
-@pytest.mark.usefixtures("team_on")
-def test_read_team_nested_needs_no_stamp_filter(tmp_checkpoint_dir, monkeypatch):
-    # In the nested era the PATH is the project filter — a blob without any
-    # project_slug stamp still belongs to the pool it physically lives in.
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api")
-    d = _nested_author_dir("core/api", "grace")
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "S-g.json").write_text(
-        json.dumps({"session_id": "S-g", "author": "grace"}), encoding="utf-8")
-    team = store.read_team(project_dir="/repo/x")
-    assert [a for a, _ in team] == ["grace"]
-
-
-def test_read_team_nested_retention_applies(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_TEAM_RETENTION_DAYS", "30")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/api")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    _mirror_write("a-old", _stamped(sample_checkpoint, "a-old", 40),
-                           project_dir="/repo/x")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror_write("g-new", _stamped(sample_checkpoint, "g-new", 1),
-                           project_dir="/repo/x")
-    team = store.read_team(project_dir="/repo/x")
-    assert [a for a, _ in team] == ["grace"]  # ada aged out of the READ window
-    # NO physical deletes — the nested era is append-only too.
-    assert (_nested_author_dir("core/api", "ada") / "a-old.json").exists()
 
 
 # ---- #423: inbound gate — scope, redaction, forget, and trust apply on READ ----
@@ -837,136 +654,6 @@ def test_read_team_nested_retention_applies(tmp_checkpoint_dir, sample_checkpoin
 # it reaches read_team output; the machine-local mirror ("local") is this
 # machine's own writes and stays ungated.
 
-
-def _clone_remote(name="team-a", toml_text=None):
-    """A dir the store treats as a real synced remote (.git present)."""
-    d = config.team_dir() / name
-    (d / ".git").mkdir(parents=True, exist_ok=True)
-    if toml_text is not None:
-        (d / "daimon-team.toml").write_text(toml_text, encoding="utf-8")
-    return d
-
-
-def _foreign_file(remote, author, sid, cp, logical=None, project_dir=None):
-    """Lay down a teammate's checkpoint inside a remote, either era."""
-    blob = {**cp, "author": cp.get("author") or author}
-    if logical:
-        d = remote.joinpath("projects", *logical.split("/"), "authors", author)
-        blob["team_project"] = logical
-    else:
-        d = remote / "authors" / author
-    if project_dir is not None:
-        blob["project_slug"] = store.project_slug(project_dir)
-    d.mkdir(parents=True, exist_ok=True)
-    (d / f"{sid}.json").write_text(json.dumps(blob), encoding="utf-8")
-
-
-def test_read_team_drops_out_of_scope_remote(tmp_checkpoint_dir, sample_checkpoint):
-    # The clone grants membership to org/alpha only; /repo/x has no origin and
-    # no env grant — default CLOSED, exactly like the write path (#279).
-    remote = _clone_remote(
-        toml_text='[scope]\nrepos = ["https://github.com/org/alpha"]\n')
-    _foreign_file(remote, "grace", "S-g", _stamped(sample_checkpoint, "S-g", 1),
-                  project_dir="/repo/x")
-    assert store.read_team(project_dir="/repo/x") == []
-
-
-@pytest.mark.usefixtures("team_on")
-def test_read_team_local_mirror_needs_no_grant(tmp_checkpoint_dir, sample_checkpoint):
-    # Control for the scope gate: the machine-local mirror is this machine's
-    # own withheld writes — always readable, no membership required, ungated
-    # (verbatim stays verbatim; no foreign marker).
-    d = _team_author_dir("grace")
-    d.mkdir(parents=True, exist_ok=True)
-    blob = {**_stamped(sample_checkpoint, "S-g", 1), "author": "grace",
-            "project_slug": store.project_slug("/repo/x")}
-    (d / "S-g.json").write_text(json.dumps(blob), encoding="utf-8")
-    team = store.read_team(project_dir="/repo/x")
-    assert [a for a, _ in team] == ["grace"]
-    first = team[0][1]["working_context"]["recent_decisions"][0]
-    assert first["trust"] == "verbatim"
-    assert "foreign_verbatim_claim" not in first
-
-
-def test_read_team_multi_remote_env_grant_ignored(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    # Two clones: the machine-global env grant cannot say WHICH remote it
-    # means — same #387 rule the outbound router applies (honor_env=False).
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
-    a = _clone_remote("team-a")
-    _clone_remote("team-b")
-    _foreign_file(a, "grace", "S-g", _stamped(sample_checkpoint, "S-g", 1),
-                  logical="core/x")
-    assert store.read_team(project_dir="/repo/x") == []
-
-
-@pytest.mark.usefixtures("team_on")
-def test_read_team_in_scope_foreign_arrives_redacted(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    # Single clone honors the env grant (mirror of _team_write_slugs). The
-    # teammate's older daimon missed a secret shape; the local read side
-    # re-scrubs before the text reaches any surface.
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
-    remote = _clone_remote()
-    cp = _stamped(sample_checkpoint, "S-g", 1)
-    cp = json.loads(json.dumps(cp))  # deep copy before nested mutation
-    cp["working_context"]["recent_decisions"].append(
-        {"text": "rotate the key AKIAABCDEFGHIJKLMNOP soon", "trust": "inferred"})
-    _foreign_file(remote, "grace", "S-g", cp, logical="core/x")
-    team = store.read_team(project_dir="/repo/x")
-    assert [a for a, _ in team] == ["grace"]
-    texts = [i["text"] for i in team[0][1]["working_context"]["recent_decisions"]]
-    assert all("AKIA" not in t for t in texts)
-    assert any("[redacted:" in t for t in texts)
-
-
-@pytest.mark.usefixtures("team_on")
-def test_read_team_foreign_cannot_reassert_forgotten_value(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
-    forgotten_text = "Adopt the D-007 prompt for the serializer"
-    store.append_event(
-        "d-dead01", f"forgotten:{normalize.content_key(forgotten_text)}",
-        kind="tombstone", project_dir="/repo/x", tombstone=True, source="cli", writer=Writer.HUMAN)
-    remote = _clone_remote()
-    _foreign_file(remote, "grace", "S-g", _stamped(sample_checkpoint, "S-g", 1),
-                  logical="core/x")
-    team = store.read_team(project_dir="/repo/x")
-    assert [a for a, _ in team] == ["grace"]
-    texts = [i["text"] for i in team[0][1]["working_context"]["recent_decisions"]]
-    assert forgotten_text not in texts
-    assert "Single-pass for Slice 1, chunking is Slice 2" in texts  # others kept
-
-
-@pytest.mark.usefixtures("team_on")
-def test_read_team_foreign_verbatim_clamped_with_marker(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    # A foreign `verbatim` claim is locally unverifiable (receipts resolve
-    # against the LOCAL checkpoint dir) — indexed/returned as inferred, with a
-    # marker so render can label the claim.
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
-    remote = _clone_remote()
-    _foreign_file(remote, "grace", "S-g", _stamped(sample_checkpoint, "S-g", 1),
-                  logical="core/x")
-    team = store.read_team(project_dir="/repo/x")
-    first = team[0][1]["working_context"]["recent_decisions"][0]
-    assert first["trust"] == "inferred"
-    assert first["foreign_verbatim_claim"] is True
-    inferred = team[0][1]["working_context"]["recent_decisions"][1]
-    assert "foreign_verbatim_claim" not in inferred  # never claimed — unmarked
-
-
-@pytest.mark.usefixtures("team_on")
-def test_read_team_own_synced_copy_not_clamped(tmp_checkpoint_dir, sample_checkpoint, monkeypatch):
-    # Your OWN dual-written copy synced back through a clone is not foreign —
-    # its verbatim claims ARE locally verifiable, so the clamp must not touch
-    # it (control for #423 trust handling).
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
-    remote = _clone_remote()
-    _foreign_file(remote, "ada", "S-a", _stamped(sample_checkpoint, "S-a", 1),
-                  logical="core/x")
-    team = store.read_team(project_dir="/repo/x")
-    assert [a for a, _ in team] == ["ada"]
-    first = team[0][1]["working_context"]["recent_decisions"][0]
-    assert first["trust"] == "verbatim"
-    assert "foreign_verbatim_claim" not in first
 
 
 # ---- latest-pointer regression guard: heal of an old session must not steal

@@ -7,7 +7,7 @@ sentinel it did not already leak (the drive's own leak set is empty), and the
 surfaces that carry a note say it, in the one set of words.
 
 The damage is a seam on `jsonl.read` (TRANSIENT and OS errors, which bytes
-cannot express) or planted bytes (a garbage line in a teammate's ledger).
+cannot express) or planted bytes (a garbage line in a ledger).
 """
 
 import shutil
@@ -105,12 +105,6 @@ def _append_bytes(path, data):
         handle.write(data)
 
 
-def _grace_sidecar_dir():
-    found = [p for p in config.team_dir().rglob("authors/grace") if p.is_dir()]
-    assert found, "the world has no teammate sidecar"
-    return found[0]
-
-
 CONDITIONS = {
     "trust-transient": (
         lambda m, w: _seam(m, _bucket(w.project) / "trust.jsonl",
@@ -124,8 +118,7 @@ CONDITIONS = {
         {("cli:brief", "default"):
              "⚠ events.jsonl is unreadable (EIO); check permissions (EIO)",
          ("mcp:daimon_recall", "query"): "the forget set is incomplete",
-         ("cli:status", "default"): "forget set incomplete",
-         ("cli:brief", "team"): "teammates' checkpoints are not shown"}),
+         ("cli:status", "default"): "forget set incomplete"}),
     "foreign-events-os-error": (
         lambda m, w: _seam(m, _bucket(w.other) / "events.jsonl",
                            jsonl.Read(Health.UNREADABLE, [], detail="EIO")),
@@ -149,17 +142,6 @@ CONDITIONS = {
                                       garbage=1)),
         {("mcp:requests_inbox", "default"): "1 sender(s) skipped",
          ("cli:request inbox", "default"): "1 sender(s) skipped"}),
-    "foreign-author-unproven": (
-        lambda m, w: (_grace_sidecar_dir() / "tombstones.jsonl").write_bytes(
-            b"<<<<<<< HEAD\n"),
-        {("cli:brief", "team"): "a teammate's published forget or quarantine ledger cannot be read"}),
-    # grace's published quarantine ledger gains a garbage line (a merge
-    # marker): the good line before it still withholds FOREIGNQ, and grace is
-    # skipped
-    "foreign-quarantines-unproven": (
-        lambda m, w: _append_bytes(
-            _grace_sidecar_dir() / "quarantines.jsonl", b"<<<<<<< HEAD\n"),
-        {("cli:brief", "team"): "a teammate's published forget or quarantine ledger cannot be read"}),
 }
 
 

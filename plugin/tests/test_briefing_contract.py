@@ -209,24 +209,6 @@ def test_the_no_briefing_line_is_plain_and_not_a_warning(
     assert got.warnings == ()
 
 
-def test_the_teammate_counts_on_the_header_only_path_are_plain(
-        box, monkeypatch, capsys):
-    from daimon_briefing.cli import brief as brief_mod
-
-    def fake(project, counts):
-        counts.resolved, counts.quarantined = 2, 3
-        return []
-
-    monkeypatch.setattr(brief_mod, "_team_briefings", fake)
-    _seed(box, project=box.other)
-    identity.claim(box.project)  # bound: no unbound notice among the warnings
-    rc, out = _brief(capsys, "--team")
-    assert rc == 0
-    assert "2 resolved item(s) withheld (a teammate's)" in out
-    assert "3 quarantined item(s) withheld (a teammate's)" in out
-    assert api.parse_briefing(out).warnings == ()
-
-
 @pytest.mark.usefixtures("attended")
 def test_a_missing_bucket_line_is_plain(
         box, capsys):

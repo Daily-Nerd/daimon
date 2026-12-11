@@ -32,8 +32,7 @@ def segment(text) -> str | None:
     The SANITIZER role. It is the same char rule `store.location_slug` applies
     to a location, and deliberately nothing more: no filesystem, no git, no
     SEALED declaration lookup, because the input is not a project location.
-    Changing the rule renames every author directory in a team mirror and every
-    bucket, so it moves only together with `store.project_slug`'s rule."""
+    Changing the rule renames every bucket, so it moves only together with `store.project_slug`'s rule."""
     if not text:
         return None
     s = str(text).strip()

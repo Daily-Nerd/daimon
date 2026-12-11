@@ -130,24 +130,6 @@ def test_hermes_with_no_project_identity_gets_no_briefing(
     assert out is None
 
 
-# ---- the team read ---------------------------------------------------------
-
-
-@pytest.mark.usefixtures("team_on")
-def test_read_team_of_an_unknown_project_reads_nothing(
-        tmp_checkpoint_dir, tenant):
-    adir = config.team_dir() / "local" / "authors" / "grace"
-    adir.mkdir(parents=True)
-    (adir / "S1.json").write_text(json.dumps({
-        "session_id": "S1", "created": "2026-10-01T00:00:00Z",
-        "author": "grace", "project_slug": store.project_slug(OTHER),
-        "working_context": {"recent_decisions": [
-            {"text": BELIEF, "trust": "inferred"}]},
-    }), encoding="utf-8")
-    assert [a for a, _ in store.read_team(project_dir=OTHER)] == ["grace"]
-    assert store.read_team(project_dir=None) == []
-
-
 # ---- the audit corpus and the session listings -----------------------------
 
 

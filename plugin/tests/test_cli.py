@@ -1,5 +1,4 @@
 import inspect
-import copy
 import json
 import logging
 import os
@@ -12,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import cli
-from tests import _team_mirror as _mirror
 from tests.conftest import FIXTURES
 from daimon_briefing.surfaces import Writer
 
@@ -4177,342 +4175,9 @@ def test_serialize_forwards_none_project_to_harvest(
 # ---- brief --team: Teammates section, self-exclusion, empty-team no-op (#111) ----
 
 
-def test_cli_brief_team_shows_teammate(tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-
-    rc = cli.main(["brief", "--team", "--project", proj])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "Teammates" in out
-    assert "grace" in out
-    assert "Wiring the on_session_end hook" in out  # teammate's active topic
-
-
-def test_cli_brief_team_excludes_self(tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
-    from daimon_briefing import store
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("a-1", sample_checkpoint, project_dir=proj, writer=Writer.HUMAN)
-
-    rc = cli.main(["brief", "--team", "--project", proj])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "Teammates" not in out  # only self in the team dir → no section
-
-
-def test_cli_brief_team_empty_is_byte_identical(tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
-    from daimon_briefing import store
-
-    proj = str((tmp_path / "proj").resolve())
-    # DAIMON_TEAM off (fixture default) → nothing mirrored → empty team dir.
-    store.write_checkpoint("S-prev", sample_checkpoint, project_dir=proj, writer=Writer.HUMAN)
-
-    # #307 sweep: no rendered age on this path, but briefing.build defaults
-    # `now` to the live clock for #78 weight ordering, so byte-identity across
-    # two calls is still clock-coupled in principle. Frozen for the same
-    # reason as the fallback test: a diff must mean --team leaked, full stop.
-    frozen = time.time()
-    monkeypatch.setattr(time, "time", lambda: frozen)
-
-    cli.main(["brief", "--project", proj])
-    plain = capsys.readouterr().out
-    cli.main(["brief", "--team", "--project", proj])
-    teamed = capsys.readouterr().out
-    assert teamed == plain  # empty team → byte-identical to a non-team briefing
-
-
-def test_cli_brief_team_respects_decision_cap(tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
-    from daimon_briefing import store
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_MAX_BRIEFING_DECISIONS", "1")  # #77 cap, reused for teammates
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-1", sample_checkpoint, project_dir=proj, writer=Writer.HUMAN)  # 2 recent_decisions
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-
-    rc = cli.main(["brief", "--team", "--project", proj])
-    assert rc == 0
-    out = capsys.readouterr().out
-    # #1128: the teammate's section carries the manifest note: the cap
-    # dropped 1 of grace's 2.
-    assert "(1 of 2 shown; 1 over the 1-item cap)" in out
-
 
 # --- #981: the Teammates section folds the READER's resolution ledger, the
 # same fold every other briefing surface applies, with the same fail-open. ---
-
-def _teammate_decision_ids(proj):
-    from daimon_briefing import store
-
-    cp = dict(store.read_team(project_dir=proj))["grace"]
-    decisions = cp["working_context"]["recent_decisions"]
-    assert all(d.get("id") for d in decisions), "the mirrored copy must carry ids"
-    return {d["text"]: d["id"] for d in decisions}
-
-
-def test_cli_brief_team_withholds_a_teammate_item_the_reader_resolved(
-        tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
-    """The reader's OWN ledger governs what the reader sees of a teammate:
-    a decision the reader resolved is withheld from the Teammates section,
-    the way every other surface withholds it. Both authors share one project
-    bucket here, so the reader's own body is grace's checkpoint too and the
-    same content-derived id resolves in both places."""
-    from daimon_briefing import store
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    ids = _teammate_decision_ids(proj)
-    store.append_event(ids["Single-pass for Slice 1, chunking is Slice 2"], "resolved",
-                       project_dir=proj, source="cli", writer=Writer.HUMAN)
-
-    assert cli.main(["brief", "--team", "--project", proj]) == 0
-    out = capsys.readouterr().out
-    assert "Teammates" in out
-    assert "Adopt the D-007 prompt" in out, "the live teammate decision still renders"
-    assert "Single-pass for Slice 1, chunking is Slice 2" not in out
-    assert "2 resolved item(s) withheld (1 a teammate's)" in out
-
-
-@pytest.mark.usefixtures("team_on")
-def test_cli_brief_team_header_only_path_withholds_and_says_so(
-        tmp_checkpoint_dir, capsys, monkeypatch, tmp_path):
-    """The reader has NO checkpoint of their own (the new-teammate case that
-    #223 kept --team alive for): the Teammates section still folds the
-    reader's ledger, and a note names the withheld count on this path too."""
-    import json as _json
-
-    from daimon_briefing import config, store
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    # Another project's checkpoint makes the global pointer point elsewhere:
-    # that is the branch that prints "No briefing for this project yet" and
-    # keeps --team alive (#223), as opposed to a machine with no checkpoint.
-    store.write_checkpoint("e-1", {
-        "session_id": "e-1", "working_context": {
-            "active_topic": {"text": "elsewhere", "trust": "inferred"},
-            "open_questions": [], "recent_decisions": []},
-        "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": [],
-                               "contradictions_flagged": []}},
-        project_dir=str((tmp_path / "elsewhere").resolve()), writer=Writer.HUMAN)
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
-    remote = config.team_dir() / "team-a"
-    (remote / ".git").mkdir(parents=True, exist_ok=True)
-    d = remote / "projects" / "core" / "x" / "authors" / "grace"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "S-g.json").write_text(_json.dumps({
-        "session_id": "S-g", "author": "grace", "team_project": "core/x",
-        "working_context": {
-            "active_topic": {"text": "Hardening the ingest gate", "trust": "inferred"},
-            "open_questions": [],
-            "recent_decisions": [
-                {"text": "Keep the ingest gate", "trust": "inferred",
-                 "id": "r-0000000000aa"},
-                {"text": "Ship the ingest gate tomorrow", "trust": "inferred",
-                 "id": "r-0000000000bb"},
-            ],
-        },
-        "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": []},
-    }), encoding="utf-8")
-    store.append_event("r-0000000000bb", "resolved", project_dir=proj, source="cli", writer=Writer.HUMAN)
-
-    assert cli.main(["brief", "--team", "--project", proj]) == 0
-    out = capsys.readouterr().out
-    assert "No briefing for this project yet" in out
-    assert "[grace]" in out
-    assert "Keep the ingest gate" in out
-    assert "Ship the ingest gate tomorrow" not in out
-    assert "1 resolved item(s) withheld (a teammate's)" in out
-
-
-def test_team_briefings_with_an_events_fold_that_raises_withhold_nothing(
-        tmp_checkpoint_dir, sample_checkpoint, monkeypatch, tmp_path):
-    """An events fold that raises is a health state (#1132 PR 7a): the
-    teammate item the reader resolved is not withheld by a ledger nobody
-    could read, and the section is not dropped."""
-    from daimon_briefing import store
-    from daimon_briefing.cli.brief import _TeamCounts
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    ids = _teammate_decision_ids(proj)
-    store.append_event(ids["Single-pass for Slice 1, chunking is Slice 2"], "resolved",
-                       project_dir=proj, source="cli", writer=Writer.HUMAN)
-
-    real = store.fold_resolutions
-    calls = [0]
-
-    def failing_once(rows):
-        # The view's snapshot folds first, before the fan-in whose own
-        # tombstone reader folds the same ledger and is not this test's
-        # subject: raise on that first call only, then behave.
-        calls[0] += 1
-        if calls[0] == 1:
-            raise RuntimeError("hand-edited ledger")
-        return real(rows)
-
-    with monkeypatch.context() as m:
-        m.setattr(store, "fold_resolutions", failing_once)
-        counts = _TeamCounts()
-        sections = cli._team_briefings(proj, counts)
-    assert [a for a, _ in sections] == ["grace"]
-    texts = [d["text"] for d in sections[0][1]["decisions"]]
-    assert "Single-pass for Slice 1, chunking is Slice 2" in texts, (
-        "an unreadable events fold must fail open to showing the item")
-    assert (counts.resolved, counts.quarantined) == (0, 0)
-
-
-def test_team_briefings_close_when_the_quarantine_ledger_cannot_be_read(
-        tmp_checkpoint_dir, sample_checkpoint, monkeypatch, tmp_path):
-    """#1132 PR 7a (reversing #1109's fail-open): the READER's own trust.jsonl
-    cannot be read, so nothing proves a teammate item is not quarantined and
-    none is shown: the whole teammate section drops. The liveness control is
-    the same store with a readable ledger, where only the quarantined item is
-    withheld."""
-    from daimon_briefing import cli as cli_lib, trust
-    from daimon_briefing.cli.brief import _TeamCounts
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    trust.propose(text="Adopt the D-007 prompt for the serializer",
-                  kind="decision", reason="fabricated finding",
-                  evidence=["issue:1109"], channel="cli-tty",
-                  project_dir=proj)
-
-    # Liveness control: with the ledger readable, only that item is withheld.
-    counts = _TeamCounts()
-    sections = cli_lib._team_briefings(proj, counts)
-    texts = [d["text"] for d in sections[0][1]["decisions"]]
-    assert "Adopt the D-007 prompt for the serializer" not in texts
-    assert "Single-pass for Slice 1, chunking is Slice 2" in texts
-    assert counts.quarantined == 1
-
-    def _boom(*a, **kw):
-        raise RuntimeError("hand-edited ledger")
-
-    with monkeypatch.context() as m:
-        m.setattr(cli_lib.trust_lib, "records", _boom)
-        counts = _TeamCounts()
-        sections = cli_lib._team_briefings(proj, counts)
-    assert sections == []
-    assert counts.quarantined == 0       # closed is not a quarantine count
-
-
-def test_cli_brief_team_withheld_note_counts_the_teammates_item(
-        tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
-    """Full path: the reader has a checkpoint too. The note that already
-    names the reader's withheld items covers the teammate's, and says so,
-    since `status --suppressed` lists only the reader's own."""
-    from daimon_briefing import store
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    # Two fresh dicts: write_checkpoint stamps `author` INTO the checkpoint
-    # it is handed, and read_team reports that stamp rather than the
-    # directory, so a fixture object written twice mirrors the second file
-    # under the first author's name and the teammate renders twice.
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror.write_checkpoint("g-1", copy.deepcopy(sample_checkpoint), project_dir=proj)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    _mirror.write_checkpoint("a-1", copy.deepcopy(sample_checkpoint), project_dir=proj)
-    ids = _teammate_decision_ids(proj)
-    store.append_event(ids["Single-pass for Slice 1, chunking is Slice 2"], "resolved",
-                       project_dir=proj, source="cli", writer=Writer.HUMAN)
-
-    assert cli.main(["brief", "--team", "--project", proj]) == 0
-    out = capsys.readouterr().out
-    assert out.count("[grace]") == 1
-    team = out.split("Teammates")[1]
-    assert "Single-pass for Slice 1, chunking is Slice 2" not in team
-    # Two, not one: item ids are content-derived, so the reader's own copy
-    # of the same decision carries the same id and resolves with it.
-    assert "2 resolved item(s) withheld (1 a teammate's)" in out
-
-
-def test_cli_brief_team_resolved_item_does_not_take_a_capped_slot(
-        tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
-    """With the cap at 1, the resolved (newer) decision must not occupy the
-    slot and push the live (older) one into the overflow count."""
-    from daimon_briefing import store
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_MAX_BRIEFING_DECISIONS", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    _mirror.write_checkpoint("g-1", sample_checkpoint, project_dir=proj)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    ids = _teammate_decision_ids(proj)
-    store.append_event(ids["Single-pass for Slice 1, chunking is Slice 2"], "resolved",
-                       project_dir=proj, source="cli", writer=Writer.HUMAN)
-
-    assert cli.main(["brief", "--team", "--project", proj]) == 0
-    out = capsys.readouterr().out
-    assert "Adopt the D-007 prompt" in out
-    assert "Single-pass for Slice 1, chunking is Slice 2" not in out
-    assert "earlier decision" not in out, (
-        "a withheld item must not count against the cap")
-
-
-@pytest.mark.usefixtures("team_on")
-def test_cli_brief_team_labels_foreign_verbatim_claim(tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch, tmp_path):
-    """#423: a teammate's `verbatim` claim renders as a CLAIM — clamped to the
-    inferred mark plus a visible 'unverifiable here' label — while the user's
-    OWN verbatim items keep the full verbatim mark (control)."""
-    import json as _json
-
-    from daimon_briefing import config, store
-
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    store.write_checkpoint("a-1", sample_checkpoint, project_dir=proj, writer=Writer.HUMAN)
-
-    # A single synced clone; the env grant is this machine's explicit intent.
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", "core/x")
-    remote = config.team_dir() / "team-a"
-    (remote / ".git").mkdir(parents=True, exist_ok=True)
-    d = remote / "projects" / "core" / "x" / "authors" / "grace"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "S-g.json").write_text(_json.dumps({
-        "session_id": "S-g",
-        "author": "grace",
-        "team_project": "core/x",
-        "working_context": {
-            "active_topic": {"text": "Hardening the ingest gate", "trust": "inferred"},
-            "open_questions": [],
-            "recent_decisions": [
-                {"text": "Ship the ingest gate tomorrow", "trust": "verbatim",
-                 "quote": "ship it tomorrow"},
-            ],
-        },
-        "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": []},
-    }), encoding="utf-8")
-
-    rc = cli.main(["brief", "--team", "--project", proj])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "✓ verbatim" in out  # control: OWN verbatim rendering unchanged
-    line = next(ln for ln in out.splitlines() if "Ship the ingest gate" in ln)
-    assert "~ inferred" in line          # the claim renders clamped…
-    assert "✓ verbatim" not in line
-    assert "unverifiable here" in line   # …with both facts stated visibly
-    assert "verbatim" in line            # (claimed verbatim + unverifiable)
 
 
 # ---- recall: FTS search over local + team checkpoint history (#112) ----
@@ -6332,70 +5997,6 @@ def test_brief_fallback_full_via_env(
     assert "PR #6 state" in out
     assert "fallback" in out.lower()
 
-
-def test_brief_fallback_header_only_with_team_shows_teammates(
-        tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch):
-    # #223: the header-only fallback (#96) used to `return 0` before the
-    # teammate fan-in ever ran — `brief --team` silently dropped the flag on
-    # any machine with a global pointer but no own-project checkpoint, which
-    # is exactly the new-teammate case where reading the team matters most.
-    from daimon_briefing import store
-    store.write_checkpoint("S-mine", sample_checkpoint, project_dir="/repo/x", writer=Writer.HUMAN)
-
-    def _fake_read_team(project_dir=None):
-        assert project_dir == "/repo/some-other-project"
-        return [("grace", sample_checkpoint)]
-
-    monkeypatch.setattr(store, "read_team", _fake_read_team)
-    rc = cli.main(["brief", "--team", "--project", "/repo/some-other-project"])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "no briefing for this project yet" in out.lower()  # orient note kept
-    assert "Teammates" in out
-    assert "grace" in out
-    assert "Wiring the on_session_end hook" in out  # teammate's active topic
-
-
-def test_brief_fallback_header_only_without_team_flag_unchanged(
-        tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch):
-    # Same setup as above, but no --team: output must stay byte-identical to
-    # the pre-#223 behavior — no teammate content, no regression of #96.
-    from daimon_briefing import store
-    store.write_checkpoint("S-mine", sample_checkpoint, project_dir="/repo/x", writer=Writer.HUMAN)
-
-    def _fake_read_team(project_dir=None):
-        return [("grace", sample_checkpoint)]
-
-    monkeypatch.setattr(store, "read_team", _fake_read_team)
-    rc = cli.main(["brief", "--project", "/repo/some-other-project"])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "no briefing for this project yet" in out.lower()
-    assert "Teammates" not in out
-    assert "grace" not in out
-
-
-def test_brief_fallback_header_only_with_team_empty_is_byte_identical(
-        tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch):
-    # Empty team -> _print_teammates no-ops -> --team must not change a single
-    # byte of the header-only fallback note for a team-less machine.
-    from daimon_briefing import store
-    store.write_checkpoint("S-mine", sample_checkpoint, project_dir="/repo/x", writer=Writer.HUMAN)
-
-    # #307: the fallback header embeds a truncated relative age read from the
-    # live clock (cli's `_format_age(time.time() - epoch)`), so two calls
-    # straddling an integer-second boundary render `0s ago` vs `1s ago` and
-    # the byte-identity assertion fails on the clock, not the flag. Freeze the
-    # clock so any byte difference is attributable to --team and nothing else.
-    frozen = time.time()
-    monkeypatch.setattr(time, "time", lambda: frozen)
-
-    rc = cli.main(["brief", "--project", "/repo/some-other-project"])
-    plain = capsys.readouterr().out
-    rc2 = cli.main(["brief", "--team", "--project", "/repo/some-other-project"])
-    teamed = capsys.readouterr().out
-    assert rc == 0 and rc2 == 0
-    assert teamed == plain
 
 
 def test_brief_withholds_resolved_item_and_notes_suppression(
@@ -10428,7 +10029,6 @@ def test_cli_recall_slug_scopes_by_bucket_identity(tmp_checkpoint_dir, capsys, m
 
     proj_a = str((tmp_path / "proj-a").resolve())
     proj_b = str((tmp_path / "proj-b").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     store.write_checkpoint("S-a", _recall_checkpoint("S-a", "marmot work in a"),
                            project_dir=proj_a, writer=Writer.HUMAN)
@@ -10495,11 +10095,6 @@ def test_cli_brief_slug_conflicts_with_project(tmp_checkpoint_dir, capsys, tmp_p
     assert rc == 2
     assert "--slug" in capsys.readouterr().err
 
-
-def test_cli_brief_slug_conflicts_with_team(tmp_checkpoint_dir, capsys):
-    rc = cli.main(["brief", "--slug", "-p-b", "--team"])
-    assert rc == 2
-    assert "--slug" in capsys.readouterr().err
 
 
 def test_cli_brief_slug_withholds_resolved_items(tmp_checkpoint_dir, sample_checkpoint, capsys, monkeypatch):
@@ -10594,7 +10189,6 @@ def test_recall_zero_match_teases_other_projects(tmp_checkpoint_dir, capsys, mon
 
     proj_a = str((tmp_path / "proj-a").resolve())
     proj_b = str((tmp_path / "proj-b").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     store.write_checkpoint("S-b1", _recall_checkpoint("S-b1", "homeauto wiring notes"),
                            project_dir=proj_b, writer=Writer.HUMAN)
@@ -10623,7 +10217,6 @@ def test_recall_zero_match_json_contract_untouched(tmp_checkpoint_dir, capsys, m
 
     proj_a = str((tmp_path / "proj-a").resolve())
     proj_b = str((tmp_path / "proj-b").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     store.write_checkpoint("S-b2", _recall_checkpoint("S-b2", "homeauto wiring notes"),
                            project_dir=proj_b, writer=Writer.HUMAN)
@@ -10638,7 +10231,6 @@ def test_recall_zero_match_no_tease_under_explicit_scope(tmp_checkpoint_dir, cap
     from daimon_briefing import store
 
     proj_b = str((tmp_path / "proj-b").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     store.write_checkpoint("S-b3", _recall_checkpoint("S-b3", "homeauto wiring notes"),
                            project_dir=proj_b, writer=Writer.HUMAN)
@@ -11022,18 +10614,6 @@ def test_configure_init_interactive_full_walk(monkeypatch, tmp_path, capsys):
     # ends with the same health verdict `daimon status` prints
     assert "identity:" in capsys.readouterr().out.lower()
 
-
-def test_configure_init_interactive_never_offers_team_memory(monkeypatch, tmp_path, capsys):
-    from daimon_briefing import config
-    _wizard_env(monkeypatch, tmp_path, tty=True)
-    answers = iter(["claude-cli", "", "n"])  # backend, timeout blank, no probe
-    monkeypatch.setattr(cli, "_prompt", lambda q: next(answers))
-    rc = cli.main(["configure", "--init"])
-    assert rc == 0
-    values = config._file_values()
-    assert values["DAIMON_LLM_BACKEND"] == "claude-cli"
-    assert "DAIMON_TEAM" not in values
-    assert "DAIMON_TIMEOUT" not in values  # blank answer -> default stays implicit
 
 
 def test_configure_init_ignores_non_numeric_timeout(monkeypatch, tmp_path, capsys):
@@ -11873,22 +11453,6 @@ def test_anchor_attach_under_the_kill_switch_writes_nothing(
     assert rc == 1
     assert "daimon disabled" in capsys.readouterr().err
 
-
-def test_team_briefings_skip_a_teammate_with_nothing_to_surface(
-        tmp_checkpoint_dir, monkeypatch, tmp_path):
-    from daimon_briefing import store
-    proj = str((tmp_path / "proj").resolve())
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    store.write_checkpoint("g-empty", {
-        "session_id": "g-empty", "created": "2026-08-01T00:00:00Z",
-        "working_context": {"active_topic": {"text": ""}, "open_questions": [],
-                            "recent_decisions": []},
-        "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": [],
-                               "contradictions_flagged": []},
-    }, project_dir=proj, writer=Writer.HUMAN)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    assert cli._team_briefings(proj) == []
 
 
 def test_log_reports_when_the_event_was_not_written(

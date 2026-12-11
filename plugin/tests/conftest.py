@@ -50,10 +50,6 @@ def _isolate_daimon_home(tmp_path, monkeypatch):
     monkeypatch.setenv("DAIMON_ENV_FILE", str(home / "no-such-env-file"))
     monkeypatch.setenv("DAIMON_CHECKPOINT_DIR", str(home / "checkpoints"))
     monkeypatch.setenv("DAIMON_LOG_DIR", str(home / "logs"))
-    # Redirect the #111 team mirror too — no test may read or write the real
-    # ~/.daimon/team, and dual-write is off by default so a stray host DAIMON_TEAM
-    # can't make every test mirror.
-    monkeypatch.setenv("DAIMON_TEAM_DIR", str(home / "team"))
     # Redirect the #112 recall index too — a recall test must never rebuild or
     # read the developer's real derived index (which scans the real history).
     monkeypatch.setenv("DAIMON_RECALL_DB", str(home / "recall.db"))
@@ -66,7 +62,6 @@ def _isolate_daimon_home(tmp_path, monkeypatch):
     # #943: the check manifest and the materialized 0o500 bodies. The
     # run-wide HOME redirect above is the backstop; this gives each test its own.
     monkeypatch.setenv("DAIMON_CHECKS_DIR", str(home / "checks"))
-    monkeypatch.delenv("DAIMON_TEAM", raising=False)
     monkeypatch.delenv("DAIMON_AUTHOR", raising=False)
     # #896: and the host-declared per-session speaker — a developer who exports
     # it in their own shell must not silently attribute every derived item.
@@ -74,12 +69,6 @@ def _isolate_daimon_home(tmp_path, monkeypatch):
     # #899: a developer's own tenant flags must not narrow or widen the suite.
     monkeypatch.delenv("DAIMON_TENANT_SCOPED", raising=False)
     monkeypatch.delenv("DAIMON_EXTRA_READ_SLUGS", raising=False)
-    # #200: a host DAIMON_TEAM_PROJECT would nest every team write; and the
-    # resolver caches per (project_dir, team_dir, env) — clear it so no test
-    # can see another test's resolution.
-    monkeypatch.delenv("DAIMON_TEAM_PROJECT", raising=False)
-    from daimon_briefing import teamproject
-    teamproject._cache.clear()
     # #948: and the project-root memo, same reasoning. It is keyed on the raw
     # directory string, and tmp_path differs per test, but a test that git-inits
     # a directory another test already resolved would otherwise read the stale
@@ -199,13 +188,6 @@ else:
     print(json.dumps({"error": "unknown_command"}))
 sys.exit(0)
 '''
-
-
-@pytest.fixture
-def team_on(monkeypatch):
-    """DAIMON_TEAM=1: the switch that gates team reads as well as writes
-    (`config.team_read_dir`). A test that reads a teammate's files opts in."""
-    monkeypatch.setenv("DAIMON_TEAM", "1")
 
 
 @pytest.fixture

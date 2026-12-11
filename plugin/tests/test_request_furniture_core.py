@@ -288,14 +288,6 @@ def test_the_preview_never_raises(tmp_checkpoint_dir, monkeypatch):
     assert "secret detail" not in repr(got)
 
 
-def test_the_teammates_follow_a_briefing_that_has_no_body():
-    from tests import _prepared as prep
-    annotated = prep.annotated_of(None, snap=prep.synthetic())
-    composed = briefing.compose(
-        annotated, orientation=briefing.Orientation(no_checkpoint="no body"),
-        teammate_blocks=("\n[mate]",), teammate_header="Teammates:")
-    assert composed.text == "no body\n\nTeammates:\n[mate]\n"
-
 
 def test_a_closed_checkpoint_in_hand_renders_the_greeting_and_the_closed_line():
     from tests import _prepared as prep

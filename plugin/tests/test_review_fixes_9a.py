@@ -65,45 +65,17 @@ def _limiter():
 # ---- 1: the listing pays the forgotten stamp once --------------------------
 
 
-@pytest.mark.usefixtures("team_on")
-def test_projects_takes_the_forgotten_stamp_and_set_once(tmp_checkpoint_dir,
-                                                         monkeypatch):
+def test_projects_takes_the_forgotten_stamp_once(tmp_checkpoint_dir,
+                                                 monkeypatch):
     for i in range(6):
         _write(f"/p/many-{i}", [f"decision number {i}"])
-    stamps, foreign = [], []
+    stamps = []
     real_stamp = store.forgotten_stamp
-    # A real walk of the teammates' ledgers resolves the author and lists the
-    # foreign paths; a hit on the stat-keyed memo only stats the superset.
-    real_paths = store._team_ledger_paths
-
-    def counting_paths(names, *, include_own=False, include_local=False):
-        if not include_own:
-            foreign.append(1)
-        return real_paths(names, include_own=include_own,
-                          include_local=include_local)
-
     monkeypatch.setattr(store, "forgotten_stamp",
                         lambda: stamps.append(1) or real_stamp())
-    monkeypatch.setattr(store, "_team_ledger_paths", counting_paths)
     listed = view.projects(None)
     assert len(listed) == 6
     assert len(stamps) == 1
-    assert len(foreign) == 1
-
-
-@pytest.mark.usefixtures("team_on")
-def test_the_forgotten_stamp_never_resolves_the_author(tmp_checkpoint_dir,
-                                                       monkeypatch):
-    ledger = (config.team_dir() / "remote" / "authors" / "someone"
-              / "tombstones.jsonl")
-    ledger.parent.mkdir(parents=True)
-    ledger.write_text("")
-
-    def boom():
-        raise AssertionError("config.author() forks git config")
-
-    monkeypatch.setattr(config, "author", boom)
-    assert str(ledger) in repr(store.forgotten_stamp())
 
 
 # ---- 2: a trust ledger that reads TRANSIENT closes the bucket ---------------

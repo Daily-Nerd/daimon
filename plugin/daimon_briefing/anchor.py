@@ -53,7 +53,7 @@ def resolve(project_root, file: str, symbol: str) -> dict | None:
     #513: `file` must stay INSIDE project_root. Pathlib join semantics make
     `root / "/abs/path"` the absolute path itself, so an absolute (or
     `../`-traversing) --file would escape the root and the leaked path would
-    land in `anchored_to` — which syncs verbatim to the team remote.
+    land in `anchored_to`, which is stored verbatim in the checkpoint.
     Containment refuses instead; symlink escapes fall to the same resolve().
     """
     try:

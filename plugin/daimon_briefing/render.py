@@ -163,8 +163,7 @@ CLI_ORIENTATION = briefing.Orientation(
            "`daimon serialize <transcript>`."))
 
 
-def render_brief(annotated, teammates=None, trailer=None,
-                 loops_pointer: bool = True, extra_notes=(),
+def render_brief(annotated, trailer=None, loops_pointer: bool = True,
                  lead=()) -> briefing.Printed:
     """Print `annotated` (`briefing.prepare`'s result: the checkpoint after
     the view and the stamps, and the furniture every host shares) and return
@@ -183,7 +182,7 @@ def render_brief(annotated, teammates=None, trailer=None,
     the body, so it is ONE composition, `briefing.compose` (#1128, #1402): the
     lead, baton, version note, drift block (`annotated.drift`) and `trailer` (advisory lines
     printed last, e.g. the withheld count) are fixed and counted first, and
-    the body and the teammates block share what is left. The rich branch is
+    the body gets what is left. The rich branch is
     TTY-interactive, never captured or spilled by a host, so the byte ceiling
     does not apply to it.
 
@@ -191,8 +190,7 @@ def render_brief(annotated, teammates=None, trailer=None,
     line, the fallback and serialize-in-flight warnings, the cross-project
     mark). They are stdout too, so they are fixed text charged to the same
     budget as the trailer and are printed here, in front of the baton, rather
-    than by the caller before this call. `extra_notes` are notes the caller
-    alone knows (the teammates'), capped once with the rest.
+    than by the caller before this call.
 
     `loops_pointer=False` drops the "See: daimon loops" pointer from the
     section notes: the caller sets it on a route where that command would list
@@ -201,15 +199,13 @@ def render_brief(annotated, teammates=None, trailer=None,
         composed = briefing.compose(
             annotated, orientation=CLI_ORIENTATION,
             lead="".join(f"{ln}\n" for ln in lead),
-            teammate_blocks=_teammate_blocks(teammates or ()),
-            teammate_header=_TEAMMATES_HEADER, trailer=trailer or (),
-            extra_notes=extra_notes, loops_pointer=loops_pointer,
+            trailer=trailer or (), loops_pointer=loops_pointer,
             llm=config.llm_briefing())
         print(composed.text, end="")
         return composed.printed
     checkpoint = annotated.checkpoint
     furniture = annotated.furniture
-    notes = display.merge_notes(annotated.body_notes, extra_notes)
+    notes = display.merge_notes(annotated.body_notes, ())
     if lead:
         _render_lines(list(lead))
     _print_handoff(annotated.handoff)
@@ -229,7 +225,6 @@ def render_brief(annotated, teammates=None, trailer=None,
             print("\n\n".join("\n".join(blk) for blk in blocks))
             print("")
         print(pointer)
-        _print_teammates(teammates)
         _print_trailer(trailer)
         return furniture.printed()
     if annotated.version_note:
@@ -246,7 +241,6 @@ def render_brief(annotated, teammates=None, trailer=None,
             handoff=annotated.handoff)
         print(body.text)
         _print_drift(annotated.drift)
-        _print_teammates(teammates)
         _print_trailer(trailer)
         return body.printed
     # #204: degrade verbatim labels when the receipt can't be locally
@@ -259,7 +253,6 @@ def render_brief(annotated, teammates=None, trailer=None,
                 overdue_lines=furniture.lines("overdue"),
                 handoff=annotated.handoff)
     _print_drift(annotated.drift)
-    _print_teammates(teammates)
     _print_trailer(trailer)
     return furniture.printed()
 
@@ -504,108 +497,6 @@ def _rich_brief(b: dict, degraded: bool = False, rulings=(),
         if note:
             body.append(f"{note.strip()}\n", style="dim")
         console.print(Panel(body, title=title, border_style=style, title_align="left"))
-
-
-def _print_teammates(teammates) -> None:
-    """The #111 'Teammates' section — each teammate's active topic + recent
-    decisions, clearly attributed and NEVER merged into the user's own sections.
-    No-op on empty/None teammates (byte-identical to a non-team briefing).
-    `teammates` is [(author, briefing-sections), ...] from briefing.build."""
-    if not teammates:
-        return
-    if not supports_rich():
-        _plain_teammates(teammates)
-    else:
-        _rich_teammates(teammates)
-
-
-_TEAMMATES_HEADER = "Teammates — where they left off:"
-
-
-def _teammate_blocks(teammates) -> list[str]:
-    """One text per teammate (#1128), each starting with the blank line that
-    separates it from the previous block, so `briefing.teammates_text`
-    composes them byte-identically to the old single-pass formatter. The
-    allocator keeps the first two whole and drops the rest under budget."""
-    blocks = []
-    for author, b in teammates:
-        lines = ["", f"[{author}]"]
-        active = b.get("active_topic")
-        if active:
-            line = f"  Active topic: {display.one_line(active.get('text'))}"
-            if active.get("foreign_verbatim_claim"):
-                # #423: decisions get this via briefing._line; the topic line
-                # is built here, so the label has to be repeated.
-                line += f" {briefing.FOREIGN_VERBATIM_NOTE}"
-            lines.append(line)
-        # #1128: the decision cap and its note come from the same select the
-        # main body uses, so a teammate's section reads like our own.
-        sel = briefing.select(b, None)
-        decisions = sel.kept["decisions"]
-        if decisions:
-            lines.append("  Decisions made:")
-            for i in decisions:
-                lines.append(f"  {briefing._line(i)}")
-            note = briefing.section_note(sel, "decisions")
-            if note:
-                lines.append(f"  {note}")
-        blocks.append("\n" + "\n".join(lines))
-    return blocks
-
-
-def _format_teammates(teammates) -> str:
-    """Plain-path text for the Teammates section (#111, #1044): the whole
-    section, nothing dropped. "" when there are no teammates. The budgeted
-    path composes the same bytes through `briefing.teammates_text`."""
-    if not teammates:
-        return ""
-    return ("\n" + _TEAMMATES_HEADER + "".join(_teammate_blocks(teammates))
-            + "\n")
-
-
-def _plain_teammates(teammates) -> None:
-    print(_format_teammates(teammates), end="")
-
-
-def _rich_teammates(teammates) -> None:
-    from rich.console import Console
-    from rich.panel import Panel
-    from rich.text import Text
-
-    console = Console()
-    for author, b in teammates:
-        body = Text()
-        active = b.get("active_topic")
-        if active:
-            body.append(f"Active topic: {display.one_line(active.get('text'))}\n", style="white")
-            if active.get("foreign_verbatim_claim"):
-                body.append(f"    {briefing.FOREIGN_VERBATIM_NOTE}\n", style="yellow")
-        sel = briefing.select(b, None)
-        decisions = sel.kept["decisions"]
-        if decisions:
-            body.append("Decisions made:\n", style="bold")
-            for i in decisions:
-                trust = _trust_key(i)
-                body.append(f"• {display.one_line(i.get('text'))}\n", style=_TRUST_STYLE[trust])
-                if i.get("foreign_verbatim_claim"):
-                    # #423: parity with briefing._line's plain-path label —
-                    # this panel builds its own Text body, so the label is
-                    # repeated here (same reasoning as the #14 flag above).
-                    body.append(f"    {briefing.FOREIGN_VERBATIM_NOTE}\n",
-                                style="yellow")
-            note = briefing.section_note(sel, "decisions")
-            if note:
-                body.append(f"{note.strip()}\n", style="dim")
-        console.print(Panel(body, title=f"Teammate — {author}",
-                            border_style="white", title_align="left"))
-
-
-def render_teammates(teammates) -> None:
-    """Public entry point for the #223 header-only fallback path: `brief --team`
-    on a project with no checkpoint of its own still needs the Teammates
-    section, without reaching into the underscore-private `_print_teammates`
-    from cli.py. Delegates as-is — same no-op-on-empty contract."""
-    _print_teammates(teammates)
 
 
 def _explain(st: dict) -> str:
@@ -1277,7 +1168,7 @@ def _plain_status(data: dict) -> None:
               "DAIMON_LLM_COMMAND_FALLBACK, or run `daimon status` "
               "for the recorded failure cause.")
     if data.get("team_removed"):
-        print(data["team_removed"])  # only where a team dir or DAIMON_TEAM remains
+        print(data["team_removed"])  # only where the old team directory remains
     if data.get("receipts"):
         print(data["receipts"])  # #204: one line, only when receipts are on
     fh_line = _forget_hits_line(data)
@@ -1395,7 +1286,7 @@ def _rich_status(data: dict) -> None:
                       "DAIMON_LLM_COMMAND_FALLBACK, or run `daimon status` "
                       "for the recorded failure cause.[/yellow]")
     if data.get("team_removed"):
-        console.print(data["team_removed"])  # only where a team dir or DAIMON_TEAM remains
+        console.print(data["team_removed"])  # only where the old team directory remains
     if data.get("receipts"):
         console.print(data["receipts"])  # #204: one line, only when receipts are on
     fh_line = _forget_hits_line(data)
@@ -2869,20 +2760,9 @@ def render_privacy_audit(results: list[dict]) -> None:
         for f in r["findings"]:
             print(f"  RESIDUE [{f['surface']}] hash {f['content_hash']}"
                   f" item {f.get('item_id') or '?'} in {f['path']}")
-            if f["surface"] == "team-copy":
-                print("    note: a team copy may also exist upstream,"
-                      " which no local scrub can reach")
         for f in r["informational"]:
             print(f"  stale [{f['surface']}] hash {f['content_hash']}"
                   f" in {f['path']} (deleted at next index rebuild)")
-        # #620 item 2: a teammate's forget, not this project's own — it
-        # suppresses reads but never rewrites this plaintext. A different contract than
-        # RESIDUE above, so it never changes the exit code.
-        for f in r.get("suppressed_present") or []:
-            print(f"  SUPPRESSED-PRESENT [{f['surface']}] hash "
-                  f"{f['content_hash']} item {f.get('item_id') or '?'} in "
-                  f"{f['path']} — a teammate's forget suppresses reads of "
-                  "this value but nothing scrubs it here")
         for p in r["unscannable"]:
             print(f"  UNSCANNABLE {p}")
         cache = r.get("cache") or {}
@@ -2949,7 +2829,7 @@ def render_privacy_audit(results: list[dict]) -> None:
                   " carry transcript text (#616); value-level scan impossible"
                   " (substring vs hash); purge is wholesale on forget")
         if not (r["findings"] or r["informational"] or r["unscannable"]
-                or r.get("zero_surfaces") or r.get("suppressed_present")):
+                or r.get("zero_surfaces")):
             print("  clean — no tombstoned value found on any surface")
     print("note: a free-text event note merely CONTAINING a forgotten value"
           " is undetectable by hash; only verbatim notes are caught")

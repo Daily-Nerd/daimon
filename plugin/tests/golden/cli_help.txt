@@ -126,8 +126,8 @@ resume. positional arguments: <command> serialize serialize a transcript file in
 write-checkpoint store a checkpoint read as JSON on stdin (introspection path, #23) import serialize
 past transcripts of one project in one bounded run; prints the plan and about how many model calls
 it costs before spending brief render the briefing from the latest checkpoint anchor resolve a code
-symbol to an anchor block for a cognitive item recall search local + team checkpoint history (FTS5)
-why inspect the evidence and lifecycle receipt for one item diff what changed between two retained
+symbol to an anchor block for a cognitive item recall search local checkpoint history (FTS5) why
+inspect the evidence and lifecycle receipt for one item diff what changed between two retained
 checkpoints of this project (#975): added, restated, re-tagged, and every item the chain stopped
 carrying, with the reason the record gives blame how one item got here (#975): the session that
 first stated it, every carry since, and every event that changed its state, in order serve removed:
@@ -206,18 +206,16 @@ root) and Hermes (no transcript file) cannot be imported yet, by discovery or by
 print the plan and exit without a model call
 
 === brief ===
-usage: daimon brief [-h] [--project PROJECT] [--team] [--slug SLUG] [--global-fallback] [--auto]
-[--label] options: -h, --help show this help message and exit --project PROJECT project directory to
-brief (default: DAIMON_PROJECT_DIR, then cwd) --team also show a 'Teammates' section: each
-teammate's active topic + recent decisions from the shared team memory (#111) --slug SLUG brief
-another project's bucket by its slug (see `daimon projects`): deliberate cross-project read,
-provenance-labeled, no fallback (#243) --global-fallback when this project has no checkpoint, render
-the full global checkpoint (possibly another project's) instead of the header-only note (#96) --auto
-mark this render as hook-driven (SessionStart) so `daimon stats` can separate automatic briefings
-from deliberate re-reads (#54) --label print one `DAIMON BRIEFING (checkpoint: ...)` line above the
-briefing, naming the checkpoint this read rendered and whether it came off the global pointer; host
-hooks print it as given (#1223) Examples: daimon brief daimon brief --project . DAIMON_PLAIN=1
-daimon brief
+usage: daimon brief [-h] [--project PROJECT] [--slug SLUG] [--global-fallback] [--auto] [--label]
+options: -h, --help show this help message and exit --project PROJECT project directory to brief
+(default: DAIMON_PROJECT_DIR, then cwd) --slug SLUG brief another project's bucket by its slug (see
+`daimon projects`): deliberate cross-project read, provenance-labeled, no fallback (#243)
+--global-fallback when this project has no checkpoint, render the full global checkpoint (possibly
+another project's) instead of the header-only note (#96) --auto mark this render as hook-driven
+(SessionStart) so `daimon stats` can separate automatic briefings from deliberate re-reads (#54)
+--label print one `DAIMON BRIEFING (checkpoint: ...)` line above the briefing, naming the checkpoint
+this read rendered and whether it came off the global pointer; host hooks print it as given (#1223)
+Examples: daimon brief daimon brief --project . DAIMON_PLAIN=1 daimon brief
 
 === anchor ===
 usage: daimon anchor [-h] [--project PROJECT] [--attach TEXT-MATCH] file symbol positional
@@ -728,10 +726,9 @@ arguments: quarantine_id exact tr-… id options: -h, --help show this help mess
 --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd)
 
 === trust list ===
-usage: daimon trust list [-h] [--project PROJECT] [--json] [--team] options: -h, --help show this
-help message and exit --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd)
---json machine-readable output --team list the quarantines teammates published instead: kind and
-count anywhere, author directory and ts at a terminal
+usage: daimon trust list [-h] [--project PROJECT] [--json] options: -h, --help show this help
+message and exit --project PROJECT project directory (default: DAIMON_PROJECT_DIR, then cwd) --json
+machine-readable output
 
 === trust repair ===
 usage: daimon trust repair [-h] [--project PROJECT] [--dry-run] options: -h, --help show this help

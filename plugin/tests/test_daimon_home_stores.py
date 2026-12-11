@@ -11,7 +11,7 @@ import pytest
 
 from daimon_briefing import cli, config, daimon_home, provenance, recall
 
-PER_STORE = ("DAIMON_CHECKPOINT_DIR", "DAIMON_TEAM_DIR", "DAIMON_LOG_DIR",
+PER_STORE = ("DAIMON_CHECKPOINT_DIR", "DAIMON_LOG_DIR",
              "DAIMON_RECALL_DB", "DAIMON_RECALL_SEEN_DIR", "DAIMON_KEYS_DIR",
              "DAIMON_CHECKS_DIR", "DAIMON_WINDSURF_DIR", "DAIMON_ENV_FILE")
 
@@ -31,7 +31,6 @@ def world(tmp_path, monkeypatch, _isolate_daimon_home):
 # (accessor, store name under the root)
 CONFIG_ACCESSORS = [
     ("checkpoint_dir", "checkpoints"),
-    ("team_dir", "team"),
     ("windsurf_state_dir", "windsurf"),
     ("recall_seen_dir", "recall_seen"),
     ("keys_dir", "keys"),
@@ -72,9 +71,8 @@ def test_a_non_default_store_gets_a_per_store_index_under_the_root(
     _sentinel, root = world
     ckpt = tmp_path / "elsewhere"
     monkeypatch.setenv("DAIMON_CHECKPOINT_DIR", str(ckpt))
-    team = str((root / "team").resolve(strict=False))
     digest = hashlib.sha256(
-        f"{ckpt.resolve()}\0{team}".encode("utf-8")).hexdigest()[:16]
+        str(ckpt.resolve()).encode("utf-8")).hexdigest()[:16]
     assert config.recall_db() == root / "recall" / f"{digest}.db"
 
 
@@ -128,7 +126,6 @@ def test_host_dirs_do_not_move_with_the_root(world):
 
 @pytest.mark.parametrize("var,accessor", [
     ("DAIMON_CHECKPOINT_DIR", "checkpoint_dir"),
-    ("DAIMON_TEAM_DIR", "team_dir"),
     ("DAIMON_LOG_DIR", "log_dir"),
     ("DAIMON_KEYS_DIR", "keys_dir"),
     ("DAIMON_CHECKS_DIR", "checks_dir"),

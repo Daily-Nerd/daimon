@@ -336,41 +336,12 @@ def max_briefing_decisions() -> int:
         return 10
 
 
-# ---- team memory (#111): the read side of an older mirror + author identity ----
-
-
-def team_enabled() -> bool:
-    """DAIMON_TEAM=1 (default OFF): read an older team mirror. Team memory's
-    write and sync half was removed, so nothing writes the mirror any more;
-    this switch only gates what still READS it (`team_read_dir`): with it off
-    nothing reads the team dir to show, recall or suppress anything."""
-    return _flag("DAIMON_TEAM")
-
-
 def hooks_dir() -> Path:
     """Where `daimon hooks install` copies the shared hook scripts for the hosts
     that do not register their own (everything but Codex and Kimi). Program
     text, not state, but it sits under the daimon home so two instances do not
     overwrite each other's copies. No variable of its own."""
     return daimon_home.sub("hooks")
-
-
-def team_dir() -> Path:
-    """Root of the shared team-memory mirror. Sibling of the checkpoint dir under
-    the daimon home by default; DAIMON_TEAM_DIR overrides (tests point it under
-    tmp so no test can touch the developer's real team mirror)."""
-    raw = _get("DAIMON_TEAM_DIR")
-    if raw:
-        return Path(raw).expanduser()
-    return daimon_home.sub("team")
-
-
-def team_read_dir() -> Path | None:
-    """The one door a READER goes through to the team mirror: the team dir when
-    DAIMON_TEAM=1, None when team is off. A stray or leftover mirror then
-    surfaces nothing (no teammate line, no recall hit, no foreign tombstone),
-    the same switch the read side has always used."""
-    return team_dir() if team_enabled() else None
 
 
 def windsurf_state_dir() -> Path:
@@ -408,15 +379,14 @@ def windsurf_state_days() -> int:
         return 7
 
 
-_RECALL_DB_MEMO: dict[tuple[str, str, str], Path] = {}
+_RECALL_DB_MEMO: dict[tuple[str, str], Path] = {}
 
 
-def recall_store() -> tuple[str, str]:
-    """The (checkpoint dir, team dir) a recall index is built from, resolved
+def recall_store() -> str:
+    """The checkpoint dir a recall index is built from, resolved
     (`strict=False`, so a store that does not exist yet still has an identity).
     Read at call time, so the `checkpoint_dir_override` context counts."""
-    return (str(checkpoint_dir().resolve(strict=False)),
-            str(team_dir().resolve(strict=False)))
+    return str(checkpoint_dir().resolve(strict=False))
 
 
 def explicit_recall_db() -> bool:
@@ -427,14 +397,14 @@ def explicit_recall_db() -> bool:
 def recall_db() -> Path:
     """Location of the derived recall index (#112). NEVER source of truth —
     safe to delete at any time; recall rebuilds it by scanning the store's
-    checkpoint and team dirs. Lives under the daimon home, not inside
+    checkpoint dir. Lives under the daimon home, not inside
     the checkpoint dir: the flat store's GC / pointer scans own that
     namespace, and a foreign file there is one landmine nobody needs.
 
-    The DEFAULT store (checkpoint and team dir both at their defaults,
-    compared resolved) keeps `~/.daimon/recall.db`, unchanged. Any other
+    The DEFAULT store (the checkpoint dir at its default, compared resolved)
+    keeps `~/.daimon/recall.db`, unchanged. Any other
     store (`--data-dir`, DAIMON_CHECKPOINT_DIR, a `checkpoint_dir_override`
-    context) gets `~/.daimon/recall/<sha256(checkpoint, team)[:16]>.db`, so two
+    context) gets `~/.daimon/recall/<sha256(checkpoint)[:16]>.db`, so two
     stores never share one index. The store is read at call time and the
     answer is memoized on the RESOLVED pair (a relative path follows the
     working directory, so the raw string cannot be the key).
@@ -446,17 +416,15 @@ def recall_db() -> Path:
     if raw:
         return Path(raw).expanduser()
     root = daimon_home.root()
-    ckpt, team = recall_store()
-    key = (ckpt, team, str(root))
+    ckpt = recall_store()
+    key = (ckpt, str(root))
     hit = _RECALL_DB_MEMO.get(key)
     if hit is not None:
         return hit
-    if (ckpt == str((root / "checkpoints").resolve(strict=False))
-            and team == str((root / "team").resolve(strict=False))):
+    if ckpt == str((root / "checkpoints").resolve(strict=False)):
         path = root / "recall.db"
     else:
-        digest = hashlib.sha256(
-            f"{ckpt}\0{team}".encode("utf-8")).hexdigest()[:16]
+        digest = hashlib.sha256(ckpt.encode("utf-8")).hexdigest()[:16]
         path = root / "recall" / f"{digest}.db"
     if len(_RECALL_DB_MEMO) >= 64:
         _RECALL_DB_MEMO.clear()
@@ -526,26 +494,6 @@ def recall_seen_dir() -> Path:
     return daimon_home.sub("recall_seen")
 
 
-def team_project() -> str | None:
-    """Explicit logical team-project path for this machine's sessions (#200):
-    a relative path like 'core/api-gateway'. Tier-1 override in teamproject's
-    resolution — explicit local intent beats the daimon-team.toml mapping and
-    the origin-derived fallback. Unset = resolve from git origin as usual."""
-    val = (_get("DAIMON_TEAM_PROJECT") or "").strip()
-    return val or None
-
-
-def team_retention_days() -> int:
-    """Read-time age window for teammates' checkpoints (#113): read_team skips
-    files older than this many days. 0 = keep all. Default 365 — deliberately
-    generous; retention NEVER physically deletes from the shared append-only
-    branch (deletes race appends, the spike verdict)."""
-    try:
-        return max(0, int(_get("DAIMON_TEAM_RETENTION_DAYS") or "365"))
-    except ValueError:
-        return 365
-
-
 def _git_user_name() -> str:
     """`git config user.name` for the current working directory, or "" on ANY
     failure (not a repo, git missing, timeout, unset).
@@ -572,7 +520,7 @@ def _git_user_name_in(cwd: str) -> str:
 
 
 def author() -> str:
-    """Team author identity for namespacing: DAIMON_AUTHOR env → `git config
+    """Author identity for namespacing: DAIMON_AUTHOR env → `git config
     user.name` → getpass.getuser(), falling to "unknown" if all fail. Never raises.
 
     DAIMON_AUTHOR is read live on every call. The git name is memoized per
@@ -599,8 +547,7 @@ def session_speaker() -> str | None:
     the session it is running, not a model asserting an identity — but a pure
     LABEL, and that difference is the whole reason this variable exists rather
     than reusing DAIMON_AUTHOR. `author` is a KEY with five load-bearing uses
-    (the admit_foreign trust clamp, the recall index dedup key, the team
-    sidecar directory name), so setting it per person would re-key the store
+    (the recall index dedup key, the stamped checkpoint author), so setting it per person would re-key the store
     and split one machine's memory across directories. `stated_by` is rendered
     and nothing else.
 

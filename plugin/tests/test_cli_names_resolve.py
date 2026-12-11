@@ -143,7 +143,6 @@ REQUIRED = (
     "_status_world",
     "_suggest_line",
     "_tail_log_info",
-    "_team_briefings",
     "_topic_teaser",
     "_version_tuple",
     "_write_worldcheck_ledger",

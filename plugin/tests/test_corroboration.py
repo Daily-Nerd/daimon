@@ -35,7 +35,7 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (briefing, capture, carry, cli, config, hooks,
+from daimon_briefing import (briefing, capture, cli, hooks,
                              mcp_tools, normalize, recall, render, scoring,
                              serializer, store, transcript)
 from tests._prepared import render_brief
@@ -1442,100 +1442,12 @@ _TEAM_PROJECT = "/repo/corroborate-team"
 _TEAM_LOGICAL = "core/corroborate"
 
 
-def _synced_teammate(text=_PREV_TEXT, author="grace", session="S-grace"):
-    """A teammate's checkpoint arriving through a real synced remote, admitted
-    through the real inbound path. Returns what `store.read_team` yields — the
-    gated form, which is the only form any local surface ever sees."""
-    remote = config.team_dir() / "team-a"
-    (remote / ".git").mkdir(parents=True, exist_ok=True)
-    d = remote.joinpath("projects", *_TEAM_LOGICAL.split("/"), "authors", author)
-    d.mkdir(parents=True, exist_ok=True)
-    (d / f"{session}.json").write_text(json.dumps({
-        "session_id": session,
-        "author": author,
-        "team_project": _TEAM_LOGICAL,
-        "created": "2026-06-26T08:00:00Z",
-        "working_context": {
-            "active_topic": {"text": "their topic", "trust": "inferred"},
-            "open_questions": [
-                # Their daimon bound the origin at their write boundary (S1),
-                # verified the quote against THEIR transcript, and stored it
-                # verbatim. Every one of those facts is true over there and
-                # unverifiable here.
-                {"text": text, "trust": "verbatim", "quote": text,
-                 "quote_verified": True, "id": "o-theirs1",
-                 "importance": 7, "first_seen": "2026-06-20T00:00:00Z",
-                 "origin_session": session, "origin_author": author},
-            ],
-            "recent_decisions": [],
-        },
-        "epistemic_snapshot": {"strong_beliefs": [], "uncertainties": []},
-    }), encoding="utf-8")
-    team = store.read_team(project_dir=_TEAM_PROJECT)
-    assert [a for a, _ in team] == [author], "the teammate was never admitted"
-    return team[0][1]["working_context"]["open_questions"][0]
-
 
 def _local_witness(text=_PREV_TEXT):
     """This session's own item: verified verbatim, the only thing G3 accepts."""
     return {"id": "o-ours001", "text": text, "trust": "verbatim",
             "quote": text, "quote_verified": True}
 
-
-@pytest.mark.usefixtures("team_on")
-def test_a_synced_teammate_never_produces_a_corroboration_row(
-        tmp_checkpoint_dir, monkeypatch):
-    """A teammate asserting the same claim buys no corroboration — and the two
-    reasons are structural, not a check anyone can forget to run.
-
-    (a) The inbound gate clamps every foreign `verbatim` to `inferred` (#423),
-        and G3 accepts nothing weaker than a VERIFIED verbatim. A foreign item
-        can therefore never stand on the observing side of the predicate.
-    (b) G7 asks whether the origin session exists in THIS project's local
-        checkpoint dir. A teammate's session never does, so even a foreign
-        item whose origin binding is perfectly well-formed is an origin
-        nobody here can produce.
-
-    Take either one away and repeated foreign assertion becomes a corroboration
-    engine: the same claim, synced from N teammates, reads as N independent
-    sightings of the world.
-    """
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    monkeypatch.setenv("DAIMON_TEAM_PROJECT", _TEAM_LOGICAL)
-    theirs = _synced_teammate()
-
-    # The clamp landed — the claim survives, its verbatim standing does not.
-    # Note what it did NOT touch: the teammate's `quote_verified: true` rides
-    # through untouched, because it is their honest record of their own
-    # transcript. The trust flip is therefore the entire difference between
-    # this item and a witness, which is what makes the control below exact.
-    assert theirs["trust"] == "inferred"
-    assert theirs["foreign_verbatim_claim"] is True
-    assert theirs["quote_verified"] is True
-
-    # (a) as the OBSERVING side: the clamp alone defeats G3.
-    observed: list = []
-    carry._record_corroboration(observed, _seed_local_origin_item(), theirs,
-                                carry._MATCH_EXACT, "S-local-now")
-    assert observed == []
-
-    # ...and the control that proves the clamp is what did it: the identical
-    # item with its trust class put back clears the predicate outright.
-    carry._record_corroboration(observed, _seed_local_origin_item(),
-                                dict(theirs, trust="verbatim"),
-                                carry._MATCH_EXACT, "S-local-now")
-    assert observed == [("o-theirs1", ORIGIN, "ada")]  # native's id, as always
-
-    # (b) as the ORIGIN side: a well-formed foreign binding still writes
-    # nothing, because no local checkpoint can produce that session.
-    foreign_observed: list = []
-    carry._record_corroboration(foreign_observed, theirs, _local_witness(),
-                                carry._MATCH_EXACT, "S-local-now")
-    assert foreign_observed == [("o-ours001", "S-grace", "grace")]
-    assert capture._emit_corroborations(
-        foreign_observed, {}, frozenset(), _TEAM_PROJECT, "S-local-now") == 0
-    assert _rows(tmp_checkpoint_dir, project=_TEAM_PROJECT) == []
-    assert store.corroborations(project_dir=_TEAM_PROJECT) == {}
 
 
 def _seed_local_origin_item():

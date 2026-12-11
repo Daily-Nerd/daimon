@@ -141,11 +141,6 @@ def test_every_id_the_clock_mints_matches_the_pattern():
         assert all(peer_messages.is_event_id(clock.new_id()) for _ in range(5))
 
 
-def test_the_published_ledger_event_shape_is_the_same_constant():
-    from daimon_briefing import policy
-    assert policy._PUBLISHER_EVENT_RE.pattern == ids.EVENT_ID_PATTERN
-
-
 def test_api_exports_the_new_names_as_the_module_objects():
     expected = {
         "event_grammar": peer_messages.event_grammar,

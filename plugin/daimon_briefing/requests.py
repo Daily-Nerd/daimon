@@ -2468,7 +2468,7 @@ def open_request(*, to: str, ask: str, why: str, channel: str,
     Slug SHAPE is validated here; whether it names a bucket that exists is
     the CLI's check — a project that has not serialized yet has no bucket,
     and refusing to record the ask at the module seam would make the ledger
-    unusable exactly when a team is onboarding.
+    unusable exactly when a project is onboarding.
 
     #961: `kind` is the approval requirement, assigned once, here, by the
     SENDER. Only a person may assign `info` — an agent lowering its own

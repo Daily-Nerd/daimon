@@ -4,8 +4,6 @@ NEVER source of truth. The db at config.recall_db() is a disposable cache built
 by scanning the same files everything else reads:
 
     local flat store   <checkpoint_dir>/<session_id>.json   (pointers excluded)
-    team dir           <team_dir>/*/authors/<author>/*.json (all remotes, #111)
-                       <team_dir>/*/projects/**/authors/<author>/*.json (#200)
 
 Any doubt about the db — missing, corrupt, foreign schema, stale fingerprint —
 resolves to a full rebuild on the AUTO-REFRESH read paths (`query`, `search`,
@@ -44,8 +42,8 @@ populates `frontier`, a silent rank input: newest-checkpoint items tiebreak
 above older ones, no label. Flagged items rank down but are never hidden
 (an old decision is still evidence).
 
-Project attribution: team copies carry a stamped `project_slug` (#111), and
-write_checkpoint stamps local flat files the same way — pointer rotation
+Project attribution: write_checkpoint stamps local flat files with a
+`project_slug` — pointer rotation
 expires, a stamp doesn't. Legacy pre-stamp files fall back to the per-project
 bucket pointers (<dir>/<slug>/latest|prev-N.json -> session_id); a stampless
 session no live pointer references indexes with project_slug NULL and only
@@ -67,7 +65,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import (buckets, config, daimon_home, display, index_locate, jsonl,
-               policy, redact, schema, scoring, scope, store, surfaces, teamproject, view)
+               schema, scoring, store, surfaces, view)
 # The term functions moved to `terms` so `view` can sit under both `carry` and
 # `recall`. The three public names stay importable from here for one release.
 from .terms import (  # noqa: F401
@@ -215,91 +213,9 @@ def _bucket_slugs() -> dict[str, str]:
 
 def _scan_sources():
     """Yield (session_id, author, project_slug, created_epoch, checkpoint) for
-    every checkpoint recall can see. Team dir first — its copies carry the
-    authoritative project_slug stamp — then the local flat store, skipping any
-    (author, session) the team scan already produced (an older mirror holds
-    a second copy of a checkpoint the local store also has; one row set, not two).
-
-    Team files honor the #113 retention window (store.team_retention_cutoff —
-    the same floor read_team uses, so recall and `brief --team` agree on what
-    has aged out, #120). An aged-out team file is skipped WITHOUT entering
-    `seen`, so a dual-written copy of your OWN session still indexes from the
-    local scan below — retention is a team-view concept, never a cap on your
-    own searchable history.
-
-    Inbound gate (#423): foreign content (a synced remote's files, other
-    authors) passes policy.admit_foreign before a row can exist — the index
-    is the durable local copy, so scope, local re-redaction, the local forget
-    tombstones and the foreign verbatim->inferred clamp all apply HERE, not
-    at query time. The index is machine-global (no project dir in hand), so
-    remote membership is judged by what the sidecar's own toml vouches for
-    (teamproject.granted_paths) against the checkpoint's stamped logical
-    path; flat-era foreign blobs carry no toml-checkable identity and fail
-    CLOSED. A gated-out file is skipped WITHOUT entering `seen` — same
-    posture as retention. The 'local' mirror (this machine's own writes) and
-    this author's own synced-back copies stay ungated."""
+    every checkpoint recall can see: the local flat store, one row set per
+    (author, session)."""
     seen: set[tuple[str, str]] = set()
-    root = config.team_read_dir()
-    cutoff = store.team_retention_cutoff()
-    self_author = scope.segment(config.author())
-    # #600 slice B: teammates' published tombstones gate the index too — an
-    # inbound row is suppressed by ANY tombstone this machine can see, local
-    # or foreign (over-suppression is this path's documented posture).
-    tombs = store.foreign_tombstones()
-    forgotten = store.all_forgotten_content_keys() | tombs.keys
-    try:
-        remotes = list(root.iterdir()) if root is not None else []
-    except OSError:
-        remotes = []
-    # Mirror of _team_write_slugs / read_team (#423): the env grant is
-    # explicit machine intent with a single synced clone, unroutable noise
-    # with several.
-    clones = [r for r in remotes if r.is_dir()
-              and r.name != store._TEAM_LOCAL_REMOTE
-              and (r / ".git").exists()]
-    honor_env = len(clones) <= 1
-    for remote in remotes:
-        foreign = remote.name != store._TEAM_LOCAL_REMOTE
-        granted = (teamproject.granted_paths(remote, honor_env=honor_env)
-                   if foreign else None)
-        # Both layout eras (#200): legacy flat authors/* plus nested
-        # projects/**/authors/* — same walker read_team's fan-in rests on.
-        author_dirs = store._team_author_dirs(remote)
-        for adir in author_dirs:
-            if foreign and adir.name in tombs.unproven:
-                # O3: a teammate whose published forgets cannot be read is
-                # not indexed; "no tombstone found" would prove nothing.
-                continue
-            try:
-                files = [p for p in adir.iterdir()
-                         if p.is_file() and p.suffix == ".json"]
-            except OSError:
-                continue
-            for p in files:
-                recency = store._file_recency(p)
-                if cutoff is not None and recency < cutoff:
-                    continue  # aged out of the team view (#113/#120)
-                cp = _load(p)
-                if cp is None:
-                    continue
-                sid = str(cp.get("session_id") or p.stem)
-                author = str(cp.get("author") or adir.name)
-                if foreign and scope.segment(author) != self_author:
-                    stamp = cp.get("team_project")
-                    segs = (teamproject.logical_segments(stamp)
-                            if isinstance(stamp, str) else ())
-                    cp = policy.admit_foreign(
-                        cp, member=bool(segs) and segs in granted,
-                        forgotten_keys=forgotten,
-                        redact_fn=redact.redact_text)
-                    if cp is None:
-                        continue  # not admitted; never enters `seen`
-                key = (author, sid)
-                if key in seen:
-                    continue
-                seen.add(key)
-                yield sid, author, cp.get("project_slug"), recency, cp
-
     d = config.checkpoint_dir()
     slug_by_sid = _bucket_slugs()
     try:
@@ -359,24 +275,6 @@ def _fingerprint() -> str:
                                   or p.name in index_ledgers))
     except OSError:
         pass
-    try:
-        team_root = config.team_read_dir()
-        if team_root is not None:
-            paths.extend(team_root.rglob("*.json"))
-        # #600 slice B: a teammate's tombstone ledger is index CONTENT for
-        # the same reason events.jsonl is — _scan_sources suppresses rows
-        # against it — so it must be fingerprint INPUT too. Without this a
-        # pulled tombstone leaves the fingerprint unchanged, no rebuild
-        # runs, and the index keeps serving the value read_team already
-        # withholds. Naming the file .jsonl to dodge the *.json walks is
-        # exactly what made this easy to miss.
-        # PR 13: the quarantine ledger is index content the same way, in both
-        # directions: an activation removes rows and a release restores them.
-        paths.extend(store._team_ledger_paths(
-            (store._TOMBSTONE_NAME, store._QUARANTINE_NAME),
-            include_own=True, include_local=True))
-    except OSError:
-        pass
     # #963: the bucket-migration receipt is index CONTENT for the same reason
     # events.jsonl is — the rebuild maps an aliased legacy slug to the bucket
     # it moved into — so it must be fingerprint INPUT too. Without it a
@@ -395,12 +293,6 @@ def _fingerprint() -> str:
         entries.append(
             f"{p}\0{st.st_mtime_ns}\0{st.st_ctime_ns}\0{st.st_size}")
     entries.sort()
-    # Retention (#120) changes index CONTENT without touching any file: a team
-    # file ages past the cutoff, or the knob changes. Fold the knob + current
-    # day into the key so the index refreshes on knob changes and at day
-    # granularity as files age out (retention is day-grained anyway).
-    days = config.team_retention_days()
-    entries.append(f"retention\0{days}\0{int(time.time() // 86400) if days else 0}")
     return hashlib.sha256("\n".join(entries).encode("utf-8")).hexdigest()
 
 
@@ -741,12 +633,12 @@ def _cache_files() -> list[Path]:
 
 
 def store_caches() -> list[Path]:
-    """The indexes built from the CURRENT store, whatever their team dir: the
+    """The indexes built from the CURRENT store, whatever their file name: the
     live one, plus every other file whose `meta.store` resolves to the
     checkpoint dir in force. The legacy `~/.daimon/recall.db` predates the
     meta key, so without one it is the default store's. The privacy audit
     scans all of them and forget rebuilds them."""
-    ckpt = config.recall_store()[0]
+    ckpt = config.recall_store()
     live = config.recall_db()
     legacy = _cache_roots()[0]
     default_ckpt = str(daimon_home.sub("checkpoints").resolve(strict=False))
@@ -803,7 +695,7 @@ def index_strays() -> list[Path]:
 
 def refresh_store_caches() -> "jsonl.Reached":
     """After a forget: the live index is rebuilt now and every sibling cache
-    of the same store (another team dir) is dropped, so no cache of the store
+    of the same store (another index file) is dropped, so no cache of the store
     keeps the value until its next read. Best-effort per file.
 
     Returns a `jsonl.Reached` judged afterwards: a sibling cache that is still
@@ -901,7 +793,7 @@ def _apply_verification_invalidations(conn: sqlite3.Connection) -> None:
       could read a sibling bucket's ledger;
     - author-scoped to this install's author: receipt evidence is machine-
       local (vitni verified THIS install's origin checkpoint bytes), so it
-      must never brand a teammate's mirrored copy of the same item id —
+      must never brand another author's copy of the same item id —
       the same direct-id author binding _apply_typed_supersession uses;
     - superseded_by is an independent axis, never read or written here.
 
@@ -1137,7 +1029,7 @@ def _rebuild_forced(path: Path, notes: list) -> bool:
 
 
 def rebuild() -> int:
-    """Drop + rebuild the whole index by scanning local + team checkpoints.
+    """Drop + rebuild the whole index by scanning the local checkpoints.
     Atomic: builds into a sibling temp file, then os.replace — a concurrent
     reader never opens a half-built db. One rebuild at a time per index path
     in this process. Returns the number of items indexed.
@@ -1196,9 +1088,7 @@ def _build(conn: sqlite3.Connection, fingerprint: str) -> int:
     # slug, and `daimon bucket migrate` cannot restamp it — the flat file
     # is receipt-signed over its exact bytes. Mapped HERE instead, once
     # per rebuild, so the migrated project searches its own history and
-    # `describe_scope` does not render it as somebody else's. Applied to
-    # both scan sources: a team copy of the same session carries the same
-    # stamp. Empty when no migration has ever run, which is the common
+    # `describe_scope` does not render it as somebody else's. Empty when no migration has ever run, which is the common
     # case and costs one absent-file read.
     aliases = buckets.alias_map()
     # Judged once per bucket per build. A foreign row whose slug is a local
@@ -1296,9 +1186,8 @@ def _build(conn: sqlite3.Connection, fingerprint: str) -> int:
     conn.execute("INSERT INTO meta VALUES ('fingerprint', ?)", (fingerprint,))
     # Which store this index was built from (D9.6): the privacy audit, forget
     # and heal find every cache of a store by this, not by its file name.
-    ckpt, team = config.recall_store()
-    conn.execute("INSERT INTO meta VALUES ('store', ?)", (ckpt,))
-    conn.execute("INSERT INTO meta VALUES ('team', ?)", (team,))
+    conn.execute("INSERT INTO meta VALUES ('store', ?)",
+                 (config.recall_store(),))
     # Buckets whose trust ledger could not be read at build time hold no rows
     # (nothing can be proven not quarantined). A query touching one re-judges
     # it and rebuilds when it reads again.
@@ -1309,10 +1198,6 @@ def _build(conn: sqlite3.Connection, fingerprint: str) -> int:
     # never rendered.
     conn.execute("INSERT INTO meta VALUES ('incomplete', ?)",
                  (json.dumps(sorted(incomplete)),))
-    # The teammates whose published tombstone ledger could not be proven at
-    # build (their rows were left out): a query compares this with now.
-    conn.execute("INSERT INTO meta VALUES ('unproven_authors', ?)",
-                 (json.dumps(sorted(store.foreign_tombstones().unproven)),))
     conn.commit()
     return count
 
@@ -1551,31 +1436,6 @@ def _incomplete_cleared(path: Path, notes: list) -> None:
         _note(notes, "stale")
 
 
-def _authors_changed(path: Path, notes: list) -> None:
-    """Rebuild (once per window) when the teammates whose tombstone ledger is
-    unproven now differ from the ones the index was built with
-    (`meta.unproven_authors`): an author newly unproven still has rows in
-    the index, and one proven again has none. The stat fingerprint cannot
-    see a read error clear, so this compares the health itself. When the
-    rebuild is skipped or fails the index is behind, so the read says
-    `stale`."""
-    try:
-        conn = sqlite3.connect(str(path))
-        try:
-            row = conn.execute("SELECT value FROM meta"
-                               " WHERE key = 'unproven_authors'").fetchone()
-        finally:
-            conn.close()
-        built = sorted(json.loads(row[0])) if row else None
-    except (sqlite3.Error, ValueError, TypeError):
-        return
-    if built is None:
-        return    # an index from before this meta key: the fingerprint rebuilds
-    if built != sorted(store.foreign_tombstones().unproven) \
-            and not _rebuild_forced(path, notes):
-        _note(notes, "stale")
-
-
 def _withheld(row: dict, judge) -> "view.Withheld | None":
     """The judge's verdict on one index row when it withholds it, else None.
     The row's hidden `_scene` column is removed here: it is read for the
@@ -1671,12 +1531,8 @@ def query(text: str, project_dir=None, all_projects: bool = False,
     if _closed_still(scope, path, notes):
         _note(notes, "closed")
     _incomplete_cleared(path, notes)
-    _authors_changed(path, notes)
     if store.forgotten_incomplete():
         _note(notes, "forget-incomplete")
-    tombs = store.foreign_tombstones()
-    if tombs.unproven:
-        _note(notes, "author-skipped")    # the index left that author out
 
     sql = (
         "SELECT i.text, i.quote, i.trust, i.kind, i.author, i.stated_by,"

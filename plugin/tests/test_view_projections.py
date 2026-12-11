@@ -6,7 +6,6 @@ import pytest
 
 from daimon_briefing import config, normalize, schema, store, trust, view
 from daimon_briefing.surfaces import Writer
-from tests import _team_mirror as _mirror
 
 PROJECT = "/p/view-projections"
 S_TOPIC = "SENTINEL-topic the weekly sync cadence"
@@ -178,25 +177,6 @@ def test_a_non_list_field_value_is_left_alone(tmp_checkpoint_dir):
 
 # ---- team -----------------------------------------------------------------
 
-
-def test_team_withholds_through_the_readers_own_ledgers(
-        tmp_checkpoint_dir, monkeypatch):
-    monkeypatch.setenv("DAIMON_TEAM", "1")
-    monkeypatch.setenv("DAIMON_AUTHOR", "grace")
-    cp = _checkpoint(sid="g-1")
-    _mirror.write_checkpoint(cp["session_id"], cp, PROJECT)
-    monkeypatch.setenv("DAIMON_AUTHOR", "ada")
-    _quarantine(S_DECISION, "decision")
-    got = view.team(PROJECT, live=False)
-    assert [author for author, _o in got] == ["grace"]
-    opened = got[0][1]
-    assert S_DECISION not in _all_texts(opened.checkpoint)
-    assert [w.reason for w in opened.withheld] == ["quarantine"]
-    assert KEEP in _all_texts(opened.checkpoint)
-
-
-def test_team_is_empty_without_teammates(tmp_checkpoint_dir):
-    assert view.team(PROJECT, live=True) == ()
 
 
 # ---- lookup ---------------------------------------------------------------

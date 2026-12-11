@@ -45,11 +45,11 @@ Serve the daimon tools over MCP (stdio).
 
 ### `daimon brief`
 
-Render the briefing from the latest checkpoint, where you left off, trust-tagged. `--team` adds teammates' latest; `--slug <s>` reads another project's bucket explicitly. The briefing also carries a one-line count of decisions waiting on you, for example `3 decisions waiting on you here (2 elsewhere) - daimon decide`, pointing at `daimon decide`.
+Render the briefing from the latest checkpoint, where you left off, trust-tagged. `--slug <s>` reads another project's bucket explicitly. The briefing also carries a one-line count of decisions waiting on you, for example `3 decisions waiting on you here (2 elsewhere) - daimon decide`, pointing at `daimon decide`.
 
 ### `daimon recall "query"`
 
-Full-text search across local + team checkpoint history. `--json` for rows, `--all-projects` to widen.
+Full-text search across local checkpoint history. `--json` for rows, `--all-projects` to widen.
 
 ### `daimon handoff "Do X first. Beware: Y."`
 
@@ -83,7 +83,7 @@ Re-check every stored verbatim quote against its source transcript and report mi
 
 ### `daimon audit privacy`
 
-Prove the deletion contract: hash every plaintext field on every surface (checkpoints, rotated pointers, the event ledger, the team mirror, the recall index and its orphan snapshots) and report any forgotten value that survived. Read-only. A value only a teammate forgot that still sits in plaintext here is reported as `SUPPRESSED-PRESENT`, and this class never changes the exit code, since nothing scrubs it. When some project's events ledger cannot be read the forget set may be incomplete, so the recall-index check cannot prove its result: the audit says so and exits 3.
+Prove the deletion contract: hash every plaintext field on every surface (checkpoints, rotated pointers, the event ledger, the recall index and its orphan snapshots) and report any forgotten value that survived. Read-only. When some project's events ledger cannot be read the forget set may be incomplete, so the recall-index check cannot prove its result: the audit says so and exits 3.
 
 ### `daimon refute list|show|search|guard`
 
@@ -117,7 +117,7 @@ Mark an item resolved with an append-only event; the item stops carrying. The ev
 
 ### `daimon trust propose|confirm|dismiss|release|list|show|repair`
 
-Quarantine a checkpoint value that is unsafe to act on; see [quarantine](../../concepts/trust-classes.md#quarantine). `propose --text "…" --kind <belief\|contradiction\|decision\|question\|topic\|uncertainty> --reason "…" --evidence <type:ref>` from an agent (`--by agent`) lands a candidate, from a person at a terminal it is active at once. `confirm` and `dismiss` decide a candidate, and `release` lifts an active quarantine: each is human-only and refuses `--by agent`. `list` shows candidates first (`--team` lists what teammates published, `--json` for machines), `show <tr-id>` prints one record, and `repair` is the alias of `daimon ledger repair trust`.
+Quarantine a checkpoint value that is unsafe to act on; see [quarantine](../../concepts/trust-classes.md#quarantine). `propose --text "…" --kind <belief\|contradiction\|decision\|question\|topic\|uncertainty> --reason "…" --evidence <type:ref>` from an agent (`--by agent`) lands a candidate, from a person at a terminal it is active at once. `confirm` and `dismiss` decide a candidate, and `release` lifts an active quarantine: each is human-only and refuses `--by agent`. `list` shows candidates first (`--json` for machines), `show <tr-id>` prints one record, and `repair` is the alias of `daimon ledger repair trust`.
 
 ### `daimon anchor <file> <symbol>`
 
@@ -143,7 +143,7 @@ Remove one item's content from disk and index, leaving a hash-only tombstone. Th
 
 ### `daimon unforget <id>`
 
-Lift a forget on this machine, from a terminal only (it has no agent channel). It takes the exact id the forget receipt printed and lifts every ref that carries the key in one append. It restores nothing; a new capture of the claim is admitted again. Exit 0 only when nothing else withholds the value; otherwise exit 4 naming the class (another project on this machine, a teammate's published row, or a ledger it could not prove). The row you published stays, because a tombstone row has no retraction. `--reason` is recorded on the lift rows and `--dry-run` counts the refs without writing.
+Lift a forget on this machine, from a terminal only (it has no agent channel). It takes the exact id the forget receipt printed and lifts every ref that carries the key in one append. It restores nothing; a new capture of the claim is admitted again. Exit 0 only when nothing else withholds the value; otherwise exit 4 naming the class (another project on this machine, or a ledger it could not prove). `--reason` is recorded on the lift rows and `--dry-run` counts the refs without writing.
 
 ## Coordinate
 

@@ -13,12 +13,6 @@ sidecars for a WAL-mode file. The recall public API is never touched
 output gets re-serialized into checkpoints, so printing the value would
 re-capture the thing the user deleted.
 
-#620 item 2: `suppressed_present` answers a SEPARATE question from
-`findings` — whether a value only a TEAMMATE forgot (store.
-foreign_forgotten_content_keys) still sits in plaintext here. That is not a
-broken promise of this project's own forget contract: a foreign tombstone
-suppresses reads and never rewrites local plaintext. It never changes
-exit_code.
 """
 import importlib
 import json
@@ -27,8 +21,7 @@ import time
 from pathlib import Path
 
 from . import (amendments, config, jsonl, normalize, refutations, relations,
-               requests, ledger_repair, schema, scope, store, surfaces, teamproject,
-               trust)
+               requests, ledger_repair, schema, scope, store, surfaces, trust)
 
 # Plaintext-bearing item fields — the same CLASS policy.redact_checkpoint
 # enumerates (its links[].target and active_topic coverage lives in _hashes
@@ -153,60 +146,36 @@ def _load_payload(path: Path) -> dict | None:
 
 
 def _payload_findings(payload: dict, path: Path, keys: set[str],
-                      surface: str,
-                      suppressed_keys: frozenset = frozenset()
-                      ) -> tuple[list[dict], list[dict]]:
-    """(residue findings, suppressed-but-present findings).
-
-    `suppressed_keys` is a SEPARATE set from `keys`: a teammate's forget
-    (#620 item 2) suppresses this machine's reads by default but never
-    rewrites local plaintext (nothing applies it), so a value only a teammate forgot
-    answers a different question than "did THIS project's own forget
-    promise hold" (`keys`). Callers pass the foreign set with `keys`
-    already excluded, so a value both sides forgot is reported once, as
-    the real residue it is — reporting it twice would understate it."""
+                      surface: str) -> list[dict]:
+    """The residue findings of one checkpoint payload: every item (and the
+    active topic) whose hashed text is in `keys`."""
     findings: list[dict] = []
-    suppressed: list[dict] = []
     for section, key in schema.ITEM_LISTS:
         for item in ((payload.get(section) or {}).get(key) or []):
             if not isinstance(item, dict):
                 continue
-            hashes = _hashes(item)
-            for h in hashes & keys:
+            for h in _hashes(item) & keys:
                 findings.append({"path": str(path),
                                  "item_id": item.get("id"),
                                  "content_hash": h,
                                  "surface": surface})
-            for h in hashes & suppressed_keys:
-                suppressed.append({"path": str(path),
-                                   "item_id": item.get("id"),
-                                   "content_hash": h,
-                                   "surface": surface})
     # The active_topic singleton sits outside schema.ITEM_LISTS (#599 class
     # finding): indexed for retrieval by schema.KIND_SOURCES, so an audit
     # walking only the list sections certifies exit 0 over live plaintext.
     topic = (payload.get("working_context") or {}).get("active_topic")
     if isinstance(topic, dict):
-        topic_hashes = _hashes(topic)
-        for h in topic_hashes & keys:
+        for h in _hashes(topic) & keys:
             findings.append({"path": str(path),
                              "item_id": topic.get("id"),
                              "content_hash": h,
                              "surface": surface})
-        for h in topic_hashes & suppressed_keys:
-            suppressed.append({"path": str(path),
-                               "item_id": topic.get("id"),
-                               "content_hash": h,
-                               "surface": surface})
-    return findings, suppressed
+    return findings
 
 
 def _scan_json_surface(path: Path, slug: str, keys: set[str], surface: str,
-                       suppressed_keys: frozenset = frozenset(),
                        stamps: frozenset | None = None
-                       ) -> tuple[list[dict], list[dict], bool | None]:
-    """Findings + suppressed-but-present + membership. None membership =
-    unreadable (unscannable).
+                       ) -> tuple[list[dict], bool | None]:
+    """Findings + membership. None membership = unreadable (unscannable).
 
     Membership mirrors store.project_surfaces: bucket location OR payload
     project_slug — but unreadable files are SURFACED here, not silently
@@ -216,30 +185,12 @@ def _scan_json_surface(path: Path, slug: str, keys: set[str], surface: str,
     it once so the alias rows are read once per walk, not once per file."""
     payload = _load_payload(path)
     if payload is None:
-        return [], [], None
+        return [], None
     if stamps is None:
         stamps = store.stamp_slugs(slug)
     if path.parent.name != slug and payload.get("project_slug") not in stamps:
-        return [], [], False
-    findings, suppressed = _payload_findings(
-        payload, path, keys, surface, suppressed_keys)
-    return findings, suppressed, True
-
-
-def _team_segments(root: Path, path: Path) -> tuple[str, ...] | None:
-    """Logical project segments of a NESTED-era team file, else None.
-
-    A team writer's nested layout was
-        <team_dir>/<remote>/projects/<seg…>/authors/<author>/<sid>.json
-    and the legacy flat era is <team_dir>/<remote>/authors/<author>/<sid>.json
-    (no segments — that era is stamp-filtered, exactly as read_team does)."""
-    try:
-        parts = path.relative_to(root).parts
-    except ValueError:
-        return None
-    if len(parts) < 6 or parts[1] != "projects" or parts[-3] != "authors":
-        return None
-    return parts[2:-3] or None
+        return [], False
+    return _payload_findings(payload, path, keys, surface), True
 
 
 def _scan_recall_db(db_path: Path, slug: str, keys: set[str],
@@ -313,51 +264,6 @@ def _scan_recall_db(db_path: Path, slug: str, keys: set[str],
     return residue, informational, True
 
 
-def _scan_team_dir(slug: str, keys: set[str], project_dir,
-                   unscannable: list[str]) -> list[dict]:
-    """Findings in the shared team mirror; appends unreadable files in place.
-
-    Membership by PATH for the nested era, mirroring store.read_team: a
-    teammate's copy of THIS project is stamped with the WRITER's own
-    path-derived `project_slug` (their checkout lives elsewhere), so a
-    payload-only test skips precisely the file this audit exists to catch —
-    the motivating case in the spec. The `projects/<seg…>/` subtree IS the
-    project identity there, so it is the filter.
-
-    A subtree counts as this project's when the logical path resolves to it
-    (teamproject.read_candidates — the same resolver read_team fans across) OR
-    when this machine's own mirror in that subtree is stamped with our slug.
-    The second signal is what keeps `--all` honest: it audits from a bucket
-    slug, not a working dir, so there is no git origin left to probe.
-
-    The payload stamp stays an OR-fallback — it is the whole membership test
-    for the legacy flat era (`<remote>/authors/<author>/<sid>.json`), and it
-    is how our own nested copies identify themselves."""
-    root = config.team_dir()
-    try:
-        files = sorted(root.rglob("*.json"))
-    except OSError:
-        return []
-    loaded: list[tuple[Path, dict, tuple[str, ...] | None]] = []
-    for path in files:
-        payload = _load_payload(path)
-        if payload is None:
-            unscannable.append(str(path))
-            continue
-        loaded.append((path, payload, _team_segments(root, path)))
-    stamps = store.stamp_slugs(slug)
-    owned = set(teamproject.read_candidates(project_dir))
-    owned |= {segs for _p, payload, segs in loaded
-              if segs and payload.get("project_slug") in stamps}
-    findings: list[dict] = []
-    for path, payload, segs in loaded:
-        if (segs in owned if segs else False) \
-                or payload.get("project_slug") in stamps:
-            f, _s = _payload_findings(payload, path, keys, "team-copy")
-            findings.extend(f)
-    return findings
-
-
 def _scan_rows(path, result) -> list:
     """The rows of one ledger file for the audit's scan. A file `jsonl.read`
     cannot vouch for (a failed read, a transient error, an undecodable byte)
@@ -377,18 +283,11 @@ def audit_project(project_dir=None) -> dict:
     project_dir = config.resolve_project_dir(project_dir)
     slug = store.bucket_of(project_dir)
     keys = store.forgotten_content_keys(project_dir=project_dir)
-    # #620 item 2: a teammate's forget is a SEPARATE contract from this
-    # project's own (keys, above) — it suppresses reads but never rewrites
-    # local plaintext. `- keys` so a value both sides
-    # forgot is reported once, as the real residue it already is via
-    # `findings`, not understated a second time as merely suppressed.
-    foreign_keys = frozenset(store.foreign_forgotten_content_keys() - keys)
     # Heterogeneous by design: the slug, two finding lists, a scan counter,
     # a flag, and a per-surface stats dict added for every surface below.
     # Unannotated it infers `int | list | str | None`, which every
     # `.append` and every stats assignment then contradicts.
     result: dict = {"slug": slug, "findings": [], "informational": [],
-                    "suppressed_present": [],
                     "unscannable": [], "surfaces_scanned": 0,
                     "zero_surfaces": False}
     if not slug:
@@ -411,18 +310,15 @@ def audit_project(project_dir=None) -> dict:
     members = 0
     stamps = store.stamp_slugs(slug)
     for path in known:
-        findings, suppressed, member = _scan_json_surface(
-            path, slug, keys, "checkpoint", foreign_keys, stamps)
+        findings, member = _scan_json_surface(
+            path, slug, keys, "checkpoint", stamps)
         if member is None:
             result["unscannable"].append(str(path))
         elif member:
             members += 1
             result["findings"].extend(findings)
-            result["suppressed_present"].extend(suppressed)
     result["surfaces_scanned"] = members
     result["zero_surfaces"] = members == 0
-    result["findings"].extend(_scan_team_dir(slug, keys, project_dir,
-                                             result["unscannable"]))
     from . import recall  # local: recall imports this package's readers
     for cache in recall.store_caches():
         res, info, readable = _scan_recall_db(cache, slug, keys)
@@ -767,12 +663,7 @@ def exit_code(results: list[dict]) -> int:
     """0 proven clean / 1 residue / 3 cannot-prove. 2 belongs to argparse and
     the house hard-error convention. Cannot-prove NEVER folds to clean —
     that is scripted false confidence, the exact thing #583 shipped.
-
-    `suppressed_present` (#620 item 2) never participates: it answers "did a
-    teammate's forget reach this machine's plaintext", not "did THIS
-    project's own forget promise hold" — the question these three codes
-    answer. Nothing scrubs that surface, so folding it into residue would
-    fail a machine for a promise this project never made."""
+"""
     # Empty result set means nothing was audited (no buckets, or checkpoint_dir
     # inaccessible) — cannot distinguish from "clean", so must report cannot-prove.
     if not results:

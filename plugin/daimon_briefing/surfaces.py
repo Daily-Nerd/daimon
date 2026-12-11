@@ -1,7 +1,7 @@
 """The declared surface registry (#601): every file shape daimon writes under
 ~/.daimon, with its deletion contract.
 
-Four shipped defects of one class (#583, #599 twice over, the #600 team gap)
+Four shipped defects of one class (#583, #599 twice over, #600)
 traced to the same hole: three hand-maintained lists — store's deletion walk,
 privacy's audit exemptions, recall's fingerprint set — each answered "what
 files exist and what may they hold" separately, so a new file shape silently
@@ -246,11 +246,6 @@ _READ_NOTED = (_RP.OPEN, _RP.NOTE, _RP.NOTE, _RP.NOTE)
 _READ_TRUST = (_RP.OPEN, _RP.NOTE, _RP.CLOSED, _RP.CLOSED)
 _READ_COUNTERS = (_RP.OPEN, _RP.OPEN, _RP.OPEN, _RP.NOTE)
 _READ_FOREIGN = (_RP.OPEN, _RP.NOTE, _RP.SKIP_SOURCE, _RP.SKIP_SOURCE)
-# The two published team ledgers (tombstones, quarantines): a torn tail is the
-# author's newest claim, so it is not read around with a note, the author is
-# skipped like for any other unproven state (#1132 PR 13, H7).
-_READ_FOREIGN_TEAM = (_RP.OPEN, _RP.SKIP_SOURCE, _RP.SKIP_SOURCE,
-                      _RP.SKIP_SOURCE)
 
 _WP = WritePosture
 # R2.3 write column, the human copy lives in tests/test_write_posture_registry.py.
@@ -661,30 +656,6 @@ SURFACES: tuple[Surface, ...] = (
     # scanning such files regardless.
     Surface("checkpoints/**/*.tmp", "store._atomic_write",
             True, "wholesale-purge", "reaper"),
-    # -- team mirror: an older mirror's plaintext copies. Team memory was
-    #    removed: nothing writes, rewrites or scrubs these any more, so forget
-    #    does not reach them and the audit keeps reporting them. --
-    Surface("team/{remote}/README.md", "(removed) team sync",
-            False, "exempt-no-plaintext", "none"),
-    Surface("team/{remote}/daimon-team.toml", "(removed) team sync",
-            False, "exempt-no-plaintext", "none"),
-    Surface("team/{remote}/.gitattributes", "(removed) team sync",
-            False, "exempt-no-plaintext", "none"),
-    # The published tombstone ledger an older mirror holds: {ts, key, author},
-    # the canonical hash and never the text. Named `.jsonl` so no `*.json`
-    # walk claims it; still read, never written.
-    Surface("team/{remote}/**/tombstones.jsonl", "(removed) team sync",
-            False, "exempt-no-plaintext", "none",
-            foreign_read=_READ_FOREIGN_TEAM),
-    # The published quarantine ledger beside it: hashes and enums, never the
-    # text.
-    Surface("team/{remote}/**/quarantines.jsonl", "(removed) team sync",
-            False, "exempt-no-plaintext", "none",
-            foreign_read=_READ_FOREIGN_TEAM),
-    Surface("team/{remote}/**/*.json", "(removed) team sync",
-            True, "known-gap", "audit", issue="#600"),
-    Surface("team/{remote}/.git/**", "(removed) team sync",
-            True, "known-gap", "none", issue="#600"),
     # -- recall index: derived cache. A withheld row is never inserted (every
     #    row is judged before it is written), and a rebuild stages into
     #    `recall.db.<pid>.tmp.<token>` (mode 0600), so the shape below covers
