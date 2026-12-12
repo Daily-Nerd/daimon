@@ -552,13 +552,26 @@ def _seal(path) -> Checkout | Refused:
     return _refuse(raw, "no-git-below-ceiling")
 
 
+# Every sealed git process runs under these, from this one dict (the sealed
+# env and the listing env both use it, so a new pin cannot be added to one and
+# forgotten in the other). Replace refs and info/grafts are repository state
+# that changes what cat-file, ls-tree, show, log and rev-list answer, so both
+# are switched off: GIT_NO_REPLACE_OBJECTS does not disable grafts, which need
+# their own pin. `-c core.useReplaceRefs=false` is not reliable for plumbing.
+_SEALED_PINS: dict[str, str] = {
+    "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_ATTR_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
+    "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_REPLACE_OBJECTS": "1",
+    "GIT_GRAFT_FILE": os.devnull, "GIT_NO_LAZY_FETCH": "1",
+}
+
+
 def _sealed_env(co: Checkout) -> dict[str, str]:
     env = {k: os.environ[k] for k in _SEALED_PASS if k in os.environ}
+    env.update(_SEALED_PINS)
     env.update({
         "GIT_DIR": str(co.gitdir), "GIT_COMMON_DIR": str(co.gitdir),
-        "GIT_WORK_TREE": co.root, "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_ATTR_NOSYSTEM": "1",
-        "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_WORK_TREE": co.root,
     })
     return env
 
@@ -644,12 +657,8 @@ def _listing_env() -> dict[str, str]:
     """The sealed pins minus every repository pin, plus a ceiling at the
     scratch root, so discovery can never walk up into a repository."""
     env = {k: os.environ[k] for k in _SEALED_PASS if k in os.environ}
-    env.update({
-        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_ATTR_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
-        "GIT_OPTIONAL_LOCKS": "0",
-        "GIT_CEILING_DIRECTORIES": str(_scratch_root()),
-    })
+    env.update(_SEALED_PINS)
+    env["GIT_CEILING_DIRECTORIES"] = str(_scratch_root())
     return env
 
 

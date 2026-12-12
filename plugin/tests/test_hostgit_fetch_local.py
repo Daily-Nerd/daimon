@@ -16,7 +16,8 @@ from tests.test_hostgit_sealed import SEALED, SealedRecorder, fake_repo
 
 PINS = {"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_CONFIG_NOSYSTEM",
         "GIT_CONFIG_GLOBAL", "GIT_ATTR_NOSYSTEM", "GIT_TERMINAL_PROMPT",
-        "GIT_OPTIONAL_LOCKS"}
+        "GIT_OPTIONAL_LOCKS", "GIT_NO_REPLACE_OBJECTS",
+        "GIT_GRAFT_FILE", "GIT_NO_LAZY_FETCH"}
 
 
 @pytest.fixture
