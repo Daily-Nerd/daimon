@@ -212,6 +212,120 @@ def test_a_blocker_change_tells_the_requester_once(world):
     assert _replies(b) == [] and _replies(c) == []
 
 
+def _evidence(q):
+    row = _row(requests.listing(SENDER), q)
+    return [r.get("evidence") for r in row["replies"]]
+
+
+def test_a_loop_blocker_note_carries_the_loop_text(world):
+    q = _owed("ask a")
+    other = _owed("ask b")
+    loop = api.open_loop(PROJECT, "the founding release ships")
+    _block(q, [loop.loop_id, other])
+    assert _replies(q) == [
+        f"waiting on {loop.loop_id} (the founding release ships), {other}"]
+
+
+def test_the_told_set_travels_as_evidence_not_as_note_text(world):
+    q = _owed("ask a")
+    loop = api.open_loop(PROJECT, "gate: a, b (c) and " + "q-" + "0" * 12)
+    _block(q, [loop.loop_id])
+    _block(q, [loop.loop_id])             # same set: nothing new, whatever the text
+    assert len(_replies(q)) == 1
+    assert _evidence(q) == [f"blockers: {loop.loop_id}"]
+
+
+def test_a_loop_text_with_commas_parentheses_and_ids_cannot_change_the_set(
+        world):
+    q = _owed("ask a")
+    other = _owed("ask b")
+    loop = api.open_loop(PROJECT, f"one, two (three), {other} and more")
+    _block(q, [loop.loop_id])
+    _block(q, [loop.loop_id])
+    assert len(_replies(q)) == 1
+    _block(q, [loop.loop_id, other])
+    assert len(_replies(q)) == 2
+
+
+def test_an_old_format_note_still_counts_as_the_told_set(world):
+    q, b = _owed("ask a"), _owed("ask b")
+    requests.reply(q, f"waiting on {b}", channel=channels.AGENT_CHANNEL,
+                   project_dir=PROJECT)
+    _block(q, [b])                        # told the old way: same set
+    assert _replies(q) == [f"waiting on {b}"]
+    _block(q, [])
+    assert _replies(q)[-1] == "no longer waiting on anything"
+
+
+def test_rewording_a_loop_does_not_send_a_new_note(world, monkeypatch):
+    q = _owed("ask a")
+    loop = api.open_loop(PROJECT, "first wording of the gate")
+    _block(q, [loop.loop_id])
+    real = loops._loop_text
+    monkeypatch.setattr(loops, "_loop_text",
+                        lambda *a, **k: "a different wording")
+    _block(q, [loop.loop_id])
+    monkeypatch.setattr(loops, "_loop_text", real)
+    assert len(_replies(q)) == 1
+
+
+def test_long_loop_texts_keep_the_note_inside_the_limit(world):
+    q = _owed("ask a")
+    ids = [api.open_loop(PROJECT, f"gate {n} " + "word " * 80).loop_id
+           for n in range(loops.MAX_BLOCKERS)]
+    _block(q, ids)
+    [note] = _replies(q)
+    assert len(note) <= requests.MAX_TEXT_CHARS
+    assert all(i in note for i in ids)
+    assert "\n" not in note
+
+
+def test_clearing_twice_and_a_plain_reply_between_do_not_repeat_the_note(
+        world):
+    q, b = _owed("ask a"), _owed("ask b")
+    _block(q, [b])
+    _block(q, [])
+    requests.reply(q, "still on it", channel=channels.AGENT_CHANNEL,
+                   project_dir=PROJECT)
+    _block(q, [])                         # the plain reply is not a blocker note
+    assert _replies(q)[-2:] == ["no longer waiting on anything", "still on it"]
+    assert _evidence(q)[1] == "blockers:"
+    _block(q, [b])
+    assert _replies(q)[-1] == f"waiting on {b}"
+
+
+def test_a_withheld_loop_is_named_by_id_only(world, monkeypatch):
+    from daimon_briefing import view
+    q = _owed("ask a")
+    loop = api.open_loop(PROJECT, "text the reader may not see")
+    real = view.match
+    monkeypatch.setattr(view, "match", lambda p, i, **k: (
+        view.Match((), 1) if i == loop.loop_id else real(p, i, **k)))
+    _block(q, [loop.loop_id])
+    assert _replies(q) == [f"waiting on {loop.loop_id}"]
+
+
+def test_an_owed_loop_no_body_holds_yet_is_named_by_its_opening_text(
+        world, monkeypatch):
+    from daimon_briefing import view
+    q = _owed("ask a")
+    loop = api.open_loop(PROJECT, "opened this session, not in a body yet")
+    real = view.match
+    monkeypatch.setattr(view, "match", lambda p, i, **k: (
+        view.Match((), 0) if i == loop.loop_id else real(p, i, **k)))
+    _block(q, [loop.loop_id])
+    assert _replies(q) == [
+        f"waiting on {loop.loop_id} (opened this session, not in a body yet)"]
+
+
+def test_an_old_none_note_counts_as_the_empty_set(world):
+    q = _owed("ask a")
+    requests.reply(q, "no longer waiting on anything",
+                   channel=channels.AGENT_CHANNEL, project_dir=PROJECT)
+    _block(q, [])
+    assert len(_replies(q)) == 1
+
+
 def test_a_loop_block_sends_no_note(world):
     q = _owed("ask a")
     loop = api.open_loop(PROJECT, "wire the retry logic into the uploader")
