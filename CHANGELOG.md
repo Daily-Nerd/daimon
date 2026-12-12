@@ -5,6 +5,25 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.92.0](https://github.com/Daily-Nerd/daimon/compare/v0.91.1...v0.92.0) (2026-12-12)
+
+
+### Features
+
+* **hostgit:** capture sealed output as bytes with a size bound ([b82d374](https://github.com/Daily-Nerd/daimon/commit/b82d374f3877fa562628710068c95a70327e062e))
+* **hostgit:** verified object reads under SEALED ([7c79939](https://github.com/Daily-Nerd/daimon/commit/7c799399ff8598b437e8c0077dca668f12aef5fb))
+* **llm:** add explicit opt-in gemini-api HTTP preset and pre-versioned OpenAI URL routing ([e98d879](https://github.com/Daily-Nerd/daimon/commit/e98d87918c1a5fd7c39e11a3b1fe25fbbb9558f1))
+
+
+### Bug Fixes
+
+* **hostgit:** sealed git ignores replace refs and grafts ([304e2e9](https://github.com/Daily-Nerd/daimon/commit/304e2e9b78e0cf31232c112954f17c0cb94fbf24))
+
+
+### Documentation
+
+* document run_bytes, read_object and the output codes ([0bb52e2](https://github.com/Daily-Nerd/daimon/commit/0bb52e217d5ad19feb2aa3d9fd815c98ca7e1301)), closes [#1551](https://github.com/Daily-Nerd/daimon/issues/1551)
+
 ## [0.91.1](https://github.com/Daily-Nerd/daimon/compare/v0.91.0...v0.91.1) (2026-12-11)
 
 
