@@ -27,16 +27,20 @@ Exit 0 when nothing is missing, 1 when a commit is, 2 on a usage or git error.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-# Types release-please puts in the changelog when the config sets no
-# ``changelog-sections``: the conventional-changelog preset shows these and
-# hides style, chore, refactor, test, build and ci. A ``!`` lists any type.
-_LISTED_TYPES = ("feat", "fix", "perf", "revert", "docs")
+# release-please-config.json is the one source of truth for the types that
+# reach the changelog: the non-hidden entries of ``changelog-sections``. Only
+# when it sets none does release-please use its built-in preset, which shows
+# these and hides style, chore, refactor, test, build and ci. A ``!`` lists
+# any type either way.
+DEFAULT_LISTED_TYPES = ("feat", "fix", "perf", "revert", "docs")
+_DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "release-please-config.json"
 _SUBJECT_RE = re.compile(r"^(?P<type>[A-Za-z]+)(?:\(.*?\))?(?P<bang>!)?: ")
 _HEADER_RE = re.compile(
     r"^## \[(?P<version>[^\]]+)\]\((?P<url>[^)]*)\)", re.MULTILINE
@@ -50,15 +54,51 @@ class Commit:
     subject: str
 
 
-def is_listed_subject(subject: str) -> bool:
+def listed_types(config: Path) -> tuple[str, ...]:
+    """Commit types the release-please config shows in the changelog.
+
+    Reads ``changelog-sections`` from the root package, else the top level.
+    Absent sections give the built-in preset; a malformed config raises
+    ValueError (and an unreadable file OSError) instead of guessing.
+    """
+    try:
+        data = json.loads(config.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{config}: invalid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"{config}: expected a JSON object")
+    packages = data.get("packages", {})
+    root = packages.get(".", {}) if isinstance(packages, dict) else {}
+    if not isinstance(root, dict):
+        raise ValueError(f"{config}: packages['.'] must be an object")
+    sections = root.get("changelog-sections", data.get("changelog-sections"))
+    if sections is None:
+        return DEFAULT_LISTED_TYPES
+    if not isinstance(sections, list):
+        raise ValueError(f"{config}: changelog-sections must be a list")
+    listed = []
+    for entry in sections:
+        if not isinstance(entry, dict) or not isinstance(entry.get("type"), str):
+            raise ValueError(f"{config}: each changelog section needs a string type")
+        hidden = entry.get("hidden", False)
+        if not isinstance(hidden, bool):
+            raise ValueError(f"{config}: section {entry['type']!r}: hidden must be a bool")
+        if not hidden:
+            listed.append(entry["type"])
+    return tuple(listed)
+
+
+def is_listed_subject(subject: str, listed: tuple[str, ...]) -> bool:
     """True when release-please would write this commit subject as a line."""
     match = _SUBJECT_RE.match(subject)
     if match is None:
         return False
-    return bool(match.group("bang")) or match.group("type") in _LISTED_TYPES
+    return bool(match.group("bang")) or match.group("type") in listed
 
 
-def releasable_commits(repo: Path, prev: str, head: str) -> list[Commit]:
+def releasable_commits(
+    repo: Path, prev: str, head: str, listed: tuple[str, ...]
+) -> list[Commit]:
     """Listed commits reachable from ``head`` and not from ``prev``, any date."""
     out = subprocess.run(
         ["git", "log", "--no-merges", "--format=%H%x1f%s", f"{prev}..{head}"],
@@ -70,15 +110,15 @@ def releasable_commits(repo: Path, prev: str, head: str) -> list[Commit]:
     commits = []
     for row in out.splitlines():
         sha, _, subject = row.partition("\x1f")
-        if is_listed_subject(subject):
+        if is_listed_subject(subject, listed):
             commits.append(Commit(sha, subject))
     return commits
 
 
 def missing_from_section(
-    repo: Path, prev: str, head: str, section: str
+    repo: Path, prev: str, head: str, section: str, listed: tuple[str, ...]
 ) -> list[Commit]:
-    return [c for c in releasable_commits(repo, prev, head) if c.sha not in section]
+    return [c for c in releasable_commits(repo, prev, head, listed) if c.sha not in section]
 
 
 def _sections(text: str) -> list[tuple[str, str, str]]:
@@ -111,6 +151,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--head", required=True, help="revision the release contains")
     parser.add_argument("--changelog", default="CHANGELOG.md", type=Path)
+    parser.add_argument(
+        "--config", default=_DEFAULT_CONFIG, type=Path,
+        help="release-please config naming the listed types",
+    )  # fmt: skip
     parser.add_argument("--repo", default=".", type=Path)
     parser.add_argument("--version", help="section to check, default the newest")
     parser.add_argument("--prev", help="previous release tag, default from the header")
@@ -124,7 +168,8 @@ def main(argv: list[str] | None = None) -> int:
         prev = args.prev or prev
         if not prev:
             raise ValueError(f"section {version} has no compare link; pass --prev")
-        missing = missing_from_section(args.repo, prev, args.head, section)
+        listed = listed_types(args.config)
+        missing = missing_from_section(args.repo, prev, args.head, section, listed)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         detail = getattr(exc, "stderr", "") or ""
         sys.stderr.write(f"release_changelog_check: {exc} {detail}\n")
