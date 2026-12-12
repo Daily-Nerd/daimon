@@ -32,10 +32,10 @@ class Spy:
         self.real = real
         self.calls: list[dict] = []
 
-    def __call__(self, argv, env, cwd, timeout, stdin=None):
+    def __call__(self, argv, env, cwd, timeout, stdin=None, *, capture=None):
         self.calls.append({"argv": list(argv), "env": env, "cwd": cwd,
-                           "timeout": timeout})
-        return self.real(argv, env, cwd, timeout, stdin)
+                           "timeout": timeout, "capture": capture})
+        return self.real(argv, env, cwd, timeout, stdin, capture=capture)
 
     @property
     def listings(self):
@@ -410,7 +410,9 @@ def test_the_listing_runs_outside_the_repository_with_a_pinned_env(home,
     assert set(env) <= (set(hostgit._SEALED_PASS)
                         | {"GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL",
                            "GIT_ATTR_NOSYSTEM", "GIT_TERMINAL_PROMPT",
-                           "GIT_OPTIONAL_LOCKS", "GIT_CEILING_DIRECTORIES"})
+                           "GIT_OPTIONAL_LOCKS", "GIT_CEILING_DIRECTORIES",
+                           "GIT_NO_REPLACE_OBJECTS", "GIT_GRAFT_FILE",
+                           "GIT_NO_LAZY_FETCH"})
     assert call["cwd"] != str(repo.resolve())
     assert os.path.commonpath([call["cwd"], scratch]) == scratch
     assert os.listdir(call["cwd"]) == []  # dedicated and empty

@@ -75,12 +75,13 @@ class SealedRecorder(Recorder):
         super().__init__()
         self.listings: list[dict] = []
 
-    def __call__(self, argv, env, cwd, timeout, stdin=None):
+    def __call__(self, argv, env, cwd, timeout, stdin=None, *, capture=None):
         if "--list" in argv and "-z" in argv:
             self.listings.append({"argv": list(argv), "env": env, "cwd": cwd,
                                   "timeout": timeout})
             return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
-        return super().__call__(argv, env, cwd, timeout, stdin)
+        return super().__call__(argv, env, cwd, timeout, stdin,
+                                capture=capture)
 
 
 @pytest.fixture
@@ -308,7 +309,8 @@ def test_sealed_spawn_env_is_fresh_and_pinned(world, rec, monkeypatch, name):
     assert env["PATH"] == "/usr/bin:/bin" and env["LANG"] == "C"
     pins = {"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_CONFIG_NOSYSTEM",
             "GIT_CONFIG_GLOBAL", "GIT_ATTR_NOSYSTEM", "GIT_TERMINAL_PROMPT",
-            "GIT_OPTIONAL_LOCKS"}
+            "GIT_OPTIONAL_LOCKS", "GIT_NO_REPLACE_OBJECTS", "GIT_GRAFT_FILE",
+            "GIT_NO_LAZY_FETCH"}
     assert {k for k in env if k.startswith("GIT_")} == pins
     allowed = pins | {"PATH", "LANG", "LC_ALL", "TMPDIR"}
     assert set(env) <= allowed

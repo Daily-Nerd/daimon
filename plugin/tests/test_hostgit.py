@@ -23,16 +23,27 @@ class Recorder:
         self.result = subprocess.CompletedProcess([], 0, stdout="", stderr="")
         self.raises: BaseException | None = None
 
-    def __call__(self, argv, env, cwd, timeout, stdin=None):
+    def __call__(self, argv, env, cwd, timeout, stdin=None, *, capture=None):
         self.calls.append({"argv": list(argv), "env": env, "cwd": cwd,
-                           "timeout": timeout, "stdin": stdin})
+                           "timeout": timeout, "stdin": stdin,
+                           "capture": capture})
         if self.raises is not None:
             raise self.raises
+        if capture is not None:
+            # the real seam hands bytes back whenever a capture is requested
+            return subprocess.CompletedProcess(
+                argv, self.result.returncode,
+                stdout=_as_bytes(self.result.stdout),
+                stderr=_as_bytes(self.result.stderr))
         return self.result
 
     def answer(self, stdout="", rc=0, stderr=""):
         self.result = subprocess.CompletedProcess([], rc, stdout=stdout,
                                                   stderr=stderr)
+
+
+def _as_bytes(value) -> bytes:
+    return value if isinstance(value, bytes) else value.encode("utf-8")
 
 
 @pytest.fixture
