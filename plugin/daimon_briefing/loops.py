@@ -253,12 +253,37 @@ def block(project, loop_id: str, blocked_by, *, source: str,
     if store.loop_blockers(rows).get(loop_id, ((), ""))[0] != ids:
         _write_link(target, loop_id, ids, source)
     if _REQUEST_ID.fullmatch(loop_id):
-        _tell_requester(target, loop_id, ids, channel)
+        _tell_requester(target, loop_id, ids, channel, rows)
     return ids
 
 
 _NOTE_NONE = "no longer waiting on anything"
 _NOTE_PREFIX = "waiting on "
+# The told set is data on the reply (its evidence), never read back out of the
+# note text: the text is for a person and may carry commas, brackets or ids.
+_TOLD_PREFIX = "blockers:"
+# A loop's text in the note is cut here: eight blockers of this length still
+# fit the reply note limit with room to spare.
+_NOTE_TEXT_CHARS = 120
+
+
+def _told_marker(ids) -> str:
+    return " ".join((_TOLD_PREFIX, *ids))
+
+
+def _told_set(reply: dict) -> tuple | None:
+    """The blocker set one reply told the requester, or None when the reply
+    is not a blocker note. The structured marker wins; a note written before
+    the marker existed is still read by its text."""
+    marker = str(reply.get("evidence") or "")
+    if marker.startswith(_TOLD_PREFIX):
+        return tuple(marker[len(_TOLD_PREFIX):].split())
+    note = str(reply.get("note") or "")
+    if note == _NOTE_NONE:
+        return ()
+    if note.startswith(_NOTE_PREFIX):
+        return tuple(i.strip() for i in note[len(_NOTE_PREFIX):].split(","))
+    return None
 
 
 def _noted_set(target, request_id: str) -> tuple:
@@ -267,26 +292,57 @@ def _noted_set(target, request_id: str) -> tuple:
     the link, is what "did the sender hear this set" is compared against."""
     record = requests.recipient_join(project_dir=target).get(request_id) or {}
     for reply in reversed(record.get("replies") or []):
-        note = str(reply.get("note") or "")
-        if note == _NOTE_NONE:
-            return ()
-        if note.startswith(_NOTE_PREFIX):
-            return tuple(i.strip() for i in note[len(_NOTE_PREFIX):].split(","))
+        told = _told_set(reply)
+        if told is not None:
+            return told
     return ()
 
 
-def _tell_requester(target, request_id: str, ids, channel: str) -> None:
+def _loop_text(project, rows, loop_id: str) -> str | None:
+    """The text of a live loop of this project as the requester may read it
+    (one line, cut), or None for a loop whose text is withheld. A checkpoint
+    copy is the current wording; an owed loop not yet in one has its opening
+    row's."""
+    found = view.match(project, loop_id, how="id")
+    if found.hits:
+        text = found.hits[0].item.get("text")
+    elif found.withheld:
+        return None
+    else:
+        text = next((r.get("item_text") for r in rows
+                     if isinstance(r, dict) and r.get("kind") == store.OPENED_KIND
+                     and r.get("loop_id") == loop_id), None)
+    return display.shorten(text, _NOTE_TEXT_CHARS) if text else None
+
+
+def _note_for(project, rows, ids) -> str:
+    """The note a person reads: a loop blocker by id and text (the requester
+    cannot read this project's loops), a request blocker by bare id (it can
+    read its own requests)."""
+    if not ids:
+        return _NOTE_NONE
+    named = []
+    for i in ids:
+        text = None if _REQUEST_ID.fullmatch(i) else _loop_text(project, rows, i)
+        named.append(f"{i} ({text})" if text else i)
+    return _NOTE_PREFIX + ", ".join(named)
+
+
+def _tell_requester(target, request_id: str, ids, channel: str,
+                    rows) -> None:
     """A recipient-side link is invisible to the requester (it cannot read
     this project's events ledger, scars 0055 and 0056), so the set is also
     said in a `replied` note: the one row that already crosses, with no new
     event type. Written only when the set differs from the one the last
-    blocker note named, so a repeated block is not a second note and a block
-    run again after a failed note write repairs the missed one."""
+    blocker note told, so a repeated block is not a second note, rewording a
+    loop is not one either, and a block run again after a failed note write
+    repairs the missed one."""
     if tuple(ids) == _noted_set(target, request_id):
         return
-    note = _NOTE_PREFIX + ", ".join(ids) if ids else _NOTE_NONE
+    note = _note_for(target, rows, ids)
     try:
-        requests.reply(request_id, note, channel=channel, project_dir=target)
+        requests.reply(request_id, note, _told_marker(ids), channel=channel,
+                       project_dir=target)
     except requests.RequestError as exc:
         raise LoopNotRecorded(
             f"blocked_by recorded, but the note to the requester was not: "
