@@ -1167,8 +1167,6 @@ def _plain_status(data: dict) -> None:
               "command is not retried or substituted. Set "
               "DAIMON_LLM_COMMAND_FALLBACK, or run `daimon status` "
               "for the recorded failure cause.")
-    if data.get("team_removed"):
-        print(data["team_removed"])  # only where the old team directory remains
     if data.get("receipts"):
         print(data["receipts"])  # #204: one line, only when receipts are on
     fh_line = _forget_hits_line(data)
@@ -1285,8 +1283,6 @@ def _rich_status(data: dict) -> None:
                       "a failing command is not retried or substituted. Set "
                       "DAIMON_LLM_COMMAND_FALLBACK, or run `daimon status` "
                       "for the recorded failure cause.[/yellow]")
-    if data.get("team_removed"):
-        console.print(data["team_removed"])  # only where the old team directory remains
     if data.get("receipts"):
         console.print(data["receipts"])  # #204: one line, only when receipts are on
     fh_line = _forget_hits_line(data)

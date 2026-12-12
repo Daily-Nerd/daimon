@@ -1,7 +1,6 @@
 """Team memory's write and sync half was removed.
 
-`daimon team init|sync|status` stay as stubs that accept their old arguments,
-say team memory was removed and exit 2. Nothing in daimon writes under the team
+`daimon team` is an unknown command. Nothing in daimon writes under the team
 directory any more, even with DAIMON_TEAM=1, and the flags that only fed the
 write half are refused by argparse.
 """
@@ -33,25 +32,29 @@ def team_on(monkeypatch, tmp_path):
     return team
 
 
-# ---- stubs ---------------------------------------------------------------
+# ---- the verbs are gone -------------------------------------------------
 
 @pytest.mark.parametrize("argv", [
+    ["team"],
     ["team", "init", "git@example.com:org/mem.git"],
     ["team", "sync"],
-    ["team", "sync", "--project", "x", "--apply-forget"],
-    ["team", "status"],
     ["team", "status", "--json"],
 ])
-def test_team_verbs_are_stubs_that_exit_2(argv, capsys, tmp_checkpoint_dir,
-                                          team_on):
+def test_team_is_an_unknown_command(argv, capsys, tmp_checkpoint_dir, team_on):
     before = _tree(team_on)
-    assert cli.main(argv) == 2
-    out = capsys.readouterr()
-    text = (out.out + out.err).strip()
-    assert len(text.splitlines()) == 1
-    assert "removed" in text and "team" in text
+    with pytest.raises(SystemExit) as exc:
+        cli.main(argv)
+    assert exc.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
     assert _tree(team_on) == before
     assert not tmp_checkpoint_dir.exists()
+
+
+def test_brief_still_accepts_the_team_flag(tmp_checkpoint_dir, team_on):
+    # Installed host rule files still tell the agent to run `brief --team`.
+    parser = cli.build_parser()
+    args = parser.parse_args(["brief", "--team"])
+    assert args.team is True
 
 
 def test_the_sync_module_is_gone():
@@ -166,20 +169,13 @@ def test_forget_without_a_target_is_a_usage_error(tmp_checkpoint_dir, capsys):
     assert "needs a target" in capsys.readouterr().err
 
 
-def test_a_team_dir_that_cannot_be_stat_ed_does_not_break_status(
-        tmp_checkpoint_dir, capsys):
+def test_status_says_nothing_about_a_leftover_team_dir(
+        tmp_checkpoint_dir, monkeypatch, tmp_path, capsys):
     from daimon_briefing import daimon_home
-    from daimon_briefing.cli import status as status_mod
-
-    class Unstatable:
-        def exists(self):
-            raise OSError("permission denied")
-
-    real = daimon_home.sub
-    status_mod.daimon_home.sub = (
-        lambda name: Unstatable() if name == "team" else real(name))
-    try:
-        assert cli.main(["status"]) in (0, 1)
-    finally:
-        status_mod.daimon_home.sub = real
-    assert "team memory was removed" not in capsys.readouterr().out
+    monkeypatch.setenv("DAIMON_HOME", str(tmp_path / "home"))
+    daimon_home.sub("team").mkdir(parents=True)
+    assert cli.main(["status"]) in (0, 1)
+    out = capsys.readouterr()
+    assert "team" not in (out.out + out.err).lower()
+    assert cli.main(["status", "--json"]) in (0, 1)
+    assert "team_removed" not in json.loads(capsys.readouterr().out)

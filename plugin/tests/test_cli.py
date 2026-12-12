@@ -3080,15 +3080,8 @@ def test_formatter_class_honors_daimon_plain_even_with_rich_argparse(monkeypatch
 
 def test_help_propagates_to_nested_subparsers(capsys):
     # #68: argparse does NOT propagate formatter_class from parent to child —
-    # a nested subcommand (team sync, hooks install, skill install) must still
+    # a nested subcommand (hooks install, skill install) must still
     # get a working --help regardless of which formatter is selected.
-    with pytest.raises(SystemExit) as exc:
-        cli.main(["team", "sync", "--help"])
-    assert exc.value.code == 0
-    out = capsys.readouterr().out
-    assert "--project" in out
-
-    capsys.readouterr()
     with pytest.raises(SystemExit) as exc:
         cli.main(["hooks", "install", "--help"])
     assert exc.value.code == 0

@@ -148,7 +148,6 @@ LAYER: dict[str, str] = {
     "daimon_briefing/cli/serialize.py": "entry",  # serialize, write-checkpoint, heal
     "daimon_briefing/cli/import_cmd.py": "entry",  # import: the bounded first fill (#1236)
     "daimon_briefing/cli/skill.py": "entry",  # skill install and show
-    "daimon_briefing/cli/team.py": "entry",  # team init, sync, status
     "daimon_briefing/cli/_ledger.py": "read",  # shared renderers and resolvers of the ledger verbs
     "daimon_briefing/cli/action_recall.py": "read",  # PreToolUse recall backend
     "daimon_briefing/cli/amend.py": "read",  # amend verbs

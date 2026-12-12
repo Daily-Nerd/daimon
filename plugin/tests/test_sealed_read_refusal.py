@@ -186,8 +186,6 @@ def test_the_prompt_hook_never_raises_and_says_the_code(repo, monkeypatch):
 
 # Verbs that touch hostgit without reading a project's data, each with why.
 NOT_A_PROJECT_READ = {
-    ("team", "init"): "clones a remote into the team sidecar; the project only "
-                      "scopes the new team",
     ("skill", "uninstall"): "removes files under the repository root; reads "
                             "no bucket",
     ("skill", "status"): "reports files under the repository root; reads no "

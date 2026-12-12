@@ -13,10 +13,9 @@ host that runs daimon, so the shared git mirror that used to live here is gone.
   mirrored into `~/.daimon/team`, and `DAIMON_TEAM=1` does not turn that back
   on. A forget no longer publishes a tombstone there, and a quarantine is no
   longer published to it.
-- **There is no sync.** `daimon team init`, `daimon team sync` and `daimon team
-  status` remain for one release as stubs. They accept their old arguments,
-  print one line saying team memory was removed and exit 2. The session-start
-  hook no longer runs a team sync.
+- **There is no sync.** `daimon team` is no longer a command, so `daimon team
+  init`, `daimon team sync` and `daimon team status` are refused as unknown.
+  The session-start hook no longer runs a team sync.
 - **The commands that fed the mirror are gone.** `daimon trust republish`,
   `daimon forget --republish`, `daimon forget --resume --only publish` and
   `daimon configure --team-remote` are refused. `daimon configure --init` no
@@ -36,8 +35,8 @@ host that runs daimon, so the shared git mirror that used to live here is gone.
 
 daimon deletes nothing for you. If you used team memory, `~/.daimon/team` (or
 the directory `DAIMON_TEAM_DIR` named) and the remote repository are exactly as
-you left them. daimon no longer opens them. While `~/.daimon/team` exists,
-`daimon status` prints one line saying team memory was removed.
+you left them. daimon no longer opens them and `daimon status` does not
+mention them.
 
 `daimon forget` no longer reaches that directory or the git history behind it,
 and `daimon audit privacy` no longer scans it. A value you forgot can still sit

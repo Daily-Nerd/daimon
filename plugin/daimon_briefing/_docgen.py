@@ -118,7 +118,7 @@ CLI_GROUPS = (
           {"en": "Look at the store, its ledgers and the other projects.",
            "es": "Mirar el store, sus ledgers y los otros proyectos."},
           ("status", "stats", "log", "loops", "projects", "slug", "bucket",
-           "ledger", "team"),
+           "ledger"),
           (("guides/troubleshooting.md",
             {"en": "Troubleshooting", "es": "Resolución de problemas"}),
            ("team/team.md", {"en": "Team memory", "es": "Memoria de equipo"}))),

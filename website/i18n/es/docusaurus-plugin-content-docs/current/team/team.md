@@ -13,10 +13,10 @@ no existe.
 - **Nada escribe el directorio de equipo.** Tus checkpoints ya no se reflejan
   en `~/.daimon/team`, y `DAIMON_TEAM=1` no lo vuelve a activar. Un forget ya
   no publica un tombstone ahí, y una cuarentena ya no se publica ahí.
-- **No hay sincronización.** `daimon team init`, `daimon team sync` y `daimon
-  team status` quedan un release más como stubs. Aceptan sus argumentos viejos,
-  imprimen una línea diciendo que se eliminó la memoria de equipo y salen con
-  código 2. El hook de inicio de sesión ya no lanza una sincronización.
+- **No hay sincronización.** `daimon team` ya no es un comando, así que
+  `daimon team init`, `daimon team sync` y `daimon team status` se rechazan
+  como desconocidos. El hook de inicio de sesión ya no lanza una
+  sincronización.
 - **Los comandos que alimentaban el espejo no existen.** `daimon trust
   republish`, `daimon forget --republish`, `daimon forget --resume --only
   publish` y `daimon configure --team-remote` se rechazan. `daimon configure
@@ -36,9 +36,8 @@ no existe.
 
 daimon no borra nada por vos. Si usabas la memoria de equipo, `~/.daimon/team`
 (o el directorio que nombraba `DAIMON_TEAM_DIR`) y el repositorio remoto quedan
-exactamente como los dejaste. daimon ya no los abre. Mientras exista
-`~/.daimon/team`, `daimon status` imprime una línea diciendo que se eliminó la
-memoria de equipo.
+exactamente como los dejaste. daimon ya no los abre y `daimon status` no los
+menciona.
 
 `daimon forget` ya no llega a ese directorio ni al historial git que hay
 detrás, y `daimon audit privacy` ya no lo escanea. Un valor que olvidaste puede

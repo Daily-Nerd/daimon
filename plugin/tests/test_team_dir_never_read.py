@@ -26,10 +26,7 @@ from .test_read_layers import PLUGIN, modules
 PROJECT = "/p/team-never-read"
 
 # (module, function) -> why it may name the old team directory.
-ALLOWED: dict[tuple[str, str], str] = {
-    ("daimon_briefing/cli/status.py", "_team_removed_line"):
-        "stats the directory to say it can be deleted; opens nothing",
-}
+ALLOWED: dict[tuple[str, str], str] = {}
 
 _REMOVED_KEYS = ("DAIMON_TEAM", "DAIMON_TEAM_DIR", "DAIMON_TEAM_PROJECT",
                  "DAIMON_TEAM_APPLY_FORGET", "DAIMON_TEAM_RETENTION_DAYS")
@@ -57,16 +54,11 @@ def _sites():
     return sites
 
 
-def _is_cli_stub(site) -> bool:
-    return site[0] == "daimon_briefing/cli/team.py"
-
-
-def test_only_the_status_line_names_the_team_dir():
-    found = {s for s in _sites() if not _is_cli_stub(s)}
-    listed = set(ALLOWED)
-    # The stub verb's classification row and the docs sidebar group name.
-    found.discard(("daimon_briefing/skill_content.py", "<module>"))
+def test_nothing_names_the_team_dir():
+    found = _sites()
+    # The docs sidebar group and the brief --team no-op flag are not reads.
     found.discard(("daimon_briefing/_docgen.py", "<module>"))
+    listed = set(ALLOWED)
     assert found - listed == set(), "an unlisted site names the team dir"
     assert listed - found == set(), "a listed site no longer exists"
 
@@ -147,13 +139,6 @@ def test_the_readers_never_touch_the_team_dir(tmp_checkpoint_dir, populated,
     assert hits == []
 
 
-def test_status_says_the_old_directory_can_be_deleted(tmp_checkpoint_dir,
-                                                      populated, capsys):
-    cli.main(["status"])
-    out = capsys.readouterr().out
-    assert out.count("team memory was removed") == 1
-
-
 def test_status_is_silent_without_the_old_directory(tmp_checkpoint_dir,
                                                     monkeypatch, capsys,
                                                     tmp_path):
@@ -161,13 +146,3 @@ def test_status_is_silent_without_the_old_directory(tmp_checkpoint_dir,
     monkeypatch.setenv("DAIMON_TEAM", "1")
     cli.main(["status"])
     assert "team memory was removed" not in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("rich", [False, True])
-def test_both_status_renders_print_the_removal_line(monkeypatch, capsys, rich):
-    from daimon_briefing import render
-    monkeypatch.setattr(render, "supports_rich", lambda: rich)
-    render.render_status({
-        "project": "/p/A", "proj": {"exists": False}, "glob": {"exists": False},
-        "last": None, "team_removed": "team memory was removed: gone"})
-    assert "team memory was removed: gone" in capsys.readouterr().out

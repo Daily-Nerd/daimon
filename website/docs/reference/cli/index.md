@@ -61,7 +61,7 @@ With `--json`, stdout carries one object in place of the usual output, so check 
 
 `config` is `null` when the code is not a `config-key:` one. `subsection` is set only for `lfs` under `filter` and is `null` otherwise. A project that has no rulings still exits `0` with `[]`.
 
-`brief`, `status`, `projects`, `stats`, `team status`, `hooks install`, `hooks status` and the hook commands (`serialize`, `heal`, `recall-inject`, `request-inject`, `action-recall`) do not refuse: the briefing and the status say the refusal in band, and a hook never blocks the host. The MCP tools follow the same split: `recall` and `requests_inbox` return a tool error naming the code, `brief` and `status` answer.
+`brief`, `status`, `projects`, `stats`, `hooks install`, `hooks status` and the hook commands (`serialize`, `heal`, `recall-inject`, `request-inject`, `action-recall`) do not refuse: the briefing and the status say the refusal in band, and a hook never blocks the host. The MCP tools follow the same split: `recall` and `requests_inbox` return a tool error naming the code, `brief` and `status` answer.
 
 ## Behavior notes
 

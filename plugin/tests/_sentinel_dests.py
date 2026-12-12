@@ -574,16 +574,6 @@ DESTS = {
         "dismiss": ("INE", "R6"),
         "presumed_dead_before": ("OUT", "R4"),
     },
-    "team init": {
-        "remote_url": ("INE", "R6"),
-    },
-    "team sync": {
-        "project": ("OUT", "R1"),
-        "apply_forget": ("INE", "R6"),
-    },
-    "team status": {
-        "json": ("OUT", "R4"),
-    },
     "configure": {
         "backend": ("INE", "R6"),
         "api_key": ("INE", "R6"),

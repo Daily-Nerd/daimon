@@ -9,13 +9,13 @@ from tests import _leaves
 
 def test_the_iterator_yields_every_leaf_once():
     leaves = list(_leaves.iter_commands(cli.build_parser()))
-    assert len(leaves) == len(set(leaves)) == 102
+    assert len(leaves) == len(set(leaves)) == 99
     assert ("serialize",) in leaves and ("hooks", "install") in leaves
 
 
 def test_a_group_with_subcommands_is_never_a_leaf():
     leaves = set(_leaves.iter_commands(cli.build_parser()))
-    for group in (("refute",), ("ruling",), ("hooks",), ("mcp",), ("team",)):
+    for group in (("refute",), ("ruling",), ("hooks",), ("mcp",)):
         assert group not in leaves
 
 
