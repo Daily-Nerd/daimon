@@ -119,10 +119,26 @@ llamadas existen solo bajo esa postura, salvo `project`, que responde en ambas.
 | Llamada | Qué hace |
 |---|---|
 | `project(path)` | El checkout al que pertenece `path`, o un código de rechazo. Corre la verificación de forma y la compuerta de la lista de claves de config antes de devolver un checkout. |
-| `run(checkout, *args)` | Una llamada a git sobre un checkout que devolvió `project`, de una tabla fija de subcomandos (`diff`, `show`, `log`, `diff-tree`, `diff-index`, `diff-files`, `status`, `init`, `rev-parse`, `ls-files`, `ls-tree`, `cat-file`, `symbolic-ref`, `for-each-ref`, `rev-list`, `add`). La compuerta corre de nuevo en cada llamada. Un checkout rechazado responde con código 125, un cuelgue con 124. |
+| `run(checkout, *args)` | Una llamada a git sobre un checkout que devolvió `project`, de una tabla fija de subcomandos (`diff`, `show`, `log`, `diff-tree`, `diff-index`, `diff-files`, `status`, `init`, `rev-parse`, `ls-files`, `ls-tree`, `cat-file`, `symbolic-ref`, `for-each-ref`, `rev-list`, `add`). La compuerta corre de nuevo en cada llamada. Un checkout rechazado responde con código 125, un cuelgue con 124, y una salida estándar por encima de `max_output` (64 MiB por defecto, `max_output=` para cambiarlo) con 126 y salida vacía, nunca un prefijo. El texto se decodifica como siempre: CRLF pasa a LF y una salida que no decodifica lanza `UnicodeDecodeError`. |
+| `run_bytes(checkout, *args)` | La misma llamada, con la misma compuerta, tabla, `timeout`, `max_output` y códigos de salida, que devuelve la salida de git tal como la escribió, en bytes. Nunca lanza `UnicodeDecodeError`. |
+| `read_object(checkout, oid, *, max_bytes, kind="blob", timeout=15)` | Los bytes exactos de un objeto, verificados. Una llamada a `cat-file --batch`; `oid` debe ser un id completo en minúsculas (40 o 64 hex) y `kind` uno de `blob`, `commit`, `tree`, `tag`. El tipo y el tamaño salen del encabezado de git para esos mismos bytes, los bytes deben dar el hash `oid`, y la compuerta corre de nuevo cuando git terminó. Lanza `ObjectReadError` y nunca devuelve bytes parciales. |
 | `init(path)` | Crea un repositorio con un directorio de plantillas vacío y devuelve `project(path)`. |
 | `fetch_local(lead, member, branch, member_name)` | Trae la rama del clon del miembro al lead como `refs/members/<member_name>/<branch>`, solo transporte local, sin tags ni submódulos. Ambos repositorios pasan la compuerta. |
 | `declare(root, slug=..., origin_url=...)` | Declara la identidad de un proyecto una vez por proceso. También expuesto como `api.declare_project`. Es un dato: la raíz igual pasa la compuerta. |
+
+`ObjectReadError` es una `Exception` simple (no una `ValueError`, así un
+`except ValueError` amplio no puede tragarse un rechazo). Tiene `code`, `oid` (el
+id que pasó quien llama) y `refusal` (el `Refused` cuando el código es
+`refused`). Su mensaje es el código y el oid, nunca el stderr de git. Los
+códigos son `refused`, `not-found`, `wrong-type`, `too-large`, `timeout`,
+`mismatch` (el id devuelto, la cantidad de bytes o el hash no coinciden),
+`git-failed` y `unavailable`. Un `oid`, `kind`, `max_bytes` o `timeout` mal
+formado lanza `ValueError` antes de ejecutar git, y un checkout o una postura
+que no sea sealed lanza `TypeError` o `RuntimeError`, igual que `run`. Todo
+proceso git sellado además ignora los replace refs y `info/grafts`, así que el
+mismo id de objeto siempre da el mismo contenido. Un listado de
+`run_bytes("ls-tree", "-z", ...)` es la respuesta de git y no está verificado por
+hash; los blobs que nombra se pueden leer con `read_object`.
 
 Códigos de rechazo: `not-a-dir`, `outside-ceiling`, `no-git-below-ceiling`,
 `gitfile`, `symlink`, `empty-gitdir`, `commondir`, `unreadable`,

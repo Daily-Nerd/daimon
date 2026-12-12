@@ -119,10 +119,25 @@ calls exist only under that posture, except `project`, which answers in both.
 | Call | What it does |
 |---|---|
 | `project(path)` | The checkout `path` belongs to, or a refusal code. Runs the shape check and the config allowlist gate before it returns a checkout. |
-| `run(checkout, *args)` | One git call on a checkout `project` returned, from a fixed table of subcommands (`diff`, `show`, `log`, `diff-tree`, `diff-index`, `diff-files`, `status`, `init`, `rev-parse`, `ls-files`, `ls-tree`, `cat-file`, `symbolic-ref`, `for-each-ref`, `rev-list`, `add`). The gate runs again on every call. A refused checkout answers with exit code 125, a hang with 124. |
+| `run(checkout, *args)` | One git call on a checkout `project` returned, from a fixed table of subcommands (`diff`, `show`, `log`, `diff-tree`, `diff-index`, `diff-files`, `status`, `init`, `rev-parse`, `ls-files`, `ls-tree`, `cat-file`, `symbolic-ref`, `for-each-ref`, `rev-list`, `add`). The gate runs again on every call. A refused checkout answers with exit code 125, a hang with 124, and stdout over `max_output` (default 64 MiB, `max_output=` to change it) with 126 and empty output, never a prefix. The text is decoded as ever: CRLF becomes LF and output that does not decode raises `UnicodeDecodeError`. |
+| `run_bytes(checkout, *args)` | The same call, with the same gate, table, `timeout`, `max_output` and exit codes, returning git's output exactly as written, as bytes. It never raises `UnicodeDecodeError`. |
+| `read_object(checkout, oid, *, max_bytes, kind="blob", timeout=15)` | The exact bytes of one object, verified. One `cat-file --batch` call; `oid` must be a full lowercase id (40 or 64 hex), `kind` one of `blob`, `commit`, `tree`, `tag`. Type and size come from git's header for the same bytes, the bytes must hash to `oid`, and the gate runs again after git finished. It raises `ObjectReadError` and never returns partial bytes. |
 | `init(path)` | Creates a repository with an empty template directory and returns `project(path)`. |
 | `fetch_local(lead, member, branch, member_name)` | Fetches the member clone's branch into the lead as `refs/members/<member_name>/<branch>`, local transport only, no tags, no submodules. Both repositories pass the gate. |
 | `declare(root, slug=..., origin_url=...)` | States a project's identity once per process. Also exposed as `api.declare_project`. It is data: the root still passes the gate. |
+
+`ObjectReadError` is a plain `Exception` (not a `ValueError`, so a broad
+`except ValueError` cannot swallow a refusal). It has `code`, `oid` (the id the
+caller passed) and `refusal` (the `Refused` when the code is `refused`). Its
+message is the code and the oid, never git's stderr. The codes are `refused`,
+`not-found`, `wrong-type`, `too-large`, `timeout`, `mismatch` (the echoed id,
+the byte count or the hash is wrong), `git-failed` and `unavailable`. A
+malformed `oid`, `kind`, `max_bytes` or `timeout` raises `ValueError` before git
+runs, and a non-sealed checkout or posture raises `TypeError` or `RuntimeError`,
+as `run` does. Every sealed git process also ignores replace refs and
+`info/grafts`, so the same object id always gives the same content. A listing
+from `run_bytes("ls-tree", "-z", ...)` is git's answer and is not hash-verified;
+the blobs it names can be read with `read_object`.
 
 Refusal codes: `not-a-dir`, `outside-ceiling`, `no-git-below-ceiling`,
 `gitfile`, `symlink`, `empty-gitdir`, `commondir`, `unreadable`,
