@@ -329,3 +329,300 @@ def test_exit_code_and_output_come_back_for_a_failing_child():
     done = hostgit._spawn(_child(code), dict(os.environ), None, 30,
                           stdin=subprocess.DEVNULL, capture=_cap(100))
     assert (done.returncode, done.stdout, done.stderr) == (7, b"o", b"e")
+
+
+# ---- read_object: exact, verified, bounded --------------------------------
+
+NOW = "blob"
+
+
+def _oid_of(repo, data: bytes, *, write=True) -> str:
+    path = repo / "scratch-object"
+    path.write_bytes(data)
+    flags = ["-w"] if write else []
+    return _plain(repo, "hash-object", *flags, str(path)).stdout.strip()
+
+
+@needs_git
+def test_read_object_returns_exact_bytes_after_head_moves_and_repack(world):
+    repo, co, facts = world
+    assert hostgit.read_object(co, facts["crlf"], max_bytes=100) == CRLF
+    assert hostgit.read_object(co, facts["bin"], max_bytes=100) == BIN
+    head_bin = _blob(repo, "HEAD:bin")
+    got = hostgit.read_object(co, head_bin, max_bytes=1 << 20)
+    assert isinstance(got, bytes) and len(got) > 4096
+    assert got == (repo / "bin").read_bytes()
+
+
+@needs_git
+def test_read_object_reads_commits_and_trees_by_kind(world):
+    repo, co, facts = world
+    commit = hostgit.read_object(co, facts["c1"], max_bytes=4096, kind="commit")
+    assert commit.startswith(b"tree ")
+    tree_oid = commit.split(b"\n", 1)[0].split(b" ")[1].decode("ascii")
+    tree = hostgit.read_object(co, tree_oid, max_bytes=4096, kind="tree")
+    assert b"crlf\x00" in tree and b"bin\x00" in tree
+
+
+@needs_git
+def test_read_object_ignores_a_replace_ref_that_plain_git_obeys(world):
+    repo, co, facts = world
+    other = _oid_of(repo, b"zzzzzzzzzz")
+    assert _plain(repo, "replace", "-f", facts["crlf"], other).returncode == 0
+    control = _plain(repo, "cat-file", "blob", facts["crlf"]).stdout
+    assert control == "zzzzzzzzzz"
+    assert hostgit.read_object(co, facts["crlf"], max_bytes=100) == CRLF
+
+
+@needs_git
+def test_read_object_refuses_a_swapped_loose_object(world):
+    import zlib
+    repo, co, _ = world
+    victim = _oid_of(repo, b"victim-content")
+    path = repo / ".git" / "objects" / victim[:2] / victim[2:]
+    other = b"blob 5\0hello"
+    path.chmod(0o644)
+    path.write_bytes(zlib.compress(other))
+    assert _plain(repo, "cat-file", "blob", victim).stdout == "hello"  # control
+    with pytest.raises(hostgit.ObjectReadError) as err:
+        hostgit.read_object(co, victim, max_bytes=100)
+    assert err.value.code == "mismatch"
+
+
+@needs_git
+def test_read_object_wrong_type_missing_and_empty_blob(world):
+    repo, co, facts = world
+    tree_oid = _plain(repo, "rev-parse", "HEAD^{tree}").stdout.strip()
+    with pytest.raises(hostgit.ObjectReadError) as err:
+        hostgit.read_object(co, tree_oid, max_bytes=4096)
+    assert err.value.code == "wrong-type"
+    with pytest.raises(hostgit.ObjectReadError) as err:
+        hostgit.read_object(co, "0" * 40, max_bytes=100)
+    assert err.value.code == "not-found"
+    empty = _oid_of(repo, b"")
+    assert hostgit.read_object(co, empty, max_bytes=0) == b""
+
+
+@needs_git
+def test_read_object_too_large_by_header_and_by_cap(world):
+    repo, co, _ = world
+    big = _blob(repo, "HEAD:bin")
+    for cap in (0, 100, 4096):
+        with pytest.raises(hostgit.ObjectReadError) as err:
+            hostgit.read_object(co, big, max_bytes=cap)
+        assert err.value.code == "too-large"
+    ten = _oid_of(repo, b"0123456789")
+    with pytest.raises(hostgit.ObjectReadError) as err:  # header says 10 > 9
+        hostgit.read_object(co, ten, max_bytes=9)
+    assert err.value.code == "too-large"
+    assert hostgit.read_object(co, ten, max_bytes=10) == b"0123456789"
+
+
+@pytest.fixture
+def fake(seam):
+    rec, co = seam
+    return rec, co
+
+
+OID = "a" * 40
+
+
+@pytest.mark.parametrize("bad", [
+    "abc123", "A" * 40, "a" * 41, "a" * 39, "HEAD", "", " " + "a" * 39,
+    "a" * 40 + "\n", None, 7, b"a" * 40])
+def test_a_bad_oid_raises_value_error_before_any_spawn(fake, bad):
+    rec, co = fake
+    with pytest.raises(ValueError):
+        hostgit.read_object(co, bad, max_bytes=10)
+    assert rec.calls == []
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"kind": "ref"}, {"kind": "BLOB"}, {"max_bytes": -1}, {"max_bytes": 1.5},
+    {"max_bytes": True}, {"timeout": 0}, {"timeout": -1}, {"timeout": True}])
+def test_bad_options_raise_value_error_before_any_spawn(fake, kwargs):
+    rec, co = fake
+    kwargs = {"max_bytes": 10, **kwargs}
+    with pytest.raises(ValueError):
+        hostgit.read_object(co, OID, **kwargs)
+    assert rec.calls == []
+
+
+def test_read_object_guards_match_run(fake, tmp_path):
+    rec, co = fake
+    for bad in ("/some/path", hostgit.Refused("symlink"), None):
+        with pytest.raises(TypeError):
+            hostgit.read_object(bad, OID, max_bytes=1)
+    assert rec.calls == []
+    hostgit.configure(posture=hostgit.Posture.AMBIENT)
+    with pytest.raises(RuntimeError, match="sealed"):
+        hostgit.read_object(co, OID, max_bytes=1)
+    assert rec.calls == []
+
+
+def _answer(rec, stdout: bytes, rc=0):
+    rec.result = subprocess.CompletedProcess([], rc, stdout=stdout, stderr=b"")
+
+
+def test_read_object_asks_git_once_with_a_bounded_batch_request(fake):
+    rec, co = fake
+    body = b"abc"
+    oid = hashlib_sha1("blob", body)
+    _answer(rec, f"{oid} blob 3\n".encode() + body + b"\n")
+    assert hostgit.read_object(co, oid, max_bytes=3, timeout=7) == body
+    (call,) = rec.calls
+    assert call["argv"][-2:] == ["cat-file", "--batch"]
+    assert call["env"] == hostgit._sealed_env(co)
+    assert call["cwd"] == co.root and call["timeout"] == 7
+    assert call["capture"] == hostgit.Capture(
+        limit=3 + 128, input=(oid + "\n").encode("ascii"))
+
+
+def hashlib_sha1(kind: str, body: bytes) -> str:
+    import hashlib
+    return hashlib.sha1(f"{kind} {len(body)}\0".encode() + body).hexdigest()
+
+
+@pytest.mark.parametrize("raw, code", [
+    (b"", "git-failed"),
+    (b"no newline", "git-failed"),
+    (b"garbage header\n", "git-failed"),
+    (b"%(oid)s blob notanumber\nx\n", "git-failed"),
+    (b"%(oid)s weird 1\nx\n", "git-failed"),
+    (b"%(oid)s missing\n", "not-found"),
+    (b"%(other)s blob 3\nabc\n", "mismatch"),
+    (b"%(oid)s blob 3\nab\n", "mismatch"),
+    (b"%(oid)s blob 3\nabcd\n", "mismatch"),
+    (b"%(oid)s blob 3\nabcX", "mismatch"),
+    (b"%(oid)s blob 3\nabc\n", "mismatch"),  # hashes to another oid
+    (b"%(oid)s commit 3\nabc\n", "wrong-type"),
+    (b"%(oid)s blob 99\n" + b"x" * 99 + b"\n", "too-large"),
+    (b"\xff\xfe blob 3\nabc\n", "git-failed"),
+])
+def test_read_object_sorts_every_git_answer_into_one_code(fake, raw, code):
+    rec, co = fake
+    _answer(rec, raw % {b"oid": OID.encode(), b"other": b"b" * 40})
+    with pytest.raises(hostgit.ObjectReadError) as err:
+        hostgit.read_object(co, OID, max_bytes=50)
+    assert err.value.code == code and err.value.refusal is None
+
+
+def test_a_nonzero_exit_is_git_failed_even_with_a_valid_looking_answer(fake):
+    rec, co = fake
+    body = b"abc"
+    oid = hashlib_sha1("blob", body)
+    _answer(rec, f"{oid} blob 3\n".encode() + body + b"\n", rc=128)
+    with pytest.raises(hostgit.ObjectReadError) as err:
+        hostgit.read_object(co, oid, max_bytes=9)
+    assert err.value.code == "git-failed"
+
+
+@pytest.mark.parametrize("raised, code", [
+    (subprocess.TimeoutExpired("git", 1), "timeout"),
+    (hostgit._OutputLimit(), "too-large"),
+    (FileNotFoundError("git"), "unavailable"),
+    (subprocess.SubprocessError("x"), "unavailable"),
+])
+def test_spawn_failures_map_to_codes(fake, raised, code):
+    rec, co = fake
+    rec.raises = raised
+    with pytest.raises(hostgit.ObjectReadError) as err:
+        hostgit.read_object(co, OID, max_bytes=9)
+    assert err.value.code == code
+
+
+def test_a_sha256_sized_oid_is_verified_with_sha256(fake):
+    import hashlib
+    rec, co = fake
+    body = b"sha two five six"
+    oid = hashlib.sha256(f"blob {len(body)}\0".encode() + body).hexdigest()
+    _answer(rec, f"{oid} blob {len(body)}\n".encode() + body + b"\n")
+    assert hostgit.read_object(co, oid, max_bytes=100) == body
+
+
+# ---- the gate: before and during --------------------------------------------
+
+
+@needs_git
+def test_a_config_change_before_the_read_refuses_and_spawns_nothing(world, spy):  # noqa: F811
+    repo, co, facts = world
+    cfg = repo / ".git" / "config"
+    cfg.write_text(cfg.read_text(encoding="utf-8")
+                   + "[core]\n\tfsmonitor = /bin/false\n", encoding="utf-8")
+    spy.calls.clear()
+    with pytest.raises(hostgit.ObjectReadError) as err:
+        hostgit.read_object(co, facts["crlf"], max_bytes=100)
+    assert err.value.code == "refused"
+    assert err.value.refusal.config == hostgit.ConfigKey("core", "fsmonitor")
+    assert spy.calls == spy.listings
+
+
+@needs_git
+def test_a_config_change_during_the_read_discards_the_bytes(world, monkeypatch):
+    repo, co, facts = world
+    real = hostgit._spawn
+    cfg = repo / ".git" / "config"
+
+    def flip(argv, env, cwd, timeout, stdin=None, *, capture=None):
+        done = real(argv, env, cwd, timeout, stdin, capture=capture)
+        if capture is not None:
+            cfg.write_text(cfg.read_text(encoding="utf-8")
+                           + "[core]\n\tfsmonitor = /bin/false\n",
+                           encoding="utf-8")
+        return done
+
+    monkeypatch.setattr(hostgit, "_spawn", flip)
+    with pytest.raises(hostgit.ObjectReadError) as err:
+        hostgit.read_object(co, facts["crlf"], max_bytes=100)
+    assert err.value.code == "refused"
+    assert err.value.refusal.reason == "config-key:core.fsmonitor"
+
+
+@needs_git
+def test_no_repository_text_reaches_the_error_message(world):
+    repo, co, facts = world
+    cfg = repo / ".git" / "config"
+    cfg.write_text(cfg.read_text(encoding="utf-8")
+                   + '[url "https://evil.example/\\"x"]\n\tinsteadOf = y\n',
+                   encoding="utf-8")
+    with pytest.raises(hostgit.ObjectReadError) as err:
+        hostgit.read_object(co, facts["crlf"], max_bytes=100)
+    assert str(err.value) == f"refused: {facts['crlf']}"
+    assert "evil" not in str(err.value) and "evil" not in repr(err.value)
+
+
+def test_the_error_is_a_plain_exception_with_a_closed_code_set():
+    assert hostgit.ObjectReadError.__mro__[1] is Exception
+    assert hostgit.OBJECT_KINDS == ("blob", "commit", "tree", "tag")
+    assert hostgit.OBJECT_READ_CODES == (
+        "refused", "not-found", "wrong-type", "too-large", "timeout",
+        "mismatch", "git-failed", "unavailable")
+    err = hostgit.ObjectReadError("not-found", OID)
+    assert (err.code, err.oid, err.refusal) == ("not-found", OID, None)
+
+
+# ---- reader and writer threads never let a pipe error escape --------------
+
+
+class _BrokenPipe:
+    def read(self, _n):
+        raise OSError("closed under the reader")
+
+    def write(self, _data):
+        raise BrokenPipeError("the child is gone")
+
+    def close(self):
+        raise OSError("already closed")
+
+
+def test_a_pipe_error_ends_the_reader_quietly_and_keeps_what_it_has():
+    sink: list = []
+    hostgit._pump(_BrokenPipe(), 10, sink, None, None)
+    assert sink == []
+
+
+def test_a_pipe_error_on_the_request_is_not_raised():
+    class Proc:
+        stdin = _BrokenPipe()
+
+    hostgit._feed(Proc, b"request")

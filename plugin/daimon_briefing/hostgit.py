@@ -28,6 +28,15 @@ Public surface (kept tiny on purpose; other packages are meant to import it):
                              rc codes of both: 124 timeout, 125 refused,
                              126 stdout over max_output (default MAX_OUTPUT,
                              64 MiB; stdout empty, never a prefix)
+    read_object(checkout, oid, *, max_bytes, kind="blob", timeout=)
+                             -> bytes   (SEALED only: one object's exact bytes,
+                             full oid required, type and size from git's own
+                             header, hashed against the oid, gate re-run after
+                             git finished; ObjectReadError(code) otherwise,
+                             never partial bytes)
+    ObjectReadError          .code in OBJECT_READ_CODES, .oid, .refusal; a plain
+                             Exception whose message is code and oid only
+    OBJECT_KINDS, OBJECT_READ_CODES, MAX_OUTPUT, STDERR_CAP, OUTPUT_LIMIT_RC
     fetch_local(lead, member, branch, member_name)
                              -> CompletedProcess   (SEALED only: the member's
                              branch into the lead as refs/members/<m>/<b>)
@@ -37,7 +46,8 @@ Public surface (kept tiny on purpose; other packages are meant to import it):
                              and flags hostgit puts around each
     Refused                  a project read that produced no answer, with a reason
 
-Sealed git output is captured as bytes and bounded (stdout by `max_output`,
+Every sealed git process ignores replace refs and info/grafts (one pin dict,
+`_SEALED_PINS`). Sealed git output is captured as bytes and bounded (stdout by `max_output`,
 stderr by `STDERR_CAP`); `run` decodes it in one place (`_text`), exactly as the
 old text capture did. Named exceptions: `gh_popen` stays text and unbounded
 (gh JSON, not object content), and the shallow file and commit-graph data are
@@ -138,6 +148,7 @@ from __future__ import annotations
 
 import atexit
 import enum
+import hashlib
 import io
 import logging
 import os
@@ -1291,6 +1302,122 @@ def run_bytes(checkout: Checkout, *args, timeout: float = PROJECT_TIMEOUT,
     exactly as git wrote them. Never raises UnicodeDecodeError. Stderr is kept
     up to `STDERR_CAP` bytes."""
     return _run_bytes(checkout, args, timeout, max_output)
+
+
+OBJECT_KINDS = ("blob", "commit", "tree", "tag")
+OBJECT_READ_CODES = ("refused", "not-found", "wrong-type", "too-large",
+                     "timeout", "mismatch", "git-failed", "unavailable")
+_OID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+_HEADER_ROOM = 128  # "<oid> <type> <size>\n" plus the trailing newline
+
+
+class ObjectReadError(Exception):
+    """`read_object` produced no bytes. `code` is one of OBJECT_READ_CODES;
+    `oid` is the id the caller supplied; `refusal` is the gate's `Refused` when
+    the code is `refused`, else None. The message is the code and that oid,
+    never git's stderr or any repository text; no partial bytes are attached."""
+
+    def __init__(self, code: str, oid: str, refusal: Refused | None = None):
+        super().__init__(f"{code}: {oid}")
+        self.code = code
+        self.oid = oid
+        self.refusal = refusal
+
+
+def _check_object_request(oid, kind, max_bytes, timeout) -> None:
+    if not isinstance(oid, str) or not _OID.fullmatch(oid):
+        raise ValueError("oid must be a full lowercase hex object id "
+                         "(40 or 64 characters)")
+    if kind not in OBJECT_KINDS:
+        raise ValueError(f"kind must be one of {OBJECT_KINDS}, got {kind!r}")
+    if (not isinstance(max_bytes, int) or isinstance(max_bytes, bool)
+            or max_bytes < 0):
+        raise ValueError(
+            f"max_bytes must be a non-negative int, got {max_bytes!r}")
+    if (not isinstance(timeout, (int, float)) or isinstance(timeout, bool)
+            or timeout <= 0):
+        raise ValueError(f"timeout must be a positive number, got {timeout!r}")
+
+
+def _parse_object(answer: bytes, oid: str, kind: str, max_bytes: int) -> bytes:
+    """The body of a `cat-file --batch` answer, or ObjectReadError. Type and
+    size come from git's own header for the same bytes; the body must then
+    hash to `oid` under that kind and size."""
+    head, newline, rest = answer.partition(b"\n")
+    if not newline:
+        raise ObjectReadError("git-failed", oid)
+    try:
+        fields = head.decode("ascii").split(" ")
+    except UnicodeDecodeError:
+        raise ObjectReadError("git-failed", oid) from None
+    if fields == [oid, "missing"]:
+        raise ObjectReadError("not-found", oid)
+    if len(fields) != 3 or not fields[2].isdigit() or not fields[2].isascii():
+        raise ObjectReadError("git-failed", oid)
+    echoed, found, size_text = fields
+    if echoed != oid:
+        raise ObjectReadError("mismatch", oid)
+    if found not in OBJECT_KINDS:
+        raise ObjectReadError("git-failed", oid)
+    if found != kind:
+        raise ObjectReadError("wrong-type", oid)
+    size = int(size_text)
+    if size > max_bytes:
+        raise ObjectReadError("too-large", oid)
+    if len(rest) != size + 1 or not rest.endswith(b"\n"):
+        raise ObjectReadError("mismatch", oid)
+    body = rest[:-1]
+    digest = hashlib.new("sha1" if len(oid) == 40 else "sha256")
+    digest.update(f"{kind} {size}\0".encode("ascii"))
+    digest.update(body)
+    if digest.hexdigest() != oid:
+        raise ObjectReadError("mismatch", oid)
+    return body
+
+
+def read_object(checkout: Checkout, oid: str, *, max_bytes: int,
+                kind: str = "blob", timeout: float = LOCAL_TIMEOUT) -> bytes:
+    """The exact bytes of one git object, verified, or ObjectReadError.
+
+    One `git cat-file --batch` spawn under the sealed env (replace refs and
+    grafts are off). `oid` must be a full lowercase id (40 or 64 hex): git
+    quietly accepts abbreviations, so they are refused before any spawn and
+    the echoed id is compared on the way back. Type and size are read from the
+    header of the same process that supplied the bytes; the bytes must hash to
+    `oid` as `kind size NUL body`; the gate is re-run after git finished, so a
+    config that changed while it ran gives no bytes. At most `max_bytes` of
+    body are ever accepted and the capture is cut `_HEADER_ROOM` bytes beyond
+    that. `timeout` kills a hang.
+
+    Raises RuntimeError outside SEALED posture, TypeError for anything but a
+    sealed `Checkout`, ValueError for a malformed `oid`, `kind`, `max_bytes` or
+    `timeout` (all before any spawn). Runtime outcomes raise `ObjectReadError`
+    with a code from OBJECT_READ_CODES: refused, not-found, wrong-type,
+    too-large, timeout, mismatch, git-failed, unavailable."""
+    _need_sealed_checkout(checkout)
+    _check_object_request(oid, kind, max_bytes, timeout)
+    fresh = _regate(checkout)
+    if isinstance(fresh, Refused):
+        raise ObjectReadError("refused", oid, fresh)
+    argv = _argv("cat-file", "--batch")
+    capture = Capture(limit=max_bytes + _HEADER_ROOM,
+                      input=f"{oid}\n".encode("ascii"))
+    try:
+        done = _spawn(argv, _sealed_env(fresh), fresh.root, timeout,
+                      capture=capture)
+    except subprocess.TimeoutExpired:
+        raise ObjectReadError("timeout", oid) from None
+    except _OutputLimit:
+        raise ObjectReadError("too-large", oid) from None
+    except _SPAWN_FAILURES:
+        raise ObjectReadError("unavailable", oid) from None
+    if done.returncode != 0:
+        raise ObjectReadError("git-failed", oid)
+    body = _parse_object(done.stdout, oid, kind, max_bytes)
+    after = _regate(checkout)
+    if isinstance(after, Refused):
+        raise ObjectReadError("refused", oid, after)
+    return body
 
 
 def _spawn_bounded(argv, env, cwd, timeout, *, capture: Capture | None = None
