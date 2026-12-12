@@ -9,6 +9,7 @@ commit and is never reached. The repos below rebuild that history with real
 git and explicit commit dates; no network, no rg.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -20,6 +21,9 @@ _SCRIPTS_DIR = Path(__file__).parents[2] / "scripts"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 import release_changelog_check as rcc  # noqa: E402
+
+
+LISTED = rcc.DEFAULT_LISTED_TYPES
 
 
 def _git(repo: Path, *args: str, date: str | None = None) -> str:
@@ -93,14 +97,14 @@ def test_walk_by_date_loses_the_branch_but_ancestry_finds_it(lost_branch_repo):
     stop = by_date.index(_git(repo, "rev-parse", "v0.1.1"))
     assert lost_branch_repo["late"] not in by_date[:stop]
     # What the invariant asks for: reachable from head, not from the tag.
-    found = [c.sha for c in rcc.releasable_commits(repo, "v0.1.1", "HEAD")]
+    found = [c.sha for c in rcc.releasable_commits(repo, "v0.1.1", "HEAD", LISTED)]
     assert lost_branch_repo["late"] in found
 
 
 def test_reports_the_commit_the_section_left_out(lost_branch_repo):
     repo = Path(lost_branch_repo["repo"])
     section = _section(lost_branch_repo["recent"])  # the 0.64.3 text
-    missing = rcc.missing_from_section(repo, "v0.1.1", "HEAD", section)
+    missing = rcc.missing_from_section(repo, "v0.1.1", "HEAD", section, LISTED)
     assert [c.sha for c in missing] == [lost_branch_repo["late"]]
     assert missing[0].subject.startswith("fix(requests): require consent")
 
@@ -108,7 +112,7 @@ def test_reports_the_commit_the_section_left_out(lost_branch_repo):
 def test_passes_when_every_commit_is_listed(lost_branch_repo):
     repo = Path(lost_branch_repo["repo"])
     section = _section(lost_branch_repo["recent"], lost_branch_repo["late"])
-    assert rcc.missing_from_section(repo, "v0.1.1", "HEAD", section) == []
+    assert rcc.missing_from_section(repo, "v0.1.1", "HEAD", section, LISTED) == []
 
 
 def test_main_exits_1_and_names_the_commit(lost_branch_repo, tmp_path, capsys):
@@ -145,7 +149,7 @@ def test_main_exits_0_when_complete(lost_branch_repo, tmp_path):
         ("revert: x", True),
         ("docs(a): x", True),
         ("refactor!: x", True),  # a breaking change is listed whatever the type
-        ("refactor(a): x", False),
+        ("refactor(a): x", False),  # default list, no config sections
         ("chore(main): release 1.0.0", False),
         ("test: x", False),
         ("ci: x", False),
@@ -156,7 +160,7 @@ def test_main_exits_0_when_complete(lost_branch_repo, tmp_path):
     ],
 )
 def test_which_subjects_release_please_lists(subject, listed):
-    assert rcc.is_listed_subject(subject) is listed
+    assert rcc.is_listed_subject(subject, LISTED) is listed
 
 
 def test_latest_section_reads_version_and_previous_tag():
@@ -169,3 +173,101 @@ def test_latest_section_reads_version_and_previous_tag():
 def test_latest_section_without_a_header_is_an_error():
     with pytest.raises(ValueError):
         rcc.latest_section("# Changelog\n\nnothing here\n")
+
+
+def _config(tmp_path: Path, body: dict) -> Path:
+    path = tmp_path / "release-please-config.json"
+    path.write_text(json.dumps(body))
+    return path
+
+
+_SECTIONS = [
+    {"type": "feat", "section": "Features"},
+    {"type": "fix", "section": "Bug Fixes"},
+    {"type": "refactor", "section": "Code Refactoring"},
+    {"type": "build", "section": "Build System"},
+    {"type": "chore", "section": "Miscellaneous Chores", "hidden": True},
+    {"type": "ci", "section": "Continuous Integration", "hidden": False},
+]
+
+
+def test_listed_types_are_the_visible_sections_of_the_config(tmp_path):
+    cfg = _config(tmp_path, {"packages": {".": {"changelog-sections": _SECTIONS}}})
+    assert rcc.listed_types(cfg) == ("feat", "fix", "refactor", "build", "ci")
+
+
+def test_top_level_sections_apply_when_the_package_sets_none(tmp_path):
+    cfg = _config(tmp_path, {"changelog-sections": _SECTIONS, "packages": {".": {}}})
+    assert "refactor" in rcc.listed_types(cfg)
+
+
+def test_config_without_sections_falls_back_to_the_default(tmp_path):
+    cfg = _config(tmp_path, {"packages": {".": {"release-type": "python"}}})
+    assert rcc.listed_types(cfg) == rcc.DEFAULT_LISTED_TYPES
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"packages": {".": {"changelog-sections": "feat"}}},
+        {"packages": {".": {"changelog-sections": [{"section": "No type"}]}}},
+        {"packages": {".": {"changelog-sections": ["feat"]}}},
+        {"packages": {".": {"changelog-sections": [{"type": "feat", "hidden": "no"}]}}},
+        ["not", "an", "object"],
+    ],
+)
+def test_malformed_sections_fail_loudly(tmp_path, body):
+    with pytest.raises(ValueError):
+        rcc.listed_types(_config(tmp_path, body))
+
+
+def test_unreadable_or_invalid_json_config_fails_loudly(tmp_path):
+    bad = tmp_path / "release-please-config.json"
+    bad.write_text("{not json")
+    with pytest.raises(ValueError):
+        rcc.listed_types(bad)
+    with pytest.raises(OSError):
+        rcc.listed_types(tmp_path / "missing.json")
+
+
+@pytest.mark.parametrize(
+    ("subject", "listed"),
+    [
+        ("refactor(team): remove team memory", True),
+        ("build: drop the team extra", True),
+        ("chore: tidy", False),
+        ("test: x", False),
+        ("ci: x", False),
+        ("style: x", False),
+    ],
+)
+def test_the_repo_config_lists_refactor_and_build_and_hides_the_rest(subject, listed):
+    cfg = Path(__file__).parents[2] / "release-please-config.json"
+    assert rcc.is_listed_subject(subject, rcc.listed_types(cfg)) is listed
+
+
+def test_main_requires_a_refactor_commit_when_the_config_lists_it(
+    lost_branch_repo, tmp_path, capsys
+):
+    repo = Path(lost_branch_repo["repo"])
+    _commit(repo, "refactor(team): remove team memory", _day(8))
+    changelog = tmp_path / "CHANGELOG.md"
+    changelog.write_text(
+        _section(lost_branch_repo["recent"], lost_branch_repo["late"])
+    )
+    cfg = _config(tmp_path, {"packages": {".": {"changelog-sections": _SECTIONS}}})
+    argv = ["--repo", str(repo), "--changelog", str(changelog), "--head", "HEAD"]
+    assert rcc.main([*argv, "--config", str(cfg)]) == 1
+    assert "remove team memory" in capsys.readouterr().out
+    assert rcc.main(argv + ["--config", str(_config(tmp_path, {"packages": {}}))]) == 0
+
+
+def test_main_exits_2_on_a_malformed_config(lost_branch_repo, tmp_path):
+    changelog = tmp_path / "CHANGELOG.md"
+    changelog.write_text(_section(lost_branch_repo["recent"]))
+    cfg = _config(tmp_path, {"packages": {".": {"changelog-sections": "feat"}}})
+    code = rcc.main(
+        ["--repo", lost_branch_repo["repo"], "--changelog", str(changelog),
+         "--head", "HEAD", "--config", str(cfg)]
+    )  # fmt: skip
+    assert code == 2
