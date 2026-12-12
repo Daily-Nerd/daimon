@@ -32,10 +32,10 @@ class Spy:
         self.real = real
         self.calls: list[dict] = []
 
-    def __call__(self, argv, env, cwd, timeout, stdin=None):
+    def __call__(self, argv, env, cwd, timeout, stdin=None, *, capture=None):
         self.calls.append({"argv": list(argv), "env": env, "cwd": cwd,
-                           "timeout": timeout})
-        return self.real(argv, env, cwd, timeout, stdin)
+                           "timeout": timeout, "capture": capture})
+        return self.real(argv, env, cwd, timeout, stdin, capture=capture)
 
     @property
     def listings(self):

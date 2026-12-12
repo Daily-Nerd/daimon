@@ -18,8 +18,16 @@ Public surface (kept tiny on purpose; other packages are meant to import it):
     declare(root, slug=, origin_url=) -> Declaration  (SEALED only: the host
                              states a project's identity; never bypasses the
                              gate); declared(root), declared_slug(path)
-    run(checkout, *args)     -> CompletedProcess   (SEALED only: a sealed
-                             Checkout, re-gated, subcommand from RUN_FAMILIES)
+    run(checkout, *args, timeout=, max_output=)
+                             -> CompletedProcess[str]   (SEALED only: a sealed
+                             Checkout, re-gated, subcommand from RUN_FAMILIES;
+                             text as ever: locale decoding, CRLF becomes LF)
+    run_bytes(checkout, *args, timeout=, max_output=)
+                             -> CompletedProcess[bytes] (the same call, output
+                             exactly as git wrote it, never decoded)
+                             rc codes of both: 124 timeout, 125 refused,
+                             126 stdout over max_output (default MAX_OUTPUT,
+                             64 MiB; stdout empty, never a prefix)
     fetch_local(lead, member, branch, member_name)
                              -> CompletedProcess   (SEALED only: the member's
                              branch into the lead as refs/members/<m>/<b>)
@@ -28,6 +36,12 @@ Public surface (kept tiny on purpose; other packages are meant to import it):
     RUN_FAMILIES             the subcommands run() serves, with the options
                              and flags hostgit puts around each
     Refused                  a project read that produced no answer, with a reason
+
+Sealed git output is captured as bytes and bounded (stdout by `max_output`,
+stderr by `STDERR_CAP`); `run` decodes it in one place (`_text`), exactly as the
+old text capture did. Named exceptions: `gh_popen` stays text and unbounded
+(gh JSON, not object content), and the shallow file and commit-graph data are
+not pinned (history traversal is outside the byte-read API).
 
 plus the small helpers the current callers need (`user_name`, `remote_listing`,
 `refs_dir`, `has_entry`, `gh_path`, `gh_popen`, `git_available`).
@@ -124,6 +138,7 @@ from __future__ import annotations
 
 import atexit
 import enum
+import io
 import logging
 import os
 import re
@@ -131,6 +146,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -356,9 +372,129 @@ def _reset() -> None:
 # ---- the spawn seam -------------------------------------------------------
 
 
-def _spawn(argv, env, cwd, timeout, stdin=None) -> subprocess.CompletedProcess:
-    """Run argv to completion, output captured as text. The only place a git
-    command is forked; raises whatever subprocess raises, callers contain it."""
+MAX_OUTPUT: int = 64 * 1024 * 1024  # default stdout cap for run / run_bytes
+STDERR_CAP: int = 64 * 1024         # stderr kept up to this; the rest is drained
+OUTPUT_LIMIT_RC: int = 126          # stdout exceeded max_output (never partial)
+
+
+@dataclass(frozen=True)
+class Capture:
+    """An opt-in bounded byte capture for `_spawn`: stdout is kept up to
+    `limit` bytes (one more byte kills the child), stderr up to `stderr_limit`
+    (the rest is read and dropped so a chatty child cannot block on a full
+    pipe), and `input`, when given, is written once to the child's stdin."""
+
+    limit: int
+    stderr_limit: int = STDERR_CAP
+    input: bytes | None = None
+
+
+class _OutputLimit(Exception):
+    """A capture's stdout went over its limit; the child was killed and the
+    output discarded."""
+
+
+_CHUNK = 64 * 1024
+
+
+def _text(raw: bytes) -> str:
+    """Bytes as `subprocess.run(text=True)` would have made them: the locale
+    encoding, strict errors, universal newlines. The one place sealed output
+    becomes text (`run`); a non-decodable output raises UnicodeDecodeError, as
+    it always did."""
+    return io.TextIOWrapper(io.BytesIO(raw), encoding=None, newline=None).read()
+
+
+def _pump(stream, limit: int, sink: list, over: threading.Event, proc) -> None:
+    """Reader thread body: collect up to `limit` bytes, then either kill the
+    child (stdout: `over` is set) or keep draining without keeping (stderr)."""
+    kept = 0
+    try:
+        while True:
+            chunk = stream.read(_CHUNK)
+            if not chunk:
+                return
+            if kept + len(chunk) > limit:
+                if over is not None:
+                    over.set()
+                    proc.kill()
+                    return
+                chunk = chunk[:limit - kept]
+            sink.append(chunk)
+            kept += len(chunk)
+    except (OSError, ValueError):
+        return
+
+
+def _feed(proc, data: bytes) -> None:
+    """Write the request to the child's stdin and close it; a child that
+    exits without reading it (broken pipe) is not an error here."""
+    try:
+        proc.stdin.write(data)
+    except OSError:
+        pass
+    finally:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+
+
+def _capture_run(argv, env, cwd, timeout, stdin, capture: Capture
+                 ) -> subprocess.CompletedProcess:
+    """`subprocess.run` for bytes with a bound: two reader threads (portable,
+    no selectors, no fd reads), a deadline, a kill on breach. Raises
+    `subprocess.TimeoutExpired` on a hang and `_OutputLimit` when stdout is
+    over `capture.limit`; never returns a prefix."""
+    feed = capture.input is not None
+    proc = subprocess.Popen(
+        argv, env=env, cwd=cwd, bufsize=0, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, stdin=subprocess.PIPE if feed else stdin)
+    over = threading.Event()
+    out: list[bytes] = []
+    err: list[bytes] = []
+    threads = [
+        threading.Thread(target=_pump, daemon=True,
+                         args=(proc.stdout, capture.limit, out, over, proc)),
+        threading.Thread(target=_pump, daemon=True,
+                         args=(proc.stderr, capture.stderr_limit, err, None,
+                               proc)),
+    ]
+    if feed:
+        threads.append(threading.Thread(target=_feed, daemon=True,
+                                        args=(proc, capture.input)))
+    for thread in threads:
+        thread.start()
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        raise subprocess.TimeoutExpired(argv, timeout) from None
+    finally:
+        for thread in threads:
+            thread.join(timeout=5)
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None:
+                stream.close()
+    if over.is_set():
+        raise _OutputLimit()
+    return subprocess.CompletedProcess(
+        argv, proc.returncode, stdout=b"".join(out), stderr=b"".join(err))
+
+
+def _spawn(argv, env, cwd, timeout, stdin=None, *,
+           capture: Capture | None = None) -> subprocess.CompletedProcess:
+    """Run argv to completion. The only place a git command is forked; raises
+    whatever subprocess raises, callers contain it.
+
+    Default (`capture=None`): output is locale-decoded text, unbounded; every
+    ambient read and config listing uses it. With a `Capture`: stdout and
+    stderr come back as bytes, bounded, and `_OutputLimit` is raised when
+    stdout is over the limit. Sealed object or path output always takes the
+    capture route, so it never passes a decode here."""
+    if capture is not None:
+        return _capture_run(argv, env, cwd, timeout, stdin, capture)
     return subprocess.run(
         argv, capture_output=True, text=True, timeout=timeout,
         env=env, cwd=cwd, stdin=stdin,
@@ -1068,9 +1204,12 @@ RUN_FAMILIES: dict[str, RunFamily] = {
 }
 
 
-def _refused_process(argv, code: str) -> subprocess.CompletedProcess:
-    return subprocess.CompletedProcess(argv, 125, stdout="",
-                                       stderr=f"refused: {code}")
+def _refused_process(argv, code: str, *, binary: bool = False
+                     ) -> subprocess.CompletedProcess:
+    text = f"refused: {code}"
+    return subprocess.CompletedProcess(
+        argv, 125, stdout=b"" if binary else "",
+        stderr=text.encode("utf-8") if binary else text)
 
 
 def _need_sealed_checkout(checkout) -> None:
@@ -1084,52 +1223,99 @@ def _need_sealed_checkout(checkout) -> None:
                            "sealed posture")
 
 
-def _regate(checkout: Checkout, argv) -> tuple[Checkout | None,
-                                              subprocess.CompletedProcess | None]:
+def _regate(checkout: Checkout) -> Checkout | Refused:
     """Re-run the gate on a held Checkout (memoized, so cheap). Returns the
-    fresh Checkout, or a rc 125 process when the checkout is now refused or its
-    gitdir is not the one held. A config can change after `project()` answered,
-    so a held Checkout is never trusted."""
+    fresh Checkout, or the `Refused` when the checkout is now refused or its
+    gitdir is not the one held (`checkout-changed`). A config can change after
+    `project()` answered, so a held Checkout is never trusted."""
     fresh = project(checkout.root)
     if isinstance(fresh, Refused):
-        return None, _refused_process(argv, fresh.reason)
+        return fresh
     if fresh.gitdir != checkout.gitdir:
-        _refuse(checkout.root, "checkout-changed")
-        return None, _refused_process(argv, "checkout-changed")
-    return fresh, None
+        return _refuse(checkout.root, "checkout-changed")
+    return fresh
 
 
-def run(checkout: Checkout, *args, timeout: float = PROJECT_TIMEOUT
-        ) -> subprocess.CompletedProcess:
-    """One sealed git call on a checkout `project()` returned.
+def _check_max_output(max_output) -> None:
+    if (not isinstance(max_output, int) or isinstance(max_output, bool)
+            or max_output < 1):
+        raise ValueError(
+            f"max_output must be a positive int, got {max_output!r}")
 
-    `args[0]` must be a key of RUN_FAMILIES (ValueError otherwise); the table's
-    options and flags are put around it. Env is `_sealed_env`, cwd the checkout
-    root. The gate is re-run here (see `_regate`): a checkout that is now
-    refused, or whose gitdir is not the one held, comes back as rc 125 and
-    spawns nothing more. A hang is rc 124. Raises RuntimeError outside SEALED
-    posture, TypeError for anything but a sealed `Checkout` (a path, a
-    `Refused`, an ambient one)."""
+
+def _run_bytes(checkout: Checkout, args, timeout, max_output
+               ) -> subprocess.CompletedProcess:
+    """The shared body of `run` and `run_bytes`: guards, gate, one bounded
+    byte-capture spawn. Always bytes; `run` decodes with `_text` after."""
     _need_sealed_checkout(checkout)
+    _check_max_output(max_output)
     name = str(args[0]) if args else ""
     family = RUN_FAMILIES.get(name)
     if family is None:
         raise ValueError(f"subcommand not in RUN_FAMILIES: {name!r}")
     argv = _argv(name, *family.flags, *args[1:], options=family.options)
-    fresh, refused = _regate(checkout, argv)
-    if fresh is None:
-        return refused  # type: ignore[return-value]
-    return _spawn_bounded(argv, _sealed_env(fresh), fresh.root, timeout)
+    fresh = _regate(checkout)
+    if isinstance(fresh, Refused):
+        return _refused_process(argv, fresh.reason, binary=True)
+    return _spawn_bounded(argv, _sealed_env(fresh), fresh.root, timeout,
+                          capture=Capture(limit=max_output))
 
 
-def _spawn_bounded(argv, env, cwd, timeout) -> subprocess.CompletedProcess:
-    """`_spawn` with no stdin; a hang is rc 124 (the shell timeout convention),
-    never a raised TimeoutExpired."""
+def run(checkout: Checkout, *args, timeout: float = PROJECT_TIMEOUT,
+        max_output: int = MAX_OUTPUT) -> subprocess.CompletedProcess:
+    """One sealed git call on a checkout `project()` returned, output as text.
+
+    `args[0]` must be a key of RUN_FAMILIES (ValueError otherwise); the table's
+    options and flags are put around it. Env is `_sealed_env`, cwd the checkout
+    root. The gate is re-run here (see `_regate`): a checkout that is now
+    refused, or whose gitdir is not the one held, comes back as rc 125 and
+    spawns nothing more. A hang is rc 124. Stdout over `max_output` bytes
+    (default 64 MiB) is rc 126 with empty stdout, never a prefix. Raises
+    RuntimeError outside SEALED posture, TypeError for anything but a sealed
+    `Checkout` (a path, a `Refused`, an ambient one), ValueError for a bad
+    subcommand or `max_output`.
+
+    The text is the locale decoding with universal newlines, as it always was:
+    CRLF becomes LF and non-decodable output raises UnicodeDecodeError. Use
+    `run_bytes` or `read_object` for exact bytes."""
+    done = _run_bytes(checkout, args, timeout, max_output)
+    return subprocess.CompletedProcess(
+        done.args, done.returncode, stdout=_text(done.stdout),
+        stderr=_text(done.stderr))
+
+
+def run_bytes(checkout: Checkout, *args, timeout: float = PROJECT_TIMEOUT,
+              max_output: int = MAX_OUTPUT) -> subprocess.CompletedProcess:
+    """`run` returning bytes: same gate, family table, guards and rc codes
+    (124 timeout, 125 refused, 126 output over `max_output`), stdout and stderr
+    exactly as git wrote them. Never raises UnicodeDecodeError. Stderr is kept
+    up to `STDERR_CAP` bytes."""
+    return _run_bytes(checkout, args, timeout, max_output)
+
+
+def _spawn_bounded(argv, env, cwd, timeout, *, capture: Capture | None = None
+                   ) -> subprocess.CompletedProcess:
+    """`_spawn` with no stdin; a hang is rc 124 (the shell timeout convention)
+    and an over-limit capture rc 126, never a raised exception. Output is text
+    without a capture and bytes with one."""
+    empty = "" if capture is None else b""
+
+    def note(text: str):
+        return text if capture is None else text.encode("utf-8")
+
+    limit = 0 if capture is None else capture.limit
+
     try:
-        return _spawn(argv, env, cwd, timeout, stdin=subprocess.DEVNULL)
+        return _spawn(argv, env, cwd, timeout, stdin=subprocess.DEVNULL,
+                      capture=capture)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(
-            argv, 124, stdout="", stderr=f"git timed out after {timeout}s")
+            argv, 124, stdout=empty,
+            stderr=note(f"git timed out after {timeout}s"))
+    except _OutputLimit:
+        return subprocess.CompletedProcess(
+            argv, OUTPUT_LIMIT_RC, stdout=empty,
+            stderr=note(f"output exceeded {limit} bytes"))
 
 
 _REF_FORBIDDEN = frozenset("~^:?*[")
@@ -1208,12 +1394,12 @@ def fetch_local(lead: Checkout, member: Checkout, branch: str,
         f"+refs/heads/{branch}:refs/members/{member_name}/{branch}",
         options=("-c", "protocol.allow=never",
                  "-c", "protocol.file.allow=always"))
-    fresh_lead, refused = _regate(lead, argv)
-    if fresh_lead is None:
-        return refused  # type: ignore[return-value]
-    fresh_member, refused = _regate(member, argv)
-    if fresh_member is None:
-        return refused  # type: ignore[return-value]
+    fresh_lead = _regate(lead)
+    if isinstance(fresh_lead, Refused):
+        return _refused_process(argv, fresh_lead.reason)
+    fresh_member = _regate(member)
+    if isinstance(fresh_member, Refused):
+        return _refused_process(argv, fresh_member.reason)
     cwd = _scratch_subdir("fetch-cwd")
     if cwd is None:
         return _refused_process(argv, "scratch-unavailable")

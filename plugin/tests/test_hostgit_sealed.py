@@ -75,12 +75,13 @@ class SealedRecorder(Recorder):
         super().__init__()
         self.listings: list[dict] = []
 
-    def __call__(self, argv, env, cwd, timeout, stdin=None):
+    def __call__(self, argv, env, cwd, timeout, stdin=None, *, capture=None):
         if "--list" in argv and "-z" in argv:
             self.listings.append({"argv": list(argv), "env": env, "cwd": cwd,
                                   "timeout": timeout})
             return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
-        return super().__call__(argv, env, cwd, timeout, stdin)
+        return super().__call__(argv, env, cwd, timeout, stdin,
+                                capture=capture)
 
 
 @pytest.fixture
