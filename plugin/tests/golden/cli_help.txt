@@ -101,10 +101,6 @@ skill uninstall
 slug
 stats
 status
-team
-team init
-team status
-team sync
 transport
 transport ingest
 trust
@@ -157,16 +153,15 @@ live-delivery backend for the UserPromptSubmit hook (#756): prints undecided ask
 not been shown, rc 0 always status checkpoint presence/age + last serialize outcome verify-receipt
 verify a checkpoint's signed provenance receipt via the vitni CLI (#204) audit read-only auditors
 that verify stored guarantees heal re-serialize the most recent FAILED session if it can be done
-safely team removed: team memory is gone configure detect the resolved LLM backend and fill gaps in
-~/.daimon/env stats local usage + capture aggregates (#54): nothing is transmitted; sharing the
-output is a deliberate paste check armed rulings' checks (#943): rebuild what a host hook reads
-hooks ship host hook scripts from the package (#43): list, install, status skill install the daimon
-agent skill into a host's rules/skills file (#66) mcp opt-in read-only MCP server (#261):
-recall/brief/projects/status as a self-describing tool surface for MCP-capable hosts options: -h,
---help show this help message and exit --version show program's version number and exit Examples:
-daimon brief render the latest briefing daimon status checkpoint presence + last serialize daimon
-configure detect/repair the LLM backend Docs: https://daily-nerd.github.io/daimon/ Issues:
-https://github.com/Daily-Nerd/daimon/issues
+safely configure detect the resolved LLM backend and fill gaps in ~/.daimon/env stats local usage +
+capture aggregates (#54): nothing is transmitted; sharing the output is a deliberate paste check
+armed rulings' checks (#943): rebuild what a host hook reads hooks ship host hook scripts from the
+package (#43): list, install, status skill install the daimon agent skill into a host's rules/skills
+file (#66) mcp opt-in read-only MCP server (#261): recall/brief/projects/status as a self-describing
+tool surface for MCP-capable hosts options: -h, --help show this help message and exit --version
+show program's version number and exit Examples: daimon brief render the latest briefing daimon
+status checkpoint presence + last serialize daimon configure detect/repair the LLM backend Docs:
+https://daily-nerd.github.io/daimon/ Issues: https://github.com/Daily-Nerd/daimon/issues
 
 === serialize ===
 usage: daimon serialize [-h] [--project PROJECT] [--session SESSION] [--host HOST] transcript
@@ -1051,24 +1046,6 @@ end an outstanding failure by hand (human only, stands alone): heal will not ret
 transcript still exists --presumed-dead-before EPOCH assert that no serialize of --project started
 before EPOCH is still alive, unless a stamp was touched after it (a host whose children die with it,
 such as a container; never on a laptop)
-
-=== team ===
-usage: daimon team [-h] {init,sync,status} ... Team memory was removed in this release. These verbs
-only say so and exit 2; their old arguments are still accepted and ignored. positional arguments:
-{init,sync,status} init removed: team memory is gone sync removed: team memory is gone status
-removed: team memory is gone options: -h, --help show this help message and exit
-
-=== team init ===
-usage: daimon team init [-h] remote_url positional arguments: remote_url accepted and ignored
-options: -h, --help show this help message and exit
-
-=== team sync ===
-usage: daimon team sync [-h] [--project PROJECT] [--apply-forget] options: -h, --help show this help
-message and exit --project PROJECT accepted and ignored --apply-forget accepted and ignored
-
-=== team status ===
-usage: daimon team status [-h] [--json] options: -h, --help show this help message and exit --json
-accepted and ignored
 
 === configure ===
 usage: daimon configure [-h] [--backend {litellm,command,claude-cli,codex-cli,gemini-api}]

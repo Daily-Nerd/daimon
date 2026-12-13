@@ -113,10 +113,6 @@ NOT_AGENT_FACING = {
         "2; nothing for an "
         "agent to run"
     ),
-    "team": (
-        "removed stub: prints one line saying team memory was removed, then "
-        "exits 2; nothing for an agent to run"
-    ),
     "audit-quotes": (
         "deprecated alias for `audit quotes`, which IS taught; teaching both "
         "would spend budget advertising a spelling that prints a deprecation "

@@ -502,7 +502,6 @@ no_items("surveys bucket names, recorded roots and counts, never item text, "
 no_items("writes or migrates; reads names of buckets, never item text",
          "cli:bucket migrate", "cli:bucket merge", "cli:bucket stamp",
          "cli:bucket adopt", "cli:bucket remap",
-         "cli:team init", "cli:team sync", "cli:team status",
          "cli:write-checkpoint", "cli:serialize", "cli:import",
          "cli:handoff", "cli:loops add", "cli:loops block",
          "cli:refute add", "cli:ruling propose", "cli:ruling check try")
@@ -1055,7 +1054,6 @@ def test_a_converted_surface_reaches_the_view():
 
 def test_the_unconverted_surfaces_are_pinned_and_only_shrink():
     # 19 after 11c; PR 13 added `cli:trust republish` (gone with team memory).
-    # `cli:team status` is gone too: the stub reads nothing.
     assert len(NO_PROSE_READ) == 18, sorted(NO_PROSE_READ)
 
 

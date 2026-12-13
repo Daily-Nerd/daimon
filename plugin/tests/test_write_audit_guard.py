@@ -419,11 +419,6 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
             stdin=_cp_json("S-seed", [_T_GATEWAY, _T_FORGET, _T_KEEP]))
         ctx["ids"] = _ids_by_text(proj)
 
-    def r_team_init():
-        # Team memory was removed: the verb is a stub that exits 2. Team
-        # mirroring stays ON for the rest of the drive, so a write under the
-        # team root by any later verb would be recorded.
-        run(["team", "init", "git@example.com:org/team-mem.git"], 2)
     def r_serialize():
         ts = _transcript_copy(tmp_path, "guard-serialize.md")
         # Force the CHUNKED path so the pre-admission chunk cache write is
@@ -1062,12 +1057,6 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         assert _T_HEAL in texts
         assert _T_FORGET not in texts  # forget gate dropped the re-assertion
 
-    def r_team_sync():
-        run(["team", "sync"], 2)
-
-    def r_team_status():
-        run(["team", "status"], 2)
-
     def r_configure():
         run(["configure", "--backend", "command", "--command", "true",
              "--output", "text"], 0)
@@ -1125,7 +1114,6 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
 
     recipes = {
         ("write-checkpoint",): r_write_checkpoint,
-        ("team", "init"): r_team_init,
         ("serialize",): r_serialize,
         ("import",): r_import,
         ("brief",): r_brief,
@@ -1209,8 +1197,6 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         ("audit", "quotes"): r_audit_quotes_grouped,
         ("audit", "privacy"): r_audit_privacy,
         ("heal",): r_heal,
-        ("team", "sync"): r_team_sync,
-        ("team", "status"): r_team_status,
         ("configure",): r_configure,
         ("stats",): r_stats,
         ("check", "sync"): r_check_sync,

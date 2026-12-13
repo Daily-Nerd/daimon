@@ -63,7 +63,7 @@ Con `--json`, stdout lleva un solo objeto en lugar de la salida habitual, así q
 
 `config` es `null` cuando el código no es uno `config-key:`. `subsection` se completa solo para `lfs` bajo `filter` y es `null` en los demás casos. Un proyecto sin reglas sigue saliendo con `0` y `[]`.
 
-`brief`, `status`, `projects`, `stats`, `team status`, `hooks install`, `hooks status` y los comandos de hooks (`serialize`, `heal`, `recall-inject`, `request-inject`, `action-recall`) no rechazan: el briefing y el status dicen el rechazo en el propio texto, y un hook nunca bloquea al host. Las herramientas MCP siguen la misma división: `recall` y `requests_inbox` devuelven un error de herramienta con el código, `brief` y `status` responden.
+`brief`, `status`, `projects`, `stats`, `hooks install`, `hooks status` y los comandos de hooks (`serialize`, `heal`, `recall-inject`, `request-inject`, `action-recall`) no rechazan: el briefing y el status dicen el rechazo en el propio texto, y un hook nunca bloquea al host. Las herramientas MCP siguen la misma división: `recall` y `requests_inbox` devuelven un error de herramienta con el código, `brief` y `status` responden.
 
 ## Notas de comportamiento
 

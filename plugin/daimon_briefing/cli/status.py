@@ -18,7 +18,6 @@ import daimon_briefing.cli as _cli
 from .. import (
     buckets,
     config,
-    daimon_home,
     display,
     effects_commit,
     hostgit,
@@ -593,23 +592,6 @@ def _status_ledgers(slug, outstanding=()) -> dict | None:
             "admission": _admission_lines(slug, outstanding)}
 
 
-def _team_removed_line() -> str | None:
-    """One line, only where the old team directory is still on this machine:
-    team memory was removed, so nothing reads, writes or scrubs it any more.
-    The default location is only looked at (one stat), never opened; no
-    environment key points anywhere else. Silent for everyone else. Never
-    raises."""
-    try:
-        left = daimon_home.sub("team").exists()
-    except OSError:
-        left = False
-    if not left:
-        return None
-    return ("team memory was removed: the old team directory in the daimon "
-            "home is no longer read, written or scrubbed by daimon; copy out "
-            "what you want, then delete it")
-
-
 def _status_world(project_arg=None) -> dict:
     """Every status fact, computed once — the single source for the plain
     render, `status --json`, and the MCP status tool (#261)."""
@@ -728,9 +710,6 @@ def _status_world(project_arg=None) -> dict:
                             incomplete=identity["incomplete"],
                             unbound=bucket_identity.is_unbound(project),
                             split=bucket_identity.has_split_bucket(project))
-    # One line for a machine that still has the old team directory: team
-    # memory was removed. Silent for everyone else.
-    team_removed = _team_removed_line()
     # One receipts line, only when the feature is on (#204) — mirrors the removal
     # line's "no line when unused" rule so status stays quiet by default.
     receipts_line = receipts.status_line(project)
@@ -779,7 +758,7 @@ def _status_world(project_arg=None) -> dict:
     return {
         "project": project, "proj": proj, "glob": glob, "same": same,
         "last": last, "outstanding": outstanding, "siblings": siblings,
-        "identity": identity, "health": health, "team_removed": team_removed, "crash": crash,
+        "identity": identity, "health": health, "crash": crash,
         "disabled": disabled, "skipped_recent": skipped_recent,
         "recall_error": recall_error, "recall_index": recall_index,
         "receipts": receipts_line, "capture_alarm": capture_alarm,
@@ -857,7 +836,6 @@ def _cmd_status(args, fx) -> int:
         "project": w["project"], "proj": w["proj"], "glob": w["glob"],
         "same": w["same"], "last": w["last"], "outstanding": w["outstanding"],
         "identity": w["identity"], "health": w["health"],
-        "team_removed": w["team_removed"],
         "crash": w["crash"], "skipped_recent": w["skipped_recent"],
         "recall_error": w["recall_error"], "recall_index": w["recall_index"],
         "receipts": w["receipts"], "capture_alarm": w["capture_alarm"],

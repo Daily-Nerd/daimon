@@ -304,10 +304,6 @@ Después de un cambio de carpeta o de usuario, reescribe la raíz registrada de 
 
 Repara un ledger del bucket (`events`, `trust`, `refutations`, `amendments`, `requests`, ...) que `daimon status` informa como degradado o ilegible. Reúne las filas partidas en varias líneas, mueve cada línea rota o no interpretable a `<nombre>.quarantined-lines` junto al ledger (una fila JSON por línea, los bytes no decodificables se conservan como escapes `\xNN`), y luego vuelve a ejecutar forget para cada clave olvidada del proyecto, lo que alcanza valores que un forget no vio mientras su fila estaba partida. Se puede correr dos veces sin problema; un ledger ya sano imprime `nothing to repair`. Imprime cuántas filas tiene ahora el sidecar, porque un valor fusionado dentro de una fila rota necesita revisión manual de ese archivo, y después de reparar `events` dice cuántas sesiones rechazadas esperan a `daimon heal`, que toma una por ejecución. Un forget posterior también purga de ese archivo las filas que coinciden, y los fragmentos no relacionados se quedan ahí. Salida 1 cuando el ledger es transitorio o no se puede reescribir (no se cambia nada), salida 2 para un nombre desconocido. `--dry-run` informa los mismos conteos y no escribe nada. `daimon trust repair` es el mismo verbo para `trust`.
 
-### `daimon team init|sync|status`
-
-Eliminado. La memoria de equipo ya no existe: estos tres verbos aceptan sus argumentos viejos, imprimen una línea diciéndolo y salen con 2. Mirá [se eliminó la memoria de equipo](../../team/team.md).
-
 ### La regla del slug
 
 La regla del slug, dicha con precisión: primero se recorta el espacio en

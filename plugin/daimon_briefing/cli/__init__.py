@@ -420,9 +420,6 @@ from .audit import (  # noqa: E402
     _load_audit_transcript,  # noqa: F401 — re-exported for compat
     _resolve_audit_source,  # noqa: F401 — re-exported for compat
 )
-from .team import (  # noqa: E402
-    _cmd_team_removed,  # noqa: F401 — re-exported for compat
-)
 from .check import (  # noqa: E402
     _cmd_check_sync,  # noqa: F401 — re-exported for compat
 )
@@ -607,7 +604,6 @@ from . import (  # noqa: E402
     skill,
     stats,
     status,
-    team,
     trust,
 )
 
@@ -759,8 +755,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     serialize.register_heal(sub, fmt)
 
-
-    team.register(sub, fmt)
 
     configure_cmd.register(sub, fmt)
 

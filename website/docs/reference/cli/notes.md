@@ -298,10 +298,6 @@ After a folder or username change, rewrite the recorded root of every bucket und
 
 Heal one bucket ledger (`events`, `trust`, `refutations`, `amendments`, `requests`, ...) that `daimon status` reports as degraded or unreadable. Rejoins rows split across lines, moves every torn or unparseable line into `<name>.quarantined-lines` next to the ledger (one JSON row per line, undecodable bytes kept as `\xNN` escapes), then re-runs forget for every forgotten key of the project, which reaches values a forget missed while their row was split. Safe to run twice; an already-clean ledger prints `nothing to repair`. It prints how many rows the sidecar now holds, because a value fused into a torn row needs a manual review of that file, and after repairing `events` it says how many refused sessions wait for `daimon heal`, which takes one per run. A forget later purges matching rows from the sidecar too, and unrelated fragments stay there. Exit 1 when the ledger is transient or cannot be rewritten (nothing is changed), exit 2 for an unknown name. `--dry-run` reports the same counts and writes nothing. `daimon trust repair` is the same verb for `trust`.
 
-### `daimon team init|sync|status`
-
-Removed. Team memory is gone: these three verbs accept their old arguments, print one line saying so and exit 2. See [team memory was removed](../../team/team.md).
-
 ### The slug rule
 
 The slug rule, stated exactly: leading and trailing whitespace is stripped
