@@ -41,7 +41,7 @@ import re
 from datetime import datetime, timezone
 
 from . import (channels, clock, config, identity, jsonl, normalize, policy,
-               redact, schema, store, surfaces)
+               redact, schema, storage, store, surfaces)
 from .authority import channels as known_channels
 from .authority import of_channel, of_row
 from .authority import table as authority_table
@@ -223,22 +223,22 @@ def _stamp(event: str, quarantine_id: str, channel: str,
     }
 
 
-def append(row: dict, project_dir=None, *, writer: Writer) -> bool:
+def append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
     """Append one admitted lifecycle row. Never mutates another ledger."""
     if config.is_disabled():
-        return False
+        return storage.DISABLED
     project_dir = identity.claim(project_dir) or project_dir
     path = _path(project_dir)
     if path is None:
-        return False
+        return storage.UNKNOWN_PROJECT
     admitted = policy.admit_row(row, redact_fields=("reason", "author"))
     try:
         store.ensure_bucket(project_dir)  # #1337: dir + root
-        return jsonl.append_as(path, admitted, writer)
+        return storage.landed(jsonl.append_as(path, admitted, writer))
     except jsonl.Refused:
         raise  # only when the run surfaces refusals (jsonl.append_as)
-    except OSError:
-        return False
+    except OSError as exc:
+        return storage.failed(exc, path)
 
 
 def events(project_dir=None, *, read=None) -> list[dict]:
@@ -450,11 +450,9 @@ def propose(*, text, kind: str, reason, evidence, channel: str,
     })
     if human:
         row["ratified"] = True
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise TrustError(
-            "quarantine not written (daimon disabled, project unknown, or "
-            "ledger unwritable)")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        TrustError, "quarantine")
     return tid
 
 
@@ -485,9 +483,9 @@ def _human_transition(event: str, quarantine_id: str, channel: str,
             f"{quarantine_id} is {current['state']}; only an active "
             "quarantine can be released")
     row = _stamp(event, quarantine_id, channel, now_ns=now_ns)
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise TrustError(f"{event} not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        TrustError, event)
 
 
 def confirm(quarantine_id: str, *, channel: str, project_dir=None,

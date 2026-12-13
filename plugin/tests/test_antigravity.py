@@ -618,7 +618,10 @@ def test_session_start_sweeps_tail_turn_skipped_by_stop_throttle(
         extra_env=env,
     ).returncode == 0
     time.sleep(0.1)
-    assert not argv_log.exists()
+    # The start hook registers project_b (`register-project`); it must not
+    # sweep project_a's session (`serialize`).
+    assert not argv_log.exists() or "serialize" not in argv_log.read_text(
+        encoding="utf-8")
 
     # 4. Starting a new session in project_a sweeps and captures conv-a's tail!
     tx_a_new = (
@@ -642,8 +645,9 @@ def test_session_start_sweeps_tail_turn_skipped_by_stop_throttle(
         if argv_log.exists() and argv_log.read_text(encoding="utf-8").strip():
             break
         time.sleep(0.02)
-    swept = argv_log.read_text(encoding="utf-8").strip()
-    assert swept == f"antigravity|{project_a}|serialize {tx_a} --session conv-a"
+    swept = [ln for ln in argv_log.read_text(encoding="utf-8").splitlines()
+             if "register-project" not in ln]
+    assert swept == [f"antigravity|{project_a}|serialize {tx_a} --session conv-a"]
     log_text = (config.log_dir() / "serialize.log").read_text(encoding="utf-8")
     assert (
         f"session-start: spawned serialize for conv-a "

@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
-from . import config, hostgit, scope
+from . import config, hostgit, scope, storage
 
 
 class BucketMismatch(Exception):
@@ -46,8 +46,8 @@ class BucketMismatch(Exception):
 
 class BucketClaimFailed(Exception):
     """A bucket could not be claimed for a location: every name it could be
-    born under is held by another location, or the birth rename keeps failing
-    for a reason other than "that name is taken". Never an `OSError` either,
+    born under is held by another location (a filesystem that refuses the
+    birth is `storage.StorageUnwritable`, not this). Never an `OSError` either,
     for the reason `BucketMismatch` is not; the verb decorator, capture and
     the hooks let it through."""
 
@@ -446,7 +446,7 @@ def _publish(stage: Path, target: Path) -> bool:
     when the name is taken. `target` is checked first because POSIX `rename`
     onto an EMPTY directory replaces it; after the call only the exists errnos
     mean taken. Any other failure is retried, then raised as
-    `BucketClaimFailed`. The stage never outlives the call."""
+    `storage.StorageUnwritable`. The stage never outlives the call."""
     try:
         if os.path.lexists(target):
             return False
@@ -460,9 +460,10 @@ def _publish(stage: Path, target: Path) -> bool:
                 if exc.errno in _TAKEN:
                     return False
                 if attempt == _RENAME_ATTEMPTS:
-                    raise BucketClaimFailed(
-                        f"could not create the bucket {target.name!r}: {exc}"
-                    ) from exc
+                    # The filesystem refused, which is not "every name is
+                    # held" (#1560): the typed storage error, which `claim`
+                    # defers like every other store that cannot be written.
+                    raise storage.unwritable(exc, target) from exc
                 time.sleep(0.05 * attempt)
         return False  # pragma: no cover - the loop always returns or raises
     finally:
@@ -524,8 +525,8 @@ def claim(project_dir) -> BucketRef | None:
 
     A failure to WRITE the store is not raised here: the writer's own
     `ensure_bucket(ref)` retries inside the `OSError` handler every writer
-    already has, so a read-only store still ends as that writer's best-effort
-    `False`. Under the kill switch nothing is created."""
+    already has, so a read-only store still ends as that writer's typed
+    `storage.StorageUnwritable` outcome. Under the kill switch nothing is created."""
     if isinstance(project_dir, BucketRef):
         return project_dir
     from . import store
@@ -561,6 +562,11 @@ def claim(project_dir) -> BucketRef | None:
             last = res
             try:
                 claimed = _claim_once(text, res)
+            except storage.StorageUnwritable:
+                # The birth rename was refused: the store would end with a
+                # bucket that has no root record if the writer made the
+                # directory itself, so this is not deferred (#1560).
+                raise
             except OSError:
                 return BucketRef(text, res.slug, home=home)
             if claimed is not None:

@@ -51,6 +51,8 @@ NOT_AGENT_FACING = {
     "recall-inject": "internal: the per-prompt recall hook",
     "action-recall": ("internal: the pre-shell-action recall hook (#1031); "
                       "agents receive its output, never run it"),
+    "register-project": ("internal: the session-start registration hook "
+                         "(#1560); agents never run it"),
     "request-inject": ("internal: the per-prompt live-delivery hook (#756); "
                        "agents receive its output, never run it"),
     "bucket": (

@@ -728,7 +728,7 @@ def test_append_survives_unwritable_ledger(bucket):
     path.chmod(0o400)
     try:
         row = relations._stamp("proposed", "rel-" + "d" * 16, "lab-import")
-        assert relations._append(row, project_dir=bucket, writer=Writer.HUMAN) is False
+        assert not relations._append(row, project_dir=bucket, writer=Writer.HUMAN)
     finally:
         path.chmod(0o600)
 

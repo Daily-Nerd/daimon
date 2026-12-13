@@ -1,7 +1,7 @@
 """The in-process baton writer a host calls: agent tier, capped, loud."""
 import pytest
 
-from daimon_briefing import api, authority, cli, handoff, jsonl, store
+from daimon_briefing import api, authority, cli, handoff, jsonl, storage, store
 
 PROJECT = "/p/handoff-write"
 AGENT_LABEL = "HANDOFF (written by an agent, unverified, "
@@ -61,6 +61,7 @@ def test_write_handoff_refuses_an_empty_baton(tmp_checkpoint_dir, text):
 
 def test_write_handoff_says_when_nothing_was_recorded(
         tmp_checkpoint_dir, monkeypatch):
-    monkeypatch.setattr(store, "append_event", lambda *a, **k: False)
+    monkeypatch.setattr(store, "append_event_outcome",
+                        lambda *a, **k: storage.UNKNOWN_PROJECT)
     with pytest.raises(api.HandoffNotRecorded):
         api.write_handoff(PROJECT, "baton")

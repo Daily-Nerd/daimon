@@ -48,7 +48,8 @@ from types import MappingProxyType
 from typing import Mapping, NamedTuple
 
 from . import (buckets, clock, config, display, identity, ids, jsonl, marks,
-               normalize, policy, redact, refutations, scope, store, surfaces)
+               normalize, policy, redact, refutations, scope, storage, store,
+               surfaces)
 # One channel doctrine for every ledger: authority is a property of the WRITE
 # PATH, never a caller's claim about itself. `authority.py` owns the tier a
 # channel carries, so a future channel tier ("ui", "signed") stays consistent
@@ -937,14 +938,14 @@ def _stamp(event: str, request_id: str, channel: str,
     return row
 
 
-def append(row: dict, project_dir=None, *, writer: Writer) -> bool:
+def append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
     """Append one admitted lifecycle row. Never mutates another bucket."""
     if config.is_disabled():
-        return False
+        return storage.DISABLED
     project_dir = identity.claim(project_dir) or project_dir
     path = _path(project_dir)
     if path is None:
-        return False
+        return storage.UNKNOWN_PROJECT
     # #1131: the registry's scalar prose columns plus `author` (a person's
     # name, redacted but deliberately not forgettable, see above), so a
     # plaintext field added to the registry cannot be stored unredacted.
@@ -952,11 +953,11 @@ def append(row: dict, project_dir=None, *, writer: Writer) -> bool:
         row, redact_fields=(*surfaces.scalar_prose_fields(_LEDGER), "author"))
     try:
         store.ensure_bucket(project_dir)  # #1337: dir + root
-        return jsonl.append_as(path, admitted, writer)
+        return storage.landed(jsonl.append_as(path, admitted, writer))
     except jsonl.Refused:
         raise  # only when the run surfaces refusals (jsonl.append_as)
-    except OSError:
-        return False
+    except OSError as exc:
+        return storage.failed(exc, path)
 
 
 def events(project_dir=None, *, rows=None) -> list[dict]:
@@ -2599,11 +2600,9 @@ def open_request(*, to: str, ask: str, why: str, channel: str,
                 "kind info lowers this request's own approval requirement, "
                 "and only the sender's human channel may assign it"
                 f"{detail} this call arrived through {channel!r}")
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RequestError(
-            "request not written (daimon disabled, project unknown, or "
-            "ledger unwritable)")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RequestError, "request")
     return q_id
 
 
@@ -2665,9 +2664,9 @@ def revise(request_id: str, *, channel: str, ask: str | None = None,
         raise RequestError(
             "revision changes nothing; provide a new ask, why, evidence, "
             "or title")
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RequestError("revision not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RequestError, "revision")
     return row["event_id"]
 
 
@@ -2697,8 +2696,8 @@ def withdraw(request_id: str, *, reason: str, channel: str,
             "ask again")
     row = _stamp("withdrawn", request_id, channel, author=author)
     row["note"] = why
-    if not append(row, project_dir=project_dir, writer=Writer.HUMAN):
-        raise RequestError("withdrawal not written")
+    append(row, project_dir=project_dir, writer=Writer.HUMAN).raise_for(
+        RequestError, "withdrawal")
     return row["event_id"]
 
 
@@ -2745,8 +2744,8 @@ def set_severity(request_id: str, level: str, *, reason: str = "",
     row["severity"] = level
     if reason:
         row["severity_reason"] = reason
-    if not append(row, project_dir=project_dir, writer=Writer.HUMAN):
-        raise RequestError("severity not written")
+    append(row, project_dir=project_dir, writer=Writer.HUMAN).raise_for(
+        RequestError, "severity")
     return row["event_id"]
 
 
@@ -2935,9 +2934,9 @@ def _write_verdict_row(event: str, request_id: str, channel: str, note: str,
     for key, value in stamp.items():
         if value:
             row[key] = value
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RequestError("verdict not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RequestError, "verdict")
     return row["event_id"]
 
 
@@ -3185,9 +3184,9 @@ def suppress(request_id: str, *, channel: str, note: str = "",
     note = _text("note", note, required=False)
     if note:
         row["note"] = note
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RequestError("suppression not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RequestError, "suppression")
     return row["event_id"]
 
 
@@ -3212,9 +3211,9 @@ def done(request_id: str, *, channel: str, evidence: str,
     row["evidence"] = _scrub("evidence", evidence)
     if expected_version is not None:
         row["expected_version"] = expected_version
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RequestError("completion not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RequestError, "completion")
     return row["event_id"]
 
 
@@ -3264,9 +3263,9 @@ def reply(request_id: str, note: str, evidence: str | None = None, *,
     if proof:
         row["evidence"] = proof
     row["revision"] = record["revision"]
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RequestError("reply not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RequestError, "reply")
     return row["event_id"]
 
 
@@ -3287,7 +3286,7 @@ def verify_done(request_id: str, *, role: str, project_dir=None) -> bool:
     row = _stamp("done_verified", request_id, "mechanical")
     row["evidence_role"] = _text("role", role)[:_ROLE_MAX]
     return append(row, project_dir=project_dir,
-                  writer=Writer.EMITTER)
+                  writer=Writer.EMITTER).ok
 
 
 def plaintext_values(row: dict) -> list[str]:
@@ -3743,7 +3742,7 @@ def stamp_owed_delivered(request_id: str, session: str,
     row = _stamp("owed_delivered", request_id, "mechanical")
     row["session"] = session
     return append(row, project_dir=project_dir,
-                  writer=Writer.EMITTER)
+                  writer=Writer.EMITTER).ok
 
 
 def needs_withdrawn_delivered_stamp(record: dict, session: str) -> bool:
@@ -3765,7 +3764,7 @@ def stamp_withdrawn_delivered(request_id: str, session: str,
         raise RequestError("withdrawn_delivered stamp requires a session id")
     row = _stamp("withdrawn_delivered", request_id, "mechanical")
     row["session"] = session
-    return append(row, project_dir=project_dir, writer=Writer.EMITTER)
+    return append(row, project_dir=project_dir, writer=Writer.EMITTER).ok
 
 
 def withdrawn_deliverable(session: str, project_dir=None) -> dict:
@@ -4038,7 +4037,7 @@ def stamp_verdict_surfaced(request_id: str, project_dir=None, *,
     if reply_event_id:  # #1117: rides on the same event, only when set
         row["reply_event_id"] = str(reply_event_id)
     return append(row, project_dir=project_dir,
-                  writer=Writer.EMITTER)
+                  writer=Writer.EMITTER).ok
 
 
 def unseen_reply_id(record: dict, session: str | None = None) -> str | None:
@@ -4101,7 +4100,7 @@ def stamp_verdict_delivered(request_id: str, session: str,
     if reply_event_id:  # #1117: rides on the same event, only when set
         row["reply_event_id"] = str(reply_event_id)
     return append(row, project_dir=project_dir,
-                  writer=Writer.EMITTER)
+                  writer=Writer.EMITTER).ok
 
 
 def verdict_deliverable(session: str, project_dir=None) -> dict:
@@ -4192,7 +4191,7 @@ def stamp_surfaced(request_id: str, project_dir=None) -> bool:
     absorbs for free."""
     row = _stamp("surfaced", request_id, "mechanical")
     return append(row, project_dir=project_dir,
-                  writer=Writer.EMITTER)
+                  writer=Writer.EMITTER).ok
 
 
 def needs_delivered_stamp(record: dict, session: str) -> bool:
@@ -4221,7 +4220,7 @@ def stamp_delivered(request_id: str, session: str, project_dir=None) -> bool:
     row = _stamp("delivered", request_id, "mechanical")
     row["session"] = session
     return append(row, project_dir=project_dir,
-                  writer=Writer.EMITTER)
+                  writer=Writer.EMITTER).ok
 
 
 def supersedes_label(record: dict) -> str:

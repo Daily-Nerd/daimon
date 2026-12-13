@@ -86,6 +86,26 @@ slug, `daimon brief --project` naming another project, or a path under the
 cross-project grant) shows none of them and marks
 nothing as seen for that project.
 
+## Project registration
+
+A project is known to daimon once its bucket exists, which does not wait for
+its first checkpoint. At session start the hook runs `daimon register-project`,
+which creates the bucket and records the project directory in it and writes
+nothing else: no checkpoint, no ledger row, nothing recall or the briefing can
+return. Until then `daimon projects` has no row for the project and another
+project cannot address a request to it without `--anyway`. After it the row
+reads `(no checkpoint yet)`. The kill switch skips it, and a store that cannot
+be written never fails the session (`daimon status` reports `store writable`).
+
+| Host | Registers at | Notes |
+|---|---|---|
+| Claude Code | `SessionStart` hook | |
+| Codex | `SessionStart` hook | |
+| Gemini CLI | `SessionStart` hook | |
+| Antigravity | `SessionStart` hook | |
+| Kimi Code | first prompt of a session | Kimi has no session-start channel. |
+| Windsurf (Cascade) | unsupported | Cascade has no session-start-equivalent event. The project becomes known when its first checkpoint or first request is written. |
+
 ## Three moving parts
 
 Every host setup combines up to three pieces, installed independently:

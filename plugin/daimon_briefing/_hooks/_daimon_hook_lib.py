@@ -240,6 +240,33 @@ def spawn_heal(cli, cwd) -> None:
         pass
 
 
+def register_project(cli, cwd, host=None):
+    """Make this project known before its first checkpoint (#1560): starts
+    `daimon register-project`, which claims the bucket and records its root
+    and writes nothing recall or the briefing can return.
+
+    DETACHED like `spawn_heal`, so a session start adds ~0 latency: the CLI
+    start-up is paid by the child, never by the session. Fail-open: a CLI that
+    cannot start, is too old to know the verb, or finds the store unwritable
+    must not disturb the session start, so the child's outcome is dropped
+    (`daimon status` is where an unwritable store is reported). Returns the
+    child, or None when none was started, so a test can wait on it; a hook
+    never does."""
+    if cli is None:
+        return None
+    try:
+        return subprocess.Popen(
+            [cli, "register-project"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,  # survive the exiting parent
+            env=project_env(cwd, host),
+        )
+    except OSError:
+        return None
+
+
 _ORPHAN_MAX_AGE_SECONDS = 14 * 24 * 3600  # 14 days — bounds the sweep's directory scan
 
 # Duplicated from daimon_briefing.ledger's _RESULT_ERR_RE / _HEAL_TRANSCRIPT_RE /

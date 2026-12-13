@@ -497,6 +497,8 @@ no_items("installs or lists host integration files; no store read",
          "cli:skill show", "cli:skill status", "cli:skill uninstall",
          "cli:configure")
 no_items("prints the project slug of a path",  "cli:slug")
+no_items("registers the project at session start and prints nothing",
+         "cli:register-project")
 no_items("surveys bucket names, recorded roots and counts, never item text, "
          "and names only to a terminal", "cli:bucket doctor")
 no_items("writes or migrates; reads names of buckets, never item text",

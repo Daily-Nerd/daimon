@@ -43,6 +43,16 @@ The auditors share one exit contract, so a script can act on the answer:
 `--project <dir>` scopes to one project, `--all` audits every local project
 (each against its own tombstones); the two are mutually exclusive.
 
+## A store that cannot be written
+
+A command that writes to the store and finds it unwritable (a permission, a read-only mount, a sandbox that denies the write) prints one line and exits with `5`, with no traceback:
+
+```
+error: storage not writable: /path/to/checkpoints (errno 1: Operation not permitted)
+```
+
+The line names the path the filesystem refused and the errno, so it is the host's permissions to change, not a project to register. The other reasons a write does not land keep their own messages: `daimon is disabled (DAIMON_DISABLE is set)` and `project unknown`. `daimon status` shows `store writable: yes` or `store writable: no (<path>, errno N)`, from a probe that leaves no file. The other codes in use are `0` (done), `1` (refused or nothing to do), `2` (usage, or a read that was refused), `3` (the auditors, above), `4` (a forget that cannot finish) and `75` (a serialize is already running for the session).
+
 ## A refused checkout
 
 Under the sealed git posture a project whose checkout is refused is never answered as an empty project. Every command that reads a project's data exits with `2` and says why on stderr. A directory that is not a checkout at all (`no-git-below-ceiling`, `not-a-dir`) is not refused: it reads its own bucket, named by its literal path. A directory outside the ceiling is still refused, because daimon did not look there:

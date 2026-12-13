@@ -321,19 +321,19 @@ def _bucket(project):
 
 
 def _is_bucket(name: str) -> bool:
+    """A bucket is known when its directory exists under a name
+    `scope.parse_bucket` accepts (#1560): the identity claim makes a project
+    known, so the first checkpoint is not what decides it. The same rule
+    `store.bucket_dirs` and `store.list_buckets` apply."""
     if scope.parse_bucket(name) is None:
         return False
-    try:
-        (config.checkpoint_dir() / name / store._LATEST).stat()
-    except OSError:
-        return False
-    return True
+    return (config.checkpoint_dir() / name).is_dir()
 
 
 def buckets(own: str | None, *, own_only: bool = False) -> tuple[str, ...]:
-    """The bucket names a caller may enumerate, sorted: every subdirectory of
-    the checkpoint dir that holds a `latest.json` (a torn pointer still counts,
-    as in `store.list_buckets`). The one enumeration and the one tenant rule
+    """The bucket names a caller may enumerate, sorted: every bucket directory
+    of the checkpoint dir, with or without a `latest.json` (a torn or missing
+    pointer still counts, as in `store.list_buckets`). The one enumeration and the one tenant rule
     (#899): under `config.tenant_scoped()` it is the caller's own bucket `own`
     when that exists, and nothing else, so a listing cannot name another
     tenant. `own_only` asks for that same narrowing without tenant scope: the
@@ -347,7 +347,7 @@ def buckets(own: str | None, *, own_only: bool = False) -> tuple[str, ...]:
 
 def bucket_exists(slug: str, own: str | None) -> bool:
     """Whether `slug` names a bucket the caller may open: one path segment
-    holding a `latest.json`, and under tenant scope only `own`. A stat, not a
+    naming a bucket directory, and under tenant scope only `own`. A stat, not a
     scan: a request that already knows the name does not list the others."""
     if not slug or slug in (".", "..") or "/" in slug or "\\" in slug:
         return False
@@ -954,6 +954,17 @@ class Listed:
     git_branch: Any
     peek: Peek
     closed: bool = False
+    # False for a bucket that has no latest pointer yet (#1560): a known
+    # project whose first checkpoint has not been written.
+    checkpointed: bool = True
+
+
+def _root_name(slug: str) -> str | None:
+    """The folder name a bucket's `root` record names, for a bucket with no
+    checkpoint to carry a `project_name` yet (#1560). A recorded fact, not a
+    guess from the slug; None when the bucket records no directory."""
+    root = store.bucket_root(slug)
+    return Path(root).name or None if root else None
 
 
 def projects(own: str | None, *, own_only: bool = False) -> tuple[Listed, ...]:
@@ -973,13 +984,15 @@ def projects(own: str | None, *, own_only: bool = False) -> tuple[Listed, ...]:
         # (a torn pointer's bucket can still have a trust ledger that
         # cannot be read).
         snap = _light(b["slug"], forgotten, stamp, incomplete)
+        pointer = b.get("pointer", True)
         out.append(Listed(
-            b["slug"], b["mtime"], cp is not None, data.get("project_name"),
+            b["slug"], b["mtime"], cp is not None,
+            data.get("project_name") if pointer else _root_name(b["slug"]),
             data.get("session_id"), data.get("created"),
             data.get("git_branch"),
             peek(cp, b["slug"], forgotten=forgotten, stamp=stamp, snap=snap)
             if cp is not None else Peek(None, 0),
-            snap.closed))
+            snap.closed, b.get("pointer", True)))
     return tuple(out)
 
 

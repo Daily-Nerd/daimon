@@ -43,8 +43,9 @@ class HandoffUnprintable(ValueError):
 
 
 class HandoffNotRecorded(RuntimeError):
-    """The event was not appended (daimon disabled, project unknown or the
-    ledger unwritable)."""
+    """The event was not appended: daimon is disabled or the project is
+    unknown. A store that cannot be written raises `storage.StorageUnwritable`
+    (an `OSError` naming the path and the errno) instead."""
 
 
 def validate(text) -> str:
@@ -76,8 +77,7 @@ def write(project, text: str) -> None:
     text = validate(text)
     target = config.resolve_project_dir_for_write(str(project),
                                                   allow_slug=False)
-    if not store.append_event(
-            "", "active", note=text, kind="handoff", project_dir=target,
-            writer=Writer.HUMAN, source=store.observed_event_source(False)):
-        raise HandoffNotRecorded(
-            "handoff not recorded (daimon disabled or project unknown)")
+    store.append_event_outcome(
+        "", "active", note=text, kind="handoff", project_dir=target,
+        writer=Writer.HUMAN, source=store.observed_event_source(False),
+    ).raise_for(HandoffNotRecorded, "handoff")

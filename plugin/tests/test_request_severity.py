@@ -9,6 +9,8 @@ import time
 
 import pytest
 
+from daimon_briefing import storage as _storage
+
 from daimon_briefing import config, requests, store
 from daimon_briefing.surfaces import Writer
 
@@ -479,6 +481,6 @@ def test_a_foreign_read_keeps_only_the_presence_of_a_reason():
 
 def test_a_severity_that_cannot_be_appended_is_an_error(project, monkeypatch):
     q_id, _ = _sent(project)
-    monkeypatch.setattr(requests, "append", lambda *a, **k: False)
+    monkeypatch.setattr(requests, "append", lambda *a, **k: _storage.SKIPPED)
     with pytest.raises(requests.RequestError, match="not written"):
         _set(project, q_id, "high", REASON)

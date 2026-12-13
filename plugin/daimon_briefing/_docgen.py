@@ -127,7 +127,7 @@ CLI_GROUPS = (
           {"en": "Invoked by hooks, documented for completeness.",
            "es": "Los invocan los hooks; documentados por completitud."},
           ("serialize", "write-checkpoint", "recall-inject", "action-recall",
-           "request-inject"),
+           "request-inject", "register-project"),
           ()),
 )
 

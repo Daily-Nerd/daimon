@@ -813,7 +813,7 @@ def test_cli_status_json_shape(
                          "rescue_posture",
                          "forget_hits", "requests", "handoff", "checks",
                          "identity", "ledgers", "lost", "serialize_log_cut",
-                         "peers", "serializer"}
+                         "peers", "serializer", "store"}
     # D1: counts of what other people sent, zero and clean on a fresh store.
     assert data["peers"] == {"taken": 0, "held": 0, "note": None}
     # #694 PR 3: the requests summary — {open_sent, awaiting_you}, always
@@ -9827,7 +9827,8 @@ def test_projects_json_shape(tmp_checkpoint_dir, capsys, monkeypatch):
     assert rows == [{
         "slug": "-p-b", "name": None, "session_id": "S-1",
         "created": "2026-07-11T00:00:00Z",
-        "git_branch": "main", "topic": "topic text", "current": False,
+        "git_branch": "main", "topic": "topic text", "checkpointed": True,
+        "current": False,
     }]
 
 

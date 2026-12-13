@@ -95,6 +95,7 @@ LAYER: dict[str, str] = {
     "daimon_briefing/importer.py": "write",  # the import plan: selection and call count over the capture pipeline (#1236)
     "daimon_briefing/carry.py": "write",  # merges unresolved items forward at write time
     "daimon_briefing/channels.py": "write",  # authority of each write channel
+    "daimon_briefing/storage.py": "write",  # why a write did not land: StorageUnwritable and the appenders' Outcome; stdlib only, reads no store
     "daimon_briefing/clock.py": "write",  # the one clock and id source every ledger stamp reads
     "daimon_briefing/checks_host.py": "write",  # host adapter of the check runtime
     "daimon_briefing/checks_sync.py": "write",  # builds the armed-check manifest and bodies from judged rows; the only writer of ~/.daimon/checks

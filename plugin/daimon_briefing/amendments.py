@@ -39,7 +39,7 @@ import re
 from datetime import datetime, timezone
 
 from . import (clock, config, identity, jsonl, normalize, policy, redact,
-               store, surfaces)
+               storage, store, surfaces)
 # One channel doctrine for every ledger: authority is a property of the WRITE
 # PATH, never a caller's claim about itself (see the refutations table for the
 # full argument). `authority.py` owns the tier a channel carries, which keeps
@@ -178,22 +178,22 @@ def _stamp(event: str, amendment_id: str, channel: str,
     }
 
 
-def append(row: dict, project_dir=None, *, writer: Writer) -> bool:
+def append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
     """Append one admitted lifecycle row. Never mutates another ledger."""
     if config.is_disabled():
-        return False
+        return storage.DISABLED
     project_dir = identity.claim(project_dir) or project_dir
     path = _path(project_dir)
     if path is None:
-        return False
+        return storage.UNKNOWN_PROJECT
     admitted = policy.admit_row(row, redact_fields=("evidence", "note", "author"))
     try:
         store.ensure_bucket(project_dir)  # #1337: dir + root
-        return jsonl.append_as(path, admitted, writer)
+        return storage.landed(jsonl.append_as(path, admitted, writer))
     except jsonl.Refused:
         raise  # only when the run surfaces refusals (jsonl.append_as)
-    except OSError:
-        return False
+    except OSError as exc:
+        return storage.failed(exc, path)
 
 
 def events(project_dir=None, *, rows=None) -> list[dict]:
@@ -444,11 +444,9 @@ def propose(*, item_id: str, change: str, evidence: str, channel: str,
         row["note"] = note
     if human:
         row["ratified"] = True
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise AmendmentError(
-            "amendment not written (daimon disabled, project unknown, or "
-            "ledger unwritable)")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        AmendmentError, "amendment")
     return a_id
 
 
@@ -468,9 +466,9 @@ def verify(amendment_id: str, *, role: str, project_dir=None) -> None:
         raise AmendmentError(f"unknown amendment: {amendment_id}")
     row = _stamp("verified", amendment_id, "mechanical")
     row["evidence_role"] = _text("role", role)[:_ROLE_MAX]
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.EMITTER):
-        raise AmendmentError("verification not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.EMITTER).raise_for(
+        AmendmentError, "verification")
 
 
 def ratify(amendment_id: str, *, channel: str, project_dir=None) -> None:
@@ -486,9 +484,9 @@ def ratify(amendment_id: str, *, channel: str, project_dir=None) -> None:
             f"{amendment_id} is {current['state']}; only a candidate or "
             "verified amendment can be ratified")
     row = _stamp("ratified", amendment_id, channel)
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise AmendmentError("ratification not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        AmendmentError, "ratification")
 
 
 def reject(amendment_id: str, *, channel: str, note: str = "",
@@ -502,9 +500,9 @@ def reject(amendment_id: str, *, channel: str, note: str = "",
         raise AmendmentError(f"unknown amendment: {amendment_id}")
     row = _stamp("rejected", amendment_id, channel)
     row["note"] = _text("note", note, required=False)
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise AmendmentError("rejection not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        AmendmentError, "rejection")
 
 
 def _dedupe_ids(amendment_ids: list[str]) -> list[str]:
@@ -548,9 +546,9 @@ def ratify_many(amendment_ids: list[str], *, channel: str,
     _validate_batch(ids, records(project_dir=project_dir), verb="ratify")
     for aid in ids:
         row = _stamp("ratified", aid, channel)
-        if not append(row, project_dir=project_dir,
-                      writer=Writer.HUMAN):
-            raise AmendmentError(f"ratification not written for {aid}")
+        append(row, project_dir=project_dir,
+            writer=Writer.HUMAN).raise_for(
+            AmendmentError, f"ratification for {aid}")
 
 
 def reject_many(amendment_ids: list[str], *, channel: str, note: str = "",
@@ -566,9 +564,9 @@ def reject_many(amendment_ids: list[str], *, channel: str, note: str = "",
     for aid in ids:
         row = _stamp("rejected", aid, channel)
         row["note"] = note_text
-        if not append(row, project_dir=project_dir,
-                      writer=Writer.HUMAN):
-            raise AmendmentError(f"rejection not written for {aid}")
+        append(row, project_dir=project_dir,
+            writer=Writer.HUMAN).raise_for(
+            AmendmentError, f"rejection for {aid}")
 
 
 def plaintext_values(row: dict) -> list[str]:

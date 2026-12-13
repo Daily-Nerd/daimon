@@ -33,7 +33,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path  # noqa: F401 — tests reach it as cli.Path
 
-from .. import amendments, anchor, briefing, buckets, capture, carry, config, configure, daimon_home, harvest, identity, inspector, jsonl, ledger, ledger_census, llm, normalize, privacy, provenance, recall, recall_telemetry, receipts, redact, refutations, render, requests, schema, serializer, store, transcript, view, worldcheck  # noqa: F401 — several are re-exported for compat only (#708): `cli.<name>` is a stable seam
+from .. import amendments, anchor, briefing, buckets, capture, carry, config, configure, daimon_home, harvest, identity, inspector, jsonl, ledger, ledger_census, llm, normalize, privacy, provenance, recall, recall_telemetry, receipts, redact, refutations, render, requests, schema, serializer, storage, store, transcript, view, worldcheck  # noqa: F401 — several are re-exported for compat only (#708): `cli.<name>` is a stable seam
 # Aliased: `trust` below (from . import (..., trust)) already binds the
 # `cli.trust` VERB submodule at this scope — this is the LIBRARY ledger
 # module (daimon_briefing.trust). cli/brief.py reads it directly now; the
@@ -107,6 +107,12 @@ def _prompt(question: str) -> str:
     return input(question).strip()
 
 
+# The exit code of a command that could not write the store: the path is not
+# writable (permissions, a sandbox, a read-only mount). 1 is a refusal, 2 a
+# refused read or bad usage, 3 and 4 are the auditors' and forget's, 75 a
+# serialize already running; 5 is the first free one.
+EXIT_STORAGE_UNWRITABLE = 5
+
 # The verbs that resolve a project through hostgit and do NOT refuse a refused
 # sealed checkout, each for a stated reason. Every other verb that resolves a
 # project raises `config.ProjectRefused` for one, which `main` turns into rc 2
@@ -121,7 +127,7 @@ REFUSAL_OPT_OUT: frozenset[tuple[str, ...]] = frozenset({
     # Hook backends: fail-open by contract (rc 0, no host ever blocked), they
     # read nothing a refusal could make wrong and say nothing they cannot back.
     ("serialize",), ("heal",), ("recall-inject",), ("request-inject",),
-    ("action-recall",),
+    ("action-recall",), ("register-project",),
 })
 
 
@@ -311,7 +317,7 @@ def guarded(fn=None, *, writes: bool = False):
             try:
                 return fn(*args, **kwargs)
             except (jsonl.Refused, view.ScopeRefused, config.ProjectRefused,
-                    *identity.LOUD):
+                    storage.StorageUnwritable, *identity.LOUD):
                 raise
             # reported as one line, never shown around
             except Exception as exc:  # noqa: BLE001
@@ -825,6 +831,12 @@ def main(argv=None) -> int:
             return args.func(args)
     except config.ProjectRefused as exc:
         return _project_refused(exc, args)
+    except storage.StorageUnwritable as exc:
+        # One line naming the path and the errno, and its own exit code, so a
+        # caller tells a store that cannot be written from every other
+        # refusal without parsing text (#1560).
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_STORAGE_UNWRITABLE
     except (jsonl.Refused, view.ScopeRefused, daimon_home.DaimonHomeError) as exc:
         # A relative DAIMON_HOME is the operator's to fix; say so plainly
         # instead of a traceback (#1495).

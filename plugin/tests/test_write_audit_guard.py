@@ -1019,6 +1019,10 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
     def r_status():
         run(["status"], 0)
 
+    def r_register_project():
+        # #1560: claims the bucket and records its root, nothing else.
+        run(["register-project"], 0)
+
     def r_verify_receipt():
         run(["verify-receipt"], 2)  # rc 2 = unable (receipts off — no sidecar)
 
@@ -1192,6 +1196,7 @@ def _drive_all(audit, tmp_path, monkeypatch, proj):
         ("action-recall",): r_action_recall,
         ("request-inject",): r_request_inject,
         ("status",): r_status,
+        ("register-project",): r_register_project,
         ("verify-receipt",): r_verify_receipt,
         ("audit-quotes",): r_audit_quotes,
         ("audit", "quotes"): r_audit_quotes_grouped,

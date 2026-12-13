@@ -1710,13 +1710,15 @@ def test_list_buckets_enumerates_all_project_buckets(tmp_checkpoint_dir):
     assert all(isinstance(b["mtime"], float) for b in buckets)
 
 
-def test_list_buckets_ignores_flat_files_and_pointerless_dirs(tmp_checkpoint_dir):
+def test_list_buckets_ignores_flat_files_and_lists_pointerless_dirs(tmp_checkpoint_dir):
     d = tmp_checkpoint_dir
     d.mkdir(parents=True)
     (d / "S-flat.json").write_text('{"session_id": "S-flat"}')  # per-session file
     (d / "latest.json").write_text('{"session_id": "S-flat"}')  # global pointer
-    (d / "-Users-me-empty").mkdir()  # bucket dir without a latest.json
-    assert store.list_buckets() == []
+    (d / "-Users-me-empty").mkdir()  # bucket dir without a latest.json (#1560)
+    (listed,) = store.list_buckets()
+    assert listed["slug"] == "-Users-me-empty"
+    assert listed["checkpoint"] is None and listed["pointer"] is False
 
 
 def test_list_buckets_torn_pointer_yields_none_checkpoint(tmp_checkpoint_dir):

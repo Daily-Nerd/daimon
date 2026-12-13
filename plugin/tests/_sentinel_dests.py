@@ -118,6 +118,9 @@ DESTS = {
     "slug": {
         "path": ("OUT", "R4"),
     },
+    "register-project": {
+        "project": ("INE", "R6"),
+    },
     "resolve": {
         "target": ("OUT", "R2"),
         "status": ("INE", "R6"),

@@ -144,7 +144,8 @@ parent with open steps warns and never refuses. A loop already open answers
 `already_open=True` and writes nothing; a closed one raises `LoopClosed`
 (reopen it with `daimon reverify`); `LoopCapReached` means as many loops as
 `DAIMON_CARRY_MAX` wait for a checkpoint; `LoopNotRecorded` means daimon is
-disabled or the project unknown. An opened loop is owed work and never decays:
+disabled or the project unknown (a store that cannot be written raises an
+`OSError` naming the path and the errno). An opened loop is owed work and never decays:
 the carry's floor, cap and look-alike collapse skip it until a closing row
 exists, so the bound is at the door (`LoopCapReached` is raised when the
 project already owes `DAIMON_CARRY_MAX` loops, checkpointed or not). An agent's open can add work and never
@@ -182,8 +183,9 @@ either raises `HandoffTooLong`, which carries `.limit`, `.length`,
 `.byte_limit` and `.size`; nothing is truncated or written. A text with a
 character a terminal acts on (a C0 control other than newline and tab, DEL, a
 C1 control, U+2028 or U+2029) raises `HandoffUnprintable`. An empty text
-raises `ValueError`; `HandoffNotRecorded` means daimon is disabled, the project
-is unknown or the ledger is unwritable. Latest wins.
+raises `ValueError`; `HandoffNotRecorded` means daimon is disabled or the project
+is unknown, and a store that cannot be written raises an `OSError` that names
+the path and the errno. Latest wins.
 
 The baton leads every briefing, whichever host renders it (the CLI, the MCP
 tool, `render_briefing`, the Hermes hook): `briefing.prepare` reads it once.

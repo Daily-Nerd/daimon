@@ -90,6 +90,27 @@ proyecto (un slug, `daimon brief --project` que nombra otro proyecto, o una
 ruta bajo el permiso entre proyectos) no muestra
 ninguno y no marca nada como visto para ese proyecto.
 
+## Registro del proyecto
+
+Un proyecto es conocido para daimon cuando existe su bucket, sin esperar a su
+primer checkpoint. Al iniciar la sesión el hook ejecuta `daimon
+register-project`, que crea el bucket, anota en él el directorio del proyecto y
+no escribe nada más: ni checkpoint, ni fila de ledger, ni nada que recall o el
+briefing puedan devolver. Hasta entonces `daimon projects` no tiene fila para
+el proyecto y otro proyecto no puede dirigirle un pedido sin `--anyway`.
+Después la fila dice `(no checkpoint yet)`. El interruptor de apagado lo
+omite, y un store que no se puede escribir nunca hace fallar la sesión
+(`daimon status` informa `store writable`).
+
+| Host | Registra en | Notas |
+|---|---|---|
+| Claude Code | hook `SessionStart` | |
+| Codex | hook `SessionStart` | |
+| Gemini CLI | hook `SessionStart` | |
+| Antigravity | hook `SessionStart` | |
+| Kimi Code | primer prompt de la sesión | Kimi no tiene canal de inicio de sesión. |
+| Windsurf (Cascade) | no soportado | Cascade no tiene un evento equivalente al inicio de sesión. El proyecto pasa a ser conocido cuando se escribe su primer checkpoint o su primer pedido. |
+
 ## Tres piezas móviles
 
 Cada configuración de host combina hasta tres piezas, instaladas de forma

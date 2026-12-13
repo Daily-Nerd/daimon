@@ -32,8 +32,8 @@ def _line(**kw):
 
 def test_payload_gains_ledgers_at_the_tail_and_keeps_every_field(proj):
     payload, _rc = cli.status_payload(str(proj))
-    assert list(payload)[-5:] == ["ledgers", "lost", "serialize_log_cut",
-                                  "peers", "serializer"]
+    assert list(payload)[-6:] == ["ledgers", "lost", "serialize_log_cut",
+                                  "peers", "serializer", "store"]
     for key in ("project", "global", "last_serialize", "health", "checks",
                 "identity", "requests", "handoff"):
         assert key in payload

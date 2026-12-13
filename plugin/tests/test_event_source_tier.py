@@ -134,7 +134,7 @@ def _call_sites():
             func = node.func
             name = func.attr if isinstance(func, ast.Attribute) else \
                 getattr(func, "id", "")
-            if name == "append_event":
+            if name in ("append_event", "append_event_outcome"):
                 yield path, node
 
 

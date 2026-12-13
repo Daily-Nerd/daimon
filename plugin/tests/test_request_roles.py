@@ -10,6 +10,8 @@ import time
 
 import pytest
 
+from daimon_briefing import storage as _storage
+
 from daimon_briefing import config, requests, store
 from daimon_briefing.surfaces import Writer
 
@@ -598,7 +600,7 @@ def test_withdraw_of_an_unknown_id_is_refused_and_writes_nothing(project):
 
 def test_a_withdrawal_that_cannot_be_appended_is_an_error(project, monkeypatch):
     q_id, _ = _sent(project)
-    monkeypatch.setattr(requests, "append", lambda *a, **k: False)
+    monkeypatch.setattr(requests, "append", lambda *a, **k: _storage.SKIPPED)
     with pytest.raises(requests.RequestError, match="not written"):
         _withdraw(project, q_id)
 

@@ -19,12 +19,12 @@ def _bucket(name, *, pointer=True):
     return d
 
 
-def test_buckets_lists_every_bucket_with_a_pointer_sorted(tmp_checkpoint_dir):
+def test_buckets_lists_every_bucket_sorted_pointer_or_not(tmp_checkpoint_dir):
     _bucket("-b")
     _bucket("-a")
     _bucket("-no-pointer", pointer=False)
     (tmp_checkpoint_dir / "S-flat.json").write_text("{}")
-    assert view.buckets("-a") == ("-a", "-b")
+    assert view.buckets("-a") == ("-a", "-b", "-no-pointer")
 
 
 def test_buckets_lists_a_torn_pointer_too(tmp_checkpoint_dir):
@@ -60,11 +60,12 @@ def test_tenant_scope_without_an_own_slug_yields_nothing(
     assert view.buckets(None) == ()
 
 
-def test_bucket_exists_is_a_pointer_check(tmp_checkpoint_dir):
+def test_bucket_exists_is_a_directory_check_not_a_pointer_check(
+        tmp_checkpoint_dir):
     _bucket("-a")
     _bucket("-np", pointer=False)
     assert view.bucket_exists("-a", "-x") is True
-    assert view.bucket_exists("-np", "-x") is False
+    assert view.bucket_exists("-np", "-x") is True  # #1560
     assert view.bucket_exists("-missing", "-x") is False
 
 

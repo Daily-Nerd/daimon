@@ -26,6 +26,7 @@ merged checkpoint history keeps a deep well of files to reconstruct from.
 
 import dataclasses
 import enum
+import functools
 import json
 import logging
 import os
@@ -39,7 +40,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import (authority, clock, config, hostgit, identity, jsonl, normalize,
-               policy, receipts, schema, scope, serializer, surfaces)
+               policy, receipts, schema, scope, serializer, storage, surfaces)
 from .surfaces import Writer
 
 log = logging.getLogger("daimon_briefing")
@@ -303,6 +304,32 @@ def record_bucket_root(project_dir) -> None:
         identity.claim(project_dir)
     except OSError:
         pass
+
+
+def register_identity(project_dir) -> "identity.BucketRef | None":
+    """Make `project_dir` a known project before its first checkpoint (#1560).
+
+    A project is known when its bucket exists, so this is the claim and
+    nothing else: the bucket directory and its `root` record, written
+    together by `identity.claim`. No pointer, no ledger row, no checkpoint, so
+    nothing recall or the briefing can return exists afterwards. Session start
+    calls it on every host (`daimon register-project`).
+
+    Returns the ref, or None when nothing was registered: the kill switch is
+    set, the project is unknown, or the store cannot be written (a bookkeeping
+    record never fails the session it rides along with; `daimon status` is
+    where an unwritable store is reported). `BucketClaimFailed` is NOT
+    swallowed: it means every name is held."""
+    if config.is_disabled():
+        return None
+    try:
+        ref = identity.claim(project_dir)
+    except OSError:
+        return None
+    bucket = bucket_dir(ref.slug) if ref is not None else None
+    if bucket is None or not bucket.is_dir():
+        return None
+    return ref
 
 
 def make_bucket(slug: str, location: str) -> Path:
@@ -1510,6 +1537,23 @@ def admission_preflight(project_dir) -> None:
     admission_gate(_resolved(project_dir), Writer.ADMISSION)
 
 
+def _unwritable_as_storage(fn):
+    """A filesystem failure out of `fn` is `storage.StorageUnwritable`: the
+    typed error that names the path and the errno, which the CLI turns into
+    one `error:` line and its own exit code (#1560). Never the raw `OSError`
+    a traceback would print."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except jsonl.Refused:
+            raise  # a refusal of the ledger's posture, not of the filesystem
+        except OSError as exc:
+            raise storage.unwritable(exc, config.checkpoint_dir()) from exc
+    return wrapper
+
+
+@_unwritable_as_storage
 def write_checkpoint(session_id: str, checkpoint: dict, project_dir=None,
                      allow_disabled: bool = False,
                      rotate: bool = True,
@@ -1525,7 +1569,9 @@ def write_checkpoint(session_id: str, checkpoint: dict, project_dir=None,
     disabled means no belief mutations, one consistent answer at the write
     boundary regardless of entry point (hook, CLI serialize, model-authored
     write-checkpoint, anchor rewrite). Refusal is a None return, never an
-    exception — the same never-fatal posture as the ledger appenders. The ONE
+    exception — the same never-fatal posture as the ledger appenders. A store
+    that cannot be written raises `storage.StorageUnwritable` (path and errno),
+    the one failure this does not absorb (#1560). The ONE
     exemption is `allow_disabled=True`, passed only by cli._cmd_forget's
     rewrite: the maintainer ratified that deletion must still work while
     disabled (the deletion promise outranks "disabled writes nothing").
@@ -1801,11 +1847,14 @@ def bucket_dirs() -> BucketDirs:
 
 def list_buckets(only=None) -> list[dict]:
     """Every per-project bucket in the checkpoint dir, for `daimon projects`
-    (#243): [{slug, checkpoint, mtime}], unsorted — ordering is a display
-    concern. A bucket is any subdir holding a latest.json; flat per-session
-    files and the global pointer are not buckets. Torn/corrupt pointers are
-    listed with checkpoint=None (the bucket exists — hiding it would read as
-    "no such project"), matching the module's tolerant readers. `only`, when
+    (#243): [{slug, checkpoint, mtime, pointer}], unsorted — ordering is a
+    display concern. A bucket is any subdir `bucket_dirs` accepts (#1560: the
+    identity claim makes a project known, not its first checkpoint); flat
+    per-session files and the global pointer are not buckets. A bucket with no
+    latest.json is listed with checkpoint=None and pointer=False, a torn or
+    corrupt pointer with checkpoint=None and pointer=True (the bucket exists,
+    hiding it would read as "no such project"), matching the module's tolerant
+    readers. `only`, when
     given, names the buckets to list: any other child is skipped before its
     pointer is touched, so a caller that may list only some buckets never
     opens the rest. Pure file-ops, never raises."""
@@ -1817,14 +1866,24 @@ def list_buckets(only=None) -> list[dict]:
         try:
             mtime = latest.stat().st_mtime
         except OSError:
-            continue  # not a dir, or a bucket that never got a pointer
+            # A bucket that never got a pointer is still a known project
+            # (#1560): its identity was claimed, only the first checkpoint is
+            # missing. `pointer` tells it from a torn one.
+            try:
+                mtime = child.stat().st_mtime
+            except OSError:
+                continue  # vanished between the listing and the stat
+            out.append({"slug": child.name, "checkpoint": None,
+                        "mtime": mtime, "pointer": False})
+            continue
         try:
             cp = json.loads(latest.read_text(encoding="utf-8"))
             if not isinstance(cp, dict):
                 cp = None
         except (OSError, json.JSONDecodeError):
             cp = None
-        out.append({"slug": child.name, "checkpoint": cp, "mtime": mtime})
+        out.append({"slug": child.name, "checkpoint": cp, "mtime": mtime,
+                    "pointer": True})
     return out
 
 
@@ -2773,12 +2832,37 @@ def write_event(item_ref: str, status: str, note: str = "",
     Returns the row's `event_id`, or "" when nothing was written: the one
     identifier a host compares against what it reads back (`why --json`), since
     `ts` is only second resolution."""
-    ids = _append_rows(
+    return write_event_outcome(
+        item_ref, status, note, kind, project_dir, item_text, allow_disabled,
+        tombstone, source=source, writer=writer, extra=extra)[1]
+
+
+def write_event_outcome(item_ref: str, status: str, note: str = "",
+                        kind: str = "resolution", project_dir=None,
+                        item_text: str = "", allow_disabled: bool = False,
+                        tombstone: bool = False, *, source: str,
+                        writer: Writer, extra: dict | None = None
+                        ) -> tuple[storage.Outcome, str]:
+    """`write_event`, answering why the row did not land (#1560): the outcome
+    and the row's `event_id` ("" unless it landed)."""
+    out, ids = _append_rows_outcome(
         [{"item_ref": item_ref, "status": status, "note": note, "kind": kind,
           "source": source, "item_text": item_text, "extra": extra}],
-        project_dir=project_dir, allow_disabled=allow_disabled,
-        tombstone=tombstone, writer=writer)
-    return ids[0] if ids else ""
+        project_dir, allow_disabled, tombstone, writer=writer)
+    return out, (ids[0] if ids else "")
+
+
+def append_event_outcome(item_ref: str, status: str, note: str = "",
+                         kind: str = "resolution", project_dir=None,
+                         item_text: str = "", allow_disabled: bool = False,
+                         tombstone: bool = False, *, source: str,
+                         writer: Writer, extra: dict | None = None
+                         ) -> storage.Outcome:
+    """`append_event`, answering why the row did not land (#1560)."""
+    return _append_rows_outcome(
+        [{"item_ref": item_ref, "status": status, "note": note, "kind": kind,
+          "source": source, "item_text": item_text, "extra": extra}],
+        project_dir, allow_disabled, tombstone, writer=writer)[0]
 
 
 def append_event(item_ref: str, status: str, note: str = "",
@@ -2808,17 +2892,27 @@ def append_events(specs, project_dir=None, allow_disabled: bool = False,
 
 def _append_rows(specs, project_dir=None, allow_disabled: bool = False,
                  tombstone: bool = False, *, writer: Writer) -> list[str] | None:
-    """The one writer behind `append_events` and `write_event`: the `event_id`
-    of every row that landed, in order, or None when the write did not happen."""
+    """The `event_id` of every row that landed, in order, or None when the
+    write did not happen. `_append_rows_outcome` says why."""
+    out, ids = _append_rows_outcome(specs, project_dir, allow_disabled,
+                                    tombstone, writer=writer)
+    return ids if out.ok else None
+
+
+def _append_rows_outcome(specs, project_dir=None, allow_disabled: bool = False,
+                         tombstone: bool = False, *, writer: Writer
+                         ) -> tuple[storage.Outcome, list[str]]:
+    """The one writer behind `append_events` and `write_event`: whether the
+    rows landed and, when they did, the `event_id` of each in order."""
     if any(is_tombstone_status(spec["status"]) for spec in specs) \
             and not tombstone:
-        return None
+        return storage.SKIPPED, []
     if config.is_disabled() and not allow_disabled:
-        return None
+        return storage.DISABLED, []
     project_dir = identity.claim(project_dir) or project_dir
     path = _events_path(project_dir)
     if path is None:
-        return None
+        return storage.UNKNOWN_PROJECT, []
     try:
         rows = []
         for spec in specs:
@@ -2829,12 +2923,12 @@ def _append_rows(specs, project_dir=None, allow_disabled: bool = False,
         # 10b): a person and an admission are REFUSED an unproven events
         # ledger, a machine row is SKIPPED, a cure always writes.
         if not jsonl.append_rows_as(path, rows, writer):
-            return None
-        return [row["event_id"] for row in rows]
+            return storage.SKIPPED, []
+        return storage.OK, [row["event_id"] for row in rows]
     except jsonl.Refused:
         raise  # only when the run surfaces refusals (jsonl.append_as)
-    except OSError:
-        return None
+    except OSError as exc:
+        return storage.failed(exc, path), []
 
 
 def new_key_ref() -> str:

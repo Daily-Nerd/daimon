@@ -3,7 +3,7 @@
 `cli.main` runs every verb with refusals surfaced: a module appender raises
 `jsonl.Refused` instead of answering False, and the one central handler
 prints `error: <body>` and exits 2. A library caller keeps the contract every
-module appender always had: not written is False.
+module appender always had: not written is falsy.
 """
 
 import json
@@ -104,11 +104,11 @@ def test_a_healthy_ledger_is_untouched_by_the_handler(tmp_checkpoint_dir):
         {"event": "proposed"}, project_dir=PROJECT, writer=Writer.HUMAN),
         id="relations"),
 ])
-def test_a_library_caller_gets_false_not_an_exception(tmp_checkpoint_dir, call):
+def test_a_library_caller_gets_a_falsy_answer_not_an_exception(tmp_checkpoint_dir, call):
     for name in ("events.jsonl", "trust.jsonl", "requests.jsonl",
                  "amendments.jsonl", "relations.jsonl"):
         _break(name)
-    assert call() is False
+    assert not call()
 
 
 def test_the_cli_run_alone_surfaces_the_refusal(tmp_checkpoint_dir):

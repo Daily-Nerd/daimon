@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from daimon_briefing import storage as _storage
+
 import time as _time
 
 from daimon_briefing import (clock, config, redact, refutation_guard, refutations, store,
@@ -696,7 +698,7 @@ def test_module_retire_error_paths(tmp_checkpoint_dir):
 
 def test_module_write_failures_surface(tmp_checkpoint_dir, monkeypatch):
     ruling_id = _rule(channel="cli-tty", ratified=True)
-    monkeypatch.setattr(refutations, "append", lambda *a, **k: False)
+    monkeypatch.setattr(refutations, "append", lambda *a, **k: _storage.SKIPPED)
     with pytest.raises(refutations.RefutationError, match="not written"):
         refutations.retire(ruling_id, channel="cli-tty", project_dir=PROJECT)
     with pytest.raises(refutations.RefutationError, match="not written"):
