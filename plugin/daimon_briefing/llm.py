@@ -1145,10 +1145,8 @@ def requested_model() -> str:
             preset = preset_named(backend)
             command = preset.command if preset else None
         argv = _split_command(command) if command else None
-        if argv:
-            named = _model_in_argv(argv, _preset_of(argv))
-            if named:
-                return named
+        named = _model_in_argv(argv, _preset_of(argv)) if argv else None
+        return named or UNSPECIFIED_MODEL
     return config.llm_model() or UNSPECIFIED_MODEL
 
 

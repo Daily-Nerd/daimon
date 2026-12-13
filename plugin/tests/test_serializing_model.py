@@ -51,11 +51,12 @@ def test_command_model_beats_the_model_setting(monkeypatch):
     assert llm.requested_model() == "sonnet"
 
 
-def test_command_without_model_falls_back_to_the_setting(monkeypatch):
+def test_command_without_model_ignores_the_setting(monkeypatch):
+    # The command never receives DAIMON_LLM_MODEL, so it cannot describe the run.
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setenv("DAIMON_LLM_MODEL", "setting-model")
     _command(monkeypatch, "mycli --stdin")
-    assert llm.requested_model() == "setting-model"
+    assert llm.requested_model() == llm.UNSPECIFIED_MODEL
 
 
 def test_command_without_model_and_setting_is_explicitly_unspecified(monkeypatch):
@@ -77,10 +78,10 @@ def test_codex_preset_names_no_model(monkeypatch):
     assert llm.requested_model() == llm.UNSPECIFIED_MODEL
 
 
-def test_codex_preset_with_setting_uses_the_setting(monkeypatch):
+def test_codex_preset_ignores_the_setting(monkeypatch):
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "codex-cli")
     monkeypatch.setenv("DAIMON_LLM_MODEL", "gpt-x")
-    assert llm.requested_model() == "gpt-x"
+    assert llm.requested_model() == llm.UNSPECIFIED_MODEL
 
 
 @pytest.mark.parametrize("preset", llm.PRESETS, ids=lambda p: p.name)
@@ -127,6 +128,15 @@ def test_chunk_cache_key_ignores_the_model_setting_when_the_command_names_one(
     assert serializer._chunk_cache_key("chunk text") == base
 
 
+def test_chunk_cache_key_ignores_the_setting_under_a_command_without_model(
+        monkeypatch):
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    _command(monkeypatch, "mycli --stdin")
+    base = serializer._chunk_cache_key("chunk text")
+    monkeypatch.setenv("DAIMON_LLM_MODEL", "other")
+    assert serializer._chunk_cache_key("chunk text") == base
+
+
 def test_other_models_cache_entry_is_a_miss_and_stamps_nothing(
         monkeypatch, tmp_checkpoint_dir):
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
@@ -155,6 +165,16 @@ def test_checkpoint_llm_model_names_the_command_model(
 def test_checkpoint_llm_model_is_explicit_when_nothing_names_one(
         fake_chat_factory, monkeypatch):
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    _command(monkeypatch, "mycli")
+    chat = fake_chat_factory(_valid_json())
+    ckpt = serializer.serialize("S1", make_messages(20), chat=chat)
+    assert ckpt["llm_model"] == "unspecified"
+
+
+def test_checkpoint_llm_model_ignores_the_setting_under_a_command_without_model(
+        fake_chat_factory, monkeypatch):
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setenv("DAIMON_LLM_MODEL", "never-sent-to-the-command")
     _command(monkeypatch, "mycli")
     chat = fake_chat_factory(_valid_json())
     ckpt = serializer.serialize("S1", make_messages(20), chat=chat)
