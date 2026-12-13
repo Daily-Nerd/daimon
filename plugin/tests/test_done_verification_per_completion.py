@@ -369,6 +369,7 @@ def test_cli_a_second_done_exits_1_names_the_completion_and_writes_nothing(
 def test_a_ledger_with_one_completion_per_request_folds_as_it_always_did(
         use_clock, monkeypatch):
     monkeypatch.setenv("DAIMON_PROJECT_DIR", golden_ledger.PROJECT)
+    monkeypatch.setenv("DAIMON_AUTHOR", golden_ledger.AUTHOR)
     use_clock(golden_ledger.Ticker())
     golden_ledger.build()
     expected = json.loads(

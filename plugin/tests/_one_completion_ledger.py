@@ -10,6 +10,9 @@ from daimon_briefing import requests, store
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/golden"
+# Everything the machine could put in a row is pinned: time and ids come from
+# `Ticker`, and the author (otherwise the git or OS user) is this name.
+AUTHOR = "author-a"
 START_NS = 1_800_000_000 * 10 ** 9
 STEP_NS = 10 ** 9
 
