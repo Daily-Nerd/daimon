@@ -97,7 +97,12 @@ fusionados ni los buckets de otros tenants.
   evidencia contra su propia transcripción; un `done` humano se renderiza
   como está. En una solicitud `work` que nadie aceptó todavía, el `done` de
   un agente registra el reclamo pero deja abierta la cola de decisión, a la
-  espera de `accept` o `reject`.
+  espera de `accept` o `reject`. La verificación pertenece a la finalización
+  que leyó. Un pedido que ya está hecho no acepta un segundo `done` (queda el
+  primero, y el rechazo lo nombra), así que un reclamo tardío de un agente no
+  puede reemplazar el de una persona. Para completarlo de nuevo, pedí más con
+  `needs-info`: eso limpia la finalización, y el próximo `done` se verifica
+  por separado.
 - **`reply`** le manda al remitente una nota de avance sobre una solicitud
   que aceptaste y no terminaste. No mueve ningún estado, así que la
   solicitud sigue pendiente hasta el `done`. La nota de un agente llega

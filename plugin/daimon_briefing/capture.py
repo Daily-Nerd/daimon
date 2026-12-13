@@ -546,31 +546,54 @@ def _verify_agent_request_done(project, messages) -> int:
     the pending filter below keys on the observed agent authority, never on
     a caller's claim."""
     rows = requests.events(project_dir=project)
-    already_verified = {
-        str(row.get("request_id") or "") for row in rows
-        if row.get("event") == "done_verified"}
-    pending: dict[str, str] = {}
-    for row in rows:
+    # A verification belongs to the `done` row it names: a completion is
+    # skipped only when ITS OWN check is on file. A row written before the
+    # field existed names nothing, so it covers the request's completions
+    # that precede it, as it always did.
+    verified_ids: set[str] = set()
+    verified_before: dict[str, int] = {}
+    for index, row in enumerate(rows):
+        if row.get("event") != "done_verified":
+            continue
+        named = str(row.get("done_event_id") or "")
+        if named:
+            verified_ids.add(named)
+        else:
+            verified_before[str(row.get("request_id") or "")] = index
+    # What the fold made of each `done` row: one it refused (a second `done`
+    # on a request that is done) is not a completion, so it is not checked.
+    # An orphan (a foreign ask answered here) has no record in this bucket
+    # and is checked on the raw row, as before.
+    folded = requests.records(project_dir=project)
+    pending: dict[tuple[str, str], str] = {}
+    for index, row in enumerate(rows):
         if row.get("event") != "done":
             continue
         rid = str(row.get("request_id") or "")
-        if not rid or rid in already_verified:
+        event_id = str(row.get("event_id") or "")
+        if not rid or event_id in verified_ids:
+            continue
+        if index < verified_before.get(rid, -1):
             continue
         if authority.of_row("requests", row) != "agent":
             continue
+        effect = (folded.get(rid) or {}).get("row_effects", {}).get(event_id)
+        if effect and effect.get("effect") == requests.EFFECT_IGNORED:
+            continue
         evidence = str(row.get("evidence") or "").strip()
         if evidence:
-            pending[rid] = evidence
+            pending[(rid, event_id)] = evidence
     if not pending:
         return 0
     haystack = serializer.stripped_transcript(messages) if messages else ""
     confirmed = 0
-    for rid, evidence in sorted(pending.items()):
+    for (rid, event_id), evidence in sorted(pending.items()):
         found, role = serializer.verify_agent_evidence(
             evidence, messages, haystack=haystack)
         if not found:
             continue
         if requests.verify_done(rid, role=str(role or "unknown"),
+                                done_event_id=event_id or None,
                                 project_dir=project):
             confirmed += 1
     return confirmed
