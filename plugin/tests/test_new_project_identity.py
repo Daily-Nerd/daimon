@@ -429,24 +429,33 @@ def test_the_project_listing_shows_checkpointless_projects_to_a_tenant_only_for_
     assert view.buckets(_slug(NEW)) == (_slug(NEW),)
 
 
-def test_the_hook_lib_registration_is_fail_open(tmp_path, monkeypatch):
-    import subprocess
+def test_the_hook_lib_registration_is_detached_and_fail_open(
+        tmp_path, monkeypatch):
     hook_dir = pathlib.Path(__file__).resolve().parents[2] / "hook"
     monkeypatch.syspath_prepend(str(hook_dir))
     import _daimon_hook_lib as lib
-    lib.register_project(None, "/p/x")
+    assert lib.register_project(None, "/p/x") is None
+    seen = {}
 
-    def timeout(*a, **k):
-        raise subprocess.TimeoutExpired("daimon", 3)
+    class Child:
+        pass
 
-    monkeypatch.setattr(lib.subprocess, "run", timeout)
-    lib.register_project("daimon", "/p/x", "codex")
+    def popen(argv, **kw):
+        seen.update(argv=argv, **kw)
+        return Child()
+
+    monkeypatch.setattr(lib.subprocess, "Popen", popen)
+    assert isinstance(lib.register_project("daimon", "/p/x", "codex"), Child)
+    assert seen["argv"] == ["daimon", "register-project"]
+    assert seen["start_new_session"] is True
+    assert seen["env"]["DAIMON_CAPTURE_HOST"] == "codex"
+    assert "timeout" not in seen
 
     def missing(*a, **k):
         raise FileNotFoundError("daimon")
 
-    monkeypatch.setattr(lib.subprocess, "run", missing)
-    lib.register_project("daimon", "/p/x")
+    monkeypatch.setattr(lib.subprocess, "Popen", missing)
+    assert lib.register_project("daimon", "/p/x") is None
 
 
 def test_status_survives_a_probe_that_raises(tmp_checkpoint_dir, capsys,
@@ -492,3 +501,99 @@ def test_a_bucket_that_vanishes_mid_listing_is_not_listed(
     monkeypatch.setattr(store, "bucket_dirs",
                         lambda: store.BucketDirs((ghost,), ()))
     assert store.list_buckets() == []
+
+
+# ---- the remaining event writers ---------------------------------------------
+
+def _loop(project=NEW):
+    from daimon_briefing import loops
+    return loops.open_loop(project, "write the thing", source="cli-tty")
+
+
+def _an_item(sample_checkpoint):
+    import copy
+    cp = copy.deepcopy(sample_checkpoint)
+    store.write_checkpoint("S1", cp, project_dir=NEW, writer=Writer.HUMAN)
+    return cp["working_context"]["open_questions"][0]["id"]
+
+
+def test_resolve_on_an_unwritable_store_is_the_storage_error(
+        tmp_checkpoint_dir, capsys, monkeypatch, sample_checkpoint):
+    from daimon_briefing import storage
+    iid = _an_item(sample_checkpoint)
+    refused = storage.failed(
+        PermissionError(errno.EACCES, "Permission denied", "/ck/x"), "/ck")
+    monkeypatch.setattr(store, "write_event_outcome",
+                        lambda *a, **k: (refused, ""))
+    rc = cli.main(["resolve", iid, "--status", "resolved", "--project", NEW])
+    assert rc == cli.EXIT_STORAGE_UNWRITABLE
+    assert "storage not writable: /ck/x" in capsys.readouterr().err
+
+
+@needs_perms
+def test_loops_on_an_unwritable_store_raise_the_storage_error(
+        readonly_store):
+    from daimon_briefing import loops, storage
+    with pytest.raises(storage.StorageUnwritable):
+        loops.open_loop(NEW, "write the thing", source="cli-tty")
+
+
+def test_write_event_outcome_names_each_cause(tmp_checkpoint_dir, monkeypatch):
+    from daimon_briefing import storage
+    ok, event_id = store.write_event_outcome(
+        "i-1", "resolved", project_dir=NEW, source="cli", writer=Writer.HUMAN)
+    assert ok and event_id
+    monkeypatch.setenv("DAIMON_DISABLE", "1")
+    off, none = store.write_event_outcome(
+        "i-1", "resolved", project_dir=NEW, source="cli", writer=Writer.HUMAN)
+    assert off.status is storage.Status.DISABLED and none == ""
+    assert store.write_event("i-1", "resolved", project_dir=NEW, source="cli",
+                             writer=Writer.HUMAN) == ""
+
+
+def test_resolve_when_disabled_names_the_kill_switch(
+        tmp_checkpoint_dir, capsys, monkeypatch, sample_checkpoint):
+    iid = _an_item(sample_checkpoint)
+    monkeypatch.setenv("DAIMON_DISABLE", "1")
+    assert cli.main(["resolve", iid, "--status", "resolved",
+                     "--project", NEW]) == 1
+    assert "DAIMON_DISABLE" in capsys.readouterr().out
+
+
+def test_a_loop_when_disabled_says_why(tmp_checkpoint_dir, monkeypatch):
+    from daimon_briefing import loops
+    monkeypatch.setenv("DAIMON_DISABLE", "1")
+    with pytest.raises(loops.LoopNotRecorded, match="DAIMON_DISABLE"):
+        _loop()
+
+
+def test_reverify_names_why_the_event_was_not_written(
+        tmp_checkpoint_dir, capsys, monkeypatch, sample_checkpoint):
+    from daimon_briefing import storage
+    iid = _an_item(sample_checkpoint)
+    store.append_event(iid, "resolved", project_dir=NEW, source="cli",
+                       writer=Writer.HUMAN)
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", NEW)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(store, "append_event_outcome",
+                        lambda *a, **k: storage.UNKNOWN_PROJECT)
+    assert cli.main(["reverify", iid, "--evidence", "checked it"]) == 1
+    assert "event not written: project unknown" in capsys.readouterr().out
+    refused = storage.failed(PermissionError(errno.EACCES, "no", "/ck/x"), "/ck")
+    monkeypatch.setattr(store, "append_event_outcome",
+                        lambda *a, **k: refused)
+    assert cli.main(["reverify", iid, "--evidence", "checked it"]) == \
+        cli.EXIT_STORAGE_UNWRITABLE
+    capsys.readouterr()
+
+
+def test_an_ok_outcome_has_no_cause_and_the_probe_ignores_a_stuck_unlink(
+        tmp_path, monkeypatch):
+    from daimon_briefing import storage
+    assert storage.OK.cause == ""
+
+    def stuck(path):
+        raise OSError(errno.EBUSY, "busy")
+
+    monkeypatch.setattr(os, "unlink", stuck)
+    assert storage.probe(tmp_path) is None

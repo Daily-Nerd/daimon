@@ -197,13 +197,15 @@ def _cmd_resolve(args) -> int:
         render.render_lifecycle_lines(
             [f"would resolve {shown} [{effective_status}]"])
         return 0
-    event_id = store.write_event(
+    outcome, event_id = store.write_event_outcome(
         item_id, effective_status,
         note=(evidence if by_agent else (args.note or "")),
         source=event_source,
         project_dir=project, writer=Writer.HUMAN)
-    if not event_id:
-        print("event not written (daimon disabled or project unknown)")
+    if not outcome:
+        if outcome.error is not None:
+            raise outcome.error
+        print(f"event not written: {outcome.cause}")
         return 1
     _cli._note_usage("resolve:agent" if by_agent else "resolve")
     children = view.open_children(project, item_id)
@@ -1025,11 +1027,13 @@ def _cmd_reverify(args) -> int:
                   "verified; supply --evidence, or fix the anchored code "
                   "and retry")
             return 1
-    ok = store.append_event(item_id, "reopened", note=note,
-                            source=human_channel, project_dir=project,
-                            writer=Writer.HUMAN)
-    if not ok:
-        print("event not written (daimon disabled or project unknown)")
+    outcome = store.append_event_outcome(
+        item_id, "reopened", note=note, source=human_channel,
+        project_dir=project, writer=Writer.HUMAN)
+    if not outcome:
+        if outcome.error is not None:
+            raise outcome.error
+        print(f"event not written: {outcome.cause}")
         return 1
     # A typed baseline for this verb. Without it reverify's count is
     # structurally zero, and a zero that measures missing instrumentation

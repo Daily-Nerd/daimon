@@ -2832,12 +2832,24 @@ def write_event(item_ref: str, status: str, note: str = "",
     Returns the row's `event_id`, or "" when nothing was written: the one
     identifier a host compares against what it reads back (`why --json`), since
     `ts` is only second resolution."""
-    ids = _append_rows(
+    return write_event_outcome(
+        item_ref, status, note, kind, project_dir, item_text, allow_disabled,
+        tombstone, source=source, writer=writer, extra=extra)[1]
+
+
+def write_event_outcome(item_ref: str, status: str, note: str = "",
+                        kind: str = "resolution", project_dir=None,
+                        item_text: str = "", allow_disabled: bool = False,
+                        tombstone: bool = False, *, source: str,
+                        writer: Writer, extra: dict | None = None
+                        ) -> tuple[storage.Outcome, str]:
+    """`write_event`, answering why the row did not land (#1560): the outcome
+    and the row's `event_id` ("" unless it landed)."""
+    out, ids = _append_rows_outcome(
         [{"item_ref": item_ref, "status": status, "note": note, "kind": kind,
           "source": source, "item_text": item_text, "extra": extra}],
-        project_dir=project_dir, allow_disabled=allow_disabled,
-        tombstone=tombstone, writer=writer)
-    return ids[0] if ids else ""
+        project_dir, allow_disabled, tombstone, writer=writer)
+    return out, (ids[0] if ids else "")
 
 
 def append_event_outcome(item_ref: str, status: str, note: str = "",

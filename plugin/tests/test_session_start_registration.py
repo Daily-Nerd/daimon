@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,17 @@ def _payload(host):
     return {**base, "source": "startup"}
 
 
+def _settled(path, timeout=15.0):
+    """The hook starts `register-project` detached and returns at once, so a
+    test waits for the child's effect here, never in the hook."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.is_dir() and (path / "root").is_file():
+            return True
+        time.sleep(0.05)
+    return False
+
+
 def _run(script, payload, tmp_path, extra_env=None):
     env = {
         **os.environ,
@@ -73,7 +85,7 @@ def test_a_session_start_registers_the_project_and_writes_no_memory(
     proc = _run(SESSION_START[host], _payload(host), tmp_path)
     assert proc.returncode == 0, proc.stderr
     bucket = tmp_checkpoint_dir / store.bucket_of(CWD)
-    assert bucket.is_dir(), f"{host}: no bucket after session start"
+    assert _settled(bucket), f"{host}: no bucket after session start"
     assert sorted(p.name for p in bucket.iterdir()) == ["root"]
     assert not list(tmp_checkpoint_dir.glob("*.json"))
     assert [b["slug"] for b in store.list_buckets()] == [bucket.name]

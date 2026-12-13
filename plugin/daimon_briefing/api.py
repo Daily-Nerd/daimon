@@ -144,7 +144,8 @@ parent with open steps warns and never refuses. A loop already open answers
 `already_open=True` and writes nothing; a closed one raises `LoopClosed`
 (reopen it with `daimon reverify`); `LoopCapReached` means as many loops as
 `DAIMON_CARRY_MAX` wait for a checkpoint; `LoopNotRecorded` means daimon is
-disabled or the project unknown. An opened loop is owed work and never decays:
+disabled or the project unknown (a store that cannot be written raises an
+`OSError` naming the path and the errno). An opened loop is owed work and never decays:
 the carry's floor, cap and look-alike collapse skip it until a closing row
 exists, so the bound is at the door (`LoopCapReached` is raised when the
 project already owes `DAIMON_CARRY_MAX` loops, checkpointed or not). An agent's open can add work and never

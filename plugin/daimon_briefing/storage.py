@@ -79,15 +79,15 @@ class Outcome:
             return str(self.error)
         return _CAUSE.get(self.status, "")
 
-    def raise_for(self, exc_type, what: str) -> None:
+    def raise_for(self, exc_type, what: str, verb: str = "written") -> None:
         """Nothing when the row landed. A storage failure raises the typed
         `StorageUnwritable` itself, so the CLI answers it once for every verb;
-        any other cause raises `exc_type("<what> not written: <cause>")`."""
+        any other cause raises `exc_type("<what> not <verb>: <cause>")`."""
         if self.ok:
             return
         if self.error is not None:
             raise self.error
-        raise exc_type(f"{what} not written: {self.cause}")
+        raise exc_type(f"{what} not {verb}: {self.cause}")
 
 
 OK = Outcome(Status.OK)

@@ -64,7 +64,8 @@ class LoopBlockerRefused(ValueError):
 
 
 class LoopNotRecorded(RuntimeError):
-    """The row was not appended (daimon disabled or project unknown)."""
+    """The row was not appended: daimon disabled or project unknown. A store that
+    cannot be written raises `storage.StorageUnwritable` instead."""
 
 
 @dataclass(frozen=True)
@@ -223,13 +224,12 @@ def _check_blockers(blocked_by, project, rows, resolutions,
 
 
 def _write_link(target, loop_id: str, ids, source: str) -> None:
-    if not store.write_event(
-            store.loop_link_ref(loop_id), "set", kind=store.LOOP_LINK_KIND,
-            project_dir=target, source=source, writer=Writer.HUMAN,
-            extra={"loop_id": loop_id, "blocked_by": list(ids),
-                   "order": clock.now_ns()}):
-        raise LoopNotRecorded(
-            "blocked_by not recorded (daimon disabled or project unknown)")
+    store.write_event_outcome(
+        store.loop_link_ref(loop_id), "set", kind=store.LOOP_LINK_KIND,
+        project_dir=target, source=source, writer=Writer.HUMAN,
+        extra={"loop_id": loop_id, "blocked_by": list(ids),
+               "order": clock.now_ns()},
+    )[0].raise_for(LoopNotRecorded, "blocked_by", "recorded")
 
 
 def block(project, loop_id: str, blocked_by, *, source: str,
@@ -413,12 +413,11 @@ def open_loop(project, text: str, *, parent: str | None = None,
             "(`daimon loops` lists them)")
     extra = {"loop_id": loop_id, "session": session or None,
              "parent": parent, "order": clock.now_ns()}
-    if not store.write_event(
-            store.opened_ref(loop_id), "open", kind=store.OPENED_KIND,
-            project_dir=target, item_text=stored, source=source,
-            writer=Writer.HUMAN, extra=extra):
-        raise LoopNotRecorded(
-            "loop not recorded (daimon disabled or project unknown)")
+    store.write_event_outcome(
+        store.opened_ref(loop_id), "open", kind=store.OPENED_KIND,
+        project_dir=target, item_text=stored, source=source,
+        writer=Writer.HUMAN, extra=extra,
+    )[0].raise_for(LoopNotRecorded, "loop", "recorded")
     _link_after(target, loop_id, blockers, source)
     return Opened(loop_id, False, parent)
 
