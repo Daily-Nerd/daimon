@@ -91,7 +91,11 @@ other tenants' buckets are never considered.
   byte-checks the evidence quote against its own transcript; a human `done`
   renders as stated. On a `work` request nobody has accepted yet, an
   agent's `done` records the claim but leaves the decision queue open,
-  waiting for `accept` or `reject`.
+  waiting for `accept` or `reject`. The check belongs to the completion it
+  read. A request that is already done takes no second `done` (the first
+  stands, and the refusal names it), so a late agent claim cannot replace a
+  person's. To complete it again, ask for more with `needs-info`: that
+  clears the completion, and the next `done` is checked on its own.
 - **`reply`** sends the sender a progress note on a request you accepted
   and have not finished. It moves no state, so the request stays owed until
   `done`. An agent's note reaches the sender labeled as an unverified agent

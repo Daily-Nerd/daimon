@@ -2518,7 +2518,7 @@ def test_a_revise_after_a_verified_pending_claim_also_resets_done_verified_at(
     assert record["done_verified_at"] is None
 
 
-def test_a_revise_after_needs_info_on_a_human_done_record_keeps_it_intact(
+def test_a_revise_after_needs_info_on_a_human_done_record_finds_the_completion_cleared(
         project):
     """#978 review round 2 (B1): the F1 clear must gate on `done_pending`
     (a PENDING AGENT CLAIM), never on the `revised` event alone. A settled
@@ -2540,11 +2540,13 @@ def test_a_revise_after_needs_info_on_a_human_done_record_keeps_it_intact(
     assert record["state"] == "open"
     assert record["done_pending"] is False
     assert record["done_claimed"] is False
-    assert record["done_by"] == "human"
-    assert record["done_evidence"] == "shipped it myself"
+    # Leaving `done` (the `needs_info` row) already took the completion off
+    # the record, so the revise has nothing left to erase or to keep.
+    assert record["done_by"] is None
+    assert record["done_evidence"] == ""
 
 
-def test_a_forged_revised_row_after_needs_info_leaves_a_human_done_intact(
+def test_a_forged_revised_row_after_needs_info_finds_the_completion_cleared(
         project):
     """`requests.append` is public and validates no payload field (#961's
     own lesson), so a `revised` row that skips `revise()`'s own checks must
@@ -2563,8 +2565,8 @@ def test_a_forged_revised_row_after_needs_info_leaves_a_human_done_intact(
     record = requests.get(q_id, project_dir=project)
     assert record["state"] == "open"
     assert record["done_pending"] is False
-    assert record["done_by"] == "human"
-    assert record["done_evidence"] == "shipped it myself"
+    assert record["done_by"] is None
+    assert record["done_evidence"] == ""
 
 
 def test_a_suppressed_ask_stays_suppressed_after_a_pending_claim(project):
