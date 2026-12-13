@@ -2252,7 +2252,13 @@ def _chunk_cache_key(chunk_text: str, lane: str = "default") -> str:
     except Exception:
         backend = "unknown"
     scene = "scene" if config.scene_traces_enabled() else ""
-    stamp = (f"v2\x00{backend}\x00{config.llm_model() or ''}"
+    try:
+        model = llm.requested_model()
+    except Exception:
+        model = "unknown"
+    # v3 (#1566): the model dimension is the command's own `--model`, so every
+    # v2 entry (keyed by a possibly different setting) stops replaying.
+    stamp = (f"v3\x00{backend}\x00{model}"
              f"\x00{config.llm_temperature()}\x00{EXTRACTION_VERSION}"
              f"\x00{scene}\x00{lane}\x00")
     return hashlib.sha256(
@@ -2655,12 +2661,11 @@ def _stamp_llm_provenance(checkpoint: dict) -> None:
     promise) — so this can never disagree with what the serialize actually
     ran on. Not re-derived here with separate logic that could drift.
 
-    `llm_model` is stamped only when config actually knows a model string
-    (DAIMON_LLM_MODEL/LITELLM_MODEL — an HTTP backend's model, or whatever a
-    command/claude-cli setup has explicitly configured). The claude-cli
-    preset's hardcoded `--model haiku` isn't config-known, so a bare
-    command/claude-cli backend with no explicit model setting leaves
-    `llm_model` ABSENT rather than guessing one.
+    `llm_model` is llm.requested_model(), the one resolver of the model that
+    was asked to serialize (#1566): the command's own `--model` for a command
+    backend (the claude-cli preset's `haiku` included), else the model
+    setting, else the explicit word "unspecified". It is never a value the
+    run did not ask for.
 
     Direct ASSIGNMENT, not setdefault — deliberate contrast with
     git_branch's setdefault in store.py (#222):
@@ -2716,7 +2721,7 @@ def _stamp_llm_provenance(checkpoint: dict) -> None:
         return
     checkpoint["llm_backend"] = backend
     try:
-        model = config.llm_model()
+        model = llm.requested_model()
     except Exception:
         model = None
     if model:

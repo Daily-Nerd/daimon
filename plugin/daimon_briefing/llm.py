@@ -979,6 +979,11 @@ class CommandPreset:
     # with other output in its own way, so the row owns the extraction. The
     # default is the whole text.
     verdict_text: Callable = lambda err: err
+    # How this program names the model it runs (#1566): option words that
+    # take the model as their value (`--model x`, `--model=x`).
+    model_flags: tuple = ("--model",)
+    # Options whose value is a `key=value` override (codex `-c model="x"`).
+    config_flags: tuple = ()
 
 
 # #1077: the child still loads the user's plugins under DAIMON_DISABLE=1,
@@ -1060,6 +1065,7 @@ CODEX_CLI = CommandPreset(
     flag_cache=_codex_flag_cache,
     auth_patterns=_CODEX_AUTH_PATTERNS,
     verdict_text=_codex_verdict_text,
+    model_flags=("--model", "-m"), config_flags=("-c", "--config"),
 )
 
 PRESETS = (CLAUDE_CLI, CODEX_CLI)
@@ -1091,6 +1097,57 @@ def is_http_backend(name) -> bool:
     """The one answer to "does this backend talk HTTP": `litellm` or any HTTP
     preset in `HTTP_PRESETS`."""
     return name == "litellm" or http_preset_named(name) is not None
+
+
+# What the model is called when nothing names one: an explicit word, never
+# another value borrowed in its place (#1566).
+UNSPECIFIED_MODEL = "unspecified"
+
+
+def _model_in_argv(argv, preset):
+    """The model a command's own options name, or None."""
+    flags = preset.model_flags if preset else ("--model",)
+    config_flags = preset.config_flags if preset else ()
+    for i, word in enumerate(argv):
+        value = None
+        for flag in flags:
+            if word == flag:
+                value = argv[i + 1] if i + 1 < len(argv) else None
+            elif word.startswith(flag + "=") and flag.startswith("--"):
+                value = word[len(flag) + 1:]
+        if word in config_flags and i + 1 < len(argv):
+            key, _, raw = argv[i + 1].partition("=")
+            if key.strip() == "model":
+                value = raw.strip().strip("\"'")
+        if value and value.strip():
+            return value.strip()
+    return None
+
+
+def requested_model() -> str:
+    """THE answer to "which model was asked to serialize" (#1566).
+
+    A command backend runs the model its own command names, so that flag is
+    the truth, not DAIMON_LLM_MODEL (two declarations that can disagree). The
+    effective command is the operator's DAIMON_LLM_COMMAND, else the named
+    preset's own command, read from the string so PATH plays no part. When the
+    command names no model, the model setting is the next word, and when that
+    is empty too the answer is UNSPECIFIED_MODEL. An HTTP backend asks for the
+    model setting (or its preset default). Every reader that DESCRIBES the
+    serializing model (cache key, checkpoint stamp) calls this; the HTTP call
+    itself reads config.llm_model() because there the setting IS the request.
+
+    This is the REQUESTED name (scar 0032): the served name is a receipt."""
+    backend = resolve_backend()["backend"]
+    if is_command_backend(backend):
+        command = config.llm_command()
+        if not command:
+            preset = preset_named(backend)
+            command = preset.command if preset else None
+        argv = _split_command(command) if command else None
+        named = _model_in_argv(argv, _preset_of(argv)) if argv else None
+        return named or UNSPECIFIED_MODEL
+    return config.llm_model() or UNSPECIFIED_MODEL
 
 
 def is_command_backend(name) -> bool:

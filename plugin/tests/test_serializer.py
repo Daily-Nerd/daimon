@@ -1512,11 +1512,9 @@ def test_serialize_stamps_backend_and_model_for_http_style_config(fake_chat_fact
     assert ckpt["llm_model"] == "test-model"
 
 
-def test_serialize_leaves_model_absent_when_config_has_no_model_string(fake_chat_factory, monkeypatch):
-    # No API key, no DAIMON_LLM_MODEL, but an explicit command resolves —
-    # auto picks "command". The command backend's model (if any) lives in
-    # the command string itself, not a config key the stamp can cheaply
-    # read, so llm_model must be ABSENT — never guessed.
+def test_serialize_says_unspecified_when_nothing_names_a_model(fake_chat_factory, monkeypatch):
+    # No API key, no DAIMON_LLM_MODEL, and the command names no --model (#1566):
+    # the label says so explicitly rather than borrowing another value.
     monkeypatch.delenv("DAIMON_LLM_API_KEY", raising=False)
     monkeypatch.delenv("DAIMON_LLM_MODEL", raising=False)
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "echo hi")
@@ -1524,7 +1522,7 @@ def test_serialize_leaves_model_absent_when_config_has_no_model_string(fake_chat
     ckpt = serializer.serialize("S1", make_messages(20), chat=chat)
     assert ckpt is not None
     assert ckpt["llm_backend"] == "command"
-    assert "llm_model" not in ckpt
+    assert ckpt["llm_model"] == "unspecified"
 
 
 def test_serialize_overwrites_model_authored_llm_backend_field(fake_chat_factory, monkeypatch):

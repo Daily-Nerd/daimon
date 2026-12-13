@@ -172,7 +172,7 @@ def _build_config_stamp(args, dataset_path: Path) -> dict:
         "git_commit": _git_commit(),
         "backend": _effective_backend(),
         "backend_configured": config.llm_backend(),
-        "model": config.llm_model(),
+        "model": llm.requested_model(),
         "prompt_version": adapter.PROMPT_VERSION,
         "seed": args.seed,
         "sample": args.sample,
