@@ -128,9 +128,11 @@ _OPEN_POLICY = ("", "p-recipient", "info", "open", "agent",
 # to the record, and no event this matrix replayed before can set them.
 # #1348: `severity` and `severity_reason` join them: every record now carries
 # the default, and no event this matrix replays sets anything else.
+# The completion's own id joins them too: it says WHICH `done` row the
+# completion fields came from, and decides nothing the matrix could drift on.
 _OBSERVED_KEYS = ("row_effects", "superseded_claims", "withdrawn_by",
                   "withdrawn_at", "withdrawn_from", "withdrawn_delivered",
-                  "severity", "severity_reason")
+                  "severity", "severity_reason", "done_event_id")
 
 
 def _without_observed(records):

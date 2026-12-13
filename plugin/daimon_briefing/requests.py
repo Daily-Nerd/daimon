@@ -307,6 +307,10 @@ _EFFECT_REASONS: dict[str, tuple[str, str]] = {
     "already_done": (
         EFFECT_IGNORED, "{id}: no-op, the request is already done and a "
         "verdict does not reopen it"),
+    "done_stands": (
+        EFFECT_IGNORED, "{id}: no-op, the request is already done and the "
+        "first completion ({completion}) stands; `needs-info` is the way to "
+        "reopen it, and it can be completed again after it is accepted"),
     "already_done_unverified": (
         EFFECT_IGNORED, "{id}: no-op, the request is already done and its "
         "completion is claimed, unverified; only the session-end byte-check "
@@ -417,7 +421,8 @@ def effect_line(request_id: str, effect: dict | None) -> str:
     if template is None:
         return ""
     return template[1].format(id=request_id,
-                              revision=effect.get("revision", 0))
+                              revision=effect.get("revision", 0),
+                              completion=effect.get("completion", ""))
 # #1026. Channels whose author is DERIVED from the environment this process
 # runs in (`config.author()`: DAIMON_AUTHOR, then git user.name, then the OS
 # user), so naming a different person per act is meaningless there — one
@@ -1430,6 +1435,21 @@ def fold_inputs(rows: list[dict], *, perspective: Perspective,
         home_slugs=home)
 
 
+def _clear_completion(current: dict) -> None:
+    """Take every field a completion put on the record off it, and say the
+    request is not awaiting a decision on one. The one place that knows the
+    set, shared by a discarded claim and by a `done` request leaving `done`,
+    so a field added to the completion cannot be cleared by one and kept by
+    the other."""
+    current["done_pending"] = False
+    current["done_claimed"] = False
+    current["done_evidence"] = ""
+    current["done_by"] = None
+    current["done_act_author"] = None
+    current["done_verified_at"] = None
+    current["done_event_id"] = None
+
+
 def _supersede_claim(current: dict, meta: dict, row: dict,
                      answered_revision: int) -> None:
     """#1333: move a PENDING completion claim off the record into
@@ -1446,11 +1466,7 @@ def _supersede_claim(current: dict, meta: dict, row: dict,
         "revision": answered_revision,
         "superseded_at": row.get("ts"),
     })
-    current["done_pending"] = False
-    current["done_claimed"] = False
-    current["done_evidence"] = ""
-    current["done_by"] = None
-    current["done_verified_at"] = None
+    _clear_completion(current)
 
 
 def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
@@ -1625,6 +1641,10 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
                 # #1026: who reported it done, when a host named them. Set
                 # beside `done_by` in the `done` landing below.
                 "done_act_author": None,
+                # The `event_id` of the `done` row that is the CURRENT
+                # completion, or None. A `done_verified` row names the
+                # completion it checked and applies only to this one.
+                "done_event_id": None,
                 "done_claimed": False,
                 "done_evidence": "",
                 # #978: a completion CLAIMED by a non-human channel on a
@@ -2102,6 +2122,19 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
             # is evidence. A row without it never lands.
             _note_effect(current, row, "done_needs_evidence")
             continue
+        if event == "done" and current["state"] == "done":
+            # A request that is `done` takes no second `done`, as it takes no
+            # second verdict (`standing_verdict`): the first completion
+            # stands, so a late agent claim cannot replace a person's, and a
+            # completion's evidence and verification stay the ones that
+            # belong together. `needs_info` is the way back; it clears the
+            # completion, and the next `done` is a fresh one. Counted in
+            # history and leaving `updated_at` put, like the duplicate
+            # verdict above.
+            current["history_count"] += 1
+            _note_effect(current, row, "done_stands",
+                         completion=current["done_event_id"] or "")
+            continue
         if (event == "done" and authority != "human"
                 and current["state"] in _SENDER_MOVABLE
                 and (current["kind"] == "work"
@@ -2137,6 +2170,7 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
             current["done_by"] = authority
             current["done_claimed"] = True
             current["done_evidence"] = str(row.get("evidence") or "")
+            current["done_event_id"] = str(row.get("event_id") or "") or None
             current["done_pending"] = True
             claim_meta[q_id] = {"author": row.get("author"),
                                 "ts": row.get("ts")}
@@ -2157,8 +2191,17 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
             # against whether a person has accepted it — so it qualifies
             # here too, on the same terms, without moving `state` or
             # `done_pending` itself.
-            if current["done_claimed"] and (
-                    current["state"] == "done" or current["done_pending"]):
+            #
+            # The check is about ONE `done` row. A row that names the
+            # completion it checked applies only while that completion is the
+            # current one, so a verification can never outlive the evidence
+            # it read; a row written before the field existed names nothing
+            # (the absence is data, scar 0042) and keeps its old meaning.
+            names = row.get("done_event_id")
+            if (current["done_claimed"] and (
+                    current["state"] == "done" or current["done_pending"])
+                    and (names is None
+                         or names == current["done_event_id"])):
                 current["history_count"] += 1
                 current["done_claimed"] = False
                 current["done_verified_at"] = row.get("ts")
@@ -2171,6 +2214,13 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
         # #1333: decided here, from the state BEFORE the move, because the
         # move below is what erases the difference between an accept and an
         # accept that ratified a claim, and a first needs-info from a repeat.
+        if event == "needs_info" and current["state"] == "done":
+            # Leaving `done` is leaving the completion: the evidence, who
+            # gave it and when it was byte-checked described a completion the
+            # person just sent back, so none of it stays on a record that is
+            # owed again. (A pending claim is NOT a completion: `needs_info`
+            # keeps the claim on file, as the verdict landing below says.)
+            _clear_completion(current)
         if event == "accepted":
             landed = "claim_ratified" if current["done_pending"] else "accepted"
         elif event == "needs_info":
@@ -2200,6 +2250,7 @@ def fold(rows: list[dict], inputs: FoldInputs) -> dict[str, dict]:
             # until the session-end byte-check confirms the quote (PR 3).
             current["done_claimed"] = authority != "human"
             current["done_evidence"] = str(row.get("evidence") or "")
+            current["done_event_id"] = str(row.get("event_id") or "") or None
             current["done_pending"] = False
         else:
             current["verdict_by"] = authority
@@ -3207,6 +3258,17 @@ def done(request_id: str, *, channel: str, evidence: str,
         raise RequestError(
             f"{request_id} was rejected; a rejected request cannot be "
             "completed")
+    if current is not None and current["state"] == "done":
+        # The same rule the fold holds (`done_stands`), refused here so the
+        # caller learns it and nothing is written. Names the completion that
+        # stands, so a retry knows which one it ran into.
+        stands = current.get("done_event_id")
+        raise RequestError(
+            f"{request_id} is already done"
+            f"{f' (completion {stands})' if stands else ''}, and the first "
+            "completion stands. To complete it again, ask for more with "
+            f"`daimon request needs-info {request_id} --note \"...\"` and "
+            "report it done after it is accepted")
     row = _stamp("done", request_id, channel, author=author)
     row["evidence"] = _scrub("evidence", evidence)
     if expected_version is not None:
@@ -3269,7 +3331,8 @@ def reply(request_id: str, note: str, evidence: str | None = None, *,
     return row["event_id"]
 
 
-def verify_done(request_id: str, *, role: str, project_dir=None) -> bool:
+def verify_done(request_id: str, *, role: str, done_event_id: str | None = None,
+                project_dir=None) -> bool:
     """Record the session-end byte-check outcome for an agent's `done`
     evidence quote (channel `mechanical`), written to THIS bucket — where
     the `done` row it verifies lives (#694 PR 3, D8).
@@ -3282,9 +3345,17 @@ def verify_done(request_id: str, *, role: str, project_dir=None) -> bool:
     the flag meaningful to whichever side is watching. The role is the
     transcript speaker the quote was found under, bounded to _ROLE_MAX —
     verification certifies transcription, not truth, and the render never
-    drops that qualifier just because a role was recorded."""
+    drops that qualifier just because a role was recorded.
+
+    `done_event_id` is the `event_id` of the `done` row whose quote was
+    found. The fold applies the verification to that completion only, so a
+    later completion of the same request is never taken as checked."""
     row = _stamp("done_verified", request_id, "mechanical")
     row["evidence_role"] = _text("role", role)[:_ROLE_MAX]
+    if done_event_id:
+        # The completion this check read. The fold applies the row to that
+        # completion only; without it the row means what it meant before.
+        row["done_event_id"] = done_event_id
     return append(row, project_dir=project_dir,
                   writer=Writer.EMITTER).ok
 
