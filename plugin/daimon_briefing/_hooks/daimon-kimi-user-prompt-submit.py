@@ -178,6 +178,7 @@ def main(argv=None) -> int:
         # is the closest thing to a session start this host offers, and a
         # failed serialize leaves no checkpoint, which is exactly the case
         # where heal matters. Runs last: it can never affect what was printed.
+        lib.register_project(cli, cwd, "kimi")
         lib.spawn_heal(cli, cwd)
         return 0
 

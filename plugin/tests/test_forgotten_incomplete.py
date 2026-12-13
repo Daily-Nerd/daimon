@@ -363,14 +363,14 @@ def test_a_skipped_rebuild_says_stale_when_an_incomplete_bucket_clears(
     assert forgetful not in store.forgotten_incomplete()
 
 
-def test_an_empty_listing_still_carries_the_incomplete_note(
+def test_a_checkpointless_listing_still_carries_the_incomplete_note(
         tmp_checkpoint_dir, capsys):
-    # a bucket with a ledger but no checkpoint is not listed, and still
-    # makes the forget set incomplete
+    # a bucket with a ledger but no checkpoint is listed (#1560: a bucket
+    # makes a project known), and still makes the forget set incomplete
     bucket = config.checkpoint_dir() / store.project_slug(FORGETFUL)
     bucket.mkdir(parents=True)
     (bucket / "events.jsonl").write_bytes(b"<<<<<<< HEAD\n")
     assert cli.main(["projects", "--project", OTHER]) == 0
     out = capsys.readouterr().out
-    assert "no project buckets yet" in out
+    assert "(no checkpoint yet)" in out
     assert NOTE in out

@@ -86,6 +86,7 @@ def main() -> int:
         _emit_message(f"daimon: hook error - briefing skipped ({type(exc).__name__}: {exc})")
     # Opportunistic self-heal runs regardless of whether a briefing emitted: a
     # failed serialize leaves NO checkpoint, exactly the case where heal matters.
+    lib.register_project(cli, cwd, "gemini")
     lib.spawn_heal(cli, cwd)
     return 0
 

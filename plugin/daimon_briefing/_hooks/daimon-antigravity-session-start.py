@@ -133,6 +133,7 @@ def main() -> int:
         emitted = True
     if not emitted:
         _emit_empty()
+    lib.register_project(cli, cwd, "antigravity")
     lib.spawn_heal(cli, cwd)
     # Catch-up sweep for sessions whose final turns landed inside the Stop
     # hook's throttle window (Antigravity has no SessionEnd event).

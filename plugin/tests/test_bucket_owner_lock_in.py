@@ -257,8 +257,7 @@ def test_a_claim_that_cannot_make_the_directory_defers_to_ensure_bucket(
     tmp_checkpoint_dir.write_text("a file where the store should be")
     ref = identity.claim(str(proj))
     assert ref is not None
-    assert requests.append(_row(), project_dir=ref,
-                           writer=Writer.HUMAN) is False
+    assert not requests.append(_row(), project_dir=ref, writer=Writer.HUMAN)
 
 
 # ---- verify and BucketMismatch ---------------------------------------------

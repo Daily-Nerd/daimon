@@ -979,6 +979,21 @@ def _ledger_state_text(entry: dict) -> str:
     return f"{entry['state']} ({counts})" if counts else str(entry["state"])
 
 
+def _store_line(data: dict) -> str:
+    """#1560: whether the store can be written, from a probe that left no
+    file. One line, always, so an agent that finds a project "empty" can tell
+    a store it cannot write from a project nothing was written to."""
+    store_fact = data.get("store")
+    if not isinstance(store_fact, dict):
+        return ""
+    if store_fact.get("writable"):
+        return "store writable: yes"
+    return (f"store writable: no ({store_fact.get('path')}, "
+            f"errno {store_fact.get('errno')}"
+            f"{': ' + store_fact['reason'] if store_fact.get('reason') else ''}"
+            ")")
+
+
 def _ledger_lines(data: dict) -> list:
     """#1132 PR 2b: the ledger census on `daimon status`.
 
@@ -1190,6 +1205,8 @@ def _plain_status(data: dict) -> None:
         print(ck_line)  # #943: one line, only when a check exists
     for line in _ledger_lines(data):
         print(line)  # #1132: compact when fine, one line per finding
+    if _store_line(data):
+        print(_store_line(data))  # #1560: can the store be written
     proj, glob, last = data["proj"], data["glob"], data["last"]
     print(f"project: {data['project']}")
     if proj["exists"]:
@@ -1306,6 +1323,8 @@ def _rich_status(data: dict) -> None:
         console.print(ck_line)  # #943: one line, only when a check exists
     for line in _ledger_lines(data):
         console.print(line, markup=False)  # #1132: same lines as plain
+    if _store_line(data):
+        console.print(_store_line(data), markup=False)  # #1560
     proj, glob, last = data["proj"], data["glob"], data["last"]
     table = Table(title=f"daimon status — {data['project']}", title_justify="left",
                   show_header=True, header_style="bold")

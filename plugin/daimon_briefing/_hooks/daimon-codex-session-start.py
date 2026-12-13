@@ -88,6 +88,7 @@ def main() -> int:
         _emit_context(f"daimon: hook error - briefing skipped ({type(exc).__name__}: {exc})")
     # Opportunistic self-heal runs regardless of whether a briefing emitted: a
     # failed serialize leaves NO checkpoint, exactly the case where heal matters.
+    lib.register_project(cli, cwd, "codex")
     lib.spawn_heal(cli, cwd)
     # Orphan catch-up sweep (#188), porting Claude Code's #185 mechanism as-is:
     # Codex's Stop hook throttles serialize per session, so a session whose

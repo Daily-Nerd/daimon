@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import hostgit, identity, requests, scope, store
+from daimon_briefing import (hostgit, identity, requests, scope, storage,
+                             store)
 from daimon_briefing.surfaces import Writer
 
 from tests.test_hostgit_sealed import SEALED
@@ -219,8 +220,9 @@ def test_any_other_rename_failure_retries_three_times_then_raises(
         raise PermissionError(errno.EACCES, "an open handle")
 
     monkeypatch.setattr(identity.os, "rename", failing)
-    with pytest.raises(identity.BucketClaimFailed):
+    with pytest.raises(storage.StorageUnwritable) as got:
         identity.claim(where)
+    assert got.value.errno == errno.EACCES
     assert len(attempts) == 3
     assert list((tmp_checkpoint_dir / scope.BIRTH).iterdir()) == []
 
@@ -246,8 +248,8 @@ def test_a_store_that_cannot_hold_a_stage_defers_like_before(
     tmp_checkpoint_dir.write_text("a file where the store should be")
     ref = identity.claim(where)
     assert ref is not None and ref.slug == store.location_slug(where)
-    assert requests.append(_row(), project_dir=ref,
-                           writer=Writer.HUMAN) is False
+    out = requests.append(_row(), project_dir=ref, writer=Writer.HUMAN)
+    assert not out and out.status is storage.Status.UNWRITABLE
 
 
 def test_the_kill_switch_births_nothing(where, tmp_checkpoint_dir,
@@ -348,12 +350,13 @@ def requests_lines(bucket):
 
 def test_the_claim_is_loud_through_the_best_effort_handlers(
         where, tmp_checkpoint_dir, monkeypatch):
-    """`BucketClaimFailed` is not an `OSError`: a writer's best-effort handler
-    lets it through instead of reporting a quiet False."""
+    """A refused birth rename is not absorbed by a writer's best-effort
+    handler into a quiet outcome: the bucket would otherwise be made without
+    its root record. It surfaces as `StorageUnwritable` (#1560)."""
     monkeypatch.setattr(identity.os, "rename",
                         lambda *a, **k: (_ for _ in ()).throw(
                             PermissionError(errno.EACCES, "no")))
-    with pytest.raises(identity.BucketClaimFailed):
+    with pytest.raises(storage.StorageUnwritable):
         requests.append(_row(), project_dir=where, writer=Writer.HUMAN)
 
 

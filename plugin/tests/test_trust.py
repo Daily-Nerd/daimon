@@ -11,6 +11,8 @@ under a different item id stays quarantined.
 
 import pytest
 
+from daimon_briefing import storage as _storage
+
 from daimon_briefing import trust
 from daimon_briefing.surfaces import Writer
 
@@ -375,7 +377,7 @@ def test_stamp_rejects_unknown_channel():
 def test_append_returns_false_for_an_unresolvable_project(monkeypatch):
     from daimon_briefing import store
     monkeypatch.setattr(store, "bucket_of", lambda p: None)
-    assert trust.append({"event": "quarantined"}, project_dir="/p/x", writer=Writer.HUMAN) is False
+    assert not trust.append({"event": "quarantined"}, project_dir="/p/x", writer=Writer.HUMAN)
 
 
 def test_append_returns_false_on_an_oserror(project, monkeypatch):
@@ -385,7 +387,7 @@ def test_append_returns_false_on_an_oserror(project, monkeypatch):
         raise OSError("disk full")
 
     monkeypatch.setattr(Path, "mkdir", boom)
-    assert trust.append({"event": "quarantined"}, project_dir=project, writer=Writer.HUMAN) is False
+    assert not trust.append({"event": "quarantined"}, project_dir=project, writer=Writer.HUMAN)
 
 
 def test_events_skips_a_json_parse_failure(project, tmp_checkpoint_dir):
@@ -598,7 +600,7 @@ def test_fold_first_writer_wins_on_a_hand_duplicated_proposal():
 
 def test_human_transition_reports_a_failed_append(project, monkeypatch):
     tid = _propose(project)
-    monkeypatch.setattr(trust, "append", lambda *a, **k: False)
+    monkeypatch.setattr(trust, "append", lambda *a, **k: _storage.SKIPPED)
     with pytest.raises(trust.TrustError, match="not written"):
         trust.confirm(tid, channel="cli-tty", project_dir=project)
 

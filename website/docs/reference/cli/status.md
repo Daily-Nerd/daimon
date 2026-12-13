@@ -140,7 +140,7 @@ An event with no id (a signature, a deploy) is a loop: `daimon loops add "handsa
 
 ## `daimon projects`
 
-list every project daimon has a checkpoint for
+list every project daimon knows
 
 ```text
 daimon projects [--project PROJECT] [--json]

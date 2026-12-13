@@ -67,7 +67,7 @@ daimon request open --to PROJECT --ask ASK --why WHY [--title TITLE] [--to-human
 | `--severity-reason` | `REASON` |  | one line, 80 characters at most (refused past that, never cut), shown with the level; required with every level but the default |
 | `--evidence` | `EVIDENCE` |  | optional source backing the ask; recorded, never resolved |
 | `--supersedes` | `REQUEST_ID` |  | the earlier q-… this ask replaces; the lineage renders always |
-| `--anyway` |  |  | record the ask even when the recipient slug has no bucket yet; it is never surfaced there until that project serializes |
+| `--anyway` |  |  | record the ask even when the recipient slug has no bucket yet; it is surfaced there once a session starts or writes in that project |
 | `--by` | `agent` |  | declare yourself an agent; omit it only from an interactive terminal, which is the human path |
 | `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |
 

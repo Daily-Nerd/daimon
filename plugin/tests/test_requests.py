@@ -15,6 +15,8 @@ import re
 
 import pytest
 
+from daimon_briefing import storage as _storage
+
 from daimon_briefing import (authority, clock, config, normalize, pending, redact,
                              refutations, requests, store)
 
@@ -703,7 +705,7 @@ def test_kind_round_trips_through_the_ledger(project):
 
 def test_unresolvable_project_writes_nothing(project):
     assert requests._path(None) is None
-    assert requests.append({"event": "opened"}, project_dir=None, writer=Writer.HUMAN) is False
+    assert not requests.append({"event": "opened"}, project_dir=None, writer=Writer.HUMAN)
 
 
 def test_unknown_event_refused_at_the_write_boundary(project):
@@ -3010,7 +3012,7 @@ def test_cli_open_anyway_records_it_with_a_loud_warning(project, recipient,
     assert rc == 0
     assert len(requests.records(project_dir=project)) == 1
     out = capsys.readouterr().out
-    assert "warning:" in out and "never surfaced" in out
+    assert "warning:" in out and "not surfaced" in out
 
 
 def _cli_open_to(project, to, *extra):
@@ -4084,8 +4086,9 @@ def test_the_kill_switch_stops_the_ledger(project, monkeypatch):
     q_id = _open(project)
     before = len(_rows(project))
     monkeypatch.setenv("DAIMON_DISABLE", "1")
-    assert requests.append(requests._stamp("suppressed", q_id, "cli-tty"),
-                           project_dir=project, writer=Writer.HUMAN) is False
+    out = requests.append(requests._stamp("suppressed", q_id, "cli-tty"),
+                          project_dir=project, writer=Writer.HUMAN)
+    assert not out and out.status is _storage.Status.DISABLED
     for call in (
             lambda: _open(project, ask="an ask written while disabled"),
             lambda: requests.revise(q_id, channel="cli-agent", ask="nope",
@@ -4109,10 +4112,11 @@ def test_an_unwritable_bucket_degrades_instead_of_raising(project):
     store_dir = config.checkpoint_dir()
     store_dir.parent.mkdir(parents=True, exist_ok=True)
     store_dir.write_text("not a directory", encoding="utf-8")
-    assert requests.append(requests._stamp("opened", "q-0123456789ab",
+    out = requests.append(requests._stamp("opened", "q-0123456789ab",
                                            "cli-tty"),
-                           project_dir=project, writer=Writer.HUMAN) is False
-    with pytest.raises(requests.RequestError):
+                          project_dir=project, writer=Writer.HUMAN)
+    assert not out and out.status is _storage.Status.UNWRITABLE
+    with pytest.raises(_storage.StorageUnwritable):
         _open(project)
 
 
@@ -6652,7 +6656,7 @@ def test_reply_refusals_write_nothing(project, monkeypatch):
         with pytest.raises(exc, match=match):
             requests.reply(rid, note, channel="cli-agent", project_dir=where)
     assert _replied_rows(rdir) == []
-    monkeypatch.setattr(requests, "append", lambda *a, **k: False)
+    monkeypatch.setattr(requests, "append", lambda *a, **k: _storage.SKIPPED)
     with pytest.raises(requests.RequestError, match="reply not written"):
         requests.reply(q_id, "ok", channel="cli-agent", project_dir=rdir)
 

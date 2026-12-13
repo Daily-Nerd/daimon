@@ -670,8 +670,8 @@ def _cmd_request_open(args) -> int:
         # such a record renders "never surfaced" forever and never decays,
         # so the refusal names the shape before the write, not after.
         _cli._note_usage("request:open:unknown-to")
-        print(f"no daimon bucket named {to!r} — that project has never "
-              "serialized a session on this machine")
+        print(f"no daimon bucket named {to!r} — no session has started or "
+              "written in that project on this machine")
         near = difflib.get_close_matches(
             to, sorted(known | names), n=_SUGGESTIONS)
         if near:
@@ -695,9 +695,9 @@ def _cmd_request_open(args) -> int:
                      else "request:open")
     if to not in known:
         render.render_ledger_lines(
-            [f"warning: {to} has no bucket on this machine, so this ask is "
-             "never surfaced there and never decays; it stays in "
-             "`daimon request list` until that project serializes a session"])
+            [f"warning: {to} has no bucket on this machine yet, so this ask "
+             "is not surfaced anywhere until a session starts or writes in "
+             "that project; it stays in `daimon request list` meanwhile"])
     record = requests.sent_record(q_id, project_dir=project)
     render.render_ledger_lines(
         _request_lines(_masked(project, [record], snap=snap)[0],
@@ -1042,7 +1042,8 @@ def register(sub, fmt) -> None:
     rq_open.add_argument(
         "--anyway", action="store_true",
         help="record the ask even when the recipient slug has no bucket yet; "
-             "it is never surfaced there until that project serializes")
+             "it is surfaced there once a session starts or writes in that "
+             "project")
     rq_open.add_argument("--by", choices=["agent"], default=None,
                          help="declare yourself an agent; omit it only from "
                               "an interactive terminal, which is the human path")

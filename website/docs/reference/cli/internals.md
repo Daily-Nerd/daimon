@@ -79,3 +79,15 @@ daimon request-inject [--project PROJECT] [--session SESSION]
 | --- | --- | --- | --- |
 | `--project` | `PROJECT` |  | project dir for scoping (defaults to cwd detection) |
 | `--session` | `SESSION` |  | current session id (half the delivery write-once key) |
+
+## `daimon register-project`
+
+make this project known before its first checkpoint: claims its bucket and records its root, writes nothing recall or the briefing can return (run by a host's session-start hook)
+
+```text
+daimon register-project [--project PROJECT]
+```
+
+| argument | value | default | description |
+| --- | --- | --- | --- |
+| `--project` | `PROJECT` |  | project directory (default: DAIMON_PROJECT_DIR, then cwd) |

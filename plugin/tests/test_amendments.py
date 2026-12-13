@@ -817,7 +817,7 @@ def test_audit_privacy_marks_unreadable_amendment_ledger(project):
 def test_append_refuses_unknown_project():
     row = amendments._stamp("proposed", "a-abcabcabcabc", "cli-agent")
     row.update({"item_id": ITEM, "change": "progressed", "evidence": "q"})
-    assert amendments.append(row, project_dir="", writer=Writer.HUMAN) is False
+    assert not amendments.append(row, project_dir="", writer=Writer.HUMAN)
 
 
 def test_fold_ignores_duplicate_live_proposal_and_orphan_events(project):
@@ -958,7 +958,7 @@ def test_append_and_torn_check_survive_unwritable_ledger(project):
     try:
         row = amendments._stamp("proposed", "a-feedfeedfeed", "cli-agent")
         row.update({"item_id": ITEM, "change": "changed", "evidence": "q"})
-        assert amendments.append(row, project_dir=project, writer=Writer.HUMAN) is False
+        assert not amendments.append(row, project_dir=project, writer=Writer.HUMAN)
     finally:
         path.chmod(0o644)
     assert amendments.get(a_id, project_dir=project) is not None

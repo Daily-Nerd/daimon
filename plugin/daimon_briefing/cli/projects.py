@@ -14,7 +14,8 @@ import daimon_briefing.cli as _cli
 
 from . import _observe
 
-from .. import (bucket_tools, buckets, config, effects_commit, hostgit, render,
+from .. import (bucket_tools, buckets, config, effects_commit, hostgit,
+               identity, render,
                store, view)
 from ..effects import Effects
 from ..display import one_line
@@ -77,6 +78,8 @@ def projects_listing(project_arg=None, *, own_only: bool = False) -> tuple:
             "created": created if isinstance(created, str) else None,
             "git_branch": b.git_branch,
             "topic": b.peek.topic,
+            # False: the bucket exists but nothing was checkpointed yet.
+            "checkpointed": b.checkpointed,
             "current": b.slug == cur_slug,
             # display sort key only, never emitted: created stamp when the
             # pointer has one, pointer mtime for torn/stampless buckets
@@ -616,6 +619,27 @@ def _cmd_bucket_remap(args) -> int:
     return rc
 
 
+def _cmd_register_project(args) -> int:
+    """Hook backend: make this project known before its first checkpoint
+    (#1560). Claims the bucket and records its root, nothing else, so no
+    briefing or recall can return anything from it. Silent and rc 0 on every
+    path a session start must not be told about: the kill switch, a project
+    that resolves to no bucket, a store that cannot be written (`daimon
+    status` reports that one). Only a bucket every name of which is held
+    says so, once, and exits 2."""
+    try:
+        project = _cli._resolve_project(args.project, for_write=True,
+                                        refusal_ok=True)
+    except Exception:  # noqa: BLE001 — a session start is never blocked
+        return 0
+    try:
+        store.register_identity(project)
+    except identity.LOUD as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 @effects_commit.committing
 def _cmd_projects(args, fx) -> int:
     """Read-only orientation for context switching — the crossing itself
@@ -637,7 +661,7 @@ def _cmd_projects(args, fx) -> int:
         return 0
     if not rows:
         render.render_recall_lines(
-            ["no project buckets yet — the first serialized session creates one"])
+            ["no project buckets yet — the first session in a project registers it"])
         for note in notes:
             print(note)
         return 0
@@ -646,7 +670,8 @@ def _cmd_projects(args, fx) -> int:
     for r in rows:
         epoch = store._created_epoch(r["created"])
         age = f"{_format_age(now - epoch)} ago" if epoch else "?"
-        topic = _topic_teaser(r["topic"])
+        topic = (_topic_teaser(r["topic"]) if r["checkpointed"]
+                 else "(no checkpoint yet)")
         display.append({
             "mark": "*" if r["current"] else " ",
             "name": r["name"] or "—",
@@ -662,7 +687,7 @@ def _cmd_projects(args, fx) -> int:
 def register(sub, fmt) -> None:
     """Register this family's parsers on the top-level subparsers."""
     p_projects = sub.add_parser(
-        "projects", help="list every project daimon has a checkpoint for",
+        "projects", help="list every project daimon knows",
         epilog="Examples:\n  daimon projects\n  daimon projects --json\n",
     )
     p_projects.add_argument(
@@ -674,6 +699,18 @@ def register(sub, fmt) -> None:
         "--json", action="store_true", help="machine-readable output"
     )
     p_projects.set_defaults(func=_cmd_projects)
+
+    p_register = sub.add_parser(
+        "register-project",
+        help="make this project known before its first checkpoint: claims "
+             "its bucket and records its root, writes nothing recall or the "
+             "briefing can return (run by a host's session-start hook)",
+    )
+    p_register.add_argument(
+        "--project",
+        help="project directory (default: DAIMON_PROJECT_DIR, then cwd)",
+    )
+    p_register.set_defaults(func=_cmd_register_project)
 
     p_bucket = sub.add_parser(
         "bucket",

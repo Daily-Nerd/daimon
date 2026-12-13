@@ -45,6 +45,16 @@ actuar sobre la respuesta:
 `--project <dir>` acota a un proyecto, `--all` audita cada proyecto local
 (cada uno contra sus propias lápidas); los dos son mutuamente excluyentes.
 
+## Un store que no se puede escribir
+
+Un comando que escribe en el store y lo encuentra sin permiso de escritura (un permiso, un montaje de solo lectura, un sandbox que niega la escritura) imprime una línea y sale con `5`, sin traceback:
+
+```
+error: storage not writable: /path/to/checkpoints (errno 1: Operation not permitted)
+```
+
+La línea nombra la ruta que el sistema de archivos rechazó y el errno, así que son permisos del host para cambiar, no un proyecto para registrar. Los otros motivos por los que una escritura no queda conservan su propio mensaje: `daimon is disabled (DAIMON_DISABLE is set)` y `project unknown`. `daimon status` muestra `store writable: yes` o `store writable: no (<ruta>, errno N)`, a partir de una prueba que no deja ningún archivo. Los otros códigos en uso son `0` (hecho), `1` (rechazado o nada para hacer), `2` (uso, o una lectura rechazada), `3` (los auditores, arriba), `4` (un forget que no puede terminar) y `75` (ya hay un serialize corriendo para la sesión).
+
 ## Un checkout rechazado
 
 Con la postura git sellada, un proyecto cuyo checkout se rechaza nunca se responde como un proyecto vacío. Todo comando que lee los datos de un proyecto sale con `2` y dice el motivo en stderr. Un directorio que no es un checkout (`no-git-below-ceiling`, `not-a-dir`) no se rechaza: lee su propio bucket, nombrado por su ruta literal. Un directorio fuera del techo sí se rechaza, porque daimon no miró ahí:

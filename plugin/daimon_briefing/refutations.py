@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from typing import NamedTuple
 
 from . import (channels, clock, config, identity, jsonl, normalize, policy,
-               redact, scope, store, surfaces)
+               redact, scope, storage, store, surfaces)
 from .authority import channels as known_channels
 from .authority import of_channel, of_row, signable_problem
 from .authority import table as authority_table
@@ -709,14 +709,14 @@ def _scrub_list(values: list[str]) -> list[str]:
     return out
 
 
-def append(row: dict, project_dir=None, *, writer: Writer) -> bool:
+def append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
     """Append one admitted lifecycle row.  Never mutates another ledger."""
     if config.is_disabled():
-        return False
+        return storage.DISABLED
     project_dir = identity.claim(project_dir) or project_dir
     path = _path(project_dir)
     if path is None:
-        return False
+        return storage.UNKNOWN_PROJECT
     # Nested free-text arrays are scrubbed before the flat row crosses the
     # policy seam.  The admitted row object itself is the one written, keeping
     # the write-audit correlation exact.
@@ -735,11 +735,11 @@ def append(row: dict, project_dir=None, *, writer: Writer) -> bool:
     )
     try:
         store.ensure_bucket(project_dir)  # #1337: dir + root
-        return jsonl.append_as(path, admitted, writer)
+        return storage.landed(jsonl.append_as(path, admitted, writer))
     except jsonl.Refused:
         raise  # only when the run surfaces refusals (jsonl.append_as)
-    except OSError:
-        return False
+    except OSError as exc:
+        return storage.failed(exc, path)
 
 
 def plaintext_values(row: dict) -> list[str]:
@@ -1595,9 +1595,9 @@ def assert_refutation(*, subject: str, verdict: str, scope: str,
     })
     if ratified:
         row["ratified"] = True
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RefutationError("refutation not written (daimon disabled, project unknown, or ledger unwritable)")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RefutationError, "refutation")
     return ref_id
 
 
@@ -1915,11 +1915,9 @@ def assert_ruling(*, subject: str, verdict: str, scope: str,
         row["request_policy"] = request_policy
     if ratified:
         row["ratified"] = True
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RefutationError(
-            "ruling not written (daimon disabled, project unknown, or "
-            "ledger unwritable)")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RefutationError, "ruling")
     if ratified:
         # #1094: `propose --ratify` activates through this exact call, and
         # before this it never reached `_sync_checks` at all — a check
@@ -2043,9 +2041,9 @@ def retire(ruling_id: str, *, channel: str, evidence=(), note: str = "",
     row["reason"] = _close_reason(current)
     row["evidence"] = _evidence(evidence, required=False)
     row["note"] = _text("note", note, required=False)
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RefutationError("retirement not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RefutationError, "retirement")
     _sync_checks(project_dir, record=current, writer=Writer.HUMAN)
     return event
 
@@ -2102,9 +2100,9 @@ def ratify(refutation_id: str, *, channel: str, note: str = "",
     # SAW, the same reasoning check_sha256 carries just above.
     if policy_sha256:
         row["policy_sha256"] = str(policy_sha256)
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RefutationError("ratification not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RefutationError, "ratification")
     # #1090: `current` was fetched BEFORE this row landed, so a proposal
     # that is ADDING a check for the first time is not yet on `current`
     # itself — it is on `current["revision_proposed"]`. Passing that dict
@@ -2245,9 +2243,9 @@ def revise(refutation_id: str, *, channel: str, evidence,
                 new_id, project_dir)
     if ratified:
         row["ratified"] = True
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RefutationError("revision not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RefutationError, "revision")
     # Either side can carry it: the record may already be armed, and this
     # row may be what arms it.
     _sync_checks(project_dir, record=current, row=row,
@@ -2281,9 +2279,9 @@ def overturn(refutation_id: str, *, channel: str, evidence=(), note: str = "",
     row["reason"] = _close_reason(current)
     row["evidence"] = _evidence(evidence, required=row["reason"] == "retired")
     row["note"] = _text("note", note, required=False)
-    if not append(row, project_dir=project_dir,
-                  writer=Writer.HUMAN):
-        raise RefutationError("overturn event not written")
+    append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RefutationError, "overturn event")
     # Inert by construction today: this function refuses rulings outright,
     # and only a ruling carries a check. Wired so the seam is one set of
     # writers rather than four plus an exception.

@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from daimon_briefing import storage as _storage
+
 from daimon_briefing import cli, refutation_guard, refutations, store
 from daimon_briefing.surfaces import Writer
 
@@ -405,13 +407,13 @@ def test_validation_limits_and_stamp_contracts(tmp_checkpoint_dir):
 def test_append_and_read_fail_soft_on_missing_scope_and_io_errors(
         tmp_checkpoint_dir, monkeypatch):
     row = {"anchors": [], "evidence": []}
-    assert refutations.append(row, project_dir=None, writer=Writer.HUMAN) is False
+    assert not refutations.append(row, project_dir=None, writer=Writer.HUMAN)
 
     def fail_open(*_args, **_kwargs):
         raise OSError("disk unavailable")
 
     monkeypatch.setattr(Path, "open", fail_open)
-    assert refutations.append(row, project_dir=PROJECT, writer=Writer.HUMAN) is False
+    assert not refutations.append(row, project_dir=PROJECT, writer=Writer.HUMAN)
 
 
 def test_events_fail_soft_on_unreadable_ledger(tmp_checkpoint_dir):
@@ -589,7 +591,7 @@ def test_revision_authority_fields_and_noop_contract(tmp_checkpoint_dir):
 
 def test_lifecycle_write_failures_are_visible(tmp_checkpoint_dir, monkeypatch):
     ref_id = _assert()
-    monkeypatch.setattr(refutations, "append", lambda *_args, **_kwargs: False)
+    monkeypatch.setattr(refutations, "append", lambda *_args, **_kwargs: _storage.SKIPPED)
 
     with pytest.raises(refutations.RefutationError, match="ratification not written"):
         refutations.ratify(ref_id, channel="cli-tty", project_dir=PROJECT)

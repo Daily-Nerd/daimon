@@ -28,7 +28,7 @@ import re
 from datetime import datetime, timezone
 
 from . import (clock, config, identity, jsonl, policy, provenance, schema,
-               store)
+               storage, store)
 from .authority import channels as known_channels
 from .authority import of_channel, of_row
 from .authority import table as authority_table
@@ -160,22 +160,22 @@ def _stamp(event: str, relation_id: str, channel: str,
     }
 
 
-def _append(row: dict, project_dir=None, *, writer: Writer) -> bool:
+def _append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
     """Append one admitted row.  Never raises; never mutates another ledger."""
     if config.is_disabled():
-        return False
+        return storage.DISABLED
     project_dir = identity.claim(project_dir) or project_dir
     path = _path(project_dir)
     if path is None:
-        return False
+        return storage.UNKNOWN_PROJECT
     admitted = policy.admit_row(row, redact_fields=("author",))
     try:
         store.ensure_bucket(project_dir)  # #1337: dir + root
-        return jsonl.append_as(path, admitted, writer)
+        return storage.landed(jsonl.append_as(path, admitted, writer))
     except jsonl.Refused:
         raise  # only when the run surfaces refusals (jsonl.append_as)
-    except OSError:
-        return False
+    except OSError as exc:
+        return storage.failed(exc, path)
 
 
 def _write(row: dict, project_dir=None) -> None:
@@ -183,11 +183,9 @@ def _write(row: dict, project_dir=None) -> None:
     if len(blob.encode("utf-8")) > _MAX_ROW_BYTES:
         raise RelationError(
             f"relation row too large ({len(blob)} > {_MAX_ROW_BYTES} bytes)")
-    if not _append(row, project_dir=project_dir,
-                   writer=Writer.HUMAN):
-        raise RelationError(
-            "relation not written (daimon disabled, project unknown, or "
-            "ledger unwritable)")
+    _append(row, project_dir=project_dir,
+        writer=Writer.HUMAN).raise_for(
+        RelationError, "relation")
 
 
 def propose(*, type_: str, from_endpoint, to_endpoint, matched_by,

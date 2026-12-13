@@ -240,6 +240,29 @@ def spawn_heal(cli, cwd) -> None:
         pass
 
 
+def register_project(cli, cwd, host=None) -> None:
+    """Make this project known before its first checkpoint (#1560): runs
+    `daimon register-project`, which claims the bucket and records its root
+    and writes nothing recall or the briefing can return. Bounded and
+    fail-open: a CLI that cannot start, is too old to know the verb, or finds
+    the store unwritable must not disturb the session start, so every outcome
+    is dropped. `daimon status` is where an unwritable store is reported."""
+    if cli is None:
+        return
+    try:
+        subprocess.run(
+            [cli, "register-project"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=project_env(cwd, host),
+            timeout=3,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 _ORPHAN_MAX_AGE_SECONDS = 14 * 24 * 3600  # 14 days — bounds the sweep's directory scan
 
 # Duplicated from daimon_briefing.ledger's _RESULT_ERR_RE / _HEAL_TRANSCRIPT_RE /

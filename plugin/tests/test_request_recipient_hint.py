@@ -321,14 +321,14 @@ def test_a_recipient_with_no_recorded_root_has_no_siblings():
 
 def test_a_recipient_never_seen_at_all_stays_silent(
         tmp_checkpoint_dir, capsys):
-    """No checkpoint and no stamp: the existing no-bucket warning already
-    covers it, and 'quiet since never' would be a made-up date."""
+    """No checkpoint and no stamp: 'quiet since never' would be a made-up
+    date. The bucket exists (#1560), so there is no no-bucket warning either."""
     path = f"{PARENT}/Acme"
     store.make_bucket(_slug(path), path)
     _bucket("AcmeV2", "2026-11-24T00:00:00Z")
     assert _open(path, extra=("--anyway",)) == 0
     out = capsys.readouterr().out
-    assert "has no bucket on this machine" in out
+    assert "has no bucket on this machine" not in out
     assert _note(out) == []
 
 

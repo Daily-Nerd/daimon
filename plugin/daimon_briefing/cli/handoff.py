@@ -33,11 +33,9 @@ def _cmd_handoff(args) -> int:
         if args.text:
             print("error: --clear takes no text", file=sys.stderr)
             return 1
-        if not store.append_event("", "cleared", note="", kind="handoff",
-                                  project_dir=project, writer=Writer.HUMAN,
-                                  source=source):
-            print("error: handoff not recorded (daimon disabled or project "
-                  "unknown)", file=sys.stderr)
+        if not _recorded(store.append_event_outcome(
+                "", "cleared", note="", kind="handoff", project_dir=project,
+                writer=Writer.HUMAN, source=source)):
             return 1
         render.render_lifecycle_lines(["handoff cleared"])
         return 0
@@ -78,15 +76,25 @@ def _cmd_handoff(args) -> int:
               "never surfaces again; fold anything still relevant into the "
               f"new baton:\n  {display.printable(prior['note'])}",
               file=sys.stderr)
-    if not store.append_event("", "active", note=text, kind="handoff",
-                              project_dir=project, writer=Writer.HUMAN,
-                              source=source):
-        print("error: handoff not recorded (daimon disabled or project "
-              "unknown)", file=sys.stderr)
+    if not _recorded(store.append_event_outcome(
+            "", "active", note=text, kind="handoff", project_dir=project,
+            writer=Writer.HUMAN, source=source)):
         return 1
     render.render_lifecycle_lines(
         ["handoff recorded — will lead the next briefing for this project."])
     return 0
+
+
+def _recorded(outcome) -> bool:
+    """True when the baton landed. A store that cannot be written raises the
+    typed error `main` answers once (one `error:` line, its own exit code);
+    every other cause is named here."""
+    if outcome:
+        return True
+    if outcome.error is not None:
+        raise outcome.error
+    print(f"error: handoff not recorded: {outcome.cause}", file=sys.stderr)
+    return False
 
 
 def _cmd_log(args) -> int:
@@ -99,12 +107,13 @@ def _cmd_log(args) -> int:
               "written")
         return 1
     project = _cli._resolve_project(args.project)
-    ok = store.append_event("", args.status, note=args.text,
-                            kind=args.kind, project_dir=project,
-                            writer=Writer.HUMAN,
-                            source=_observe.event_source())
-    if not ok:
-        print("event not written (daimon disabled or project unknown)")
+    outcome = store.append_event_outcome(
+        "", args.status, note=args.text, kind=args.kind, project_dir=project,
+        writer=Writer.HUMAN, source=_observe.event_source())
+    if not outcome:
+        if outcome.error is not None:
+            raise outcome.error
+        print(f"event not written: {outcome.cause}")
         return 1
     render.render_lifecycle_lines([f"logged [{args.kind}] {args.text}"])
     return 0

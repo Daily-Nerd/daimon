@@ -373,6 +373,11 @@ def _public_entry_points(sub: str):
         ("record_bucket_root",
          lambda: store.record_bucket_root(sub)),
         ("ensure_bucket", lambda: store.ensure_bucket(sub)),
+        ("register_identity", lambda: store.register_identity(sub)),
+        ("append_event_outcome",
+         lambda: store.append_event_outcome(
+             "i-1", "resolved", project_dir=sub, source="cli",
+             writer=Writer.HUMAN)),
     ]
 
 

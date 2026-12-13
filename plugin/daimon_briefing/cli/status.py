@@ -35,6 +35,7 @@ from .. import (
     schema,
     serialize_log_window,
     serializer,
+    storage,
     store,
     view,
     worldcheck,
@@ -752,6 +753,7 @@ def _status_world(project_arg=None) -> dict:
     # D1: what other people's machines sent, counted. `status_fact` never
     # raises: a fold that fails is a note.
     peers = peer_reports.status_fact()
+    store_fact = _store_fact()
     # 0 = some checkpoint would back a briefing; 1 = neither pointer exists
     # (cheap existence test for scripts / the FR #23 hook guard).
     rc = 0 if (proj["exists"] or glob["exists"]) else 1
@@ -769,9 +771,25 @@ def _status_world(project_arg=None) -> dict:
         "forget_hits": forget_hits, "requests": request_counts,
         "handoff": handoff, "checks": checks_fact, "ledgers": ledgers,
         "peers": peers, "serializer": llm.readiness().payload(),
-        "lost": len(lost), "serialize_log_cut": log_cut,
+        "store": store_fact, "lost": len(lost), "serialize_log_cut": log_cut,
         "rc": rc,
     }
+
+
+def _store_fact() -> dict:
+    """`{path, writable, errno, reason}` for the checkpoint dir (#1560). The
+    probe creates and removes one dot file; it never raises."""
+    path = config.checkpoint_dir()
+    try:
+        err = storage.probe(path)
+    except Exception:  # noqa: BLE001 — a fact about the store, never fatal
+        return {"path": str(path), "writable": False, "errno": None,
+                "reason": "probe failed"}
+    if err is None:
+        return {"path": str(path), "writable": True, "errno": None,
+                "reason": None}
+    return {"path": str(err.filename), "writable": False,
+            "errno": err.errno, "reason": err.strerror or None}
 
 
 def status_payload(project_arg=None) -> tuple:
@@ -817,6 +835,8 @@ def status_payload(project_arg=None) -> tuple:
         # #1502: can a serialize reach a model: llm.readiness(), the answer
         # `configure --check` prints, appended at the tail like the rest.
         "serializer": w["serializer"],
+        # #1560: can the store be written, from a probe that leaves no file.
+        "store": w["store"],
     }
     return payload, w["rc"]
 
@@ -850,7 +870,7 @@ def _cmd_status(args, fx) -> int:
         "checks": w["checks"],
         "ledgers": w["ledgers"],
         "lost": w["lost"], "serialize_log_cut": w["serialize_log_cut"],
-        "peers": w["peers"],
+        "peers": w["peers"], "store": w["store"],
     })
     # SEALED git posture: one line per checkout hostgit refused (empty, and so
     # silent, in every other run).

@@ -80,6 +80,7 @@ def main() -> int:
         print(f"daimon: hook error — briefing skipped ({type(exc).__name__}: {exc})")
     # Opportunistic self-heal runs regardless of whether a briefing printed: a
     # failed serialize leaves NO checkpoint, exactly the case where heal matters.
+    lib.register_project(cli, cwd, "claude-code")
     lib.spawn_heal(cli, cwd)
     # Orphan catch-up sweep (#185): recovers a `claude --resume` fork whose
     # SessionEnd never fired (app-quit kills hooks) by scanning this project's

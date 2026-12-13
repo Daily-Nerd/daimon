@@ -42,6 +42,7 @@ _HOOK_SITES: dict[tuple[str, str, str], str] = {
     ("_daimon_hook_lib.py", "resolve_cli", "shutil.which"):
         "locates the `daimon` CLI on PATH",
     ("_daimon_hook_lib.py", "run_brief", "subprocess.run"): _CLI,
+    ("_daimon_hook_lib.py", "register_project", "subprocess.run"): _CLI,
     ("_daimon_hook_lib.py", "spawn_heal", "subprocess.Popen"): _CLI,
     ("_daimon_hook_lib.py", "spawn_serialize", "subprocess.Popen"): _CLI,
     ("checks_runtime.py", "_run", "subprocess.Popen"):
