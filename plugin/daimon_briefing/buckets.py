@@ -1007,6 +1007,21 @@ def _retire(legacy_dir: Path) -> _Retired:
     return _Retired(True, legacy_dir)
 
 
+def _same_directory(a: Path, b: Path) -> bool:
+    """True when both paths name one directory on disk. This runs BEFORE the
+    bucket locks (it has to: two names for one directory would wait on one
+    sidecar), so a bucket that another merge folds away at any point of it is
+    a bucket that is simply not aliased. Which of the two went is decided
+    under the locks, where `merge_buckets` refuses or no-ops naming it. A
+    separate "exists" check followed by a stat leaves a gap another merge can
+    fold the directory in, and the stat then escapes as a raw
+    FileNotFoundError."""
+    try:
+        return os.path.samestat(os.stat(a), os.stat(b))
+    except OSError:
+        return False
+
+
 def _refuse_aliased(legacy_dir: Path, target_dir: Path) -> None:
     """Refuse a pair that is not two distinct real directories.
 
@@ -1022,8 +1037,7 @@ def _refuse_aliased(legacy_dir: Path, target_dir: Path) -> None:
             raise MigrationError(
                 f"{d.name} is a symlink, not a bucket directory; refusing to "
                 f"move files through it")
-    if (legacy_dir.exists() and target_dir.exists()
-            and os.path.samestat(os.stat(legacy_dir), os.stat(target_dir))):
+    if _same_directory(legacy_dir, target_dir):
         raise MigrationError(
             f"{legacy_dir.name} and {target_dir.name} are the same directory "
             f"(a case-insensitive filesystem, or a link): there is nothing to "

@@ -147,6 +147,36 @@ def test_opposite_merges_end_with_one_refused_and_no_event_lost(
     assert _events(alive[0]) == mine | theirs
 
 
+def test_a_bucket_folded_away_before_the_aliasing_check_is_a_refusal(
+        tmp_checkpoint_dir, monkeypatch):
+    """The aliasing check runs before any lock. Another merge that folds the
+    target away between its "exists" and its stat used to surface as a raw
+    FileNotFoundError; a bucket that went is a refusal naming it."""
+    _bucket("-a", ["a1"])
+    _bucket("-b", ["b1"])
+    real_os = buckets.os
+    state = {"fired": False}
+
+    class _Os:
+        """`buckets.os` with a stat that lets the opposite merge run first,
+        exactly where the aliasing check has already seen both directories."""
+
+        def __getattr__(self, name):
+            return getattr(real_os, name)
+
+        def stat(self, path, *a, **kw):
+            if not state["fired"]:
+                state["fired"] = True
+                buckets.merge("-b", "-a", apply=True, force=True)
+            return real_os.stat(path, *a, **kw)
+
+    monkeypatch.setattr(buckets, "os", _Os())
+    with pytest.raises(buckets.MigrationError, match="-b"):
+        buckets.merge("-a", "-b", apply=True, force=True)
+    assert state["fired"]
+    assert _events("-a") == {"a1", "b1"}
+
+
 # ---------------------------------------------------------------------------
 # a writer that gave up waiting (probe p3) loses nothing
 # ---------------------------------------------------------------------------
