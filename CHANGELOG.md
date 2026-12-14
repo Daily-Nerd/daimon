@@ -5,6 +5,29 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.93.1](https://github.com/Daily-Nerd/daimon/compare/v0.93.0...v0.93.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **buckets:** a merge whose bucket was folded away mid-check refuses instead of crashing ([f53a406](https://github.com/Daily-Nerd/daimon/commit/f53a4068f73be9d875af6c839726c373b4f7f2fd))
+* **identity:** know a new project at session start and say why a write did not land ([b3ed0f7](https://github.com/Daily-Nerd/daimon/commit/b3ed0f7a2a7e6a2c15632109d6c01a3e1c2c1d8f))
+* **identity:** register the project without delaying session start, and name why resolve, reverify and loops did not write ([df57cad](https://github.com/Daily-Nerd/daimon/commit/df57cadf3eb43ee845f753e961dacacbce6f7ced))
+* **llm:** a command that names no model reports it as unspecified, not the model setting ([0e56885](https://github.com/Daily-Nerd/daimon/commit/0e5688519268ecb880fac5e70f8fac1f29de7cad))
+* **requests:** tie done verification to the completion it checked and refuse a second done ([6b31474](https://github.com/Daily-Nerd/daimon/commit/6b31474e47ae3e819d7790bf2c234b5f0344e446))
+* **serializer:** one resolver for the serializing model, so the chunk cache and the checkpoint label follow the command's own --model ([7ca1393](https://github.com/Daily-Nerd/daimon/commit/7ca13933ed74ac9d62f2bd9cea64353a543096d4))
+
+
+### Documentation
+
+* **requests:** say a done request takes no second done and the byte-check is per completion ([2913190](https://github.com/Daily-Nerd/daimon/commit/2913190c81b6356a758692139c39301cbc7a12c4))
+* **scars:** a check before the bucket locks must tolerate a vanished bucket ([849cb6a](https://github.com/Daily-Nerd/daimon/commit/849cb6a673e0a626ff6c79b927891bab8f9f5b7c))
+
+
+### Code Refactoring
+
+* **cli:** delete the removed team memory stubs and the status team line ([1bfe6fd](https://github.com/Daily-Nerd/daimon/commit/1bfe6fd21bc632599357638aaa2ebc56e483e01f)), closes [#1549](https://github.com/Daily-Nerd/daimon/issues/1549)
+
 ## [0.93.0](https://github.com/Daily-Nerd/daimon/compare/v0.92.0...v0.93.0) (2026-12-12)
 
 
