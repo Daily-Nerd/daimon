@@ -347,10 +347,9 @@ def _shape_loop_text(text) -> str | None:
 
 def _loop_texts(item_ids, project_dir, snap=None) -> dict:
     """ONE batched, READ-ONLY lookup of loop text for a whole lane (#1407),
-    returning each shown id's FULL one-lined text; bounding belongs to the
-    row composition (`_amendment_rows`), so `detail` can carry what the
-    headline cut.
-    through `view.lookup_many`: the pointer window plus the index locator
+    returning each shown id's FULL one-lined text (bounding belongs to the
+    row composition in `_amendment_rows`, so `detail` can carry what the
+    headline cut). The read goes through `view.lookup_many`: the pointer window plus the index locator
     (`index_locate`, `mode=ro`, never refreshed), masked through the view
     over `snap`. A queue read never rebuilds or writes the recall index
     (scar 0136). Only ids whose text may be shown are in the map; every

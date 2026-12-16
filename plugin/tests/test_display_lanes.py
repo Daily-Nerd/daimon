@@ -237,6 +237,89 @@ def test_loop_texts_returns_the_full_one_lined_text(monkeypatch):
         ITEM: "a " + "x" * 300}
 
 
+def _loop_detail_lines(card, indent):
+    """The `Loop:` block of a card: the first line and its hanging lines."""
+    start = next(i for i, line in enumerate(card)
+                 if line.startswith(indent + "Loop: "))
+    block = [card[start]]
+    for line in card[start + 1:]:
+        if not line.startswith(indent + " " * len("Loop: ")):
+            break
+        block.append(line)
+    return block
+
+
+def _unwrapped(block):
+    return " ".join(line.strip() for line in block)
+
+
+def test_amendment_card_shows_the_full_loop_wrapped(project):
+    _seed_loop(project, LONG_LOOP)
+    _verified_amendment(project)
+    row = _amendment_row(project)
+    card = lifecycle._amendment_card(row)
+    block = _loop_detail_lines(card, "  ")
+    assert len(block) > 1
+    assert all(len(line) <= 76 for line in block)
+    assert _unwrapped(block) == "Loop: " + display.one_line(LONG_LOOP)
+    # directly under the loop line
+    loop_at = next(i for i, line in enumerate(card)
+                   if line.startswith("  loop   "))
+    assert card[loop_at + 1] == block[0]
+
+
+def test_amendment_card_short_loop_has_no_loop_line(project):
+    _seed_loop(project, "ship the fix")
+    _verified_amendment(project)
+    card = lifecycle._amendment_card(_amendment_row(project))
+    assert not any("Loop: " in line for line in card)
+
+
+def test_fanout_card_shows_each_rows_full_loop_under_its_row(project):
+    import copy
+    _seed_loop(project, LONG_LOOP)
+    _verified_amendment(project)
+    first = _amendment_row(project)
+    second = copy.deepcopy(first)
+    second["id"] = "a-ffffffffffff"
+    card = lifecycle._amendment_fanout_card([first, second])
+    blocks = [i for i, line in enumerate(card)
+              if line.startswith("      Loop: ")]
+    assert len(blocks) == 2
+    for at in blocks:
+        assert card[at - 1].startswith("    ")  # sits under its row line
+        assert " to " not in card[at]
+    assert _unwrapped(_loop_detail_lines(card, "      ")) == (
+        "Loop: " + display.one_line(LONG_LOOP))
+
+
+def test_fanout_card_short_loops_have_no_loop_line(project):
+    import copy
+    _seed_loop(project, "ship the fix")
+    _verified_amendment(project)
+    first = _amendment_row(project)
+    second = copy.deepcopy(first)
+    second["id"] = "a-ffffffffffff"
+    card = lifecycle._amendment_fanout_card([first, second])
+    assert not any("Loop: " in line for line in card)
+
+
+def test_cards_do_not_repeat_a_loop_their_own_line_shows_whole(project):
+    import copy
+    text = "y" * 119  # fits the card's loop line; the headline suffix cut it
+    _seed_loop(project, text)
+    _verified_amendment(project)
+    first = _amendment_row(project)
+    assert first["detail"] == "Loop: " + text  # detail itself is unchanged
+    second = copy.deepcopy(first)
+    second["id"] = "a-ffffffffffff"
+    single = lifecycle._amendment_card(first)
+    fanout = lifecycle._amendment_fanout_card([first, second])
+    for card in (single, fanout):
+        assert not any("Loop: " in line for line in card)
+        assert any(text in line for line in card)
+
+
 # --- census: a shortened headline always has its full text in detail ------
 
 def test_every_lane_row_with_a_shortened_headline_carries_detail(project):
