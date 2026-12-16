@@ -250,12 +250,16 @@ def test_loop_text_blank_text_field_is_unavailable(monkeypatch):
     assert _loop_text(ITEM) == "(loop text unavailable)"
 
 
-def test_loop_text_truncates_over_cap(monkeypatch):
+def test_loop_text_lookup_keeps_the_full_text_over_cap(monkeypatch):
     _stub_lookup(monkeypatch,
                  pending.view.Found({"text": "x" * 200}, None, ()))
-    out = _loop_text(ITEM)
+    assert _loop_text(ITEM) == "x" * 200
+
+
+def test_shape_loop_text_truncates_over_cap():
+    out = pending._shape_loop_text("x" * 200)
     assert len(out) == pending._LOOP_TEXT_CAP
-    assert out.endswith("…")
+    assert out.endswith("\u2026")
 
 
 def test_current_state_unreadable_records_returns_question_mark():

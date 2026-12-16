@@ -1266,12 +1266,7 @@ def _generic_card(row: dict) -> list:
     # #1127/#1129: the header carries the bounded headline; each shortened
     # field is a labeled line under it ("Ask: ..."), wrapped with a hanging
     # indent under its label. Header shape unchanged.
-    for line in (row.get("detail") or "").split("\n"):
-        if not line:
-            continue
-        hang = " " * (len(line.split(": ", 1)[0]) + 2)
-        card.extend(textwrap.wrap(line, width=76, initial_indent="  ",
-                                  subsequent_indent="  " + hang))
+    card += _detail_lines(row)
     # #978: `row["claimed"]` is the request lane's `done_pending`, from
     # the FOLDED record — same guard shape the LANE split above already
     # established (a non-request lane never carries this), and a
@@ -1297,6 +1292,23 @@ def _generic_card(row: dict) -> list:
     return card
 
 
+def _detail_lines(row: dict, indent: str = "  ", shown=None) -> list:
+    """The labeled full-text lines of a row's `detail` (#1127/#1129), each
+    wrapped to the card width with a hanging indent under its label. ONE
+    renderer for every card shape, so a lane's `detail` reaches the reader
+    whichever card the row lands on. `shown` is the loop text a card's own
+    line already prints whole: the `Loop:` line is skipped when it would
+    only repeat it."""
+    lines = []
+    for line in (row.get("detail") or "").split("\n"):
+        if not line or (shown and line == f"Loop: {shown}"):
+            continue
+        hang = " " * (len(line.split(": ", 1)[0]) + 2)
+        lines.extend(textwrap.wrap(line, width=76, initial_indent=indent,
+                                   subsequent_indent=indent + hang))
+    return lines
+
+
 def _quote_lines(evidence) -> list:
     """#1129: the amendment quote, wrapped to the card width with a hanging
     indent under the quote text. Never cut: the human judges the quote here."""
@@ -1317,6 +1329,7 @@ def _amendment_card(row: dict) -> list:
     card = [f"[{tag}] {row['id']}"]
     card.append(f"  loop   {amend.get('loop_id') or '?'}  "
                f"\"{display.one_line(amend.get('loop_text')) or '(loop text unavailable)'}\"")
+    card += _detail_lines(row, shown=display.one_line(amend.get("loop_text")))
     card.append(f"  state  {amend.get('state_from') or '?'} → "
                f"{amend.get('state_to') or '?'}")
     card += _quote_lines(amend.get("evidence"))
@@ -1352,6 +1365,8 @@ def _amendment_fanout_card(group: list) -> list:
         card.append(f"    {row['id']}  {amend.get('state_from') or '?'} "
                    f"→ {amend.get('state_to') or '?'}  "
                    f"\"{amend.get('loop_text') or '(loop text unavailable)'}\"")
+        card += _detail_lines(row, indent="      ",
+                              shown=display.one_line(amend.get("loop_text")))
         card.append(f"      confirm: {confirm}")
     reject_ids = " ".join(row["id"] for row in group)
     card.append(f"    reject all: daimon amend reject {reject_ids}")

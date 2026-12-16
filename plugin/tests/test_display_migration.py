@@ -43,8 +43,8 @@ def _loop_with(monkeypatch, text):
         pending.view, "lookup_many",
         lambda project, item_ids, **kw: {
             "item-1": pending.view.Found({"text": text}, None, ())})
-    return pending._loop_texts(["item-1"], "/p/x").get(
-        "item-1", pending._LOOP_TEXT_UNAVAILABLE)
+    full = pending._loop_texts(["item-1"], "/p/x").get("item-1")
+    return pending._shape_loop_text(full) or pending._LOOP_TEXT_UNAVAILABLE
 
 
 def _legacy_loop(text):

@@ -331,10 +331,11 @@ def _trust_rows(project_dir, slug, *, masked=True, snap=None) -> list:
 
 
 def _shape_loop_text(text) -> str | None:
-    """The loop-text display contract (#1087), applied by `_loop_texts`: one line via `display.one_line`, bounded to
-    `_LOOP_TEXT_CAP` (the guard keeps a text of exactly CAP chars whole, as
-    it has always been). None when nothing may be shown — the caller
-    substitutes the unavailable placeholder."""
+    """The loop-text display contract (#1087), applied by `_amendment_rows`
+    to the full text `_loop_texts` returns: one line via `display.one_line`,
+    bounded to `_LOOP_TEXT_CAP` (the guard keeps a text of exactly CAP chars
+    whole, as it has always been). None when nothing may be shown: the
+    caller substitutes the unavailable placeholder."""
     shaped = display.one_line(text)
     if not shaped:
         return None
@@ -346,7 +347,9 @@ def _shape_loop_text(text) -> str | None:
 
 def _loop_texts(item_ids, project_dir, snap=None) -> dict:
     """ONE batched, READ-ONLY lookup of loop text for a whole lane (#1407),
-    through `view.lookup_many`: the pointer window plus the index locator
+    returning each shown id's FULL one-lined text (bounding belongs to the
+    row composition in `_amendment_rows`, so `detail` can carry what the
+    headline cut). The read goes through `view.lookup_many`: the pointer window plus the index locator
     (`index_locate`, `mode=ro`, never refreshed), masked through the view
     over `snap`. A queue read never rebuilds or writes the recall index
     (scar 0136). Only ids whose text may be shown are in the map; every
@@ -369,8 +372,8 @@ def _loop_texts(item_ids, project_dir, snap=None) -> dict:
     for item_id, result in found.items():
         if not isinstance(result, view.Found):
             continue
-        text = _shape_loop_text(result.item.get("text"))
-        if text is not None:
+        text = display.one_line(result.item.get("text"))
+        if text:
             out[item_id] = text
     return out
 
@@ -398,8 +401,10 @@ def _current_state(records: dict, item_id: str, exclude_id: str) -> str:
 _LOOP_TEXT_UNAVAILABLE = "(loop text unavailable)"
 
 
-def _amendment_headline(amend: dict) -> str:
-    """#1124: `<loop text>: <from> to <to>`, plus `(found: <label>)` when the row
+def _amendment_headline_parts(amend: dict) -> tuple:
+    """`(shown loop text, suffix)`: what `_amendment_headline` joins, kept
+    apart so a row can compare the loop text AS SHOWN with the full text.
+    #1124: `<loop text>: <from> to <to>`, plus `(found: <label>)` when the row
     has an evidence role. A missed loop-text lookup falls back to the loop
     id, so the headline never reads `(loop text unavailable): ...`."""
     loop = amend.get("loop_text")
@@ -411,7 +416,13 @@ def _amendment_headline(amend: dict) -> str:
               f"{amend.get('state_to') or '?'}")
     if amend.get("role"):
         suffix += f" (found: {amend.get('found')})"
-    return display.shorten(loop, HEADLINE_CHARS - len(suffix)) + suffix
+    return display.shorten(loop, HEADLINE_CHARS - len(suffix)), suffix
+
+
+def _amendment_headline(amend: dict) -> str:
+    """`<loop text>: <from> to <to>` bounded to `HEADLINE_CHARS`."""
+    shown, suffix = _amendment_headline_parts(amend)
+    return shown + suffix
 
 
 def _amendment_rows(project_dir, slug, *, masked=True, snap=None) -> list:
@@ -451,9 +462,10 @@ def _amendment_rows(project_dir, slug, *, masked=True, snap=None) -> list:
     for (aid, _original), record, item_id in zip(verified, visible,
                                                  item_ids):
         role = str(record.get("evidence_role") or "")
+        full = texts.get(item_id)
         amend = {
             "loop_id": item_id or "?",
-            "loop_text": texts.get(item_id) or _LOOP_TEXT_UNAVAILABLE,
+            "loop_text": _shape_loop_text(full) or _LOOP_TEXT_UNAVAILABLE,
             "state_from": _current_state(records, item_id, aid),
             "state_to": record.get("change") or "?",
             "evidence": record.get("evidence") or "",
@@ -461,9 +473,14 @@ def _amendment_rows(project_dir, slug, *, masked=True, snap=None) -> list:
             "found": amendments.found_label(role),
             "note": str(record.get("note") or "").strip(),
         }
+        shown, suffix = _amendment_headline_parts(amend)
+        # The full loop text only when there is one to show: the id
+        # fallback and the placeholder shorten nothing.
+        detail = _detail(("Loop", full, shown)) if full else None
         rows.append((_row(
             kind="amendment", record_id=aid, slug=slug,
-            headline=_amendment_headline(amend),
+            headline=shown + suffix,
+            detail=detail,
             waiting_since=record.get("created_at") or "",
             commands=[
                 ("confirm", f"daimon amend ratify {aid}"),
