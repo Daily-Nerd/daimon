@@ -19,6 +19,27 @@ def test_plugin_license_is_byte_identical_to_root():
     assert shipped == root, "plugin/LICENSE drifted from the repo-root LICENSE"
 
 
+def test_license_names_a_copyright_holder_not_the_template_placeholder():
+    """#1572: the Apache appendix boilerplate shipped unfilled, so the
+    licence named no holder. The holder is Daily-Nerd, year 2026."""
+    text = (_REPO_ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert "[name of copyright owner]" not in text
+    assert "[yyyy]" not in text
+    assert "   Copyright 2026 Daily-Nerd\n" in text
+
+
+def test_plugin_notice_is_byte_identical_to_root():
+    root = (_REPO_ROOT / "NOTICE").read_bytes()
+    shipped = (_PLUGIN / "NOTICE").read_bytes()
+    assert shipped == root, "plugin/NOTICE drifted from the repo-root NOTICE"
+
+
+def test_pyproject_ships_license_and_notice_in_the_wheel():
+    with open(_PLUGIN / "pyproject.toml", "rb") as f:
+        meta = tomllib.load(f)["project"]
+    assert sorted(meta["license-files"]) == ["LICENSE", "NOTICE"]
+
+
 def test_pyproject_declares_spdx_license_and_urls():
     with open(_PLUGIN / "pyproject.toml", "rb") as f:
         meta = tomllib.load(f)["project"]
