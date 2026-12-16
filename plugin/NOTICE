@@ -1,0 +1,14 @@
+daimon
+Copyright 2026 Daily-Nerd
+
+This product is licensed under the Apache License, Version 2.0.
+See the LICENSE file.
+
+Third-party material:
+
+plugin/daimon_briefing/_handsal/registry.json
+plugin/daimon_briefing/_handsal/reason-classes.json
+  Copied byte for byte from handsal (https://github.com/Daily-Nerd/handsal),
+  licensed under the Apache License, Version 2.0, at the commit named by
+  HANDSAL_PIN in plugin/daimon_briefing/authority.py. Their sha256 is pinned
+  and checked at load time, so they are not edited in this repository.
