@@ -5,6 +5,14 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.94.0](https://github.com/Daily-Nerd/daimon/compare/v0.93.1...v0.94.0) (2026-12-16)
+
+
+### Features
+
+* **decide:** amendment cards show the full loop text ([2f51c83](https://github.com/Daily-Nerd/daimon/commit/2f51c833518e90583038324b9512f2ef8fc6e67a))
+* **pending:** amendment rows carry the full loop text in detail ([c499e6c](https://github.com/Daily-Nerd/daimon/commit/c499e6ca44277f44673e3fa6a89209fcbc57f38b))
+
 ## [0.93.1](https://github.com/Daily-Nerd/daimon/compare/v0.93.0...v0.93.1) (2026-12-14)
 
 
