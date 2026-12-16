@@ -172,6 +172,15 @@ def _run_serialize(transcript_path: Path, project: str | None,
     # spawn-line log and `harvest` below see exactly what they always did.
     project = identity.claim(project) or project
     path = transcript_path
+    # An explicit descriptor is a contract with the host. Report an unusable
+    # credential even when the unchanged-transcript shortcut would skip the run.
+    fd_auth = config.inherited_credential() is not None
+    if fd_auth:
+        preflight = _preflight_error(path, session)
+        if preflight is not None:
+            _print_error(preflight)
+            _append_serialize_log(preflight)
+            return 1
     # Hash the raw transcript bytes at read time (#125), before any LLM work, so
     # the checkpoint can bind to its exact source content. None when unreadable —
     # stamped only when present; readers tolerate its absence (old checkpoints).
@@ -215,7 +224,7 @@ def _run_serialize(transcript_path: Path, project: str | None,
 
     # Pre-flight missing credentials so the error names them before any LLM work
     # (a conflated message cost a live debugging round-trip — see PR #12 fallout).
-    if _cli._chat is llm.chat:
+    if not fd_auth and _cli._chat is llm.chat:
         preflight = _preflight_error(path, session)
         if preflight is not None:
             _print_error(preflight)

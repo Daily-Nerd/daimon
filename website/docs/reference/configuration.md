@@ -347,11 +347,19 @@ nothing and never runs the configured program, so a host can gate on it. Exit
 route is the command rescue counts as ready (`served_by` says `rescue`). With
 `--json` it prints `ready`, `resolved_backend`, `served_by` (`primary`,
 `rescue` or null), `reason` (`no-api-key`, `no-model`, `no-command`,
-`binary-missing` or null) and `detail`. The serialize pre-flight, the doctor
+`binary-missing`, `credential-fd-unusable` or null) and `detail`. The serialize pre-flight, the doctor
 view of `daimon configure` and the `serializer` object of `daimon status
 --json` read the same answer, so a configuration that cannot reach a model
 fails before the detached serialize starts. The check reads the environment of
 the process that runs it: a hook child can see another `PATH`.
+
+A host can provide a credential through an inherited file descriptor. For each
+invocation of `configure --check` or `serialize`, pass a fresh readable descriptor
+in `DAIMON_CREDENTIAL_FD` and the credential variable's name in
+`DAIMON_CREDENTIAL_NAME` (for example, `CLAUDE_CODE_OAUTH_TOKEN` for `claude-cli`).
+The descriptor carries one UTF-8 value of up to 16 KiB, without a newline.
+Close the writing end after sending the value. An unusable descriptor or an
+unsupported credential for the selected backend returns `credential-fd-unusable`.
 
 | Variable | Default | What it does |
 |---|---|---|

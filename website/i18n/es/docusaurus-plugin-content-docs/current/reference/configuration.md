@@ -362,11 +362,19 @@ puede usarlo como compuerta. Salida 0: listo, 1: no listo, 2: error de uso. Una
 configuración cuya única vía es el comando de rescate cuenta como lista
 (`served_by` dice `rescue`). Con `--json` imprime `ready`, `resolved_backend`,
 `served_by` (`primary`, `rescue` o null), `reason` (`no-api-key`, `no-model`,
-`no-command`, `binary-missing` o null) y `detail`. El pre-vuelo de serialize, la
+`no-command`, `binary-missing`, `credential-fd-unusable` o null) y `detail`. El pre-vuelo de serialize, la
 vista de diagnóstico de `daimon configure` y el objeto `serializer` de `daimon
 status --json` leen la misma respuesta, así que una configuración que no puede
 llegar a un modelo falla antes de que arranque el serialize separado. El chequeo
 lee el entorno del proceso que lo corre: un hook hijo puede ver otro `PATH`.
+
+El host puede pasar la credencial por un descriptor de archivo heredado. En cada
+ejecución de `configure --check` o `serialize`, pasá un nuevo descriptor de lectura
+en `DAIMON_CREDENTIAL_FD` y el nombre de la variable que representa la credencial
+en `DAIMON_CREDENTIAL_NAME` (por ejemplo, `CLAUDE_CODE_OAUTH_TOKEN` para `claude-cli`).
+Escribí un único valor UTF-8 de hasta 16 KiB, sin salto de línea, y cerrá el
+extremo de escritura. Si el descriptor es inutilizable o el backend elegido
+no admite esa credencial, el comando devuelve `credential-fd-unusable`.
 
 | Variable | Default | Qué hace |
 |---|---|---|
