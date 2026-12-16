@@ -8,7 +8,7 @@ requires-python = ">=3.10"
 # the repo-root original (drift-guarded by tests/test_packaging.py) — the
 # package builds from plugin/, so the wheel can only ship what lives here.
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Daily-Nerd / Daimon" }]
 keywords = [
     "claude-code", "ai-agents", "memory", "llm", "context",
