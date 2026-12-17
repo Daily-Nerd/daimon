@@ -88,3 +88,31 @@ def test_invalid_credential_refuses_even_with_saved_key(host, tmp_path):
     assert check.returncode != 0
     assert json.loads(check.stdout)["reason"] == "credential-fd-unusable"
     assert CANARY not in check.stdout + check.stderr
+
+
+@pytest.mark.parametrize(("data", "expected_rc", "message"), [
+    (b"", 1, "credential-fd-unusable"),
+    (CANARY.encode(), 0, "unchanged"),
+], ids=["empty-descriptor", "usable-descriptor"])
+def test_unchanged_transcript_checks_explicit_credential_first(
+        sample_checkpoint, monkeypatch, capsys, data, expected_rc, message):
+    from daimon_briefing import cli, config, credential_fd, store, transcript
+    from daimon_briefing.surfaces import Writer
+
+    session = TRANSCRIPT.stem
+    checkpoint = {**sample_checkpoint, "session_id": session,
+                  "transcript_hash": transcript.file_sha256(TRANSCRIPT)}
+    store.write_checkpoint(session, checkpoint, writer=Writer.HUMAN)
+    monkeypatch.setattr(credential_fd, "_credential", None)
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
+    monkeypatch.setenv("DAIMON_LLM_MODEL", "test")
+    monkeypatch.setenv("DAIMON_CREDENTIAL_NAME", "DAIMON_LLM_API_KEY")
+    read_fd, write_fd = os.pipe()
+    with os.fdopen(write_fd, "wb") as writer:
+        writer.write(data)
+    monkeypatch.setenv("DAIMON_CREDENTIAL_FD", str(read_fd))
+
+    assert cli.main(["serialize", str(TRANSCRIPT)]) == expected_rc
+    captured = capsys.readouterr()
+    assert message in captured.err + captured.out
+    assert message in (config.log_dir() / "serialize.log").read_text()
