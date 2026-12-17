@@ -1108,6 +1108,14 @@ def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
         (["C:\\tools\\daimon.exe", "brief"], True),
         (["C:\\tools\\rg.exe", "daimon"], False),
         (["C:\\Windows\\bash.exe", "-c", "daimon brief"], True),
+        (["uvx", "daimon[extra]", "brief"], True),
+        (["uvx", "daimon[extra]@1.0", "brief"], True),
+        (["uvx", "daimon==0.5.0", "brief"], True),
+        (["uv", "tool", "run", "daimon>=0.5", "brief"], True),
+        (["uvx", "ruff==0.6", "check"], False),
+        (["python3", "--check-hash-based-pycs", "always", "-m", "pytest"], False),
+        (["python3", "--check-hash-based-pycs", "always", "-m", "daimon_briefing"], True),
+        (["python3", "--help-env"], False),
     ]
     for n, (argv, own) in enumerate(cases):
         for rows in (_codex_shell_rows(argv, event_command=argv), _codex_shell_rows(argv)):
@@ -1171,6 +1179,24 @@ def test_codex_comment_stripping_follows_bash_word_rules():
     assert strip("echo a\n# c\ndaimon brief") == "echo a\n\ndaimon brief"
     assert strip("echo 'x' # it's") == "echo 'x' "
     assert strip("# only") == ""
+
+
+def test_codex_comment_stripping_honours_backslashes_and_ansi_c_quotes(tmp_path):
+    strip = transcript._strip_shell_comment
+    for kept in (r"uvx --with a\ #b daimon brief", "uv run --with bar\\\n#baz daimon brief",
+                 r"echo \# && daimon brief", r"echo $'a\' # b' && daimon brief"):
+        assert strip(kept) == kept, kept
+    assert strip(r"echo a\\ #c") == r"echo a\\ "
+    assert strip("echo $'x' # c") == "echo $'x' "
+    for text in (r"uvx --with a\ #b daimon brief", "uv run --with bar\\\n#baz daimon brief",
+                 r"echo \# && daimon brief"):
+        msgs = transcript.from_file(_write_jsonl(tmp_path / "esc.jsonl", _codex_shell_rows(text)))
+        assert msgs and all(m.get("daimon_output") for m in msgs), text
+
+
+def test_codex_ansi_c_quoted_command_that_shlex_cannot_split_is_opaque(tmp_path):
+    rows = _codex_shell_rows(r"echo $'a\' # b' && daimon brief")
+    assert transcript.from_file(_write_jsonl(tmp_path / "ansi.jsonl", rows)) == []
 
 
 def test_codex_composite_and_case_variant_builtins_are_omitted_with_their_output(tmp_path):

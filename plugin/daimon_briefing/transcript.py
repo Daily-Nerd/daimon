@@ -1078,7 +1078,9 @@ _UV_TOOL_SHORT = {**_UV_COMMON_SHORT, "c": True, "b": True}
 _UV_TOOL_LONG = {**_UV_COMMON_LONG, "--from": True, "--constraints": True,
                  "--build-constraints": True, "--overrides": True}
 _PYTHON_SHORT = {letter: False for letter in "BEIPSObdqsuvVhRxi"} | {"X": True, "W": True}
-_PYTHON_LONG = {"--version": False, "--help": False}
+_PYTHON_LONG = {"--version": False, "--help": False, "--help-env": False,
+                "--help-xoptions": False, "--help-all": False,
+                "--check-hash-based-pycs": True}
 
 
 def _skip_flag(args, pos, short, long_, seen=None):
@@ -1270,8 +1272,9 @@ def _uv_target(args, uvx=False):
         return None
     rest = args[pos:]
     if tool and rest:
-        # `uvx daimon@latest` names a package version, not part of the command.
-        rest = [rest[0].partition("@")[0] or rest[0], *rest[1:]]
+        # `uvx daimon[extra]@1.0` and `daimon>=0.5` are requirement specifiers
+        # (PEP 508 / 440), not part of the command name.
+        rest = [re.split(r"[@\[<>=!~;\s]", rest[0], maxsplit=1)[0] or rest[0], *rest[1:]]
     # -m / --module make the operand a module name, run by the interpreter.
     return ["python", "-m", *rest] if seen & {"m", "--module"} else rest
 
@@ -1310,7 +1313,10 @@ def _strip_shell_comment(text):
 
     A `#` opens a comment only unquoted and at the start of a word (string start,
     whitespace, or one of ; & | ( )). shlex's own comment option cuts at any `#`,
-    which would turn `curl url#frag` into `curl url`.
+    which would turn `curl url#frag` into `curl url`. An escaped character is a
+    word character, except backslash-newline, a continuation that leaves the
+    word boundary where it was. `$'...'` is a quote mode of its own because a
+    backslash escapes inside it.
     """
     out = []
     quote = None
@@ -1321,13 +1327,19 @@ def _strip_shell_comment(text):
         if quote == "'":
             quote = None if ch == "'" else quote
         elif ch == "\\" and i + 1 < len(text):
-            out.append(ch)
-            i += 1
-            ch = text[i]
+            out.append(text[i:i + 2])
+            if text[i + 1] != "\n" or quote:
+                prev = "\\"
+            i += 2
+            continue
         elif quote == '"':
             quote = None if ch == '"' else quote
-        elif ch in "'\"":
-            quote = ch
+        elif quote == "$'":
+            quote = None if ch == "'" else quote
+        elif ch == "'":
+            quote = "$'" if prev == "$" else "'"
+        elif ch == '"':
+            quote = '"'
         elif ch == "#" and (prev.isspace() or prev in ";&|()"):
             while i < len(text) and text[i] != "\n":
                 i += 1

@@ -33,3 +33,6 @@ option of shlex cuts at any hash, so a URL fragment loses its tail and
 unquoted word start, then split. A string that still cannot be split is
 opaque, never judged by its raw text, because a stray quote hides wrappers
 like env -S.
+An escaped character is a word character, so it must not make the next hash
+look like a word start. Only a backslash-newline continuation leaves the
+word boundary unchanged. Inside $'...' a backslash escapes the quote.
