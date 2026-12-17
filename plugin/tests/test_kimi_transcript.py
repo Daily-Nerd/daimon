@@ -188,7 +188,7 @@ def test_a_tool_call_between_two_text_runs_splits_them(tmp_path):
         _part("text", "Two files."),
     ])
     assert [m["role"] for m in transcript.from_file(path)] == [
-        "assistant", "tool", "assistant"]
+        "assistant", "tool", "tool", "assistant"]
 
 
 # ---- tool results ----
@@ -199,7 +199,7 @@ def test_tool_result_becomes_a_tool_message_keyed_on_the_call_id(tmp_path):
         _tool_call("Bash", {"command": "pytest -q"}, "call-9"),
         _tool_result("6059 passed", "call-9"),
     ])
-    msg = transcript.from_file(path)[0]
+    msg = transcript.from_file(path)[1]
     assert msg["role"] == "tool"
     assert msg["content"] == "6059 passed"
     assert msg["id"] == "call-9"
@@ -213,7 +213,7 @@ def test_a_failed_tool_result_carries_tool_error(tmp_path):
         _tool_call("Bash", {"command": "false"}),
         _tool_result("exit 1", is_error=True),
     ])
-    assert transcript.from_file(path)[0]["tool_error"] is True
+    assert transcript.from_file(path)[1]["tool_error"] is True
 
 
 def test_tool_output_is_capped_at_parse_time(tmp_path):
@@ -222,14 +222,14 @@ def test_tool_output_is_capped_at_parse_time(tmp_path):
         _tool_call("Read", {"path": "big.txt"}),
         _tool_result("x" * 5000),
     ])
-    content = transcript.from_file(path)[0]["content"]
+    content = transcript.from_file(path)[1]["content"]
     assert len(content) == transcript._TOOL_RESULT_MAX_CHARS
 
 
 def test_empty_tool_output_still_reports_that_it_ran(tmp_path):
     path = _write(tmp_path, [
         _metadata(), _tool_call("Bash", {"command": "true"}), _tool_result("")])
-    assert transcript.from_file(path)[0]["content"] == "(no output)"
+    assert transcript.from_file(path)[1]["content"] == "(no output)"
 
 
 def test_a_daimon_shell_call_marks_its_result_as_daimon_output(tmp_path):
@@ -238,7 +238,7 @@ def test_a_daimon_shell_call_marks_its_result_as_daimon_output(tmp_path):
         _tool_call("Bash", {"command": "daimon brief"}, "call-d"),
         _tool_result("DAIMON BRIEFING (checkpoint: S1)", "call-d"),
     ])
-    assert transcript.from_file(path)[0]["daimon_output"] is True
+    assert transcript.from_file(path)[1]["daimon_output"] is True
 
 
 def test_an_ordinary_shell_call_is_not_marked_daimon_output(tmp_path):
@@ -247,7 +247,7 @@ def test_an_ordinary_shell_call_is_not_marked_daimon_output(tmp_path):
         _tool_call("Bash", {"command": "rg daimon plugin/"}, "call-r"),
         _tool_result("plugin/cli.py:1", "call-r"),
     ])
-    assert "daimon_output" not in transcript.from_file(path)[0]
+    assert "daimon_output" not in transcript.from_file(path)[1]
 
 
 def test_a_daimon_mcp_tool_marks_its_result_as_daimon_output(tmp_path):
@@ -256,7 +256,7 @@ def test_a_daimon_mcp_tool_marks_its_result_as_daimon_output(tmp_path):
         _tool_call("mcp__daimon__daimon_recall", {"query": "x"}, "call-m"),
         _tool_result("prior work", "call-m"),
     ])
-    assert transcript.from_file(path)[0]["daimon_output"] is True
+    assert transcript.from_file(path)[1]["daimon_output"] is True
 
 
 # ---- host scaffolding ----
@@ -435,6 +435,7 @@ def test_malformed_events_contribute_nothing_and_never_raise(tmp_path):
         {"type": "context.append_message", "message": "not an object", "time": MS},
         system,
         string_content,
+        _tool_call("not a name", {"private": "invisible"}),
         _append_message(""),
         {"type": "context.append_loop_event", "event": "not an object", "time": MS},
         {"type": "context.append_loop_event", "time": MS,
@@ -607,3 +608,47 @@ def test_serialize_strict_binds_kimi_message_ids_through_the_shipping_pipeline(
     assert provenance.valid_quote_receipt(receipt)
     assert receipt["binding"]["mode"] == "message-ids"
     assert receipt["binding"]["message_ids"] == ["kimi-L3"]
+
+
+def test_kimi_call_flushes_text_without_a_result_and_reports_only_name(tmp_path):
+    path = _write(tmp_path, [_metadata(), _part("text", "before"),
+                             _tool_call("Bash", {"command": "daimon recall PRIVATE"}),
+                             _part("text", "after")])
+    rows = transcript.from_file(path)
+    assert [m["content"] for m in rows] == ["before", "Bash", "after"]
+    assert rows[1] == {"role": "tool", "content": "Bash", "authored_by": "host",
+                       "tool_call": True, "daimon_output": True, "id": "kimi-L3"}
+
+
+@pytest.mark.parametrize("tool", ["Shell", "CMD", "bash"])
+def test_kimi_shell_names_mask_call_and_result(tool, tmp_path):
+    path = _write(tmp_path, [_metadata(), _tool_call(tool, {"command": "daimon brief"}),
+                             _tool_result("echo")])
+    assert [m.get("daimon_output") for m in transcript.from_file(path)] == [True, True]
+
+
+def test_kimi_result_uses_its_call_even_if_recorded_later(tmp_path):
+    call = _tool_call("Shell", {"command": "daimon brief"}, "ours")
+    path = _write(tmp_path, [_metadata(), _tool_result("prior memory", "ours"),
+                             _tool_result("independent", "other"), call])
+    ours, other, attempt = transcript.from_file(path)
+    assert ours["daimon_output"] and attempt["daimon_output"]
+    assert "daimon_output" not in other
+
+
+@pytest.mark.parametrize("args", ["truncated", [], {}, '{"command":null}', {"command": "  "}])
+def test_kimi_unclassifiable_shell_and_its_earlier_result_are_dropped(tmp_path, args):
+    path = _write(tmp_path, [_metadata(), _tool_result("hidden", " x "),
+                             _tool_call("Bash", args, "x"),
+                             _tool_call("Bash", '{"command":"pwd"}', "ok"),
+                             _tool_result("ordinary", "ok")])
+    detailed = transcript.from_file_detailed(path)
+    assert [m["content"] for m in detailed["messages"]] == ["Bash", "ordinary"]
+    assert detailed["account"].dropped["tool-origin-unknown"] == 2
+
+
+def test_kimi_json_encoded_self_shell_masks_result_recorded_first(tmp_path):
+    path = _write(tmp_path, [_metadata(), _tool_result("echo", "c"),
+                             _tool_call("Shell", '{"command":"daimon brief"}', " c ")])
+    rows = transcript.from_file(path)
+    assert [m.get("daimon_output") for m in rows] == [True, True]

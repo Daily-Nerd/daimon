@@ -7,27 +7,19 @@
    branch for Windsurf Cascade's native transcript (#70) and one for Kimi
    Code's `wire.jsonl` event log (#988).
 
-All messages normalize to OpenAI-format dicts: {"role": str, "content": str},
-plus an optional "id" (#358) when the host row carries a stable per-message
-identifier: Claude Code's JSONL `uuid`, or Kimi's own `toolCallId` for a
-`tool.result` row and a synthesized `kimi-L<line>` for every other Kimi row
-(#1064, see the Kimi section below). Hosts without one — Windsurf Cascade's
-native rows ({type, status, payload}, field-confirmed #70), the Codex event
-stream (payload is just {type, message}), hermes SessionDB, markdown/plain
-text — keep the exact two-key shape, and downstream quote verification falls
-back to whole-transcript scanning.
-
-#359: a row whose only payload is tool_result blocks — previously dropped as
-noise — surfaces as {"role": "tool", "content": <capped output>,
-"id": <host id>, "tool_result": True, ["tool_error": True]} so outcome claims
-can ground in the concrete signal (exit status, test summary) they carry.
-Claude Code and Kimi only: they are the two hosts with both a stable id and
-parseable tool results; the other hosts' output stays byte-identical.
+Every admitted message has a role, content and authorship. A host-specific
+id, when available, lets consumers locate the message again. Adapters emit a
+host-authored tool_call message containing only the tool's bounded name.
+A separate tool_result message carries the recorded output and its error
+flag when available. Only results can ground outcome claims. Some hosts
+supply calls alone. Both kinds can be marked daimon_output for downstream
+consumers to suppress.
 """
 
 import hashlib
 import json
 import re
+import shlex
 from datetime import datetime, timezone
 from pathlib import Path
 from types import MappingProxyType
@@ -196,6 +188,107 @@ class SessionRead(NamedTuple):
     status: str
 
 
+def _tool_call_id(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _tool_arguments(value: object) -> dict | None:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (ValueError, RecursionError):
+            return None
+    return value if isinstance(value, dict) else None
+
+
+def _hermes_call(raw: dict) -> dict | None:
+    fn = raw.get("function")
+    if not isinstance(fn, dict):
+        return None
+    name = fn.get("name")
+    command = None
+    if isinstance(name, str) and name.lower() in ("process", "execute_code"):
+        # A process handle or a program can indirectly invoke a tool. Neither
+        # identifies the command whose output the host returned.
+        return None
+    if isinstance(name, str) and name.lower() == "terminal":
+        args = _tool_arguments(fn.get("arguments"))
+        command = args.get("command") if args is not None else None
+        if not isinstance(command, str) or not command.strip():
+            return None
+    return tool_call_message(name, daimon=is_daimon_tool_call(name, command))
+
+
+def _hermes_ambiguous_ids(rows: list) -> set[str]:
+    """A later conflicting declaration invalidates even an earlier result."""
+    functions: dict[str, object] = {}
+    ambiguous: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict) or row.get("role") != "assistant":
+            continue
+        calls = row.get("tool_calls")
+        if not isinstance(calls, list):
+            continue
+        for raw in calls:
+            if isinstance(raw, dict) and (cid := _tool_call_id(raw.get("id"))):
+                fn = raw.get("function")
+                if cid in functions and fn != functions[cid]:
+                    ambiguous.add(cid)
+                else:
+                    functions[cid] = fn
+    return ambiguous
+
+
+def _hermes_messages(rows: list) -> list:
+    messages = []
+    ambiguous = _hermes_ambiguous_ids(rows)
+    call_ids: dict[str, bool] = {}
+    results: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        role, content = row.get("role"), row.get("content")
+        if isinstance(content, list):
+            text_blocks = [{"type": "text", "text": part["text"]} for part in content
+                           if isinstance(part, dict) and part.get("type") == "text"
+                           and isinstance(part.get("text"), str)]
+            if text_blocks != content:
+                content = text_blocks
+        if role == "tool":
+            call_id = _tool_call_id(row.get("tool_call_id"))
+            if call_id not in call_ids or call_id in results:
+                continue
+            results.add(call_id)
+            text = _text_of(content)
+            msg = make_message("tool", text[:_TOOL_RESULT_MAX_CHARS] or "(no output)", HOST,
+                               id=call_id, tool_result=True)
+            if call_ids[call_id]:
+                msg["daimon_output"] = True
+            messages.append(msg)
+            continue
+        # Preserve text and block lists (scar 0007). SessionDB's additional
+        # fields can contain raw function arguments, including repair metadata.
+        calls = row.get("tool_calls")
+        if isinstance(role, str) and _text_of(content):
+            metadata = {key: row[key] for key in ("id", "said_by")
+                        if isinstance(row.get(key), str)}
+            messages.append(make_message(role, content, no_signal_authorship(role), **metadata))
+        if role == "assistant" and isinstance(calls, list):
+            for raw in calls:
+                if not isinstance(raw, dict):
+                    continue
+                call_id = _tool_call_id(raw.get("id"))
+                if call_id in call_ids or call_id in ambiguous:
+                    continue
+                call = _hermes_call(raw)
+                if call is None:
+                    continue
+                messages.append(call)
+                if call_id:
+                    call_ids[call_id] = bool(call.get("daimon_output"))
+    return messages
+
+
 def from_session_detailed(session_id: str) -> SessionRead:
     """Read a session transcript by id and say why it came back empty, if it
     did. Never raises."""
@@ -210,9 +303,7 @@ def from_session_detailed(session_id: str) -> SessionRead:
         return SessionRead([], "empty")
     # #1458: SessionDB records no origin, so a user turn is `unknown`. The
     # content stays RAW (scar 0007: block arrays are flattened by consumers).
-    return SessionRead(
-        [dict(m, authored_by=no_signal_authorship(m.get("role")))
-         if isinstance(m, dict) else m for m in msgs], "ok")
+    return SessionRead(_hermes_messages(msgs), "ok")
 
 
 def from_session(session_id: str) -> list[dict]:
@@ -225,15 +316,14 @@ def _text_of(content) -> str:
     """Flatten Claude Code message content to plain text.
 
     String content passes through; block arrays keep only `text` blocks —
-    thinking, tool_use, and tool_result blocks are noise for the serializer
-    (tool_result rows get their own dedicated extraction, #359).
+    tool calls and results are extracted separately. Thinking stays private.
     """
     if isinstance(content, str):
         return content.strip()
     if isinstance(content, list):
         parts = [b.get("text", "") for b in content
                  if isinstance(b, dict) and b.get("type") == "text"]
-        return "\n".join(p for p in parts if p).strip()
+        return "\n".join(p for p in parts if isinstance(p, str) and p).strip()
     return ""
 
 
@@ -316,14 +406,42 @@ _DAIMON_CMD_RE = re.compile(
 # message rather than inferred from a command string.
 
 
+_TOOL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+
+
+def tool_call_message(name, *, mid=None, daimon=False) -> dict | None:
+    """Admit the host's bounded tool identifier. Arguments never enter the message."""
+    if not isinstance(name, str) or not _TOOL_NAME.fullmatch(name):
+        return None
+    msg = make_message("tool", name, HOST, tool_call=True)
+    if mid:
+        msg["id"] = mid
+    if daimon:
+        msg["daimon_output"] = True
+    return msg
+
+
+def is_daimon_tool_call(name, *commands) -> bool:
+    """Classify using only the host's tool name and actual command fields."""
+    return ((isinstance(name, str) and "daimon" in name.lower())
+            or any(isinstance(cmd, str) and _DAIMON_CMD_RE.search(cmd)
+                   for cmd in commands))
+
+
 def _is_daimon_tool_use(block: dict) -> bool:
-    """True when a tool_use block invokes daimon: an MCP tool whose name
-    carries `daimon`, or a shell command with daimon in command position."""
-    if "daimon" in str(block.get("name") or "").lower():
-        return True
     inp = block.get("input")
-    cmd = inp.get("command") if isinstance(inp, dict) else None
-    return isinstance(cmd, str) and bool(_DAIMON_CMD_RE.search(cmd))
+    return is_daimon_tool_call(block.get("name"),
+                               inp.get("command") if isinstance(inp, dict) else None)
+
+
+def _content_blocks(obj: dict) -> list:
+    msg = obj.get("message")
+    content = msg.get("content") if isinstance(msg, dict) else None
+    if isinstance(content, str) and content.strip():
+        return []  # The wrapped message owns this text.
+    if not isinstance(content, list):
+        content = obj.get("content")
+    return content if isinstance(content, list) else []
 
 
 def _daimon_tool_use_ids(objects: list[dict]) -> set[str]:
@@ -336,11 +454,7 @@ def _daimon_tool_use_ids(objects: list[dict]) -> set[str]:
     enumerating render formats."""
     ids: set[str] = set()
     for obj in objects:
-        msg = obj.get("message")
-        content = msg.get("content") if isinstance(msg, dict) else None
-        if not isinstance(content, list):
-            continue
-        for block in content:
+        for block in _content_blocks(obj):
             if (isinstance(block, dict) and block.get("type") == "tool_use"
                     and _is_daimon_tool_use(block)):
                 bid = str(block.get("id") or "").strip()
@@ -349,39 +463,77 @@ def _daimon_tool_use_ids(objects: list[dict]) -> set[str]:
     return ids
 
 
-def _tool_result_of(obj: dict) -> tuple[str, bool, set[str]] | None:
-    """(flattened text, is_error, answered tool_use ids) for a row whose
-    payload is tool_result blocks, or None when the row carries none.
-    `content` inside a block can be a plain string or a nested block list —
-    both flatten. Empty output is still a signal ("ran, said nothing"), kept
-    via a placeholder. The ids ride along from the same block walk (#512) so
-    the caller can resolve the row's provenance without a second pass."""
-    msg = obj.get("message")
-    content = msg.get("content") if isinstance(msg, dict) else None
-    if not isinstance(content, list):
-        return None
-    parts: list[str] = []
-    use_ids: set[str] = set()
-    is_error = False
-    found = False
-    for block in content:
-        if not isinstance(block, dict) or block.get("type") != "tool_result":
+def _claude_messages(obj: dict, role: str, mid: str | None,
+                     daimon_uses: set[str], delim: str | None) -> list[dict]:
+    """Expand a physical row in order, preserving the UUID for its original
+    text (or its first result on a result-only row). Additional block IDs
+    refer to positions in this immutable row, never to an invocation's args."""
+    blocks = _content_blocks(obj)
+    messages: list[dict] = []
+    pending_text: list[str] = []
+    block_text = any(isinstance(block, dict) and block.get("type") == "text"
+                     and isinstance(block.get("text"), str) and block["text"].strip()
+                     for block in blocks)
+    fallback_text = "" if block_text else _content_of(obj)
+    text_seen = False
+    speaker: str | None = None
+    cut = False
+
+    def flush_text(index: int) -> None:
+        nonlocal text_seen, speaker, cut
+        content = "\n".join(pending_text).strip()
+        pending_text.clear()
+        if not content:
+            return
+        if delim and role == "user" and not text_seen and not cut:
+            speaker, content, cut = _split_speaker_line(content, delim)
+            if not content:
+                return
+        msg = make_message(role, content, claude_authored_by(obj, role))
+        if cut and not text_seen:
+            msg["speaker_line"] = True
+        if speaker:
+            msg["said_by"] = speaker
+        said = obj.get("said_by")
+        if isinstance(said, str) and said.strip():
+            msg["said_by"] = said.strip()
+        if text_seen:
+            msg["continues_turn"] = True
+        if mid:
+            msg["id"] = f"{mid}:text:{index}" if text_seen else mid
+        text_seen = True
+        messages.append(msg)
+
+    for index, block in enumerate(blocks):
+        if not isinstance(block, dict):
             continue
-        found = True
-        if block.get("is_error"):
-            is_error = True
-        use_id = str(block.get("tool_use_id") or "").strip()
-        if use_id:
-            use_ids.add(use_id)
-        inner = block.get("content")
-        if isinstance(inner, str):
-            parts.append(inner.strip())
-        elif isinstance(inner, list):
-            parts.append(_text_of(inner))
-    if not found:
-        return None
-    text = "\n".join(p for p in parts if p).strip()[:_TOOL_RESULT_MAX_CHARS]
-    return (text or "(no output)", is_error, use_ids)
+        kind = block.get("type")
+        if kind == "text" and isinstance(block.get("text"), str):
+            pending_text.append(block["text"])
+            continue
+        if kind == "tool_use" and role == "assistant":
+            call = tool_call_message(block.get("name"),
+                                    mid=f"{mid}:call:{index}" if mid else None,
+                                    daimon=_is_daimon_tool_use(block))
+            if call:
+                flush_text(index)
+                messages.append(call)
+        elif kind == "tool_result" and mid:
+            flush_text(index)
+            result = make_message(
+                "tool", _text_of(block.get("content"))[:_TOOL_RESULT_MAX_CHARS] or "(no output)",
+                HOST, id=f"{mid}:result:{index}" if block_text or fallback_text or messages else mid,
+                tool_result=True)
+            if block.get("is_error"):
+                result["tool_error"] = True
+            if str(block.get("tool_use_id") or "").strip() in daimon_uses:
+                result["daimon_output"] = True
+            messages.append(result)
+
+    if fallback_text:
+        pending_text.append(fallback_text)
+    flush_text(len(blocks))
+    return messages
 
 
 # #925: a host that serves several people through one session but does not
@@ -601,16 +753,23 @@ def _from_antigravity_jsonl(
                 continue
             raw = obj.get("content")
             text = raw.strip() if isinstance(raw, str) else ""
-            if not text:
-                fates[line_no] = _dropped("no-content")
-                continue
-            fates[line_no] = ADMITTED
-            messages.append(make_message(
-                "assistant",
-                text,
-                HOST,
-                id=_antigravity_id(obj, line_no),
-            ))
+            mid = _antigravity_id(obj, line_no)
+            start = len(messages)
+            if text:
+                messages.append(make_message("assistant", text, HOST, id=mid))
+            calls = obj.get("tool_calls")
+            if isinstance(calls, list):
+                for idx, raw_call in enumerate(calls, 1):
+                    if not isinstance(raw_call, dict):
+                        continue
+                    name, args = raw_call.get("name"), raw_call.get("args")
+                    command = (args.get("CommandLine") if name == "run_command"
+                               and isinstance(args, dict) else None)
+                    call = tool_call_message(name, mid=f"{mid}-call-{idx}",
+                                             daimon=is_daimon_tool_call(name, command))
+                    if call is not None:
+                        messages.append(call)
+            fates[line_no] = ADMITTED if len(messages) > start else _dropped("no-content")
     return messages
 
 
@@ -650,7 +809,7 @@ def _kimi_tool_message(event: dict, daimon_calls: set[str]) -> dict | None:
     result = event.get("result")
     if not isinstance(result, dict):
         return None
-    call_id = str(event.get("toolCallId") or "").strip()
+    call_id = _tool_call_id(event.get("toolCallId"))
     if not call_id:
         return None
     output = result.get("output")
@@ -667,8 +826,38 @@ def _kimi_tool_message(event: dict, daimon_calls: set[str]) -> dict | None:
     return msg
 
 
-def _from_kimi_wire(numbered: list[tuple[int, dict]],
-                    fates: dict[int, str]) -> list[dict]:
+def _kimi_calls(numbered: list[tuple[int, dict]]) -> tuple[dict[int, dict], set[str], set[str]]:
+    """Classify calls before admitting their results, including out-of-order results."""
+    calls: dict[int, dict] = {}
+    own: set[str] = set()
+    opaque: set[str] = set()
+    for line_no, obj in numbered:
+        event = obj.get("event")
+        if (obj.get("type") != "context.append_loop_event" or not isinstance(event, dict)
+                or event.get("type") != "tool.call"):
+            continue
+        name = event.get("name")
+        cid = _tool_call_id(event.get("toolCallId"))
+        command = None
+        if isinstance(name, str) and name.lower() in ("bash", "shell", "cmd"):
+            args = _tool_arguments(event.get("args"))
+            command = args.get("command") if args is not None else None
+            if not isinstance(command, str) or not command.strip():
+                if cid:
+                    opaque.add(cid)
+                continue
+        is_own = is_daimon_tool_call(name, command)
+        call = tool_call_message(name, mid=f"kimi-L{line_no}", daimon=is_own)
+        if call is not None:
+            calls[line_no] = call
+            if is_own and cid:
+                own.add(cid)
+        elif cid:
+            opaque.add(cid)
+    return calls, own, opaque
+
+
+def _from_kimi_wire(numbered: list[tuple[int, dict]], fates: dict[int, str]) -> list[dict]:
     """Fold a Kimi Code wire event log into conversation messages.
 
     `numbered` pairs each object with its 1-based PHYSICAL line in the raw
@@ -684,7 +873,7 @@ def _from_kimi_wire(numbered: list[tuple[int, dict]],
     objects = [obj for _line, obj in numbered]
     messages: list[dict] = []
     appended = _kimi_appended_texts(objects)
-    daimon_calls: set[str] = set()
+    calls, daimon_calls, opaque = _kimi_calls(numbered)
     mirrored: set[str] = set()
     buf: list[str] = []
     buf_start_line: int | None = None
@@ -760,14 +949,18 @@ def _from_kimi_wire(numbered: list[tuple[int, dict]],
                     else:
                         fates[line_no] = _dropped("no-content")
             elif etype == "tool.call":
-                fates[line_no] = _dropped("tool-use-only")
-                if _is_daimon_tool_use({"name": event.get("name"),
-                                        "input": event.get("args")}):
-                    call_id = str(event.get("toolCallId") or "").strip()
-                    if call_id:
-                        daimon_calls.add(call_id)
+                call = calls.get(line_no)
+                if call is None:
+                    fates[line_no] = _dropped("tool-origin-unknown")
+                    continue
+                flush()
+                messages.append(call)
+                fates[line_no] = ADMITTED
             elif etype == "tool.result":
                 flush()
+                if _tool_call_id(event.get("toolCallId")) in opaque:
+                    fates[line_no] = _dropped("tool-origin-unknown")
+                    continue
                 tool_msg = _kimi_tool_message(event, daimon_calls)
                 if tool_msg is not None:
                     fates[line_no] = ADMITTED
@@ -811,6 +1004,523 @@ def _numbered_objects_of(text: str) -> list[tuple[int, dict]]:
 def _objects_of(text: str) -> list[dict]:
     """Every parseable JSON object in a JSONL blob, in file order."""
     return [obj for _line, obj in _numbered_objects_of(text)]
+
+
+# Cascade's native transcript and its hooks have different schemas. These
+# are the measured transcript types and payload keys (#70).
+_WINDSURF_TOOLS = {"run_command": "run_command", "grep_search_v2": "grep_search",
+                   "list_directory": "list_directory"}
+
+
+_ENV_NAME = re.compile(r"[A-Za-z_]\w*=")
+_SHELLS = ("sh", "bash", "dash", "ksh", "zsh")
+_MAX_WRAPPER_DEPTH = 8
+_DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
+# Flags that take no value / take one value, per wrapper. A flag outside both
+# tables makes the whole call opaque: an unknown option can consume the word
+# that would otherwise be read as the command.
+_TIMEOUT_FLAGS = {"f": False, "p": False, "v": False, "k": True, "s": True}
+_TIMEOUT_LONG = {"--foreground": False, "--preserve-status": False, "--verbose": False,
+                 "--kill-after": True, "--signal": True}
+_SUDO_FLAGS = {"E": False, "H": False, "n": False, "S": False, "b": False, "k": False,
+               "P": False, "A": False, "B": False, "u": True, "g": True, "C": True,
+               "D": True, "h": True, "p": True, "r": True, "t": True, "T": True,
+               "U": True, "R": True}
+_SUDO_LONG = {"--preserve-env": False, "--set-home": False, "--non-interactive": False,
+              "--stdin": False, "--background": False, "--reset-timestamp": False,
+              "--askpass": False, "--bell": False, "--user": True, "--group": True,
+              "--close-from": True, "--chdir": True, "--host": True, "--prompt": True,
+              "--role": True, "--type": True, "--command-timeout": True,
+              "--other-user": True, "--chroot": True}
+# `sudo -s` and `-i` hand the command to a login shell as one string, which this
+# parser does not model; they are absent from the tables on purpose.
+# From `uv --help`, `uv run --help` and `uv tool run --help` (uv 0.8): value flag
+# -> True, bare flag -> False. Global options are legal before the subcommand and
+# after it, so every table below is built on the global one.
+_UV_GLOBAL_SHORT = {"n": False, "q": False, "v": False, "V": False, "h": False}
+_UV_GLOBAL_LONG = {
+    "--no-cache": False, "--managed-python": False, "--no-managed-python": False,
+    "--no-python-downloads": False, "--quiet": False, "--verbose": False,
+    "--native-tls": False, "--offline": False, "--no-progress": False,
+    "--no-config": False, "--help": False, "--version": False, "--cache-dir": True,
+    "--color": True, "--allow-insecure-host": True, "--directory": True,
+    "--project": True, "--config-file": True}
+_UV_COMMON_SHORT = {**_UV_GLOBAL_SHORT, "w": True, "i": True, "f": True, "P": True,
+                    "C": True, "p": True, "U": False}
+_UV_COMMON_LONG = {
+    **_UV_GLOBAL_LONG,
+    "--isolated": False, "--no-env-file": False, "--no-index": False,
+    "--upgrade": False, "--no-sources": False, "--reinstall": False,
+    "--compile-bytecode": False, "--no-build-isolation": False, "--no-build": False,
+    "--no-binary": False, "--refresh": False,
+    "--env-file": True, "--with": True, "--with-editable": True,
+    "--with-requirements": True, "--python-platform": True, "--index": True,
+    "--default-index": True, "--index-url": True, "--extra-index-url": True,
+    "--find-links": True, "--index-strategy": True, "--keyring-provider": True,
+    "--upgrade-package": True, "--resolution": True, "--prerelease": True,
+    "--fork-strategy": True, "--exclude-newer": True, "--exclude-newer-package": True,
+    "--reinstall-package": True, "--link-mode": True, "--config-setting": True,
+    "--config-settings-package": True, "--no-build-isolation-package": True,
+    "--no-build-package": True, "--no-binary-package": True,
+    "--refresh-package": True, "--python": True}
+_UV_RUN_SHORT = {**_UV_COMMON_SHORT, "s": False, "m": False}
+_UV_RUN_LONG = {
+    **_UV_COMMON_LONG,
+    "--all-extras": False, "--no-dev": False, "--dev": False, "--only-dev": False,
+    "--no-default-groups": False, "--all-groups": False, "--no-editable": False,
+    "--exact": False, "--inexact": False, "--active": False, "--no-sync": False,
+    "--locked": False, "--frozen": False, "--script": False, "--gui-script": False,
+    "--all-packages": False, "--no-project": False, "--module": False,
+    "--extra": True, "--no-extra": True, "--group": True, "--no-group": True,
+    "--only-group": True, "--package": True}
+# `uvx` is `uv tool run`.
+_UV_TOOL_SHORT = {**_UV_COMMON_SHORT, "c": True, "b": True}
+_UV_TOOL_LONG = {**_UV_COMMON_LONG, "--from": True, "--constraints": True,
+                 "--build-constraints": True, "--overrides": True}
+_PYTHON_SHORT = {letter: False for letter in "BEIPSObdqsuvVhRxi"} | {"X": True, "W": True}
+_PYTHON_LONG = {"--version": False, "--help": False, "--help-env": False,
+                "--help-xoptions": False, "--help-all": False,
+                "--check-hash-based-pycs": True}
+
+
+def _skip_flag(args, pos, short, long_, seen=None):
+    """Position after the option at args[pos], or None when it is not in the tables.
+
+    Understands `--name=value`, `--name value`, `-xVALUE`, `-x VALUE` and a cluster
+    of no-value letters (`-nH`), where a value-taking letter ends the cluster.
+    Every letter or long name consumed is added to `seen`.
+    """
+    word = args[pos]
+    if word.startswith("--"):
+        name, eq, _ = word.partition("=")
+        needs = long_.get(name)
+        if needs is None:
+            return None
+        if seen is not None:
+            seen.add(name)
+        return pos + (1 if eq or not needs else 2)
+    for i, letter in enumerate(word[1:], 1):
+        needs = short.get(letter)
+        if needs is None:
+            return None
+        if seen is not None:
+            seen.add(letter)
+        if needs:
+            return pos + (1 if i < len(word) - 1 else 2)
+    return pos + 1
+
+
+def _options_end(args, pos, short, long_, seen=None):
+    """Position of the first operand after the options, `--` consumed; None if opaque."""
+    while pos < len(args) and args[pos].startswith("-") and args[pos] != "-":
+        if args[pos] == "--":
+            return pos + 1
+        pos = _skip_flag(args, pos, short, long_, seen)
+        if pos is None:
+            return None
+    return pos
+
+
+def _binary(word):
+    """Program name as the OS resolves it: no directory (either separator), any
+    case, no .exe. The one normalizer for every comparison and returned word."""
+    return re.split(r"[\\/]", word)[-1].lower().removesuffix(".exe")
+
+
+def _unwrap_prefix(argv, pos, budget):
+    """(position of the first non-wrapper word, budget left), or None when opaque.
+
+    Wrappers are peeled iteratively, so any nesting of VAR=val, env, timeout
+    and sudo ends at the program that actually runs. Nothing is re-quoted: a
+    shell script stays the single argv word it was. Each layer spends budget.
+    """
+    while budget > 0:
+        while pos < len(argv) and _ENV_NAME.match(argv[pos]):
+            pos += 1
+        if pos >= len(argv) or not argv[pos].strip():
+            return None
+        binary = _binary(argv[pos])
+        pos += 1
+        if binary == "env":
+            while pos < len(argv):
+                word = argv[pos]
+                if word == "--":
+                    pos += 1
+                    break
+                if word in ("-i", "--ignore-environment") or _ENV_NAME.match(word):
+                    pos += 1
+                elif word in ("-u", "--unset") and pos + 1 < len(argv):
+                    pos += 2
+                elif word.startswith("--unset="):
+                    pos += 1
+                elif word.startswith("-"):
+                    return None  # e.g. env -S splits a new command string
+                else:
+                    break
+        elif binary in ("timeout", "gtimeout", "sudo"):
+            short, long_ = ((_TIMEOUT_FLAGS, _TIMEOUT_LONG) if binary != "sudo"
+                            else (_SUDO_FLAGS, _SUDO_LONG))
+            pos = _options_end(argv, pos, short, long_)
+            if pos is None:
+                return None
+            if binary != "sudo":  # timeout's DURATION precedes the command
+                if pos >= len(argv) or not _DURATION.fullmatch(argv[pos]):
+                    return None
+                pos += 1
+        else:
+            return pos - 1, budget
+        budget -= 1
+    return None
+
+
+def _shell_script(args):
+    """The word a POSIX shell interprets as its -c script, else None.
+
+    Options and `--` may follow -c, and the first operand after them is the
+    script. Without -c the operand is a script file, which is data.
+    """
+    has_c = False
+    pos = 0
+    while pos < len(args):
+        flag = args[pos]
+        if flag in ("--noprofile", "--norc", "--login", "--posix"):
+            pos += 1
+        elif flag in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"):
+            pos += 2  # option and its argument, neither is the script
+        elif flag in ("--", "-"):
+            pos += 1
+            break
+        elif not flag.startswith(("-", "+")):
+            break
+        elif re.fullmatch(r"[-+][acefhiklmnpstuvxBCEHPT]+", flag):
+            has_c = has_c or (flag.startswith("-") and "c" in flag)
+            pos += 1
+        else:
+            return None  # an unknown option may consume the apparent script
+    if not has_c:
+        return ""
+    return args[pos] if pos < len(args) else None
+
+
+def _is_daimon_module(name):
+    return name == "daimon_briefing" or name.startswith("daimon_briefing.")
+
+
+def _python_module_run(args):
+    """True for `python [options] -m daimon_briefing`, False for any other run,
+    None for an option outside the table.
+
+    `c` in a cluster ends option parsing and its value is inline code, which is
+    data. `m` takes the rest of its cluster or the next word as the module.
+    """
+    pos = 0
+    while pos < len(args) and args[pos].startswith("-") and args[pos] != "-":
+        word = args[pos]
+        if word == "--":
+            return False  # the operand is a script file
+        if word.startswith("--"):
+            pos = _skip_flag(args, pos, _PYTHON_SHORT, _PYTHON_LONG)
+            if pos is None:
+                return None
+            continue
+        for i, letter in enumerate(word[1:], 1):
+            if letter == "c":
+                return False
+            if letter == "m":
+                module = word[i + 1:] or (args[pos + 1] if pos + 1 < len(args) else "")
+                return _is_daimon_module(module)
+            needs = _PYTHON_SHORT.get(letter)
+            if needs is None:
+                return None
+            if needs:
+                pos += 1 if i < len(word) - 1 else 2
+                break
+        else:
+            pos += 1
+    return False
+
+
+def _uv_target(args, uvx=False):
+    """The argv `uv run`, `uv tool run` or `uvx` launches, None when opaque.
+
+    Read from argv so a quoted option value cannot hide the program, and returned
+    whole so the caller classifies it like any other command (`uv run bash -c ...`).
+    Other subcommands (sync, add, pip, lock) launch nothing: [].
+    """
+    pos = 0
+    tool = uvx
+    if uvx:
+        short, long_ = _UV_TOOL_SHORT, _UV_TOOL_LONG
+    else:
+        pos = _options_end(args, 0, _UV_GLOBAL_SHORT, _UV_GLOBAL_LONG)
+        if pos is None:
+            return None
+        if args[pos:pos + 1] == ["tool"]:
+            pos = _options_end(args, pos + 1, _UV_GLOBAL_SHORT, _UV_GLOBAL_LONG)
+            short, long_ = _UV_TOOL_SHORT, _UV_TOOL_LONG
+            tool = True
+            if pos is None:
+                return None
+        else:
+            short, long_ = _UV_RUN_SHORT, _UV_RUN_LONG
+        if args[pos:pos + 1] != ["run"]:
+            return []
+        pos += 1
+    seen = set()
+    pos = _options_end(args, pos, short, long_, seen)
+    if pos is None:
+        return None
+    rest = args[pos:]
+    if tool and rest:
+        # `uvx daimon[extra]@1.0` and `daimon>=0.5` are requirement specifiers
+        # (PEP 508 / 440), not part of the command name.
+        rest = [re.split(r"[@\[<>=!~;\s]", rest[0], maxsplit=1)[0] or rest[0], *rest[1:]]
+    # -m / --module make the operand a module name, run by the interpreter.
+    return ["python", "-m", *rest] if seen & {"m", "--module"} else rest
+
+
+def _argv_words(argv, budget=_MAX_WRAPPER_DEPTH):
+    """The command words the invocation classifier should see, or None if opaque.
+
+    The argv is unwrapped (VAR=val, env, timeout, sudo, uv) before it is
+    classified, and a shell's script is the one word it interprets, never a
+    re-quoted join. Ordinary program arguments are data, so `rg daimon cli.py`
+    is not an invocation. One budget bounds every kind of layer, so a
+    hostile nesting ends as opaque instead of recursing.
+    """
+    unwrapped = _unwrap_prefix(argv, 0, budget)
+    if unwrapped is None:
+        return None
+    start, budget = unwrapped
+    program, *args = argv[start:]
+    binary = _binary(program)
+    if binary in _SHELLS:
+        script = _shell_script(args)
+        return None if script is None else (script or binary,)
+    if binary in ("uv", "uvx"):
+        target = _uv_target(args, uvx=binary == "uvx")
+        if target is None:
+            return None
+        return _argv_words(target, budget - 1) if target else (binary,)
+    if re.fullmatch(r"python[\d.]*t?", binary):
+        module = _python_module_run(args)
+        return None if module is None else ("python -m daimon_briefing" if module else binary,)
+    return (binary,)
+
+
+def _strip_shell_comment(text):
+    """`text` without the comments bash would discard.
+
+    A `#` opens a comment only unquoted and at the start of a word (string start,
+    whitespace, or one of ; & | ( )). shlex's own comment option cuts at any `#`,
+    which would turn `curl url#frag` into `curl url`. An escaped character is a
+    word character, except backslash-newline, a continuation that leaves the
+    word boundary where it was. `$'...'` is a quote mode of its own because a
+    backslash escapes inside it.
+    """
+    out = []
+    quote = None
+    prev = "\n"
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote == "'":
+            quote = None if ch == "'" else quote
+        elif ch == "\\" and i + 1 < len(text):
+            out.append(text[i:i + 2])
+            if text[i + 1] != "\n" or quote:
+                prev = "\\"
+            i += 2
+            continue
+        elif quote == '"':
+            quote = None if ch == '"' else quote
+        elif quote == "$'":
+            quote = None if ch == "'" else quote
+        elif ch == "'":
+            quote = "$'" if prev == "$" else "'"
+        elif ch == '"':
+            quote = '"'
+        elif ch == "#" and (prev.isspace() or prev in ";&|()"):
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        out.append(ch)
+        prev = ch
+        i += 1
+    return "".join(out)
+
+
+def _codex_shell_commands(value):
+    """`_argv_words` of a command, or None. A string command keeps its raw text
+    too, for the separators (`cd x && daimon brief`) that no argv can express.
+    A string is split after bash comments are removed; one that still cannot
+    be split is opaque."""
+    text = (value,) if isinstance(value, str) else ()
+    if text:
+        try:
+            argv = shlex.split(_strip_shell_comment(value))
+        except ValueError:
+            return None
+    else:
+        argv = value
+    if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
+        return None
+    words = _argv_words(argv)
+    return None if words is None else (*text, *words)
+
+
+def _codex_response_call(payload):
+    name = payload.get("name")
+    namespace = payload.get("namespace")
+    if not isinstance(name, str) or (namespace is not None and not isinstance(namespace, str)):
+        return None
+    # The code-mode wrapper can run several commands, each with its own
+    # CommandExecution item and unrelated ID. Its JS and composite output
+    # cannot establish which inner tool produced a given result. wait and
+    # write_stdin carry a cell/session handle, not the originating call ID,
+    # so their output can also be a continuation of a Daimon invocation.
+    label = f"{namespace}.{name}" if namespace else name
+    builtin = label.lower().removeprefix("functions.")
+    # multi_tool_use.parallel fans out to inner calls whose outputs arrive as
+    # one composite result, so no inner call can be attributed.
+    if builtin in ("exec", "wait", "write_stdin", "multi_tool_use.parallel"):
+        return None
+    commands = ()
+    if builtin in ("exec_command", "shell_command", "shell", "container.exec"):
+        args = _tool_arguments(payload.get("arguments"))
+        if args is None:
+            return None
+        commands = _codex_shell_commands(args.get("cmd", args.get("command")))
+        if commands is None:
+            return None
+    # The result uses call_id. Only an independent response-item ID can
+    # also bind the invocation without making two different messages share a citation.
+    mid = _tool_call_id(payload.get("id"))
+    if mid == _tool_call_id(payload.get("call_id")):
+        mid = ""
+    return tool_call_message(label, mid=mid, daimon=is_daimon_tool_call(label, *commands))
+
+
+def _codex_output(value):
+    """None for absent/unsupported evidence, empty string for a recorded empty result."""
+    if isinstance(value, list):
+        texts = [block["text"].strip() for block in value
+                 if isinstance(block, dict) and block.get("type") == "input_text"
+                 and isinstance(block.get("text"), str)]
+        if value and not texts:
+            return None
+        value = "\n".join(texts)
+    return value.strip()[:_TOOL_RESULT_MAX_CHARS] if isinstance(value, str) else None
+
+
+def _codex_tool_rows(numbered):
+    """Merge response items and completed command events by their host call ID.
+
+    Keep independent call and result positions. Replays never create another
+    witness. A known self-call from either spelling masks both messages.
+    """
+    rows = {}
+    calls = {}
+    results = {}
+    evidence_rank = {}
+    families = {}
+    own = set()
+    # Call ids with a declaration this parser refuses to attribute (opaque
+    # command, composite tool, or a second declaration of another kind). The id
+    # then names nothing trustworthy, so no row bearing it survives, whichever
+    # order the declarations arrived in.
+    opaque = set()
+    for line, obj in numbered:
+        if obj.get("type") not in ("event_msg", "response_item"):
+            continue
+        payload = obj.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        kind = payload.get("type")
+        call = None
+        output = None
+        code = None
+        failed = False
+        if obj.get("type") == "response_item":
+            if kind not in ("function_call", "custom_tool_call",
+                            "function_call_output", "custom_tool_call_output"):
+                continue
+            cid = _tool_call_id(payload.get("call_id"))
+            if not cid:
+                continue
+            if kind.endswith("_output"):
+                if families.get(cid) != kind.removesuffix("_output"):
+                    continue
+                output = _codex_output(payload.get("output"))
+            else:
+                if payload.get("status") not in (None, "completed"):
+                    continue
+                call = _codex_response_call(payload)
+                if call is None or families.get(cid, kind) != kind:
+                    opaque.add(cid)
+                if call and cid not in families:
+                    families[cid] = kind
+                    # A completed event may precede its request mirror. Keep
+                    # the original position but use the actual tool name and ID.
+                    if cid in calls:
+                        calls[cid].update(call)
+        elif obj.get("type") == "event_msg" and kind == "item_completed":
+            item = payload.get("item")
+            if not isinstance(item, dict) or item.get("type") != "CommandExecution":
+                continue
+            if item.get("status") not in (None, "completed", "failed"):
+                continue
+            cid = _tool_call_id(item.get("id"))
+            argv = item.get("command")
+            commands = _codex_shell_commands(argv) if isinstance(argv, list) else None
+            if not cid:
+                continue
+            if commands is None:
+                opaque.add(cid)
+                continue
+            call = tool_call_message("CommandExecution",
+                                     daimon=is_daimon_tool_call("CommandExecution", *commands))
+            output = _codex_output(item.get("aggregated_output"))
+            code = item.get("exit_code")
+            failed = item.get("status") == "failed" or (type(code) is int and code != 0)
+        else:
+            continue
+        if call:
+            if call.get("daimon_output"):
+                own.add(cid)
+            if cid not in calls:
+                calls[cid] = call
+                rows.setdefault(line, []).append(call)
+        # A mirror can supply the real output after an exit status or an
+        # explicitly empty result. Upgrade in place, at the first result's position.
+        if output:
+            rank, content = 3, output
+        elif type(code) is int:
+            rank, content = 2, f"exit code {code}"
+        elif failed:
+            rank, content = 1, "failed"
+        elif output == "":
+            rank, content = 0, "(no output)"
+        else:
+            continue
+        if cid not in results:
+            results[cid] = make_message("tool", content, HOST, id=cid, tool_result=True)
+            rows.setdefault(line, []).append(results[cid])
+            evidence_rank[cid] = rank
+        elif rank > evidence_rank[cid]:
+            results[cid]["content"] = content
+            evidence_rank[cid] = rank
+        if failed and cid in results:
+            results[cid]["tool_error"] = True
+    for cid in own:
+        calls[cid]["daimon_output"] = True
+        if cid in results:
+            results[cid]["daimon_output"] = True
+    dropped = {id(m) for cid in opaque for m in (calls.get(cid), results.get(cid)) if m}
+    if dropped:
+        rows = {line: kept for line, msgs in rows.items()
+                if (kept := [m for m in msgs if id(m) not in dropped])}
+    return rows
 
 
 def _from_jsonl(text: str, speaker_line: str | None = None,
@@ -866,9 +1576,12 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
     # `event_msg` and once as a nested `response_item`. Prefer the event stream
     # when present so platform-injected developer context and duplicate turns
     # never reach the serializer.
-    codex_messages: list[dict] = []
+    codex_tools = _codex_tool_rows(numbered)
+    codex_speech: dict[int, list[dict]] = {}
     codex_fates: dict[int, str] = {}
     for line_no, obj in numbered:
+        if obj.get("type") not in ("event_msg", "response_item"):
+            continue
         if obj.get("type") != "event_msg":
             continue
         payload = obj.get("payload")
@@ -884,8 +1597,8 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
         if role and isinstance(content, str) and content.strip():
             codex_fates[line_no] = ADMITTED
             # The event stream carries no client_id: nothing says who typed it.
-            codex_messages.append(make_message(
-                role, content.strip(), no_signal_authorship(role)))
+            codex_speech[line_no] = [make_message(
+                role, content.strip(), no_signal_authorship(role))]
             continue
         # Codex CLI 0.147.0 (#622) dropped user_message/agent_message events:
         # visible turns now arrive as item_completed with a PascalCase
@@ -926,9 +1639,11 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
                 by = PERSON if item.get("client_id") else UNKNOWN
             else:
                 by = HOST
-            codex_messages.append(make_message(role, joined, by))
-    if codex_messages:
-        return done(codex_messages, codex_fates)
+            codex_speech[line_no] = [make_message(role, joined, by)]
+    if codex_speech:
+        codex_fates.update(dict.fromkeys(codex_tools, ADMITTED))
+        rows = {**codex_speech, **codex_tools}
+        return done([msg for line in sorted(rows) for msg in rows[line]], codex_fates)
 
     # Windsurf Cascade's native transcript (#70): rows carry
     # {type, status, <payload-key>} and the payload key does NOT always equal
@@ -944,6 +1659,16 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
     windsurf_fates: dict[int, str] = {}
     for line_no, obj in numbered:
         obj_type = obj.get("type")
+        if isinstance(obj_type, str) and obj_type in _WINDSURF_TOOLS:
+            payload = obj.get(_WINDSURF_TOOLS[obj_type])
+            if obj.get("status") in ("done", "error") and isinstance(payload, dict):
+                cmd = payload.get("command") if obj_type == "run_command" else None
+                if obj_type != "run_command" or isinstance(cmd, str):
+                    call = tool_call_message(obj_type, daimon=is_daimon_tool_call(obj_type, cmd))
+                    assert call is not None  # _WINDSURF_TOOLS contains literal tool identifiers
+                    windsurf_messages.append(call)
+                    windsurf_fates[line_no] = ADMITTED
+            continue
         if obj_type not in ("user_input", "planner_response"):
             continue
         if "status" not in obj:
@@ -973,11 +1698,17 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
     delim = (speaker_line if speaker_line is not None
              else config.speaker_line_delimiter())
     for line_no, obj in numbered:
+        if line_no in codex_tools:
+            messages.extend(codex_tools[line_no])
+            fates[line_no] = ADMITTED
+            continue
+
+        # The generic/Claude schema owns these flags. Native adapters use
+        # their own event types and statuses, even when field names coincide.
         excluded = excluded_reason(obj)
         if excluded is not None:
             fates[line_no] = f"excluded:{excluded}"
             continue
-
         role = admitted_role(obj)
         if role is None:
             if _row_kind(obj) is not None:
@@ -988,59 +1719,14 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
         # keep it as the message id so verbatim items can bind to the
         # exact transcript entry their quote came from. A discriminating
         # FIELD, not a row shape (deadend #20): rows without a usable
-        # string uuid keep the exact two-key shape.
+        # string uuid omit the ID.
         raw_uuid = obj.get("uuid")
         mid = (raw_uuid.strip()
                if isinstance(raw_uuid, str) and raw_uuid.strip() else None)
-        content = _content_of(obj)
-        line_speaker = None
-        cut = False
-        if content and role == "user" and delim:
-            line_speaker, content, cut = _split_speaker_line(content, delim)
-        if content:
-            msg: dict = make_message(role, content,
-                                     claude_authored_by(obj, role))
-            if mid is not None:
-                msg["id"] = mid
-            if cut:
-                msg["speaker_line"] = True
-                if line_speaker:
-                    msg["said_by"] = line_speaker
-            # #893: carry the host's per-message speaker through when the row
-            # names one. A discriminating FIELD, not a row shape (deadend #20):
-            # rows without a usable string keep their exact existing shape, so
-            # hosts that record no speaker stay byte-identical.
-            said = obj.get("said_by")
-            if isinstance(said, str) and said.strip():
-                msg["said_by"] = said.strip()
-            fates[line_no] = ADMITTED
-            messages.append(msg)
-            continue
-        # #359: a row whose ONLY payload is tool_result blocks used to be
-        # dropped as noise — surface it as a signal-bearing "tool" message so
-        # outcome claims can ground in the concrete evidence it holds (exit
-        # status, test summary, error line). Only rows with a usable uuid
-        # qualify: grounding is pointer-based ([mN] marker -> host id), and an
-        # id-less tool row cannot be cited — id-less hosts keep pre-#359
-        # output byte-identical. Discriminating FIELDS again (deadend #20):
-        # tool_result block type + uuid, never a row shape.
-        if mid is not None:
-            tool = _tool_result_of(obj)
-            if tool is not None:
-                tool_text, is_error, use_ids = tool
-                tool_msg: dict = make_message(
-                    "tool", tool_text, HOST, id=mid, tool_result=True)
-                if is_error:
-                    tool_msg["tool_error"] = True
-                # #512: provenance flag, resolved via the tool_use pairing.
-                # Discriminating FIELD again (deadend #20) — downstream strips
-                # key on this, never on the rendered shape.
-                if use_ids & daimon_uses:
-                    tool_msg["daimon_output"] = True
-                fates[line_no] = ADMITTED
-                messages.append(tool_msg)
-                continue
-        fates[line_no] = _dropped(_empty_row_reason(obj, mid))
+        row_messages = _claude_messages(obj, role, mid, daimon_uses, delim)
+        messages.extend(row_messages)
+        fates[line_no] = (ADMITTED if row_messages
+                          else _dropped(_empty_row_reason(obj, mid)))
     return done(messages, fates)
 
 
@@ -1125,7 +1811,8 @@ DROP_REASONS = MappingProxyType({
     "no-content": "a row with a turn and no text in it",
     "tool-result-without-id": ("a tool result with no host id to be cited by "
                                "(kept out by design, #359)"),
-    "tool-use-only": "a row of tool calls and no text",
+    "tool-use-only": "a row with only tool-call blocks and no usable tool name",
+    "tool-origin-unknown": "a tool invocation could not be classified, or a result belongs to it",
     "unparsable-line": "a non-empty line that is not a JSON object",
 })
 DROP_CODES = tuple(DROP_REASONS)
@@ -1231,17 +1918,14 @@ def excluded_reason(obj: dict) -> str | None:
     return None
 
 
-def _carries_conversation(obj: dict) -> bool:
-    """True when the loader would admit `obj` as a message: a role, and either
-    text or a tool result under a usable uuid (the two shapes `_from_jsonl`
-    keeps)."""
-    if admitted_role(obj) is None:
+def _carries_conversation(obj: dict, delim: str | None) -> bool:
+    """Whether the generic adapter can read conversation or tool activity here."""
+    role = admitted_role(obj)
+    if role is None:
         return False
-    if _content_of(obj):
-        return True
-    raw_uuid = obj.get("uuid")
-    return (isinstance(raw_uuid, str) and bool(raw_uuid.strip())
-            and _tool_result_of(obj) is not None)
+    uuid = obj.get("uuid")
+    mid = uuid.strip() if isinstance(uuid, str) else None
+    return bool(_claude_messages(obj, role, mid, set(), delim))
 
 
 def _summary_opens(objects: list[dict]) -> bool:
@@ -1249,11 +1933,12 @@ def _summary_opens(objects: list[dict]) -> bool:
     capture starts without the context the summary was made from. Rows the
     loader drops anyway (sidechain, meta, attachment, empty rows) do not
     count as earlier context."""
+    delim = config.speaker_line_delimiter()
     for obj in objects:
         reason = excluded_reason(obj)
         if reason == "compact-summary":
             return admitted_role(obj) is not None
-        if reason is None and _carries_conversation(obj):
+        if reason is None and _carries_conversation(obj, delim):
             return False
     return False
 
@@ -1581,6 +2266,7 @@ def _claude_coverage(text: str, messages: list[dict]) -> dict:
     if not any(obj.get("type") in ("user", "assistant") for obj in objects):
         return {"version": 1, "adapter": "claude-code", "available": False,
                 "reason": "unsupported_adapter", "rows": []}
+    delim = config.speaker_line_delimiter()
     rows = []
     seen = set()
     for obj in objects:
@@ -1593,29 +2279,22 @@ def _claude_coverage(text: str, messages: list[dict]) -> dict:
         message_id = raw_uuid.strip() if isinstance(raw_uuid, str) else ""
         msg = obj.get("message")
         content = msg.get("content") if isinstance(msg, dict) else None
-        tool = _tool_result_of(obj)
-        has_text = bool(_text_of(content))
         if not message_id or message_id in seen or not isinstance(content, (str, list)):
             return {"version": 1, "adapter": "claude-code", "available": False,
                     "reason": "coverage_incomplete", "rows": []}
-        if tool is not None and has_text:
-            return {"version": 1, "adapter": "claude-code", "available": False,
-                    "reason": "coverage_incomplete", "rows": []}
-        # Claude emits assistant rows containing only tool_use blocks. The
-        # normalized parser intentionally drops those rows, so they do not
-        # consume a temporal position or make the sidecar disagree with it.
-        if role == "assistant" and isinstance(content, list) and not has_text and tool is None:
-            continue
         if isinstance(msg, dict) and msg.get("role") not in (None, role):
             return {"version": 1, "adapter": "claude-code", "available": False,
                     "reason": "coverage_incomplete", "rows": []}
         seen.add(message_id)
-        rows.append({"id": message_id, "role": role,
-                     "tool_result": tool is not None,
-                     "host_user_input": (
-                         tool is None
-                         and claude_authored_by(obj, role) == PERSON)})
-    if malformed or len(rows) != len(messages):
+        for part in _claude_messages(obj, role, message_id, set(), delim):
+            # Existing coverage records keep the host role on a result row.
+            # A call is a tool observation and cannot source an assistant quote.
+            rows.append({"id": part["id"], "role": "tool" if part.get("tool_call") else role,
+                         "tool_result": bool(part.get("tool_result")),
+                         "host_user_input": part["authored_by"] == PERSON})
+    ids = [row["id"] for row in rows]
+    if (malformed or len(set(ids)) != len(ids)
+            or ids != [message.get("id") for message in messages]):
         return {"version": 1, "adapter": "claude-code", "available": False,
                 "reason": "coverage_incomplete", "rows": []}
     return {"version": 1, "adapter": "claude-code", "available": True,
@@ -1643,11 +2322,11 @@ def from_file_detailed(path) -> dict:
             coverage = {"version": 1, "adapter": "antigravity",
                         "available": False,
                         "reason": "source_binding_unavailable", "rows": []}
-        elif any(obj.get("type") == "event_msg" for obj in objects):
+        elif any(obj.get("type") in ("event_msg", "response_item") for obj in objects):
             coverage = {"version": 1, "adapter": "codex", "available": False,
                         "reason": "unsupported_adapter", "rows": []}
         elif any(obj.get("status") is not None and obj.get("type") in
-                 ("user_input", "planner_response") for obj in objects):
+                 ("user_input", "planner_response", *_WINDSURF_TOOLS) for obj in objects):
             coverage = {"version": 1, "adapter": "windsurf", "available": False,
                         "reason": "unsupported_adapter", "rows": []}
         else:

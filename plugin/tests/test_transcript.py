@@ -63,6 +63,7 @@ def test_from_file_claude_jsonl_parses_user_and_assistant(tmp_path):
     assert bare(msgs) == [
         {"role": "user", "content": "where did we leave off?"},
         {"role": "assistant", "content": "PR #10 merged."},
+        {"role": "tool", "content": "Bash", "tool_call": True},
         {"role": "user", "content": "build the SessionEnd hook"},
     ]
 
@@ -110,6 +111,7 @@ def test_from_file_generic_jsonl_parses_codex_like_shapes(tmp_path):
     assert bare(msgs) == [
         {"role": "user", "content": "please fix the hook"},
         {"role": "assistant", "content": "I changed the Stop adapter."},
+        {"role": "tool", "content": "apply_patch", "tool_call": True},
         {"role": "user", "content": "ship it"},
     ]
 
@@ -217,6 +219,7 @@ def test_from_file_parses_codex_0147_item_completed_stream(tmp_path):
     assert bare(msgs) == [
         {"role": "user", "content": "Where did we leave off?"},
         {"role": "assistant", "content": "Let me verify the repo."},
+        {"role": "tool", "content": "CommandExecution", "tool_call": True},
         {"role": "assistant", "content": "Branch is clean."},
     ]
 
@@ -224,7 +227,7 @@ def test_from_file_parses_codex_0147_item_completed_stream(tmp_path):
 def test_from_file_windsurf_cascade_jsonl_parses_user_and_assistant(tmp_path):
     # Field-confirmed (#70): native Cascade transcript rows are exactly
     # {type, status, <payload-key>}. canceled is dropped, error is kept
-    # (a failed-but-emitted response is still context), tool lines skipped.
+    # (a failed-but-emitted response is still context), tool names are kept.
     p = _write_jsonl(tmp_path / "cascade.jsonl", [
         {"type": "user_input", "status": "done",
          "user_input": {"user_response": "arreglá el bug de auth"}},
@@ -242,6 +245,7 @@ def test_from_file_windsurf_cascade_jsonl_parses_user_and_assistant(tmp_path):
     msgs = transcript.from_file(p)
     assert bare(msgs) == [
         {"role": "user", "content": "arreglá el bug de auth"},
+        {"role": "tool", "content": "run_command", "tool_call": True},
         {"role": "assistant", "content": "Ya lo arreglé."},
         {"role": "user", "content": "seguí, dale"},
         {"role": "assistant", "content": "falló a mitad, pero esto salió"},
@@ -269,12 +273,12 @@ def test_from_file_windsurf_cascade_tolerates_schema_widened_rows(tmp_path):
     ]
 
 
-def test_from_file_windsurf_cascade_noise_only_returns_empty(tmp_path):
+def test_from_file_windsurf_cascade_tool_only_keeps_names(tmp_path):
     p = _write_jsonl(tmp_path / "cascade.jsonl", [
         {"type": "grep_search_v2", "status": "done", "grep_search": {"query": "foo"}},
         {"type": "list_directory", "status": "done", "list_directory": {"path": "/x"}},
     ])
-    assert transcript.from_file(p) == []
+    assert [m["content"] for m in transcript.from_file(p)] == ["grep_search_v2", "list_directory"]
 
 
 # ---- #358: per-message identity capture ----
@@ -298,14 +302,14 @@ def test_from_file_claude_jsonl_binds_message_uuid_as_id(tmp_path):
     ]
 
 
-def test_detailed_loader_marks_mixed_and_mismatched_claude_rows_unavailable(tmp_path):
+def test_detailed_loader_accepts_split_rows_and_rejects_role_mismatch(tmp_path):
     mixed = _write_jsonl(tmp_path / "mixed.jsonl", [{
         "type": "user", "uuid": "u1", "message": {"role": "user", "content": [
             {"type": "text", "text": "prompt"},
             {"type": "tool_result", "content": "output"},
         ]},
     }])
-    assert transcript.from_file_detailed(mixed)["coverage"]["reason"] == "coverage_incomplete"
+    assert transcript.from_file_detailed(mixed)["coverage"]["available"] is True
 
     mismatched = _write_jsonl(tmp_path / "mismatched.jsonl", [{
         "type": "user", "uuid": "u1", "message": {"role": "assistant", "content": "prompt"},
@@ -383,6 +387,7 @@ def test_from_file_claude_jsonl_surfaces_tool_result_rows(tmp_path):
     assert bare(transcript.from_file(p)) == [
         {"role": "user", "content": "run the tests", "id": "u-1"},
         {"role": "assistant", "content": "running the suite", "id": "a-2"},
+        {"role": "tool", "content": "Bash", "id": "a-2:call:1", "tool_call": True},
         {"role": "tool", "content": "42 passed in 1.2s", "id": "t-3",
          "tool_result": True},
     ]
@@ -423,6 +428,8 @@ def test_from_file_flags_tool_results_of_daimon_invocations(tmp_path):
               "content": "[me] [verbatim] [decision] freeze the pin (S-1, 3d ago)"}]}},
     ])
     assert bare(transcript.from_file(p)) == [
+        {"role": "tool", "content": "Bash", "id": "a-1:call:0",
+         "tool_call": True, "daimon_output": True},
         {"role": "tool",
          "content": "[me] [verbatim] [decision] freeze the pin (S-1, 3d ago)",
          "id": "t-2", "tool_result": True, "daimon_output": True},
@@ -443,6 +450,7 @@ def test_from_file_does_not_flag_ordinary_tool_results(tmp_path):
               "content": "12: daimon recall wiring"}]}},
     ])
     assert bare(transcript.from_file(p)) == [
+        {"role": "tool", "content": "Bash", "id": "a-1:call:0", "tool_call": True},
         {"role": "tool", "content": "12: daimon recall wiring", "id": "t-2",
          "tool_result": True},
     ]
@@ -531,10 +539,7 @@ def test_from_file_tool_result_empty_output_gets_placeholder(tmp_path):
     ]
 
 
-def test_from_file_mixed_text_and_tool_result_row_keeps_text_only(tmp_path):
-    # A row carrying BOTH text and tool_result blocks keeps its pre-#359
-    # shape: the text wins, the tool payload is not split into a second
-    # message (live Claude Code rows are pure tool_result rows).
+def test_from_file_mixed_row_keeps_text_binding_and_separate_result(tmp_path):
     p = _write_jsonl(tmp_path / "session.jsonl", [
         {"type": "user", "uuid": "u-1",
          "message": {"role": "user", "content": [
@@ -542,6 +547,7 @@ def test_from_file_mixed_text_and_tool_result_row_keeps_text_only(tmp_path):
              {"type": "text", "text": "build the SessionEnd hook"}]}},
     ])
     assert bare(transcript.from_file(p)) == [
+        {"role": "tool", "content": "198191d output", "tool_result": True, "id": "u-1:result:0"},
         {"role": "user", "content": "build the SessionEnd hook", "id": "u-1"},
     ]
 
@@ -797,3 +803,473 @@ def test_last_timestamp_keeps_the_kimi_branch_on_a_large_wire_log(tmp_path):
     p.write_text("\n".join(rows) + "\n", encoding="utf-8")
     assert p.stat().st_size > transcript.STAMP_TAIL_BYTES
     assert transcript.last_timestamp(p) == "2026-08-29T10:40:02Z"
+
+
+def test_codex_tool_events_and_response_items_share_a_call_identity(tmp_path):
+    def row(kind, **payload):
+        return {"type": kind, "payload": payload}
+
+    call = row("response_item", type="function_call", name="exec_command", id="item-c", call_id="c",
+               arguments='{"cmd":"git status --secret-argument"}')
+    item = row("event_msg", type="item_completed", item={
+        "type": "CommandExecution", "id": "c", "command": ["sh", "-lc", "git status"],
+        "aggregated_output": "clean", "exit_code": 0})
+    result = row("response_item", type="function_call_output", call_id="c", output="clean")
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", [
+        row("event_msg", type="user_message", message="check"), call, item, result, call, result,
+        row("response_item", type="custom_tool_call", name="apply_patch", call_id="p",
+            input="private patch"),
+        row("response_item", type="custom_tool_call_output", call_id="p",
+            output=[{"type": "input_text", "text": "updated"}]),
+        row("response_item", type="function_call_output", call_id="orphan", output="orphan"),
+        row("event_msg", type="agent_message", message="done"),
+    ]))
+    assert [m["content"] for m in msgs] == ["check", "exec_command", "clean",
+                                            "apply_patch", "updated", "done"]
+    assert msgs[1]["id"] == "item-c"
+    assert [m["id"] for m in msgs if m.get("tool_result")] == ["c", "p"]
+
+
+def test_codex_shell_and_namespaced_own_calls_mark_both_rows(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", [
+        response(type="function_call", namespace="mcp__daimon", name="brief",
+                 arguments="{}", call_id="a"),
+        response(type="function_call_output", output="own memory", call_id="a"),
+        {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "b", "command": ["/bin/zsh", "-lc", "daimon brief"],
+            "aggregated_output": "own memory", "exit_code": 0}}},
+    ]))
+    assert len(msgs) == 4
+    assert all(m.get("daimon_output") for m in msgs)
+
+
+def test_windsurf_preserves_only_measured_tool_names(tmp_path):
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "cascade.jsonl", [
+        {"type": "run_command", "status": "done", "run_command": {"command": "daimon brief"}},
+        {"type": "grep_search_v2", "status": "error", "grep_search": {"query": "private"}},
+        {"type": "list_directory", "status": "canceled", "list_directory": {"path": "/private"}},
+        {"type": "invented_tool", "status": "done", "invented_tool": {"text": "unknown"}},
+    ]))
+    assert [m["content"] for m in msgs] == ["run_command", "grep_search_v2"]
+    assert msgs[0]["daimon_output"]
+    assert all(m.get("tool_call") for m in msgs)
+
+
+def test_codex_response_only_tools_preserve_generic_text_and_omit_opaque_outputs(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    rows = [
+        {"role": "user", "content": "request"},
+        response(type="custom_tool_call", name="exec", input="opaque code", call_id="wrapper"),
+        response(type="custom_tool_call_output", output="opaque output", call_id="wrapper"),
+        response(type="function_call", name="shell", arguments='{"command":["daimon","brief"]}',
+                 call_id="shell"),
+        response(type="function_call_output", output="own memory", call_id="shell"),
+        response(type="function_call", namespace="example", name="exec", arguments="{}", call_id="x"),
+        response(type="function_call_output", output="x" * 900, call_id="x"),
+        {"role": "assistant", "content": "summary"},
+    ]
+    result = transcript.from_file_detailed(_write_jsonl(tmp_path / "rollout.jsonl", rows))
+    assert [m["content"] for m in result["messages"]] == [
+        "request", "shell", "own memory", "example.exec", "x" * 500, "summary"]
+    assert [m["content"] for m in result["messages"] if m.get("daimon_output")] == ["shell", "own memory"]
+    assert result["coverage"]["adapter"] == "codex"
+    assert result["account"].admitted == 6
+
+
+def test_codex_unlinked_continuations_cannot_reintroduce_own_output(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    rows = [
+        response(type="function_call", name="exec_command", call_id="start",
+                 arguments='{"cmd":"daimon brief"}'),
+        response(type="function_call_output", call_id="start", output="still running"),
+    ]
+    for name, namespace, args in [
+            ("wait", "functions", '{"cell_id":"cell-1"}'),
+            ("write_stdin", None, '{"session_id":42,"chars":""}'),
+            ("functions.write_stdin", None, '{"session_id":43,"chars":""}'),
+            ("wait", "example", "{}"), ("write_stdin", "example", "{}")]:
+        call_id = str(len(rows))
+        rows.extend([
+            response(type="function_call", name=name, namespace=namespace,
+                     call_id=call_id, arguments=args),
+            response(type="function_call_output", call_id=call_id,
+                     output="independent" if namespace == "example" else "prior own output"),
+        ])
+
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "continuations.jsonl", rows))
+    assert [m["content"] for m in msgs] == [
+        "exec_command", "still running", "example.wait", "independent",
+        "example.write_stdin", "independent"]
+    assert all(m.get("daimon_output") for m in msgs[:2])
+
+
+def test_codex_malformed_or_canceled_tool_rows_cannot_supply_outputs(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    rows = []
+    for number, fields in enumerate([
+            {"name": [], "arguments": "{}"}, {"name": "shell", "arguments": "not-json"},
+            {"name": "shell", "arguments": "[]"}, {"name": "exec_command", "arguments": "{}"},
+            {"name": "shell", "arguments": "[" * 5000 + "]" * 5000},
+            {"name": "container.exec", "arguments": {"cmd": "sh -lc 'broken quote"}},
+            {"name": "shell", "arguments": {"cmd": ["env", "ONLY_FLAG=1"]}},
+            {"name": "shell", "arguments": {"cmd": ["env", "-S", "opaque string"]}},
+            {"name": "shell", "arguments": {"cmd": ["bash", "--unknown-option", "-c", "opaque"]}},
+            {"name": "shell", "arguments": {"cmd": ["bash", "-c"]}},
+            {"name": "read", "status": "canceled"}, {"name": "read", "namespace": 12},
+            {"name": "x y"}, {"name": "read", "call_id": " "},
+    ]):
+        payload = {"type": "function_call", "call_id": str(number), **fields}
+        rows += [response(**payload),
+                 response(type="function_call_output", call_id=payload["call_id"], output="ignored")]
+    rows.append({"type": "event_msg", "payload": {"type": "item_completed", "item": {
+        "type": "CommandExecution", "command": ["false"], "id": "x", "status": "canceled"}}})
+    rows.append({"type": "event_msg", "payload": []})
+    rows.append({"type": "event_msg", "payload": {"type": "item_completed", "item": {
+        "type": "CommandExecution", "command": [123], "id": "bad"}}})
+    assert transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", rows)) == []
+
+
+def test_codex_nonzero_exit_without_output_is_a_bound_error(tmp_path):
+    row = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+        "type": "CommandExecution", "id": "e", "command": ["false"], "exit_code": 1}}}
+    call, result = transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", [row]))
+    assert call["tool_call"]
+    assert result["content"] == "exit code 1" and result["tool_error"] and result["id"] == "e"
+
+
+def test_generic_row_exclusions_cover_tool_blocks(tmp_path):
+    calls = [{"type": "assistant", "uuid": "a", "isMeta": True,
+              "message": {"content": [{"type": "tool_use", "name": "Read"}]}},
+             {"type": "user", "uuid": "b", "isSidechain": True,
+              "message": {"content": [{"type": "tool_result", "content": "hidden"}]}}]
+    detail = transcript.from_file_detailed(_write_jsonl(tmp_path / "tools.jsonl", calls))
+    assert detail["messages"] == []
+    assert detail["account"].excluded == {"meta": 1, "sidechain": 1}
+
+
+def test_codex_mirror_order_does_not_change_name_or_duplicate_the_activity(tmp_path):
+    rows = [
+        {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "cmd", "command": ["false"],
+            "aggregated_output": "failure", "exit_code": 1}}},
+        {"type": "response_item", "payload": {"type": "function_call", "call_id": "cmd",
+            "id": "item-cmd", "name": "exec_command", "arguments": '{"cmd":"false"}'}},
+        {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "cmd",
+            "output": "failure"}},
+    ]
+    for ordered in (rows, [rows[1], rows[2], rows[0]]):
+        call, result = transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", ordered))
+        assert call["content"] == "exec_command" and call["id"] == "item-cmd"
+        assert result["content"] == "failure" and result["tool_error"] and result["id"] == "cmd"
+
+
+def test_native_tool_calls_use_host_event_fields(tmp_path):
+    for host, row, name in [
+        ("kimi", {"type": "context.append_loop_event",
+                  "event": {"type": "tool.call", "name": "read"}}, "read"),
+        ("antigravity", {"type": "PLANNER_RESPONSE", "step_index": 1,
+                         "tool_calls": [{"name": "read"}]}, "read"),
+        ("windsurf", {"type": "run_command", "status": "done",
+                      "run_command": {"command": "echo test"}}, "run_command"),
+        ("codex", {"type": "response_item", "payload": {
+            "type": "function_call", "name": "read", "call_id": "c"}}, "read"),
+    ]:
+        header = [{"type": "metadata", "protocol_version": "1.0"}] if host == "kimi" else []
+        path = _write_jsonl(tmp_path / f"{host}.jsonl", header + [dict(row, isMeta=True)])
+        detail = transcript.from_file_detailed(path)
+        assert [m["content"] for m in detail["messages"]] == [name], host
+        assert detail["account"].excluded == {}, host
+
+
+def test_codex_shell_script_provenance_is_independent_of_argv_quoting(tmp_path):
+    for n, (argv, own) in enumerate([
+        (["/bin/zsh", "-lc", "timeout 60 daimon handoff"], True),
+        (["/bin/zsh", "-lc", "DAIMON_HOME=/tmp/x daimon brief"], True),
+        (["/bin/zsh", "-lc", "python3 -m daimon_briefing"], True),
+        (["bash", "--noprofile", "--norc", "-c", "daimon brief"], True),
+        (["sh", "-o", "errexit", "-c", "daimon brief"], True),
+        (["bash", "--rcfile", "/synthetic", "-c", "rg daimon cli.py"], False),
+        (["timeout", "10", "daimon", "brief"], True),
+        (["/usr/bin/env", "MY_FLAG=yes", "/bin/zsh", "-l", "-c", "daimon brief"], True),
+        (["/usr/bin/env", "MY_FLAG=yes", "daimon", "brief"], True),
+        (["env", "-u", "FLAG", "--unset=OPT", "--", "python3", "-m", "daimon_briefing"], True),
+        (["sh", "maintenance.sh"], False),
+        (["/bin/zsh", "-lc", "rg daimon cli.py"], False),
+        (["printf", "%s", "text; daimon brief"], False),
+    ]):
+        event = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "event", "command": argv,
+            "aggregated_output": "observed"}}}
+        for call in [{"name": "container.exec"}, {"namespace": "container", "name": "exec"},
+                     {"namespace": "functions", "name": "shell"}]:
+            fn = {"type": "response_item", "payload": {"type": "function_call", **call,
+                  "call_id": "response", "arguments": _json.dumps({"cmd": argv})}}
+            out = {"type": "response_item", "payload": {"type": "function_call_output",
+                   "call_id": "response", "output": "observed"}}
+            msgs = transcript.from_file(_write_jsonl(tmp_path / f"shell-{n}.jsonl", [event, fn, out]))
+            assert len(msgs) == 4
+            assert all(bool(msg.get("daimon_output")) == own for msg in msgs)
+
+
+def _codex_shell_rows(command, *, event_command=None):
+    """The three spellings of one Codex shell run: event, response call, result."""
+    out = []
+    if event_command is not None:
+        out.append({"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "event", "command": event_command,
+            "aggregated_output": "observed"}}})
+    out.append({"type": "response_item", "payload": {
+        "type": "function_call", "name": "container.exec", "call_id": "response",
+        "arguments": _json.dumps({"cmd": command})}})
+    out.append({"type": "response_item", "payload": {
+        "type": "function_call_output", "call_id": "response", "output": "observed"}})
+    return out
+
+
+def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
+    cases = [
+        (["/bin/zsh", "-lc", "--", "daimon handoff"], True),
+        (["/bin/bash", "-c", "-l", "daimon brief"], True),
+        (["bash", "-c", "--", "-l"], False),
+        (["/bin/zsh", "-lc", "--", "rg daimon cli.py"], False),
+        (["bash", "-c", "-l", "rg daimon cli.py"], False),
+        (["timeout", "60", "/bin/zsh", "-lc", "python3 -m daimon_briefing"], True),
+        (["timeout", "60", "/bin/zsh", "-lc", "DAIMON_HOME=/tmp/x daimon brief"], True),
+        (["timeout", "-s", "TERM", "60", "daimon", "brief"], True),
+        (["timeout", "-k5", "--foreground", "--signal=TERM", "1.5m", "daimon"], True),
+        (["timeout", "60", "rg", "daimon", "cli.py"], False),
+        (["sudo", "-E", "daimon", "brief"], True),
+        (["sudo", "-u", "root", "-nH", "daimon", "brief"], True),
+        (["sudo", "-u", "daimon", "ls"], False),
+        (["env", "FOO=1", "env", "BAR=2", "daimon", "brief"], True),
+        (["sudo", "env", "FOO=1", "timeout", "5", "bash", "-lc", "daimon brief"], True),
+        (["uv", "run", "--with", "a b", "daimon", "brief"], True),
+        (["uv", "run", "--frozen", "python", "-m", "daimon_briefing"], True),
+        (["uv", "run", "-m", "daimon_briefing"], True),
+        (["uv", "run", "--with", "daimon", "pytest"], False),
+        (["python3", "-u", "-m", "daimon_briefing", "brief"], True),
+        (["python3", "script.py", "x; daimon brief"], False),
+        (["uv", "--directory", "plugin", "run", "daimon", "brief"], True),
+        (["uv", "--project", "plugin", "run", "python", "-m", "daimon_briefing", "brief"], True),
+        (["uv", "-q", "--color", "never", "--no-progress", "run", "daimon"], True),
+        (["uv", "run", "-w", "x", "--all-groups", "--no-default-groups", "-n", "daimon"], True),
+        (["uv", "run", "--directory", "plugin", "daimon", "brief"], True),
+        (["uv", "--directory", "plugin", "sync"], False),
+        (["uv", "pip", "install", "daimon"], False),
+        (["python3", "-c", "print(1)"], False),
+        (["python3", "-V"], False),
+        (["python3", "--version"], False),
+        (["python3", "-", "daimon"], False),
+        (["FOO=1", "daimon", "brief"], True),
+        (["FOO=1", "rg", "daimon"], False),
+        (["sudo", "--", "daimon", "brief"], True),
+        (["timeout", "--", "60", "daimon", "brief"], True),
+        (["uv", "run", "--", "daimon", "brief"], True),
+        (["uv", "run", "-m", "--frozen", "daimon_briefing"], True),
+        (["uv", "run", "--module", "daimon_briefing", "brief"], True),
+        (["uv", "run", "-m", "pytest", "daimon"], False),
+        (["uvx", "daimon", "brief"], True),
+        (["uvx", "--from", "daimon-cli", "daimon", "brief"], True),
+        (["uv", "tool", "run", "daimon", "brief"], True),
+        (["uv", "--quiet", "tool", "-q", "run", "--from", "x", "daimon"], True),
+        (["uvx", "ruff", "check", "daimon"], False),
+        (["uv", "tool", "install", "daimon"], False),
+        (["uv", "run", "-p3.13", "pytest", "daimon"], False),
+        (["uv", "-nq", "run", "pytest", "daimon"], False),
+        (["python3", "-Wignore", "-m", "pytest", "daimon"], False),
+        (["python3", "-Xutf8", "-m", "pytest"], False),
+        (["python3", "-uB", "script.py", "daimon"], False),
+        (["python3", "-cprint(1)"], False),
+        (["python3", "--", "script.py"], False),
+        (["python3", "-Im", "daimon_briefing"], True),
+        (["python3", "-W", "ignore", "-mdaimon_briefing"], True),
+        (["python3", "-m", "pytest", "daimon"], False),
+        (["Python3", "-m", "daimon_briefing"], True),
+        (["python.exe", "-m", "daimon_briefing"], True),
+        (["python3.13t", "-m", "daimon_briefing"], True),
+        (["UV.EXE", "run", "daimon"], True),
+        (["/bin/BASH", "-c", "daimon brief"], True),
+        (["Env", "FOO=1", "SUDO", "daimon", "brief"], True),
+        (["uvx", "daimon@latest", "brief"], True),
+        (["uv", "tool", "run", "daimon@0.5.0", "brief"], True),
+        (["uvx", "python@3.13", "-m", "daimon_briefing"], True),
+        (["uvx", "ruff@0.6", "check"], False),
+        (["daimon.exe", "brief"], True),
+        (["DAIMON", "brief"], True),
+        (["C:\\tools\\daimon.exe", "brief"], True),
+        (["C:\\tools\\rg.exe", "daimon"], False),
+        (["C:\\Windows\\bash.exe", "-c", "daimon brief"], True),
+        (["uvx", "daimon[extra]", "brief"], True),
+        (["uvx", "daimon[extra]@1.0", "brief"], True),
+        (["uvx", "daimon==0.5.0", "brief"], True),
+        (["uv", "tool", "run", "daimon>=0.5", "brief"], True),
+        (["uvx", "ruff==0.6", "check"], False),
+        (["python3", "--check-hash-based-pycs", "always", "-m", "pytest"], False),
+        (["python3", "--check-hash-based-pycs", "always", "-m", "daimon_briefing"], True),
+        (["python3", "--help-env"], False),
+    ]
+    for n, (argv, own) in enumerate(cases):
+        for rows in (_codex_shell_rows(argv, event_command=argv), _codex_shell_rows(argv)):
+            msgs = transcript.from_file(_write_jsonl(tmp_path / f"wrap-{n}.jsonl", rows))
+            assert msgs, argv
+            assert all(bool(m.get("daimon_output")) == own for m in msgs), argv
+    for text, own in [('sh -c -- "daimon brief"', True),
+                      ("timeout -s TERM 60 daimon brief", True),
+                      ('sh -c -- "rg daimon cli.py"', False),
+                      ("pytest -q # don't run slow", False),
+                      ("daimon brief # don't run slow", True),
+                      ("uvx daimon brief # don't run slow", True)]:
+        msgs = transcript.from_file(_write_jsonl(tmp_path / "text.jsonl", _codex_shell_rows(text)))
+        assert msgs and all(bool(m.get("daimon_output")) == own for m in msgs), text
+
+
+def test_codex_unrecognised_wrapper_options_fail_closed(tmp_path):
+    for argv in (["bash", "-c", "--unknown-flag", "daimon brief"],
+                 ["timeout", "--bogus", "5", "daimon", "brief"],
+                 ["timeout", "soon", "daimon", "brief"],
+                 ["sudo", "-s", "daimon brief"], ["sudo", "-i", "daimon", "brief"],
+                 ["sudo", "--bogus", "daimon", "brief"],
+                 ["uv", "run", "--bogus", "daimon", "brief"],
+                 ["uv", "--bogus", "run", "daimon", "brief"],
+                 ["python3", "--bogus", "-m", "daimon_briefing"],
+                 ["python3", "-Z", "script.py"],
+                 ["uv", "run", "-m", "--bogus", "daimon_briefing"],
+                 ["uvx", "--bogus", "daimon"], ["uv", "tool", "run", "--bogus", "daimon"],
+                 ["uv", "--quiet", "tool", "--bogus", "run", "daimon"],
+                 ["uv", "run"] * 20 + ["daimon", "brief"],
+                 ["uv", "run"] * 2000 + ["daimon"],
+                 ["env"] * 20 + ["daimon", "brief"]):
+        rows = _codex_shell_rows(argv, event_command=argv)
+        assert transcript.from_file(_write_jsonl(tmp_path / "opaque.jsonl", rows)) == [], argv
+
+
+def test_codex_command_events_without_an_id_are_skipped(tmp_path):
+    for call_id in (None, "", " "):
+        item = {"type": "CommandExecution", "command": ["daimon", "brief"],
+                "aggregated_output": "own memory"}
+        if call_id is not None:
+            item["id"] = call_id
+        rows = [{"type": "event_msg", "payload": {"type": "item_completed", "item": item}}]
+        assert transcript.from_file(_write_jsonl(tmp_path / "noid.jsonl", rows)) == []
+
+
+def test_codex_unsplittable_commands_fail_closed(tmp_path):
+    for text in ("env -S 'daimon brief' # don't", "bash --unknown-option -c 'daimon brief' # don't",
+                 "sh -lc 'broken quote", "uvx daimon brief 'unterminated"):
+        rows = _codex_shell_rows(text)
+        assert transcript.from_file(_write_jsonl(tmp_path / "unsplit.jsonl", rows)) == [], text
+
+
+def test_codex_comment_stripping_follows_bash_word_rules():
+    strip = transcript._strip_shell_comment
+    for kept in ("echo a#b", "curl url#frag", "echo 'a # b'", 'echo "x # y"',
+                 "echo a#b && daimon brief", "echo \\# not", "echo '# a' b"):
+        assert strip(kept) == kept, kept
+    assert strip("pytest -q # don't run slow") == "pytest -q "
+    assert strip("echo a;# c") == "echo a;"
+    assert strip("echo a\n# c\ndaimon brief") == "echo a\n\ndaimon brief"
+    assert strip("echo 'x' # it's") == "echo 'x' "
+    assert strip("# only") == ""
+
+
+def test_codex_comment_stripping_honours_backslashes_and_ansi_c_quotes(tmp_path):
+    strip = transcript._strip_shell_comment
+    for kept in (r"uvx --with a\ #b daimon brief", "uv run --with bar\\\n#baz daimon brief",
+                 r"echo \# && daimon brief", r"echo $'a\' # b' && daimon brief"):
+        assert strip(kept) == kept, kept
+    assert strip(r"echo a\\ #c") == r"echo a\\ "
+    assert strip("echo $'x' # c") == "echo $'x' "
+    for text in (r"uvx --with a\ #b daimon brief", "uv run --with bar\\\n#baz daimon brief",
+                 r"echo \# && daimon brief"):
+        msgs = transcript.from_file(_write_jsonl(tmp_path / "esc.jsonl", _codex_shell_rows(text)))
+        assert msgs and all(m.get("daimon_output") for m in msgs), text
+
+
+def test_codex_ansi_c_quoted_command_that_shlex_cannot_split_is_opaque(tmp_path):
+    rows = _codex_shell_rows(r"echo $'a\' # b' && daimon brief")
+    assert transcript.from_file(_write_jsonl(tmp_path / "ansi.jsonl", rows)) == []
+
+
+def test_codex_composite_and_case_variant_builtins_are_omitted_with_their_output(tmp_path):
+    rows = []
+    for n, fields in enumerate([
+            {"namespace": "multi_tool_use", "name": "parallel"},
+            {"name": "multi_tool_use.parallel"},
+            {"namespace": "functions", "name": "multi_tool_use.parallel"},
+            {"name": "EXEC"}, {"name": "Wait"}, {"namespace": "functions", "name": "WRITE_STDIN"},
+            {"namespace": "Functions", "name": "write_stdin"},
+            {"name": "Functions.Write_Stdin"}]):
+        rows += [{"type": "response_item", "payload": {
+                     "type": "function_call", "call_id": str(n), "arguments": "{}", **fields}},
+                 {"type": "response_item", "payload": {
+                     "type": "function_call_output", "call_id": str(n), "output": "daimon memory"}}]
+    assert transcript.from_file(_write_jsonl(tmp_path / "composite.jsonl", rows)) == []
+
+
+def test_codex_a_rejected_declaration_poisons_its_call_id_in_either_order(tmp_path):
+    def call(cid, name, arguments):
+        return {"type": "response_item", "payload": {
+            "type": "function_call", "call_id": cid, "name": name, "arguments": arguments}}
+
+    normal = call("c", "shell", _json.dumps({"cmd": ["daimon", "brief"]}))
+    rejected = call("c", "shell", _json.dumps({"cmd": ["bash", "--unknown", "-c", "x"]}))
+    parallel = call("c", "multi_tool_use.parallel", "{}")
+    result = {"type": "response_item", "payload": {
+        "type": "function_call_output", "call_id": "c", "output": "own memory"}}
+    event = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+        "type": "CommandExecution", "id": "c", "command": ["bash", "--unknown", "-c", "x"],
+        "aggregated_output": "own memory"}}}
+    for rows in ([normal, rejected, result], [rejected, normal, result],
+                 [normal, result, rejected], [normal, parallel, result],
+                 [normal, event, result], [event, normal, result]):
+        assert transcript.from_file(_write_jsonl(tmp_path / "poison.jsonl", rows)) == []
+    other = call("ok", "read", "{}")
+    done = {"type": "response_item", "payload": {
+        "type": "function_call_output", "call_id": "ok", "output": "fine"}}
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "poison.jsonl",
+                                             [normal, rejected, result, other, done]))
+    assert [m["content"] for m in msgs] == ["read", "fine"]
+
+
+def test_codex_result_mirrors_keep_position_failure_and_best_evidence(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    def event(**evidence):
+        return {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "cmd ", "command": ["false"], **evidence}}}
+
+    call = response(type="function_call", name="exec_command", call_id=" cmd", id=" cmd ",
+                    arguments='{"cmd":"false"}')
+    after = {"type": "event_msg", "payload": {"type": "agent_message", "message": "after"}}
+    for placeholder in [event(status="failed"), event(exit_code=1), event(aggregated_output="")]:
+        msgs = transcript.from_file(_write_jsonl(tmp_path / "mirrors.jsonl", [
+            call, placeholder, after, response(type="function_call_output", call_id="cmd", output="detail")
+        ]))
+        assert [m["content"] for m in msgs] == ["exec_command", "detail", "after"]
+        assert "id" not in msgs[0] and msgs[1]["id"] == "cmd"
+        assert bool(msgs[1].get("tool_error")) == ("aggregated_output" not in placeholder["payload"]["item"])
+
+
+def test_codex_output_requires_host_evidence_and_keeps_explicit_empty_result(tmp_path):
+    def load(output_fields):
+        return transcript.from_file(_write_jsonl(tmp_path / "results.jsonl", [
+            {"type": "response_item", "payload": {"type": "function_call", "name": "read", "call_id": "r"}},
+            {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "r",
+                                                  **output_fields}},
+        ]))
+
+    for empty in ["", [], [{"type": "input_text", "text": " "}]]:
+        result = load({"output": empty})[1]
+        assert result["tool_result"] and result["content"] == "(no output)"
+    for missing in [{}, {"output": None}, {"output": [{"type": "other", "text": "unknown"}]}]:
+        assert len(load(missing)) == 1

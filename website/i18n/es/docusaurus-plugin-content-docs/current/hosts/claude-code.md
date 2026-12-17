@@ -193,7 +193,8 @@ códigos:
 | `unknown-row-type` | la fila declara un tipo de nivel superior que el adaptador no lee como turno, sea cual sea el rol que traiga |
 | `no-content` | un turno sin texto |
 | `tool-result-without-id` | un resultado de herramienta sin id del anfitrión con el cual citarlo |
-| `tool-use-only` | una fila de llamadas a herramientas y sin texto |
+| `tool-use-only` | una fila que solo contiene llamadas a herramientas sin un nombre válido |
+| `tool-origin-unknown` | no se pudo identificar la invocación de la herramienta o el resultado pertenece a una invocación así |
 | `unparsable-line` | una línea no vacía que no es un objeto JSON |
 
 Cuando una captura descartó filas, `serialize.log` recibe una línea por motivo,

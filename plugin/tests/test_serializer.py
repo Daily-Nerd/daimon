@@ -3805,3 +3805,28 @@ def test_validate_accepts_checkpoints_with_and_without_capture_door():
     stamped["capture_door"] = "import"
     assert serializer.validate(stamped)
     assert serializer.validate(json.loads(_valid_checkpoint_json("S-live")))
+
+
+def test_tool_attempts_count_once_but_cannot_establish_conversation_or_success(monkeypatch):
+    attempt = {"role": "tool", "content": "Write", "id": "c1", "tool_call": True}
+    own = {**attempt, "id": "c2", "content": "daimon_status", "daimon_output": True}
+    result = _tool_rows(1)[0]
+    own_result = {**result, "id": "r2", "daimon_output": True}
+    messages = [attempt, own, result, own_result]
+    with pytest.raises(serializer.UnreadableTranscript):
+        serializer.require_readable(messages, None)
+    assert serializer.conversation_message_count(messages) == 0
+    assert serializer.substance_count(messages) == 2
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "2")
+    with pytest.raises(serializer.UnreadableTranscript):
+        serializer.serialize_strict("S-tools", messages,
+                                    chat=lambda *a, **k: pytest.fail("tool-only extraction"))
+    assert serializer.signal_message_ids(messages) == {result["id"]}
+    rendered = serializer._render_transcript(serializer.extraction_messages(messages))
+    assert "tool call: Write" in rendered
+    assert "daimon_status" not in rendered
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "4")
+    with pytest.raises(serializer.TooShortError) as exc:
+        serializer.require_enough_messages(make_messages(1) + messages)
+    assert str(exc.value) == "transcript too short (1 turn + 1 tool call + 1 tool result = 3 < 4)"
+    serializer.require_enough_messages(make_messages(2) + messages)

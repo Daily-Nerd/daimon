@@ -121,9 +121,8 @@ También puedes leerlo en una terminal en cualquier momento con
 `daimon brief`.
 
 :::note[Las sesiones cortas se omiten a propósito]
-Una sesión con menos de `DAIMON_MIN_MESSAGES` (por defecto: 10) turnos de
-texto más resultados de herramientas no se serializa — no hay nada que valga
-la pena recordar en un intercambio de dos mensajes. Si estás evaluando daimon y quieres capturar tus sesiones
+La captura requiere un turno de conversación y al menos `DAIMON_MIN_MESSAGES`
+entradas (10 por defecto), contando turnos, llamadas y resultados visibles de herramientas. Si estás evaluando daimon y quieres capturar tus sesiones
 cortas de prueba, baja el umbral por ahora:
 
 ```sh

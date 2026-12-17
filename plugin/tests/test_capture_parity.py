@@ -296,7 +296,7 @@ def _write_tool_heavy_transcript(tmp_path):
 
 def test_both_doors_capture_a_tool_heavy_session_at_the_default_minimum(
         tmp_path, fake_chat_factory, monkeypatch):
-    """#1494: 3 text turns and 8 tool results is what the extractor reads, so
+    """The extractor reads 3 text turns, 8 names and 8 results, so
     the hook and the CLI both clear the too-short gate at the default minimum
     of 10 and write the same checkpoint."""
     from daimon_briefing import serializer
@@ -307,14 +307,20 @@ def test_both_doors_capture_a_tool_heavy_session_at_the_default_minimum(
 
     # The fixture measures what it claims to: tool rows surfaced, not daimon's.
     msgs = transcript.from_file(tpath)
-    assert serializer.conversation_message_count(msgs) < 10
-    assert serializer.substance_count(msgs) >= 10
+    assert serializer.conversation_message_count(msgs) == 3
+    assert serializer.substance_count(msgs) == 19  # 3 turns, 8 attempts, 8 results
     assert not serializer.daimon_output_ids(msgs)
 
     home_cli = tmp_path / "home-cli"
     _seed_home(monkeypatch, home_cli)
-    monkeypatch.setattr(cli, "_chat", fake_chat_factory(_NEW_CP))
+    cli_chat = fake_chat_factory(_NEW_CP)
+    monkeypatch.setattr(cli, "_chat", cli_chat)
     assert cli.main(["serialize", str(tpath)]) == 0
+
+    prompt = cli_chat.calls[0]["messages"][-1]["content"]
+    assert prompt.count("tool call: Bash") == 8
+    assert "src/mod.py:7: step7 done" in prompt
+    assert "rg -n step7 src" not in prompt
 
     home_hook = tmp_path / "home-hook"
     _seed_home(monkeypatch, home_hook)
@@ -330,3 +336,33 @@ def test_both_doors_capture_a_tool_heavy_session_at_the_default_minimum(
     assert hook_path.exists(), "hook door skipped a tool-heavy session"
     assert (json.loads(hook_path.read_text(encoding="utf-8"))
             == json.loads(cli_path.read_text(encoding="utf-8")))
+
+
+def test_codex_cli_extracts_only_attributable_work(tmp_path, fake_chat_factory, monkeypatch):
+    from daimon_briefing import serializer
+
+    def completed(cid, argv, output):
+        return {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": cid, "command": argv,
+            "aggregated_output": output, "exit_code": 0}}}
+
+    rows = [
+        {"type": "event_msg", "payload": {"type": "user_message", "message": "Check the work."}},
+        completed("prior", ["/bin/zsh", "-lc", "timeout 60 daimon handoff"], "PRIOR-MEMORY-FIXTURE"),
+        completed("fresh", ["pwd"], "CURRENT-WORK-FIXTURE"),
+    ]
+    path = tmp_path / "rollout.jsonl"
+    path.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    messages = transcript.from_file(path)
+    assert serializer.signal_message_ids(messages) == {"fresh"}
+    assert serializer.substance_count(messages) == 3
+
+    monkeypatch.setenv("DAIMON_MIN_MESSAGES", "3")
+    monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
+    _seed_home(monkeypatch, tmp_path / "home")
+    chat = fake_chat_factory(_NEW_CP)
+    monkeypatch.setattr(cli, "_chat", chat)
+    assert cli.main(["serialize", str(path)]) == 0
+    prompt = chat.calls[0]["messages"][-1]["content"]
+    assert "CURRENT-WORK-FIXTURE" in prompt
+    assert "PRIOR-MEMORY-FIXTURE" not in prompt

@@ -56,7 +56,7 @@ _KIMI = _jsonl(
          event={"type": "content.part", "part": {"type": "text", "text": "yo"}}),
     _row(type="context.append_loop_event",
          event={"type": "tool.call", "name": "bash", "toolCallId": "c1",
-                "args": {}}),
+                "args": {"command": "pwd"}}),
     _row(type="context.append_loop_event",
          event={"type": "tool.result", "toolCallId": "c1",
                 "result": {"output": "ok"}}),
@@ -154,17 +154,17 @@ def test_claude_rows_are_bucketed_by_reason(tmp_path):
     p = tmp_path / "claude.jsonl"
     p.write_text(_CLAUDE, encoding="utf-8")
     account = transcript.from_file_detailed(p)["account"]
-    assert account.admitted == 1
+    assert account.admitted == 2
     assert dict(account.excluded) == {
         "sidechain": 1, "attachment": 1, "file-history-snapshot": 1}
     assert dict(account.dropped) == {
-        "unknown-row-type": 1, "tool-use-only": 1,
+        "unknown-row-type": 1,
         "tool-result-without-id": 1, "no-content": 1, "unparsable-line": 2}
 
 
 def test_every_adapter_reports_its_drops_with_the_shared_codes(tmp_path):
     expect = {
-        "kimi": {"no-role": 3, "tool-use-only": 1,
+        "kimi": {"no-role": 3,
                  "tool-result-without-id": 1, "unparsable-line": 1},
         "codex-events": {"no-role": 3, "no-content": 1},
         "codex-items": {"no-role": 1},
@@ -225,15 +225,15 @@ def test_a_plain_role_content_file_notes_the_tool_result_it_dropped():
     detailed = transcript.from_file_detailed(
         FIXTURES / "generic_tool_result_without_id.jsonl")
     assert "rows-dropped: tool-result-without-id=1" in detailed["notes"]
-    assert "rows-dropped: tool-use-only=1" in detailed["notes"]
-    assert len(detailed["messages"]) == 3  # shape unchanged: still dropped
+    assert not any("tool-use-only" in note for note in detailed["notes"])
+    assert len(detailed["messages"]) == 5
 
 
 def test_notes_travel_through_admitted_messages_without_changing_its_shape():
     got = transcript.admitted_messages(
         FIXTURES / "generic_tool_result_without_id.jsonl")
     assert "rows-dropped: tool-result-without-id=1" in got.notes
-    assert len(got.messages) == 3
+    assert len(got.messages) == 5
 
 
 def test_a_clean_transcript_carries_no_drop_note(tmp_path):
