@@ -102,6 +102,7 @@ LAYER: dict[str, str] = {
     "daimon_briefing/checks_runtime.py": "write",  # standalone check runtime, mirrored into the hooks
     "daimon_briefing/codex_hooks.py": "write",  # edits Codex hook config
     "daimon_briefing/config.py": "write",  # settings and paths; reads no checkpoint
+    "daimon_briefing/credential_fd.py": "write",  # supplies the host credential to serializer configuration
     "daimon_briefing/hostgit.py": "write",  # the one module that spawns git/gh or reads a project .git; stdlib only
     "daimon_briefing/identity.py": "write",  # claims a bucket for a location and returns the ref; asks store, reads no checkpoint
     "daimon_briefing/configure.py": "write",  # writes ~/.daimon/env
