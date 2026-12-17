@@ -80,8 +80,8 @@ def test_pre_llm_call_disabled_returns_none(tmp_checkpoint_dir, sample_checkpoin
 
 
 def test_pre_llm_call_never_raises(tmp_checkpoint_dir, monkeypatch):
-    # Make render explode; hook must swallow it.
-    monkeypatch.setattr(hooks.briefing, "render", lambda *_: (_ for _ in ()).throw(ValueError("boom")))
+    # Make the composer explode; hook must swallow it.
+    monkeypatch.setattr(hooks.briefing, "compose", lambda *_a, **_k: (_ for _ in ()).throw(ValueError("boom")))
     from daimon_briefing import store
 
     store.write_checkpoint("S-prev", {"session_id": "x", "working_context": {}, "epistemic_snapshot": {}}, writer=Writer.HUMAN)
@@ -98,7 +98,7 @@ def test_pre_llm_call_returns_none_when_briefing_is_empty(
     from daimon_briefing import store
 
     store.write_checkpoint("S-prev", sample_checkpoint, writer=Writer.HUMAN)
-    monkeypatch.setattr(hooks.briefing, "render", lambda *args, **kwargs: "")
+    monkeypatch.setattr(hooks.briefing, "compose", lambda *args, **kwargs: hooks.briefing.Composed("", ()))
     out = hooks.pre_llm_call(
         session_id="S2", user_message="hi", conversation_history=[], is_first_turn=True,
         model="m", platform="cli",
@@ -1073,7 +1073,6 @@ def test_on_session_end_too_short_serialize_leaves_no_failure_entry(
         raise serializer.TooShortError("too short")
 
     monkeypatch.setattr(hooks.serializer, "serialize_strict", _too_short, raising=False)
-    monkeypatch.setattr(hooks.serializer, "serialize", lambda *a, **k: None)
     hooks.on_session_end(
         session_id="S-tiny", completed=True, interrupted=False, model="m", platform="cli"
     )

@@ -117,7 +117,7 @@ def test_tenant_scoped_omits_the_parenthetical_and_never_calls_foreign_counts(
         raise AssertionError("tenant-scoped brief must never call "
                              "foreign_counts")
 
-    monkeypatch.setattr(pending, "foreign_counts", _boom)
+    monkeypatch.setattr(pending, "foreign_counts_typed", _boom)
     monkeypatch.setenv("DAIMON_TENANT_SCOPED", "1")
     monkeypatch.setenv("DAIMON_PROJECT_DIR", recipient)
     rc = cli.main(["brief"])
@@ -216,7 +216,7 @@ def test_a_broken_foreign_counts_still_renders_a_good_here_count(
     def _boom(*a, **k):
         raise RuntimeError("simulated foreign_counts failure")
 
-    monkeypatch.setattr(pending, "foreign_counts", _boom)
+    monkeypatch.setattr(pending, "foreign_counts_typed", _boom)
     monkeypatch.setenv("DAIMON_PROJECT_DIR", recipient)
     rc = cli.main(["brief"])
     assert rc == 0
