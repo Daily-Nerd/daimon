@@ -18,9 +18,12 @@ status: candidate
 ---
 
 Codex can record a shell invocation only as an argument vector.
-Reconstructing one printable command with shlex.join quotes the shell script.
-At 230917a1 those quotes changed how the classifier saw an invocation inside
-the script. Its result became available as evidence for a new checkpoint.
-Inspect the argument the shell actually interprets as its script. Keep
-ordinary data arguments out of that check so a search for a tool name
-can still supply a genuine result.
+Reconstructing one printable command with shlex.join quotes the shell script,
+and a script quoted that way no longer looks like an invocation to the
+classifier. Its result then becomes evidence for a new checkpoint.
+Unwrap the argv itself (VAR=val, env, timeout, sudo, any nesting) until the
+real program is reached, then inspect the one word a shell interprets as its
+script. Options and the end-of-options marker may follow -c, so the script is
+the first operand after them. An option the parser does not know can consume
+that word, so the call is dropped as opaque. Keep ordinary data arguments out
+of the check so a search for a tool name can still supply a genuine result.

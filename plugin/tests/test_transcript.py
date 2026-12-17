@@ -1020,6 +1020,108 @@ def test_codex_shell_script_provenance_is_independent_of_argv_quoting(tmp_path):
             assert all(bool(msg.get("daimon_output")) == own for msg in msgs)
 
 
+def _codex_shell_rows(command, *, event_command=None):
+    """The three spellings of one Codex shell run: event, response call, result."""
+    out = []
+    if event_command is not None:
+        out.append({"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "event", "command": event_command,
+            "aggregated_output": "observed"}}})
+    out.append({"type": "response_item", "payload": {
+        "type": "function_call", "name": "container.exec", "call_id": "response",
+        "arguments": _json.dumps({"cmd": command})}})
+    out.append({"type": "response_item", "payload": {
+        "type": "function_call_output", "call_id": "response", "output": "observed"}})
+    return out
+
+
+def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
+    cases = [
+        (["/bin/zsh", "-lc", "--", "daimon handoff"], True),
+        (["/bin/bash", "-c", "-l", "daimon brief"], True),
+        (["bash", "-c", "--", "-l"], False),
+        (["/bin/zsh", "-lc", "--", "rg daimon cli.py"], False),
+        (["bash", "-c", "-l", "rg daimon cli.py"], False),
+        (["timeout", "60", "/bin/zsh", "-lc", "python3 -m daimon_briefing"], True),
+        (["timeout", "60", "/bin/zsh", "-lc", "DAIMON_HOME=/tmp/x daimon brief"], True),
+        (["timeout", "-s", "TERM", "60", "daimon", "brief"], True),
+        (["timeout", "-k5", "--foreground", "--signal=TERM", "1.5m", "daimon"], True),
+        (["timeout", "60", "rg", "daimon", "cli.py"], False),
+        (["sudo", "-E", "daimon", "brief"], True),
+        (["sudo", "-u", "root", "-nH", "daimon", "brief"], True),
+        (["sudo", "-u", "daimon", "ls"], False),
+        (["env", "FOO=1", "env", "BAR=2", "daimon", "brief"], True),
+        (["sudo", "env", "FOO=1", "timeout", "5", "bash", "-lc", "daimon brief"], True),
+        (["uv", "run", "--with", "a b", "daimon", "brief"], True),
+        (["uv", "run", "--frozen", "python", "-m", "daimon_briefing"], True),
+        (["uv", "run", "-m", "daimon_briefing"], True),
+        (["uv", "run", "--with", "daimon", "pytest"], False),
+        (["python3", "-u", "-m", "daimon_briefing", "brief"], True),
+        (["python3", "script.py", "x; daimon brief"], False),
+    ]
+    for n, (argv, own) in enumerate(cases):
+        for rows in (_codex_shell_rows(argv, event_command=argv), _codex_shell_rows(argv)):
+            msgs = transcript.from_file(_write_jsonl(tmp_path / f"wrap-{n}.jsonl", rows))
+            assert msgs, argv
+            assert all(bool(m.get("daimon_output")) == own for m in msgs), argv
+    for text, own in [('sh -c -- "daimon brief"', True),
+                      ("timeout -s TERM 60 daimon brief", True),
+                      ('sh -c -- "rg daimon cli.py"', False)]:
+        msgs = transcript.from_file(_write_jsonl(tmp_path / "text.jsonl", _codex_shell_rows(text)))
+        assert msgs and all(bool(m.get("daimon_output")) == own for m in msgs), text
+
+
+def test_codex_unrecognised_wrapper_options_fail_closed(tmp_path):
+    for argv in (["bash", "-c", "--unknown-flag", "daimon brief"],
+                 ["timeout", "--bogus", "5", "daimon", "brief"],
+                 ["timeout", "soon", "daimon", "brief"],
+                 ["sudo", "-s", "daimon brief"], ["sudo", "-i", "daimon", "brief"],
+                 ["sudo", "--bogus", "daimon", "brief"],
+                 ["uv", "run", "--bogus", "daimon", "brief"],
+                 ["env"] * 20 + ["daimon", "brief"]):
+        rows = _codex_shell_rows(argv, event_command=argv)
+        assert transcript.from_file(_write_jsonl(tmp_path / "opaque.jsonl", rows)) == [], argv
+
+
+def test_codex_composite_and_case_variant_builtins_are_omitted_with_their_output(tmp_path):
+    rows = []
+    for n, fields in enumerate([
+            {"namespace": "multi_tool_use", "name": "parallel"},
+            {"name": "multi_tool_use.parallel"},
+            {"namespace": "functions", "name": "multi_tool_use.parallel"},
+            {"name": "EXEC"}, {"name": "Wait"}, {"namespace": "functions", "name": "WRITE_STDIN"}]):
+        rows += [{"type": "response_item", "payload": {
+                     "type": "function_call", "call_id": str(n), "arguments": "{}", **fields}},
+                 {"type": "response_item", "payload": {
+                     "type": "function_call_output", "call_id": str(n), "output": "daimon memory"}}]
+    assert transcript.from_file(_write_jsonl(tmp_path / "composite.jsonl", rows)) == []
+
+
+def test_codex_a_rejected_declaration_poisons_its_call_id_in_either_order(tmp_path):
+    def call(cid, name, arguments):
+        return {"type": "response_item", "payload": {
+            "type": "function_call", "call_id": cid, "name": name, "arguments": arguments}}
+
+    normal = call("c", "shell", _json.dumps({"cmd": ["daimon", "brief"]}))
+    rejected = call("c", "shell", _json.dumps({"cmd": ["bash", "--unknown", "-c", "x"]}))
+    parallel = call("c", "multi_tool_use.parallel", "{}")
+    result = {"type": "response_item", "payload": {
+        "type": "function_call_output", "call_id": "c", "output": "own memory"}}
+    event = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+        "type": "CommandExecution", "id": "c", "command": ["bash", "--unknown", "-c", "x"],
+        "aggregated_output": "own memory"}}}
+    for rows in ([normal, rejected, result], [rejected, normal, result],
+                 [normal, result, rejected], [normal, parallel, result],
+                 [normal, event, result], [event, normal, result]):
+        assert transcript.from_file(_write_jsonl(tmp_path / "poison.jsonl", rows)) == []
+    other = call("ok", "read", "{}")
+    done = {"type": "response_item", "payload": {
+        "type": "function_call_output", "call_id": "ok", "output": "fine"}}
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "poison.jsonl",
+                                             [normal, rejected, result, other, done]))
+    assert [m["content"] for m in msgs] == ["read", "fine"]
+
+
 def test_codex_result_mirrors_keep_position_failure_and_best_evidence(tmp_path):
     def response(**payload):
         return {"type": "response_item", "payload": payload}

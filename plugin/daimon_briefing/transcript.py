@@ -1012,12 +1012,213 @@ _WINDSURF_TOOLS = {"run_command": "run_command", "grep_search_v2": "grep_search"
                    "list_directory": "list_directory"}
 
 
-def _codex_shell_commands(value):
-    """The literal script a shell runs, or the executable in a direct argv.
+_ENV_NAME = re.compile(r"[A-Za-z_]\w*=")
+_SHELLS = ("sh", "bash", "dash", "ksh", "zsh")
+_MAX_WRAPPER_DEPTH = 8
+_DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
+# Flags that take no value / take one value, per wrapper. A flag outside both
+# tables makes the whole call opaque: an unknown option can consume the word
+# that would otherwise be read as the command.
+_TIMEOUT_FLAGS = {"f": False, "p": False, "v": False, "k": True, "s": True}
+_TIMEOUT_LONG = {"--foreground": False, "--preserve-status": False, "--verbose": False,
+                 "--kill-after": True, "--signal": True}
+_SUDO_FLAGS = {"E": False, "H": False, "n": False, "S": False, "b": False, "k": False,
+               "P": False, "A": False, "B": False, "u": True, "g": True, "C": True,
+               "D": True, "h": True, "p": True, "r": True, "t": True, "T": True,
+               "U": True, "R": True}
+_SUDO_LONG = {"--preserve-env": False, "--set-home": False, "--non-interactive": False,
+              "--stdin": False, "--background": False, "--reset-timestamp": False,
+              "--askpass": False, "--bell": False, "--user": True, "--group": True,
+              "--close-from": True, "--chdir": True, "--host": True, "--prompt": True,
+              "--role": True, "--type": True, "--command-timeout": True,
+              "--other-user": True, "--chroot": True}
+# `sudo -s` and `-i` hand the command to a login shell as one string, which this
+# parser does not model; they are absent from the tables on purpose.
+_UV_RUN_FLAGS = {"--frozen": False, "--locked": False, "--no-sync": False,
+                 "--no-project": False, "--isolated": False, "--no-dev": False,
+                 "--dev": False, "--all-extras": False, "--all-packages": False,
+                 "--offline": False, "--quiet": False, "-q": False, "--verbose": False,
+                 "-v": False, "--no-cache": False, "--reinstall": False, "--active": False,
+                 "--no-editable": False, "--exact": False, "--inexact": False,
+                 "--script": False, "-s": False, "--with": True, "--with-editable": True,
+                 "--with-requirements": True, "--extra": True, "--group": True,
+                 "--no-group": True, "--only-group": True, "--project": True,
+                 "--directory": True, "--python": True, "-p": True, "--package": True,
+                 "--env-file": True, "--index": True, "--default-index": True,
+                 "--exclude-newer": True}
+_PYTHON_FLAGS = {"-u": False, "-B": False, "-I": False, "-E": False, "-s": False,
+                 "-S": False, "-O": False, "-OO": False, "-b": False, "-q": False,
+                 "-v": False, "-d": False, "-X": True, "-W": True}
 
-    Quoting an argv to reconstruct a shell command hides the script after
-    -c from the invocation classifier. Ordinary program arguments are data.
+
+def _skip_flag(args, pos, table, long_table=None):
+    """Position after the option at args[pos], or None when it is not in the tables.
+
+    Understands `--name=value`, `--name value`, `-xVALUE`, `-x VALUE` and a cluster
+    of no-value letters (`-nH`), where a value-taking letter ends the cluster.
     """
+    word = args[pos]
+    if word.startswith("--"):
+        name, eq, _ = word.partition("=")
+        needs = (long_table if long_table is not None else table).get(name)
+        if needs is None:
+            return None
+        return pos + (1 if eq or not needs else 2)
+    if long_table is None:  # table is keyed by the full short flag (uv, python)
+        needs = table.get(word)
+        return None if needs is None else pos + (2 if needs else 1)
+    for i, letter in enumerate(word[1:], 1):
+        needs = table.get(letter)
+        if needs is None:
+            return None
+        if needs:
+            return pos + (1 if i < len(word) - 1 else 2)
+    return pos + 1
+
+
+def _unwrap_prefix(argv, pos):
+    """Position of the first word that is not a wrapper, or None when opaque.
+
+    Wrappers are peeled iteratively, so any nesting of VAR=val, env, timeout
+    and sudo ends at the program that actually runs. Nothing is re-quoted: a
+    shell script stays the single argv word it was.
+    """
+    for _ in range(_MAX_WRAPPER_DEPTH):
+        while pos < len(argv) and _ENV_NAME.match(argv[pos]):
+            pos += 1
+        if pos >= len(argv) or not argv[pos].strip():
+            return None
+        binary = Path(argv[pos]).name
+        pos += 1
+        if binary == "env":
+            while pos < len(argv):
+                word = argv[pos]
+                if word == "--":
+                    pos += 1
+                    break
+                if word in ("-i", "--ignore-environment") or _ENV_NAME.match(word):
+                    pos += 1
+                elif word in ("-u", "--unset") and pos + 1 < len(argv):
+                    pos += 2
+                elif word.startswith("--unset="):
+                    pos += 1
+                elif word.startswith("-"):
+                    return None  # e.g. env -S splits a new command string
+                else:
+                    break
+        elif binary in ("timeout", "gtimeout", "sudo"):
+            short, long_ = ((_TIMEOUT_FLAGS, _TIMEOUT_LONG) if binary != "sudo"
+                            else (_SUDO_FLAGS, _SUDO_LONG))
+            while pos < len(argv) and argv[pos].startswith("-") and argv[pos] != "-":
+                if argv[pos] == "--":
+                    pos += 1
+                    break
+                pos = _skip_flag(argv, pos, short, long_)
+                if pos is None:
+                    return None
+            if binary != "sudo":  # timeout's DURATION precedes the command
+                if pos >= len(argv) or not _DURATION.fullmatch(argv[pos]):
+                    return None
+                pos += 1
+        else:
+            return pos - 1
+    return None
+
+
+def _shell_script(args):
+    """The word a POSIX shell interprets as its -c script, else None.
+
+    Options and `--` may follow -c, and the first operand after them is the
+    script. Without -c the operand is a script file, which is data.
+    """
+    has_c = False
+    pos = 0
+    while pos < len(args):
+        flag = args[pos]
+        if flag in ("--noprofile", "--norc", "--login", "--posix"):
+            pos += 1
+        elif flag in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"):
+            pos += 2  # option and its argument, neither is the script
+        elif flag in ("--", "-"):
+            pos += 1
+            break
+        elif not flag.startswith(("-", "+")):
+            break
+        elif re.fullmatch(r"[-+][acefhiklmnpstuvxBCEHPT]+", flag):
+            has_c = has_c or (flag.startswith("-") and "c" in flag)
+            pos += 1
+        else:
+            return None  # an unknown option may consume the apparent script
+    if not has_c:
+        return ""
+    return args[pos] if pos < len(args) else None
+
+
+def _is_daimon_module(name):
+    return name == "daimon_briefing" or name.startswith("daimon_briefing.")
+
+
+def _python_module_run(args):
+    """True/False for `python [flags] -m daimon_briefing`; None for an unknown flag."""
+    pos = 0
+    while pos < len(args) and args[pos].startswith("-") and args[pos] != "-m":
+        pos = _skip_flag(args, pos, _PYTHON_FLAGS)
+        if pos is None:
+            return None
+    return args[pos:pos + 1] == ["-m"] and pos + 1 < len(args) and _is_daimon_module(args[pos + 1])
+
+
+def _uv_target(args):
+    """The argv `uv run` launches, or None for an option that is not in the table.
+
+    Read from argv so a quoted option value cannot hide the program, and returned
+    whole so the caller classifies it like any other command (`uv run bash -c ...`).
+    """
+    if args[:1] != ["run"]:
+        return []
+    pos = 1
+    while pos < len(args) and args[pos].startswith("-"):
+        if args[pos] == "--":
+            pos += 1
+            break
+        if args[pos] in ("-m", "--module"):
+            return ["python", "-m", *args[pos + 1:]]
+        pos = _skip_flag(args, pos, _UV_RUN_FLAGS)
+        if pos is None:
+            return None
+    return args[pos:]
+
+
+def _argv_words(argv):
+    """The command words the invocation classifier should see, or None if opaque.
+
+    The argv is unwrapped (VAR=val, env, timeout, sudo) before it is classified,
+    and a shell's script is the one word it interprets, never a re-quoted join.
+    Ordinary program arguments are data, so `rg daimon cli.py` is not an
+    invocation.
+    """
+    start = _unwrap_prefix(argv, 0)
+    if start is None:
+        return None
+    program, *args = argv[start:]
+    binary = Path(program).name
+    if binary in _SHELLS:
+        script = _shell_script(args)
+        return None if script is None else (script or program,)
+    if binary == "uv":
+        target = _uv_target(args)
+        if target is None:
+            return None
+        return _argv_words(target) if target else (program,)
+    if re.fullmatch(r"python[\d.]*", binary):
+        module = _python_module_run(args)
+        return None if module is None else ("python -m daimon_briefing" if module else program,)
+    return (program,)
+
+
+def _codex_shell_commands(value):
+    """`_argv_words` of a command, or None. A string command keeps its raw text
+    too, for the separators (`cd x && daimon brief`) that no argv can express."""
     text = (value,) if isinstance(value, str) else ()
     if text:
         try:
@@ -1028,48 +1229,8 @@ def _codex_shell_commands(value):
         argv = value
     if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
         return None
-    start = 0
-    if Path(argv[0]).name == "env":
-        start = 1
-        while start < len(argv):
-            word = argv[start]
-            if word == "--":
-                start += 1
-                break
-            if word in ("-i", "--ignore-environment") or re.match(r"^[A-Za-z_]\w*=", word):
-                start += 1
-            elif word in ("-u", "--unset") and start + 1 < len(argv):
-                start += 2
-            elif word.startswith("--unset="):
-                start += 1
-            elif word.startswith("-"):
-                return None  # e.g. env -S splits a new command string
-            else:
-                break
-    if start == len(argv) or not argv[start].strip():
-        return None
-    program, *args = argv[start:]
-    binary = Path(program).name
-    if binary in ("sh", "bash", "dash", "ksh", "zsh"):
-        pos = 0
-        while pos < len(args):
-            flag = args[pos]
-            if flag in ("--noprofile", "--norc", "--login", "--posix"):
-                pos += 1
-            elif flag in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"):
-                pos += 2  # option and its argument, neither is the script
-            elif flag == "--" or not flag.startswith(("-", "+")):
-                break  # remaining arguments belong to a script file
-            elif re.fullmatch(r"[-+][acefhiklmnpstuvxBCEHPT]+", flag):
-                if flag.startswith("-") and "c" in flag:
-                    return (*text, args[pos + 1]) if pos + 1 < len(args) else None
-                pos += 1
-            else:
-                return None  # an unknown option may consume the apparent script
-    # These wrappers are understood by the shared invocation classifier.
-    if binary in ("timeout", "sudo", "uv") or re.fullmatch(r"python[\d.]*", binary):
-        return (*text, shlex.join(argv[start:]))
-    return (*text, program)
+    words = _argv_words(argv)
+    return None if words is None else (*text, *words)
 
 
 def _codex_response_call(payload):
@@ -1083,8 +1244,10 @@ def _codex_response_call(payload):
     # write_stdin carry a cell/session handle, not the originating call ID,
     # so their output can also be a continuation of a Daimon invocation.
     label = f"{namespace}.{name}" if namespace else name
-    builtin = label.removeprefix("functions.")
-    if builtin in ("exec", "wait", "write_stdin"):
+    builtin = label.removeprefix("functions.").lower()
+    # multi_tool_use.parallel fans out to inner calls whose outputs arrive as
+    # one composite result, so no inner call can be attributed.
+    if builtin in ("exec", "wait", "write_stdin", "multi_tool_use.parallel"):
         return None
     commands = ()
     if builtin in ("exec_command", "shell_command", "shell", "container.exec"):
@@ -1126,6 +1289,11 @@ def _codex_tool_rows(numbered):
     evidence_rank = {}
     families = {}
     own = set()
+    # Call ids with a declaration this parser refuses to attribute (opaque
+    # command, composite tool, or a second declaration of another kind). The id
+    # then names nothing trustworthy, so no row bearing it survives, whichever
+    # order the declarations arrived in.
+    opaque = set()
     for line, obj in numbered:
         if obj.get("type") not in ("event_msg", "response_item"):
             continue
@@ -1152,6 +1320,8 @@ def _codex_tool_rows(numbered):
                 if payload.get("status") not in (None, "completed"):
                     continue
                 call = _codex_response_call(payload)
+                if call is None or families.get(cid, kind) != kind:
+                    opaque.add(cid)
                 if call and cid not in families:
                     families[cid] = kind
                     # A completed event may precede its request mirror. Keep
@@ -1167,7 +1337,10 @@ def _codex_tool_rows(numbered):
             cid = _tool_call_id(item.get("id"))
             argv = item.get("command")
             commands = _codex_shell_commands(argv) if isinstance(argv, list) else None
-            if not cid or commands is None:
+            if not cid:
+                continue
+            if commands is None:
+                opaque.add(cid)
                 continue
             call = tool_call_message("CommandExecution",
                                      daimon=is_daimon_tool_call("CommandExecution", *commands))
@@ -1207,6 +1380,10 @@ def _codex_tool_rows(numbered):
         calls[cid]["daimon_output"] = True
         if cid in results:
             results[cid]["daimon_output"] = True
+    dropped = {id(m) for cid in opaque for m in (calls.get(cid), results.get(cid)) if m}
+    if dropped:
+        rows = {line: kept for line, msgs in rows.items()
+                if (kept := [m for m in msgs if id(m) not in dropped])}
     return rows
 
 
