@@ -2488,3 +2488,263 @@ def test_a_command_shlex_cannot_split_is_left_alone_by_every_doctor_helper():
     assert llm.effective_command(broken) == broken
     assert llm.claude_command_flag_state(broken) is None
     assert llm.claude_flag_unapplied(broken) is False
+
+
+@pytest.fixture
+def fd_credential(monkeypatch):
+    from daimon_briefing.credential_fd import InheritedCredential
+
+    credential = InheritedCredential("CLAUDE_CODE_OAUTH_TOKEN", "canary-for-unit-test")
+    monkeypatch.setattr(config, "inherited_credential", lambda: credential)
+    return credential
+
+
+@pytest.mark.parametrize("command", ["codex exec -", "unrecognized-cli", 'claude "unclosed'])
+def test_fd_unsupported_command_rejected_before_exec(monkeypatch, fd_credential, command):
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", command)
+    monkeypatch.setenv("DAIMON_LLM_COMMAND_FALLBACK", "claude -p")
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    assert llm.readiness().reason == "credential-fd-unusable"
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        llm.chat([])
+
+
+def test_fd_fresh_delivery_for_each_command_and_probe(monkeypatch, tmp_path, fd_credential):
+    from dataclasses import replace
+
+    fd_credential = replace(fd_credential, value="é" * 8192)
+    monkeypatch.setattr(config, "inherited_credential", lambda: fd_credential)
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
+    monkeypatch.setenv("DAIMON_CREDENTIAL_FD", "42")
+    monkeypatch.setenv(fd_credential.name, fd_credential.value)
+    monkeypatch.setattr(llm.shutil, "which", lambda program: str(tmp_path / program))
+    assert llm.readiness().ready
+    reads = []
+
+    def run(argv, stdin_text, timeout, env, cwd, *, pass_fds=()):
+        assert fd_credential.value not in env.values()
+        assert fd_credential.value not in argv
+        assert "DAIMON_CREDENTIAL_FD" not in env
+        if "--help" in argv:
+            assert not pass_fds
+            return 0, "--no-session-persistence", ""
+        fd, = pass_fds
+        assert env["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"] == str(fd)
+        with os.fdopen(os.dup(fd), "rb") as pipe:
+            reads.append(pipe.read())
+        return 0, "ok", ""
+
+    monkeypatch.setattr(llm, "_run_command", run)
+    for _ in range(2):
+        assert llm.chat([]) == "ok"
+    assert reads == [fd_credential.value.encode()] * 2
+
+
+def test_fd_command_suppresses_echoed_secret(monkeypatch, fd_credential):
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setattr(llm, "_preset_argv", lambda argv: argv)
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: (1, "", fd_credential.value))
+    monkeypatch.setattr(llm, "_log_backend_stderr", lambda *a, **k: pytest.fail("unsafe log"))
+    with pytest.raises(llm.ChatAuthError, match="output suppressed") as exc:
+        llm.chat([])
+    assert fd_credential.value not in str(exc.value)
+
+
+def test_fd_incompatible_fallback_cannot_receive_transcript(monkeypatch, fd_credential):
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setenv("DAIMON_LLM_COMMAND_FALLBACK", "codex exec -")
+    monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
+    monkeypatch.setattr(llm, "_missing_binary", lambda _: None)
+    assert llm.rescue_posture() == "none"
+    assert [limit["role"] for limit in llm.input_limits()] == ["primary"]
+    with pytest.raises(llm.NoRescueAvailable):
+        llm.rescue_unparseable([], None)
+
+    def failed_primary(messages, deadline, resolved=None):
+        assert resolved is None  # an incompatible fallback must never run
+        raise llm.EmptyOutputError("command backend returned empty output")
+
+    monkeypatch.setattr(llm, "_chat_command", failed_primary)
+    with pytest.raises(llm.EmptyOutputError, match="returned empty output"):
+        llm.chat([])
+    assert not llm.fallback_used()
+
+
+def test_fd_incompatible_rescue_preserves_http_error(monkeypatch, llm_env):
+    from daimon_briefing.credential_fd import InheritedCredential
+
+    credential = InheritedCredential("DAIMON_LLM_API_KEY", "synthetic")
+    monkeypatch.setattr(config, "inherited_credential", lambda: credential)
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
+    monkeypatch.setenv("DAIMON_LLM_COMMAND_FALLBACK", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
+
+    def unavailable(request, timeout):
+        raise _http_error(503, b"temporary outage")
+
+    monkeypatch.setattr(urllib.request, "urlopen", unavailable)
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    with pytest.raises(llm.ChatError, match="LLM HTTP 503") as error:
+        llm.chat([], retries=1)
+    assert not isinstance(error.value, llm.ChatAuthError)
+    assert not llm.fallback_used()
+
+
+def test_fd_command_rejects_unsupported_platform_before_exec(monkeypatch, fd_credential):
+    class WindowsOS:
+        name = "nt"
+
+        def __getattr__(self, name):
+            return getattr(os, name)
+
+    if os.name != "nt":  # use the native runtime in the Windows CI job
+        monkeypatch.setattr(llm, "os", WindowsOS())
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setattr(llm, "_missing_binary", lambda command: None)
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    assert llm.readiness().reason == "credential-fd-unusable"
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        llm.chat([])
+
+
+def test_fd_command_requires_pipe_nonblocking_support(monkeypatch, fd_credential):
+    monkeypatch.delattr(os, "set_blocking", raising=False)
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setattr(llm, "_missing_binary", lambda command: None)
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    assert llm.readiness().reason == "credential-fd-unusable"
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        llm.chat([])
+
+
+def test_fd_failed_pipe_creation_stops_before_exec(monkeypatch, fd_credential):
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setattr(llm, "_preset_argv", lambda argv: argv)
+
+    def unavailable():
+        raise OSError("no more file descriptors")
+
+    monkeypatch.setattr(os, "pipe", unavailable)
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        llm.chat([])
+
+
+@pytest.mark.parametrize("use_fd", [False, True])
+def test_http_authorization_uses_raw_utf8_only_for_inherited_fd(monkeypatch, llm_env, use_fd):
+    from daimon_briefing.credential_fd import InheritedCredential
+
+    key = "synthétique-水"
+    if use_fd:
+        credential = InheritedCredential("DAIMON_LLM_API_KEY", key)
+        monkeypatch.setattr(config, "inherited_credential", lambda: credential)
+
+    def serve(request, timeout):
+        expected = f"Bearer {key}".encode() if use_fd else "Bearer sk-test"
+        assert request.get_header("Authorization") == expected
+        return _ok_response("ok")
+
+    monkeypatch.setattr(urllib.request, "urlopen", serve)
+    assert llm.chat([]) == "ok"
+
+
+@pytest.mark.parametrize("backend, reason", [
+    ("claude-cli", "binary-missing"),
+    ("codex-cli", "credential-fd-unusable"),
+])
+def test_fd_readiness_reports_reason_for_uninstalled_preset(
+        monkeypatch, tmp_path, fd_credential, backend, reason):
+    monkeypatch.setenv("DAIMON_ENV_FILE", str(tmp_path / "missing"))
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", backend)
+    monkeypatch.delenv("DAIMON_LLM_COMMAND", raising=False)
+    monkeypatch.setenv("DAIMON_LLM_FALLBACK", "0")
+    monkeypatch.setattr(llm.shutil, "which", lambda program: None)
+    assert llm.readiness().reason == reason
+
+
+def test_invalid_fd_cannot_start_rescue_even_with_a_supported_fallback(
+        monkeypatch, fd_credential):
+    from dataclasses import replace
+
+    monkeypatch.setattr(config, "inherited_credential", lambda: replace(fd_credential, value=None))
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_COMMAND_FALLBACK", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        llm.rescue_unparseable([], None)
+
+
+def test_fd_command_checks_the_actual_resolved_program_before_probing_it(monkeypatch, fd_credential):
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "claude-cli")
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        llm._chat_command([], None, resolved=("codex exec -", "text", "stdin"))
+
+
+def test_credential_pipe_releases_both_descriptors_when_thread_cannot_start(monkeypatch):
+    reader, writer = os.pipe()
+    monkeypatch.setattr(os, "pipe", lambda: (reader, writer))
+
+    def unavailable(thread):
+        raise RuntimeError("thread limit reached")
+
+    monkeypatch.setattr(threading.Thread, "start", unavailable)
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        with llm._credential_pipe("synthetic") as fd:
+            pytest.fail(f"unusable descriptor {fd} yielded")
+    for fd in (reader, writer):
+        with pytest.raises(OSError):
+            os.fstat(fd)
+
+
+def test_credential_pipe_reports_writer_failure_to_caller(monkeypatch):
+    def fail_write(fd, data):
+        raise OSError("failed to deliver synthetic test input")
+
+    monkeypatch.setattr(os, "write", fail_write)
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        with llm._credential_pipe("synthetic") as fd:
+            assert os.read(fd, 1) == b""  # failed writer closed before reporting
+
+
+def test_credential_pipe_retries_only_unwritten_bytes_after_backpressure(monkeypatch):
+    original_write = os.write
+    space_available = iter([3, 0, 100])
+
+    def limited_write(fd, data):
+        capacity = next(space_available)
+        if capacity == 0:
+            raise BlockingIOError("pipe full")
+        return original_write(fd, data[:capacity])
+
+    monkeypatch.setattr(os, "write", limited_write)
+    with llm._credential_pipe("synthetic") as fd, os.fdopen(os.dup(fd), "rb") as pipe:
+        assert pipe.read() == b"synthetic"
+
+
+def test_credential_pipe_missing_nonblocking_api_releases_writer(monkeypatch):
+    reader, writer = os.pipe()
+    monkeypatch.setattr(os, "pipe", lambda: (reader, writer))
+    monkeypatch.delattr(os, "set_blocking", raising=False)
+    try:
+        with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+            with llm._credential_pipe("synthetic"):
+                pytest.fail("unexpected credential delivery")
+        for fd in (reader, writer):
+            with pytest.raises(OSError):
+                os.fstat(fd)
+    finally:
+        # Close on the regression path as well.
+        from contextlib import suppress
+        for fd in (reader, writer):
+            with suppress(OSError):
+                os.close(fd)

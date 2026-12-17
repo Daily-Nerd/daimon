@@ -347,14 +347,24 @@ nothing and never runs the configured program, so a host can gate on it. Exit
 route is the command rescue counts as ready (`served_by` says `rescue`). With
 `--json` it prints `ready`, `resolved_backend`, `served_by` (`primary`,
 `rescue` or null), `reason` (`no-api-key`, `no-model`, `no-command`,
-`binary-missing` or null) and `detail`. The serialize pre-flight, the doctor
+`binary-missing`, `credential-fd-unusable` or null) and `detail`. The serialize pre-flight, the doctor
 view of `daimon configure` and the `serializer` object of `daimon status
 --json` read the same answer, so a configuration that cannot reach a model
 fails before the detached serialize starts. The check reads the environment of
 the process that runs it: a hook child can see another `PATH`.
 
+For each invocation of `configure --check` or `serialize`, pass a fresh readable
+descriptor to the child process. Write one UTF-8 credential (1 byte to 16 KiB)
+and close the writing end. Blank values, line breaks and ASCII control characters
+are invalid. An unusable credential or unsupported delivery channel returns
+`credential-fd-unusable`. A command backend can receive a credential this way on
+POSIX systems (including Linux and macOS). For HTTP, configure the final endpoint URL.
+Daimon sends the inherited credential only on the initial request.
+
 | Variable | Default | What it does |
 |---|---|---|
+| `DAIMON_CREDENTIAL_FD` | unset | Process environment only. Number of the open descriptor (3 or higher) passed to Daimon. It must be inheritable when Daimon starts. |
+| `DAIMON_CREDENTIAL_NAME` | unset | Process environment only. Name of the credential in that descriptor. LiteLLM accepts `DAIMON_LLM_API_KEY` or `LITELLM_API_KEY`. Gemini API accepts `DAIMON_LLM_API_KEY` and also allows `GEMINI_API_KEY` or `GOOGLE_API_KEY` at its default HTTPS host. For commands, only the Claude CLI preset declares a channel, for `CLAUDE_CODE_OAUTH_TOKEN`. |
 | `DAIMON_LLM_BACKEND` | `auto` | Transport: `auto` (litellm if credentials exist, else a named command CLI if one resolves), `litellm`, `command`, `claude-cli`, `codex-cli` or `gemini-api`. `claude-cli` is the zero-config option: it runs a `claude` found on PATH with a built-in preset and needs nothing else set. `codex-cli` does the same for a `codex` on PATH, on the Codex runtime and credential of the calling host; see [Codex](../hosts/codex.md#serialize-on-the-codex-cli). `gemini-api` is an explicit opt-in HTTP preset pointing at `https://generativelanguage.googleapis.com/v1beta/openai` with default model `gemini-2.5-flash`; it falls back to `GEMINI_API_KEY` or `GOOGLE_API_KEY` only when `DAIMON_LLM_BASE_URL` targets `generativelanguage.googleapis.com` over HTTPS (any other host requires `DAIMON_LLM_API_KEY`). `command` requires `DAIMON_LLM_COMMAND`. |
 | `DAIMON_LLM_BASE_URL` | `http://localhost:4000` | OpenAI-compatible endpoint URL (trailing slash trimmed). Paths ending in `/openai`, `/openapi`, or `/v1` append `/chat/completions`; full `.../chat/completions` URLs are used as-is; bare roots append `/v1/chat/completions`. Falls back to `LITELLM_BASE_URL` (under `litellm`/`auto`). |
 | `DAIMON_LLM_API_KEY` | unset | API key for the endpoint. **Required for the `litellm` backend** (falls back to `LITELLM_API_KEY`). Under `gemini-api`, falls back to `GEMINI_API_KEY` or `GOOGLE_API_KEY` only on Google's default host. |

@@ -10,12 +10,13 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -63,13 +64,13 @@ def call_scope() -> Iterator[None]:
         _CURRENT_CALL_STATE.reset(token)
 
 
-def _run_command(argv, stdin_text, timeout, env, cwd):
+def _run_command(argv, stdin_text, timeout, env, cwd, *, pass_fds=()):
     """Run a CLI, piping stdin_text to its stdin. Returns (rc, stdout, stderr).
     The ONLY subprocess boundary — tests monkeypatch this. Raises
     FileNotFoundError (missing binary) / subprocess.TimeoutExpired."""
     proc = subprocess.run(
         argv, input=stdin_text, capture_output=True, text=True,
-        timeout=timeout, env=env, cwd=cwd,
+        timeout=timeout, env=env, cwd=cwd, pass_fds=pass_fds,
     )
     return proc.returncode, proc.stdout, proc.stderr
 
@@ -316,6 +317,7 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
     body = json.dumps(payload).encode()
     endpoint = _chat_completions_url(base)
     last = None
+    credential = config.inherited_credential()
     for attempt in range(retries):
         attempt_timeout = timeout
         if deadline is not None:
@@ -326,8 +328,13 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
         req = urllib.request.Request(
             endpoint,
             data=body,
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            headers={"Content-Type": "application/json"},
         )
+        if credential is not None:
+            # The host supplies UTF-8 and authorizes only the configured endpoint.
+            req.add_unredirected_header("Authorization", f"Bearer {key}".encode("utf-8"))
+        else:
+            req.add_header("Authorization", f"Bearer {key}")
         try:
             with urllib.request.urlopen(req, timeout=attempt_timeout) as r:
                 raw = _read_within_deadline(r, deadline, attempt, last)
@@ -344,6 +351,20 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
                 content = data["choices"][0]["message"]["content"]
                 served = data.get("model")
                 usage = data.get("usage") or {}
+            if credential is not None:
+                if not isinstance(content, str):
+                    raise ChatError("LLM response content is not text (body suppressed)")
+                served = served if isinstance(served, str) else None
+                _reject_credential_echo(credential, content, served)
+                if isinstance(usage, dict) and usage:
+                    # The three raw counters below go straight to the log.
+                    # Only integer counts may cross that boundary.
+                    for field in ("total_tokens", "prompt_tokens", "completion_tokens"):
+                        usage[field] = _int_or_none(usage.get(field))
+                    if not isinstance(usage.get("completion_tokens_details"), dict):
+                        usage.pop("completion_tokens_details", None)
+                else:
+                    usage = {}
             # #458 / scar 0032: record the model the response SAYS served this
             # call — the requested `mdl` is a gateway alias and proves nothing.
             # list.append is atomic under the GIL, so concurrent chunk threads
@@ -671,7 +692,8 @@ def rescue_posture() -> str:
     # rescue binary a program named `1` and posture read "covered" — an exec
     # that can only fail is no rescue, so both edges below must see no
     # fallback. The doctor names the missing binary (configure.status()).
-    if fallback is not None and _missing_binary(fallback[0]):
+    if fallback is not None and (_missing_binary(fallback[0])
+                                 or not _credential_usable("command", fallback)):
         fallback = None
     if is_command_backend(resolved["backend"]):
         # #475: a command primary DOES have a rescue direction now, but only
@@ -706,12 +728,49 @@ class Readiness(NamedTuple):
                 "detail": self.detail}
 
 
+_FD_UNUSABLE = "credential-fd-unusable"
+
+
+def _fd_channel(command, backend=None):
+    """Return the program's fd channel when this host can deliver it."""
+    if os.name != "posix" or not callable(getattr(os, "set_blocking", None)):
+        return None  # nonblocking pipes and subprocess pass_fds are both required
+    if command is None:
+        preset = preset_named(backend)
+    else:
+        try:
+            preset = _preset_of(shlex.split(command[0]))
+        except ValueError:
+            return None
+    return preset.credential_channel if preset else None
+
+
+def _credential_usable(backend, command=None):
+    credential = config.inherited_credential()
+    if credential is None:
+        return True
+    if credential.value is None:
+        return False
+    if is_http_backend(backend):
+        return bool(config.llm_api_key())
+    channel = _fd_channel(command, backend)
+    return bool(channel and channel[0] == credential.name)
+
+
+def _primary_credential_usable(backend):
+    if config.inherited_credential() is None:
+        return True
+    cmd = _resolve_command() if is_command_backend(backend) else None
+    return _credential_usable(backend, cmd)
+
+
 def _rescue_usable() -> bool:
     """Whether _rescue would actually run a command now: fallback enabled, a
     rescue resolves, and its binary exists (the same three tests _rescue makes)."""
     fallback = _resolve_fallback_command()
     return bool(config.llm_fallback() and fallback is not None
-                and not _missing_binary(fallback[0]))
+                and not _missing_binary(fallback[0])
+                and _credential_usable("command", fallback))
 
 
 def readiness() -> Readiness:
@@ -722,6 +781,8 @@ def readiness() -> Readiness:
     disagree (derived from the resolvers chat() dispatches on, never
     re-derived)."""
     backend = resolve_backend()["backend"]
+    if not _primary_credential_usable(backend):
+        return Readiness(False, backend, None, _FD_UNUSABLE, _FD_UNUSABLE)
     if is_command_backend(backend):
         cmd = _resolve_command()
         if cmd is not None:
@@ -773,6 +834,8 @@ def _rescue(messages, deadline, exc, primary_label):
     fallback = _resolve_fallback_command()
     if not (config.llm_fallback() and fallback is not None):
         raise exc
+    if not _credential_usable("command", fallback):
+        raise exc  # no rescue can run, so the primary diagnostic still applies
     missing = _missing_binary(fallback[0])
     if missing:
         # #747 coherence: posture already reads this config as none/gap, so
@@ -835,6 +898,8 @@ def rescue_unparseable(messages, deadline):
     re-arm. Raises NoRescueAvailable when no fallback resolves, so the caller
     can tell "nothing was tried" from "the rescue also failed".
     """
+    if not _primary_credential_usable(resolve_backend()["backend"]):
+        raise ChatAuthError(_FD_UNUSABLE)
     return _rescue(
         messages, deadline,
         NoRescueAvailable("no rescue configured for unparseable output"),
@@ -847,6 +912,8 @@ def chat(messages, model=None, temperature=None, timeout=None, retries=3, deadli
     configured rescue command (DAIMON_LLM_COMMAND_FALLBACK) on ChatError when
     fallback is enabled and one resolves — one hop, never a chain (#475)."""
     backend = resolve_backend()["backend"]
+    if not _primary_credential_usable(backend):
+        raise ChatAuthError(_FD_UNUSABLE)
     if is_command_backend(backend):
         try:
             return _chat_command(messages, deadline)
@@ -860,6 +927,8 @@ def chat(messages, model=None, temperature=None, timeout=None, retries=3, deadli
     try:
         return _chat_litellm(messages, model=model, temperature=temperature,
                              timeout=timeout, retries=retries, deadline=deadline)
+    except ChatAuthError:
+        raise
     except ChatError as e:
         return _rescue(messages, deadline, e, "litellm failed")
 
@@ -931,8 +1000,10 @@ _HELP_PROBE_TIMEOUT = 15
 def _help_text(exe, args):
     """`<exe> <args>` output. The one probe, going through _run_command like
     every other child; raises on exec failure or timeout."""
+    credential = config.inherited_credential()
+    env = _command_env(credential) if credential is not None else None
     rc, out, err = _run_command([exe, *args], None, _HELP_PROBE_TIMEOUT,
-                                None, None)
+                                env, None)
     if rc != 0:
         raise RuntimeError(f"`{exe} {' '.join(args)}` exited {rc}")
     return out + err
@@ -984,6 +1055,7 @@ class CommandPreset:
     model_flags: tuple = ("--model",)
     # Options whose value is a `key=value` override (codex `-c model="x"`).
     config_flags: tuple = ()
+    credential_channel: tuple[str, str] | None = None  # (credential name, fd variable)
 
 
 # #1077: the child still loads the user's plugins under DAIMON_DISABLE=1,
@@ -1009,6 +1081,7 @@ CLAUDE_CLI = CommandPreset(
     help_args=("--help",),
     help_text=lambda exe: _claude_help_text(exe),
     flag_cache=_claude_flag_cache,
+    credential_channel=("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"),
 )
 
 # #1440: the Codex CLI on its own runtime and credential. The call:
@@ -1467,7 +1540,7 @@ def input_limits() -> list:
                         "input": cmd[2], "limit": _limit(cmd[2])})
     fallback = _resolve_fallback_command()
     if (config.llm_fallback() and fallback is not None
-            and not _missing_binary(fallback[0])):
+            and not _missing_binary(fallback[0]) and _credential_usable("command", fallback)):
         out.append({"role": "rescue",
                     "command": fallback[0],
                     "setting": _setting_of(fallback),
@@ -1626,6 +1699,61 @@ def _log_backend_stderr(argv0, err, header, out=None) -> str:
     return hint
 
 
+def _command_env(credential):
+    env = {**os.environ, "DAIMON_DISABLE": "1"}
+    if credential is not None:
+        for name in (credential.name, "DAIMON_CREDENTIAL_FD", "DAIMON_CREDENTIAL_NAME"):
+            env.pop(name, None)
+    return env
+
+
+@contextmanager
+def _credential_pipe(value):
+    """Give one model call an independent stream ending at the credential's EOF."""
+    finished = threading.Event()
+    failed = threading.Event()
+
+    def feed(writer):
+        try:
+            data = memoryview(value.encode("utf-8"))
+            while data and not finished.is_set():
+                try:
+                    data = data[os.write(writer, data):]
+                except BlockingIOError:
+                    # A child may never read. Wake promptly when its call ends.
+                    finished.wait(0.01)
+        except OSError:
+            failed.set()
+        finally:
+            os.close(writer)
+
+    # Pipe capacity may be smaller than a valid credential. Run the writer
+    # alongside the child, closing both ends even on failed exec or timeout.
+    with ExitStack() as cleanup:
+        try:
+            reader, writer = os.pipe()
+            cleanup.callback(os.close, reader)
+            with ExitStack() as setup:
+                setup.callback(os.close, writer)
+                os.set_blocking(writer, False)
+                thread = threading.Thread(target=feed, args=(writer,))
+                thread.start()
+                setup.pop_all()  # the running writer now owns this descriptor
+        except (AttributeError, OSError, RuntimeError):
+            raise ChatAuthError(_FD_UNUSABLE) from None
+        cleanup.callback(thread.join)
+        cleanup.callback(finished.set)
+        yield reader
+    if failed.is_set():
+        raise ChatAuthError(_FD_UNUSABLE)
+
+
+def _reject_credential_echo(credential, *fields):
+    if credential is not None and any(
+            isinstance(field, str) and credential.value in field for field in fields):
+        raise ChatAuthError("backend echoed credential (output suppressed)")
+
+
 def _chat_command(messages, deadline, resolved=None):
     """Serialize via a headless LLM CLI. Prompt reaches it per the resolved
     input spec — stdin by default, or arg/file:<flag> for CLIs that don't
@@ -1649,6 +1777,9 @@ def _chat_command(messages, deadline, resolved=None):
             f"({', '.join(p.name for p in PRESETS)}). Since #546 a CLI on PATH "
             "is no longer adopted implicitly.")
     command, output_spec, input_spec = resolved
+    credential = config.inherited_credential()
+    if not _credential_usable("command", resolved):
+        raise ChatAuthError(_FD_UNUSABLE)
     argv = _preset_argv(shlex.split(command))
     prompt_text = _flatten_messages(messages)
     timeout = config.timeout_seconds()
@@ -1656,13 +1787,21 @@ def _chat_command(messages, deadline, resolved=None):
         timeout = min(timeout, max(0.0, deadline - time.monotonic()))
         if timeout <= 0:
             raise DeadlineExhausted("LLM deadline exhausted before command backend")
-    env = {**os.environ, "DAIMON_DISABLE": "1"}
+    env = _command_env(credential)
     cwd = tempfile.mkdtemp(prefix="daimon-cli-")
     try:
         argv, stdin_text = _apply_input_spec(
             argv, prompt_text, input_spec, cwd, _setting_of(resolved))
         try:
-            rc, out, err = _run_command(argv, stdin_text, timeout, env, cwd)
+            if credential is None:
+                rc, out, err = _run_command(argv, stdin_text, timeout, env, cwd)
+            else:
+                _, fd_variable = _fd_channel(resolved)
+                with _credential_pipe(credential.value) as fd:
+                    env[fd_variable] = str(fd)
+                    rc, out, err = _run_command(
+                        argv, stdin_text, timeout, env, cwd, pass_fds=(fd,))
+                _reject_credential_echo(credential, err, out)
         except FileNotFoundError:
             raise ChatError(f"command backend binary not found: {argv[0]}")
         except subprocess.TimeoutExpired:
@@ -1673,7 +1812,7 @@ def _chat_command(messages, deadline, resolved=None):
             # locally turned every backend failure into guesswork (#56, exit
             # 101 in the field with zero diagnostics). Bounded append: a
             # repeating failure must not erase its own history (#474).
-            hint = _log_backend_stderr(
+            hint = "output suppressed" if credential is not None else _log_backend_stderr(
                 argv[0], err, f"command backend exit {rc} (argv0: {argv[0]})",
                 out=out)
             if classify_failure(argv, err) == "auth":
@@ -1687,13 +1826,16 @@ def _chat_command(messages, deadline, resolved=None):
             text, payload = _extract_output(out, output_spec)
         except (json.JSONDecodeError, KeyError, TypeError):
             raise ChatError("command backend output unparseable (body suppressed)")
+        # JSON escaping can hide an echo in stdout until its strings are decoded.
+        model = _payload_model(payload)
+        _reject_credential_echo(credential, text, model)
         if not text or not text.strip():
             # rc=0 with nothing to show for it (#225, field incident: 4+ full
             # serialize runs died on this with zero diagnostics — same
             # blind spot #56 fixed for non-zero exits). Same local stderr
             # log, a distinguishable header, and a distinguishable exception
             # type so the serializer can retry it like an empty HTTP 200 body.
-            hint = _log_backend_stderr(
+            hint = "output suppressed" if credential is not None else _log_backend_stderr(
                 argv[0], err, f"command backend empty output (argv0: {argv[0]})",
                 out=out)
             raise EmptyOutputError(f"command backend returned empty output ({hint})")
@@ -1702,7 +1844,7 @@ def _chat_command(messages, deadline, resolved=None):
         # CLI, a dollar cost and the served model); `text` carries nothing and
         # records a call that said nothing, never a guessed count.
         usage = _normalize_usage(payload.get("usage")) if isinstance(payload, dict) else None
-        _note_call_usage(_label_of(resolved), _payload_model(payload), usage,
+        _note_call_usage(_label_of(resolved), model, usage,
                          _payload_cost(payload))
         return text
     finally:

@@ -120,9 +120,8 @@ jobs:
   lock-windows:
     # #1428: also the check runner's process-tree kill (job object).
     # #1401: the lock primitive is chosen once in jsonl (fcntl on POSIX,
-    # msvcrt on Windows). This runs ONLY the lock contract and the hostgit
-    # path comparison on the real thing; the rest of the suite is not yet
-    # Windows-clean and is not run here.
+    # msvcrt on Windows). Run selected platform contracts on a native runner,
+    # including refusal of POSIX-only credential delivery to a command.
     name: lock contract (windows)
     runs-on: windows-latest
     defaults:
@@ -145,6 +144,8 @@ jobs:
           -rA
           tests/test_lock_contract.py
           tests/test_dir_lock_identity.py
+          "tests/test_credential_fd.py::test_never_takes_ownership_of_a_process_local_descriptor"
+          "tests/test_llm.py::test_fd_command_rejects_unsupported_platform_before_exec"
           "tests/test_checks_runtime.py::test_the_kill_ends_a_grandchild_whose_parent_already_exited"
           "tests/test_identity_windows_semantics.py::test_hostgit_below_is_separator_bounded_and_case_blind_on_windows"
           "tests/test_identity_windows_semantics.py::test_hostgit_below_stays_case_sensitive_on_posix"

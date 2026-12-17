@@ -27,6 +27,7 @@ from typing import overload
 from urllib.parse import urlsplit
 
 from . import daimon_home, hostgit, jsonl, scope
+from .credential_fd import inherited_credential as inherited_credential
 
 log = logging.getLogger(__name__)
 
@@ -1596,6 +1597,13 @@ def llm_base_url() -> str:
 
 def llm_api_key() -> str | None:
     preset = _active_http_preset()
+    credential = inherited_credential()
+    if credential is not None:
+        accepted = (
+            preset.accepted_key_vars(llm_base_url())
+            if preset else ("DAIMON_LLM_API_KEY", "LITELLM_API_KEY")
+        )
+        return credential.value if credential.name in accepted else None
     if preset is not None:
         key = _get("DAIMON_LLM_API_KEY")
         if key:

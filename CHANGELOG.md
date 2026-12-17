@@ -5,6 +5,17 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+Hosts can pass a model credential to `daimon serialize` and `daimon configure --check`
+through an inherited file descriptor. Set `DAIMON_CREDENTIAL_FD` to its number and
+`DAIMON_CREDENTIAL_NAME` to the credential variable it represents. Supply one UTF-8
+value of up to 16 KiB, then close the writing end. Blank values, line breaks
+and ASCII control characters are rejected. Delivery to a command requires POSIX.
+Daimon reports `credential-fd-unusable` if the credential or its delivery channel
+is unusable for the selected backend. With the descriptor unset, existing
+credential settings continue to work.
+
 ## [0.94.0](https://github.com/Daily-Nerd/daimon/compare/v0.93.1...v0.94.0) (2026-12-16)
 
 
