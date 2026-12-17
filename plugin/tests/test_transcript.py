@@ -1069,6 +1069,11 @@ def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
         (["python3", "-V"], False),
         (["python3", "--version"], False),
         (["python3", "-", "daimon"], False),
+        (["FOO=1", "daimon", "brief"], True),
+        (["FOO=1", "rg", "daimon"], False),
+        (["sudo", "--", "daimon", "brief"], True),
+        (["timeout", "--", "60", "daimon", "brief"], True),
+        (["uv", "run", "--", "daimon", "brief"], True),
     ]
     for n, (argv, own) in enumerate(cases):
         for rows in (_codex_shell_rows(argv, event_command=argv), _codex_shell_rows(argv)):
@@ -1090,9 +1095,20 @@ def test_codex_unrecognised_wrapper_options_fail_closed(tmp_path):
                  ["sudo", "--bogus", "daimon", "brief"],
                  ["uv", "run", "--bogus", "daimon", "brief"],
                  ["uv", "--bogus", "run", "daimon", "brief"],
+                 ["python3", "--bogus", "-m", "daimon_briefing"],
                  ["env"] * 20 + ["daimon", "brief"]):
         rows = _codex_shell_rows(argv, event_command=argv)
         assert transcript.from_file(_write_jsonl(tmp_path / "opaque.jsonl", rows)) == [], argv
+
+
+def test_codex_command_events_without_an_id_are_skipped(tmp_path):
+    for call_id in (None, "", " "):
+        item = {"type": "CommandExecution", "command": ["daimon", "brief"],
+                "aggregated_output": "own memory"}
+        if call_id is not None:
+            item["id"] = call_id
+        rows = [{"type": "event_msg", "payload": {"type": "item_completed", "item": item}}]
+        assert transcript.from_file(_write_jsonl(tmp_path / "noid.jsonl", rows)) == []
 
 
 def test_codex_composite_and_case_variant_builtins_are_omitted_with_their_output(tmp_path):
