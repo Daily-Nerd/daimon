@@ -1034,21 +1034,45 @@ _SUDO_LONG = {"--preserve-env": False, "--set-home": False, "--non-interactive":
               "--other-user": True, "--chroot": True}
 # `sudo -s` and `-i` hand the command to a login shell as one string, which this
 # parser does not model; they are absent from the tables on purpose.
-_UV_RUN_FLAGS = {"--frozen": False, "--locked": False, "--no-sync": False,
-                 "--no-project": False, "--isolated": False, "--no-dev": False,
-                 "--dev": False, "--all-extras": False, "--all-packages": False,
-                 "--offline": False, "--quiet": False, "-q": False, "--verbose": False,
-                 "-v": False, "--no-cache": False, "--reinstall": False, "--active": False,
-                 "--no-editable": False, "--exact": False, "--inexact": False,
-                 "--script": False, "-s": False, "--with": True, "--with-editable": True,
-                 "--with-requirements": True, "--extra": True, "--group": True,
-                 "--no-group": True, "--only-group": True, "--project": True,
-                 "--directory": True, "--python": True, "-p": True, "--package": True,
-                 "--env-file": True, "--index": True, "--default-index": True,
-                 "--exclude-newer": True}
+# From `uv --help` and `uv run --help` (uv 0.8): value flag -> True, bare flag -> False.
+# The global options are legal both before the subcommand and after `run`.
+_UV_GLOBAL_FLAGS = {
+    "--no-cache": False, "-n": False, "--managed-python": False,
+    "--no-managed-python": False, "--no-python-downloads": False, "--quiet": False,
+    "-q": False, "-qq": False, "-qqq": False, "--verbose": False, "-v": False,
+    "-vv": False, "-vvv": False, "--native-tls": False, "--offline": False,
+    "--no-progress": False, "--no-config": False, "--help": False, "-h": False,
+    "--version": False, "-V": False, "--cache-dir": True, "--color": True,
+    "--allow-insecure-host": True, "--directory": True, "--project": True,
+    "--config-file": True}
+_UV_RUN_FLAGS = {
+    **_UV_GLOBAL_FLAGS,
+    "--all-extras": False, "--no-dev": False, "--dev": False, "--only-dev": False,
+    "--no-default-groups": False, "--all-groups": False, "--no-editable": False,
+    "--exact": False, "--inexact": False, "--no-env-file": False, "--isolated": False,
+    "--active": False, "--no-sync": False, "--locked": False, "--frozen": False,
+    "--script": False, "-s": False, "--gui-script": False, "--all-packages": False,
+    "--no-project": False, "--no-index": False, "--upgrade": False, "-U": False,
+    "--no-sources": False, "--reinstall": False, "--compile-bytecode": False,
+    "--no-build-isolation": False, "--no-build": False, "--no-binary": False,
+    "--refresh": False,
+    "--extra": True, "--no-extra": True, "--group": True, "--no-group": True,
+    "--only-group": True, "--env-file": True, "--with": True, "-w": True,
+    "--with-editable": True, "--with-requirements": True, "--package": True,
+    "--python-platform": True, "--index": True, "--default-index": True,
+    "--index-url": True, "-i": True, "--extra-index-url": True, "--find-links": True,
+    "-f": True, "--index-strategy": True, "--keyring-provider": True,
+    "--upgrade-package": True, "-P": True, "--resolution": True, "--prerelease": True,
+    "--fork-strategy": True, "--exclude-newer": True, "--exclude-newer-package": True,
+    "--reinstall-package": True, "--link-mode": True, "--config-setting": True,
+    "-C": True, "--config-settings-package": True,
+    "--no-build-isolation-package": True, "--no-build-package": True,
+    "--no-binary-package": True, "--refresh-package": True, "--python": True,
+    "-p": True}
 _PYTHON_FLAGS = {"-u": False, "-B": False, "-I": False, "-E": False, "-s": False,
                  "-S": False, "-O": False, "-OO": False, "-b": False, "-q": False,
-                 "-v": False, "-d": False, "-X": True, "-W": True}
+                 "-v": False, "-d": False, "-X": True, "-W": True, "-V": False, "-VV": False,
+                 "--version": False, "-h": False, "--help": False}
 
 
 def _skip_flag(args, pos, table, long_table=None):
@@ -1162,6 +1186,8 @@ def _python_module_run(args):
     """True/False for `python [flags] -m daimon_briefing`; None for an unknown flag."""
     pos = 0
     while pos < len(args) and args[pos].startswith("-") and args[pos] != "-m":
+        if args[pos] in ("-c", "-"):
+            return False  # inline code or stdin: the program text is data
         pos = _skip_flag(args, pos, _PYTHON_FLAGS)
         if pos is None:
             return None
@@ -1174,9 +1200,14 @@ def _uv_target(args):
     Read from argv so a quoted option value cannot hide the program, and returned
     whole so the caller classifies it like any other command (`uv run bash -c ...`).
     """
-    if args[:1] != ["run"]:
-        return []
-    pos = 1
+    pos = 0
+    while pos < len(args) and args[pos].startswith("-"):
+        pos = _skip_flag(args, pos, _UV_GLOBAL_FLAGS)
+        if pos is None:
+            return None
+    if args[pos:pos + 1] != ["run"]:
+        return []  # sync, add, pip, lock...: not a program launch
+    pos += 1
     while pos < len(args) and args[pos].startswith("-"):
         if args[pos] == "--":
             pos += 1

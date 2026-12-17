@@ -1058,6 +1058,17 @@ def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
         (["uv", "run", "--with", "daimon", "pytest"], False),
         (["python3", "-u", "-m", "daimon_briefing", "brief"], True),
         (["python3", "script.py", "x; daimon brief"], False),
+        (["uv", "--directory", "plugin", "run", "daimon", "brief"], True),
+        (["uv", "--project", "plugin", "run", "python", "-m", "daimon_briefing", "brief"], True),
+        (["uv", "-q", "--color", "never", "--no-progress", "run", "daimon"], True),
+        (["uv", "run", "-w", "x", "--all-groups", "--no-default-groups", "-n", "daimon"], True),
+        (["uv", "run", "--directory", "plugin", "daimon", "brief"], True),
+        (["uv", "--directory", "plugin", "sync"], False),
+        (["uv", "pip", "install", "daimon"], False),
+        (["python3", "-c", "print(1)"], False),
+        (["python3", "-V"], False),
+        (["python3", "--version"], False),
+        (["python3", "-", "daimon"], False),
     ]
     for n, (argv, own) in enumerate(cases):
         for rows in (_codex_shell_rows(argv, event_command=argv), _codex_shell_rows(argv)):
@@ -1078,6 +1089,7 @@ def test_codex_unrecognised_wrapper_options_fail_closed(tmp_path):
                  ["sudo", "-s", "daimon brief"], ["sudo", "-i", "daimon", "brief"],
                  ["sudo", "--bogus", "daimon", "brief"],
                  ["uv", "run", "--bogus", "daimon", "brief"],
+                 ["uv", "--bogus", "run", "daimon", "brief"],
                  ["env"] * 20 + ["daimon", "brief"]):
         rows = _codex_shell_rows(argv, event_command=argv)
         assert transcript.from_file(_write_jsonl(tmp_path / "opaque.jsonl", rows)) == [], argv
