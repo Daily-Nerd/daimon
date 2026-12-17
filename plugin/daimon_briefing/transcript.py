@@ -1120,8 +1120,9 @@ def _options_end(args, pos, short, long_, seen=None):
 
 
 def _binary(word):
-    """Program name as the OS resolves it: no directory, any case, no .exe."""
-    return Path(word).name.lower().removesuffix(".exe")
+    """Program name as the OS resolves it: no directory (either separator), any
+    case, no .exe. The one normalizer for every comparison and returned word."""
+    return re.split(r"[\\/]", word)[-1].lower().removesuffix(".exe")
 
 
 def _unwrap_prefix(argv, pos, budget):
@@ -1245,6 +1246,7 @@ def _uv_target(args, uvx=False):
     Other subcommands (sync, add, pip, lock) launch nothing: [].
     """
     pos = 0
+    tool = uvx
     if uvx:
         short, long_ = _UV_TOOL_SHORT, _UV_TOOL_LONG
     else:
@@ -1254,6 +1256,7 @@ def _uv_target(args, uvx=False):
         if args[pos:pos + 1] == ["tool"]:
             pos = _options_end(args, pos + 1, _UV_GLOBAL_SHORT, _UV_GLOBAL_LONG)
             short, long_ = _UV_TOOL_SHORT, _UV_TOOL_LONG
+            tool = True
             if pos is None:
                 return None
         else:
@@ -1265,8 +1268,12 @@ def _uv_target(args, uvx=False):
     pos = _options_end(args, pos, short, long_, seen)
     if pos is None:
         return None
+    rest = args[pos:]
+    if tool and rest:
+        # `uvx daimon@latest` names a package version, not part of the command.
+        rest = [rest[0].partition("@")[0] or rest[0], *rest[1:]]
     # -m / --module make the operand a module name, run by the interpreter.
-    return ["python", "-m", *args[pos:]] if seen & {"m", "--module"} else args[pos:]
+    return ["python", "-m", *rest] if seen & {"m", "--module"} else rest
 
 
 def _argv_words(argv, budget=_MAX_WRAPPER_DEPTH):
@@ -1286,29 +1293,62 @@ def _argv_words(argv, budget=_MAX_WRAPPER_DEPTH):
     binary = _binary(program)
     if binary in _SHELLS:
         script = _shell_script(args)
-        return None if script is None else (script or program,)
+        return None if script is None else (script or binary,)
     if binary in ("uv", "uvx"):
         target = _uv_target(args, uvx=binary == "uvx")
         if target is None:
             return None
-        return _argv_words(target, budget - 1) if target else (program,)
+        return _argv_words(target, budget - 1) if target else (binary,)
     if re.fullmatch(r"python[\d.]*t?", binary):
         module = _python_module_run(args)
-        return None if module is None else ("python -m daimon_briefing" if module else program,)
-    return (program,)
+        return None if module is None else ("python -m daimon_briefing" if module else binary,)
+    return (binary,)
+
+
+def _strip_shell_comment(text):
+    """`text` without the comments bash would discard.
+
+    A `#` opens a comment only unquoted and at the start of a word (string start,
+    whitespace, or one of ; & | ( )). shlex's own comment option cuts at any `#`,
+    which would turn `curl url#frag` into `curl url`.
+    """
+    out = []
+    quote = None
+    prev = "\n"
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote == "'":
+            quote = None if ch == "'" else quote
+        elif ch == "\\" and i + 1 < len(text):
+            out.append(ch)
+            i += 1
+            ch = text[i]
+        elif quote == '"':
+            quote = None if ch == '"' else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (prev.isspace() or prev in ";&|()"):
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        out.append(ch)
+        prev = ch
+        i += 1
+    return "".join(out)
 
 
 def _codex_shell_commands(value):
     """`_argv_words` of a command, or None. A string command keeps its raw text
     too, for the separators (`cd x && daimon brief`) that no argv can express.
-    A string that cannot be split is judged by that raw text alone, as every
-    other host's shell command is."""
+    A string is split after bash comments are removed; one that still cannot
+    be split is opaque."""
     text = (value,) if isinstance(value, str) else ()
     if text:
         try:
-            argv = shlex.split(value)
+            argv = shlex.split(_strip_shell_comment(value))
         except ValueError:
-            return text
+            return None
     else:
         argv = value
     if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):

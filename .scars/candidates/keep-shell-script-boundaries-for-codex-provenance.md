@@ -27,3 +27,9 @@ script. Options and the end-of-options marker may follow -c, so the script is
 the first operand after them. An option the parser does not know can consume
 that word, so the call is dropped as opaque. Keep ordinary data arguments out
 of the check so a search for a tool name can still supply a genuine result.
+A command string needs bash comment rules, not shlex ones. The comments
+option of shlex cuts at any hash, so a URL fragment loses its tail and
+`echo a#b && daimon brief` loses the invocation. Strip a comment only at an
+unquoted word start, then split. A string that still cannot be split is
+opaque, never judged by its raw text, because a stray quote hides wrappers
+like env -S.

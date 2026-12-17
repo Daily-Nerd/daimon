@@ -919,6 +919,7 @@ def test_codex_malformed_or_canceled_tool_rows_cannot_supply_outputs(tmp_path):
             {"name": [], "arguments": "{}"}, {"name": "shell", "arguments": "not-json"},
             {"name": "shell", "arguments": "[]"}, {"name": "exec_command", "arguments": "{}"},
             {"name": "shell", "arguments": "[" * 5000 + "]" * 5000},
+            {"name": "container.exec", "arguments": {"cmd": "sh -lc 'broken quote"}},
             {"name": "shell", "arguments": {"cmd": ["env", "ONLY_FLAG=1"]}},
             {"name": "shell", "arguments": {"cmd": ["env", "-S", "opaque string"]}},
             {"name": "shell", "arguments": {"cmd": ["bash", "--unknown-option", "-c", "opaque"]}},
@@ -1098,6 +1099,15 @@ def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
         (["UV.EXE", "run", "daimon"], True),
         (["/bin/BASH", "-c", "daimon brief"], True),
         (["Env", "FOO=1", "SUDO", "daimon", "brief"], True),
+        (["uvx", "daimon@latest", "brief"], True),
+        (["uv", "tool", "run", "daimon@0.5.0", "brief"], True),
+        (["uvx", "python@3.13", "-m", "daimon_briefing"], True),
+        (["uvx", "ruff@0.6", "check"], False),
+        (["daimon.exe", "brief"], True),
+        (["DAIMON", "brief"], True),
+        (["C:\\tools\\daimon.exe", "brief"], True),
+        (["C:\\tools\\rg.exe", "daimon"], False),
+        (["C:\\Windows\\bash.exe", "-c", "daimon brief"], True),
     ]
     for n, (argv, own) in enumerate(cases):
         for rows in (_codex_shell_rows(argv, event_command=argv), _codex_shell_rows(argv)):
@@ -1109,7 +1119,7 @@ def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
                       ('sh -c -- "rg daimon cli.py"', False),
                       ("pytest -q # don't run slow", False),
                       ("daimon brief # don't run slow", True),
-                      ("sh -lc 'broken quote", False)]:
+                      ("uvx daimon brief # don't run slow", True)]:
         msgs = transcript.from_file(_write_jsonl(tmp_path / "text.jsonl", _codex_shell_rows(text)))
         assert msgs and all(bool(m.get("daimon_output")) == own for m in msgs), text
 
@@ -1142,6 +1152,25 @@ def test_codex_command_events_without_an_id_are_skipped(tmp_path):
             item["id"] = call_id
         rows = [{"type": "event_msg", "payload": {"type": "item_completed", "item": item}}]
         assert transcript.from_file(_write_jsonl(tmp_path / "noid.jsonl", rows)) == []
+
+
+def test_codex_unsplittable_commands_fail_closed(tmp_path):
+    for text in ("env -S 'daimon brief' # don't", "bash --unknown-option -c 'daimon brief' # don't",
+                 "sh -lc 'broken quote", "uvx daimon brief 'unterminated"):
+        rows = _codex_shell_rows(text)
+        assert transcript.from_file(_write_jsonl(tmp_path / "unsplit.jsonl", rows)) == [], text
+
+
+def test_codex_comment_stripping_follows_bash_word_rules():
+    strip = transcript._strip_shell_comment
+    for kept in ("echo a#b", "curl url#frag", "echo 'a # b'", 'echo "x # y"',
+                 "echo a#b && daimon brief", "echo \\# not", "echo '# a' b"):
+        assert strip(kept) == kept, kept
+    assert strip("pytest -q # don't run slow") == "pytest -q "
+    assert strip("echo a;# c") == "echo a;"
+    assert strip("echo a\n# c\ndaimon brief") == "echo a\n\ndaimon brief"
+    assert strip("echo 'x' # it's") == "echo 'x' "
+    assert strip("# only") == ""
 
 
 def test_codex_composite_and_case_variant_builtins_are_omitted_with_their_output(tmp_path):
