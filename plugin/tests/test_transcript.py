@@ -919,7 +919,6 @@ def test_codex_malformed_or_canceled_tool_rows_cannot_supply_outputs(tmp_path):
             {"name": [], "arguments": "{}"}, {"name": "shell", "arguments": "not-json"},
             {"name": "shell", "arguments": "[]"}, {"name": "exec_command", "arguments": "{}"},
             {"name": "shell", "arguments": "[" * 5000 + "]" * 5000},
-            {"name": "container.exec", "arguments": {"cmd": "sh -lc 'broken quote"}},
             {"name": "shell", "arguments": {"cmd": ["env", "ONLY_FLAG=1"]}},
             {"name": "shell", "arguments": {"cmd": ["env", "-S", "opaque string"]}},
             {"name": "shell", "arguments": {"cmd": ["bash", "--unknown-option", "-c", "opaque"]}},
@@ -1074,6 +1073,31 @@ def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
         (["sudo", "--", "daimon", "brief"], True),
         (["timeout", "--", "60", "daimon", "brief"], True),
         (["uv", "run", "--", "daimon", "brief"], True),
+        (["uv", "run", "-m", "--frozen", "daimon_briefing"], True),
+        (["uv", "run", "--module", "daimon_briefing", "brief"], True),
+        (["uv", "run", "-m", "pytest", "daimon"], False),
+        (["uvx", "daimon", "brief"], True),
+        (["uvx", "--from", "daimon-cli", "daimon", "brief"], True),
+        (["uv", "tool", "run", "daimon", "brief"], True),
+        (["uv", "--quiet", "tool", "-q", "run", "--from", "x", "daimon"], True),
+        (["uvx", "ruff", "check", "daimon"], False),
+        (["uv", "tool", "install", "daimon"], False),
+        (["uv", "run", "-p3.13", "pytest", "daimon"], False),
+        (["uv", "-nq", "run", "pytest", "daimon"], False),
+        (["python3", "-Wignore", "-m", "pytest", "daimon"], False),
+        (["python3", "-Xutf8", "-m", "pytest"], False),
+        (["python3", "-uB", "script.py", "daimon"], False),
+        (["python3", "-cprint(1)"], False),
+        (["python3", "--", "script.py"], False),
+        (["python3", "-Im", "daimon_briefing"], True),
+        (["python3", "-W", "ignore", "-mdaimon_briefing"], True),
+        (["python3", "-m", "pytest", "daimon"], False),
+        (["Python3", "-m", "daimon_briefing"], True),
+        (["python.exe", "-m", "daimon_briefing"], True),
+        (["python3.13t", "-m", "daimon_briefing"], True),
+        (["UV.EXE", "run", "daimon"], True),
+        (["/bin/BASH", "-c", "daimon brief"], True),
+        (["Env", "FOO=1", "SUDO", "daimon", "brief"], True),
     ]
     for n, (argv, own) in enumerate(cases):
         for rows in (_codex_shell_rows(argv, event_command=argv), _codex_shell_rows(argv)):
@@ -1082,7 +1106,10 @@ def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
             assert all(bool(m.get("daimon_output")) == own for m in msgs), argv
     for text, own in [('sh -c -- "daimon brief"', True),
                       ("timeout -s TERM 60 daimon brief", True),
-                      ('sh -c -- "rg daimon cli.py"', False)]:
+                      ('sh -c -- "rg daimon cli.py"', False),
+                      ("pytest -q # don't run slow", False),
+                      ("daimon brief # don't run slow", True),
+                      ("sh -lc 'broken quote", False)]:
         msgs = transcript.from_file(_write_jsonl(tmp_path / "text.jsonl", _codex_shell_rows(text)))
         assert msgs and all(bool(m.get("daimon_output")) == own for m in msgs), text
 
@@ -1096,6 +1123,12 @@ def test_codex_unrecognised_wrapper_options_fail_closed(tmp_path):
                  ["uv", "run", "--bogus", "daimon", "brief"],
                  ["uv", "--bogus", "run", "daimon", "brief"],
                  ["python3", "--bogus", "-m", "daimon_briefing"],
+                 ["python3", "-Z", "script.py"],
+                 ["uv", "run", "-m", "--bogus", "daimon_briefing"],
+                 ["uvx", "--bogus", "daimon"], ["uv", "tool", "run", "--bogus", "daimon"],
+                 ["uv", "--quiet", "tool", "--bogus", "run", "daimon"],
+                 ["uv", "run"] * 20 + ["daimon", "brief"],
+                 ["uv", "run"] * 2000 + ["daimon"],
                  ["env"] * 20 + ["daimon", "brief"]):
         rows = _codex_shell_rows(argv, event_command=argv)
         assert transcript.from_file(_write_jsonl(tmp_path / "opaque.jsonl", rows)) == [], argv
@@ -1117,7 +1150,9 @@ def test_codex_composite_and_case_variant_builtins_are_omitted_with_their_output
             {"namespace": "multi_tool_use", "name": "parallel"},
             {"name": "multi_tool_use.parallel"},
             {"namespace": "functions", "name": "multi_tool_use.parallel"},
-            {"name": "EXEC"}, {"name": "Wait"}, {"namespace": "functions", "name": "WRITE_STDIN"}]):
+            {"name": "EXEC"}, {"name": "Wait"}, {"namespace": "functions", "name": "WRITE_STDIN"},
+            {"namespace": "Functions", "name": "write_stdin"},
+            {"name": "Functions.Write_Stdin"}]):
         rows += [{"type": "response_item", "payload": {
                      "type": "function_call", "call_id": str(n), "arguments": "{}", **fields}},
                  {"type": "response_item", "payload": {

@@ -1034,85 +1034,109 @@ _SUDO_LONG = {"--preserve-env": False, "--set-home": False, "--non-interactive":
               "--other-user": True, "--chroot": True}
 # `sudo -s` and `-i` hand the command to a login shell as one string, which this
 # parser does not model; they are absent from the tables on purpose.
-# From `uv --help` and `uv run --help` (uv 0.8): value flag -> True, bare flag -> False.
-# The global options are legal both before the subcommand and after `run`.
-_UV_GLOBAL_FLAGS = {
-    "--no-cache": False, "-n": False, "--managed-python": False,
-    "--no-managed-python": False, "--no-python-downloads": False, "--quiet": False,
-    "-q": False, "-qq": False, "-qqq": False, "--verbose": False, "-v": False,
-    "-vv": False, "-vvv": False, "--native-tls": False, "--offline": False,
-    "--no-progress": False, "--no-config": False, "--help": False, "-h": False,
-    "--version": False, "-V": False, "--cache-dir": True, "--color": True,
-    "--allow-insecure-host": True, "--directory": True, "--project": True,
-    "--config-file": True}
-_UV_RUN_FLAGS = {
-    **_UV_GLOBAL_FLAGS,
-    "--all-extras": False, "--no-dev": False, "--dev": False, "--only-dev": False,
-    "--no-default-groups": False, "--all-groups": False, "--no-editable": False,
-    "--exact": False, "--inexact": False, "--no-env-file": False, "--isolated": False,
-    "--active": False, "--no-sync": False, "--locked": False, "--frozen": False,
-    "--script": False, "-s": False, "--gui-script": False, "--all-packages": False,
-    "--no-project": False, "--no-index": False, "--upgrade": False, "-U": False,
-    "--no-sources": False, "--reinstall": False, "--compile-bytecode": False,
-    "--no-build-isolation": False, "--no-build": False, "--no-binary": False,
-    "--refresh": False,
-    "--extra": True, "--no-extra": True, "--group": True, "--no-group": True,
-    "--only-group": True, "--env-file": True, "--with": True, "-w": True,
-    "--with-editable": True, "--with-requirements": True, "--package": True,
-    "--python-platform": True, "--index": True, "--default-index": True,
-    "--index-url": True, "-i": True, "--extra-index-url": True, "--find-links": True,
-    "-f": True, "--index-strategy": True, "--keyring-provider": True,
-    "--upgrade-package": True, "-P": True, "--resolution": True, "--prerelease": True,
+# From `uv --help`, `uv run --help` and `uv tool run --help` (uv 0.8): value flag
+# -> True, bare flag -> False. Global options are legal before the subcommand and
+# after it, so every table below is built on the global one.
+_UV_GLOBAL_SHORT = {"n": False, "q": False, "v": False, "V": False, "h": False}
+_UV_GLOBAL_LONG = {
+    "--no-cache": False, "--managed-python": False, "--no-managed-python": False,
+    "--no-python-downloads": False, "--quiet": False, "--verbose": False,
+    "--native-tls": False, "--offline": False, "--no-progress": False,
+    "--no-config": False, "--help": False, "--version": False, "--cache-dir": True,
+    "--color": True, "--allow-insecure-host": True, "--directory": True,
+    "--project": True, "--config-file": True}
+_UV_COMMON_SHORT = {**_UV_GLOBAL_SHORT, "w": True, "i": True, "f": True, "P": True,
+                    "C": True, "p": True, "U": False}
+_UV_COMMON_LONG = {
+    **_UV_GLOBAL_LONG,
+    "--isolated": False, "--no-env-file": False, "--no-index": False,
+    "--upgrade": False, "--no-sources": False, "--reinstall": False,
+    "--compile-bytecode": False, "--no-build-isolation": False, "--no-build": False,
+    "--no-binary": False, "--refresh": False,
+    "--env-file": True, "--with": True, "--with-editable": True,
+    "--with-requirements": True, "--python-platform": True, "--index": True,
+    "--default-index": True, "--index-url": True, "--extra-index-url": True,
+    "--find-links": True, "--index-strategy": True, "--keyring-provider": True,
+    "--upgrade-package": True, "--resolution": True, "--prerelease": True,
     "--fork-strategy": True, "--exclude-newer": True, "--exclude-newer-package": True,
     "--reinstall-package": True, "--link-mode": True, "--config-setting": True,
-    "-C": True, "--config-settings-package": True,
-    "--no-build-isolation-package": True, "--no-build-package": True,
-    "--no-binary-package": True, "--refresh-package": True, "--python": True,
-    "-p": True}
-_PYTHON_FLAGS = {"-u": False, "-B": False, "-I": False, "-E": False, "-s": False,
-                 "-S": False, "-O": False, "-OO": False, "-b": False, "-q": False,
-                 "-v": False, "-d": False, "-X": True, "-W": True, "-V": False, "-VV": False,
-                 "--version": False, "-h": False, "--help": False}
+    "--config-settings-package": True, "--no-build-isolation-package": True,
+    "--no-build-package": True, "--no-binary-package": True,
+    "--refresh-package": True, "--python": True}
+_UV_RUN_SHORT = {**_UV_COMMON_SHORT, "s": False, "m": False}
+_UV_RUN_LONG = {
+    **_UV_COMMON_LONG,
+    "--all-extras": False, "--no-dev": False, "--dev": False, "--only-dev": False,
+    "--no-default-groups": False, "--all-groups": False, "--no-editable": False,
+    "--exact": False, "--inexact": False, "--active": False, "--no-sync": False,
+    "--locked": False, "--frozen": False, "--script": False, "--gui-script": False,
+    "--all-packages": False, "--no-project": False, "--module": False,
+    "--extra": True, "--no-extra": True, "--group": True, "--no-group": True,
+    "--only-group": True, "--package": True}
+# `uvx` is `uv tool run`.
+_UV_TOOL_SHORT = {**_UV_COMMON_SHORT, "c": True, "b": True}
+_UV_TOOL_LONG = {**_UV_COMMON_LONG, "--from": True, "--constraints": True,
+                 "--build-constraints": True, "--overrides": True}
+_PYTHON_SHORT = {letter: False for letter in "BEIPSObdqsuvVhRxi"} | {"X": True, "W": True}
+_PYTHON_LONG = {"--version": False, "--help": False}
 
 
-def _skip_flag(args, pos, table, long_table=None):
+def _skip_flag(args, pos, short, long_, seen=None):
     """Position after the option at args[pos], or None when it is not in the tables.
 
     Understands `--name=value`, `--name value`, `-xVALUE`, `-x VALUE` and a cluster
     of no-value letters (`-nH`), where a value-taking letter ends the cluster.
+    Every letter or long name consumed is added to `seen`.
     """
     word = args[pos]
     if word.startswith("--"):
         name, eq, _ = word.partition("=")
-        needs = (long_table if long_table is not None else table).get(name)
+        needs = long_.get(name)
         if needs is None:
             return None
+        if seen is not None:
+            seen.add(name)
         return pos + (1 if eq or not needs else 2)
-    if long_table is None:  # table is keyed by the full short flag (uv, python)
-        needs = table.get(word)
-        return None if needs is None else pos + (2 if needs else 1)
     for i, letter in enumerate(word[1:], 1):
-        needs = table.get(letter)
+        needs = short.get(letter)
         if needs is None:
             return None
+        if seen is not None:
+            seen.add(letter)
         if needs:
             return pos + (1 if i < len(word) - 1 else 2)
     return pos + 1
 
 
-def _unwrap_prefix(argv, pos):
-    """Position of the first word that is not a wrapper, or None when opaque.
+def _options_end(args, pos, short, long_, seen=None):
+    """Position of the first operand after the options, `--` consumed; None if opaque."""
+    while pos < len(args) and args[pos].startswith("-") and args[pos] != "-":
+        if args[pos] == "--":
+            return pos + 1
+        pos = _skip_flag(args, pos, short, long_, seen)
+        if pos is None:
+            return None
+    return pos
+
+
+def _binary(word):
+    """Program name as the OS resolves it: no directory, any case, no .exe."""
+    return Path(word).name.lower().removesuffix(".exe")
+
+
+def _unwrap_prefix(argv, pos, budget):
+    """(position of the first non-wrapper word, budget left), or None when opaque.
 
     Wrappers are peeled iteratively, so any nesting of VAR=val, env, timeout
     and sudo ends at the program that actually runs. Nothing is re-quoted: a
-    shell script stays the single argv word it was.
+    shell script stays the single argv word it was. Each layer spends budget.
     """
-    for _ in range(_MAX_WRAPPER_DEPTH):
+    while budget > 0:
         while pos < len(argv) and _ENV_NAME.match(argv[pos]):
             pos += 1
         if pos >= len(argv) or not argv[pos].strip():
             return None
-        binary = Path(argv[pos]).name
+        binary = _binary(argv[pos])
         pos += 1
         if binary == "env":
             while pos < len(argv):
@@ -1133,19 +1157,16 @@ def _unwrap_prefix(argv, pos):
         elif binary in ("timeout", "gtimeout", "sudo"):
             short, long_ = ((_TIMEOUT_FLAGS, _TIMEOUT_LONG) if binary != "sudo"
                             else (_SUDO_FLAGS, _SUDO_LONG))
-            while pos < len(argv) and argv[pos].startswith("-") and argv[pos] != "-":
-                if argv[pos] == "--":
-                    pos += 1
-                    break
-                pos = _skip_flag(argv, pos, short, long_)
-                if pos is None:
-                    return None
+            pos = _options_end(argv, pos, short, long_)
+            if pos is None:
+                return None
             if binary != "sudo":  # timeout's DURATION precedes the command
                 if pos >= len(argv) or not _DURATION.fullmatch(argv[pos]):
                     return None
                 pos += 1
         else:
-            return pos - 1
+            return pos - 1, budget
+        budget -= 1
     return None
 
 
@@ -1183,65 +1204,95 @@ def _is_daimon_module(name):
 
 
 def _python_module_run(args):
-    """True/False for `python [flags] -m daimon_briefing`; None for an unknown flag."""
+    """True for `python [options] -m daimon_briefing`, False for any other run,
+    None for an option outside the table.
+
+    `c` in a cluster ends option parsing and its value is inline code, which is
+    data. `m` takes the rest of its cluster or the next word as the module.
+    """
     pos = 0
-    while pos < len(args) and args[pos].startswith("-") and args[pos] != "-m":
-        if args[pos] in ("-c", "-"):
-            return False  # inline code or stdin: the program text is data
-        pos = _skip_flag(args, pos, _PYTHON_FLAGS)
-        if pos is None:
-            return None
-    return args[pos:pos + 1] == ["-m"] and pos + 1 < len(args) and _is_daimon_module(args[pos + 1])
+    while pos < len(args) and args[pos].startswith("-") and args[pos] != "-":
+        word = args[pos]
+        if word == "--":
+            return False  # the operand is a script file
+        if word.startswith("--"):
+            pos = _skip_flag(args, pos, _PYTHON_SHORT, _PYTHON_LONG)
+            if pos is None:
+                return None
+            continue
+        for i, letter in enumerate(word[1:], 1):
+            if letter == "c":
+                return False
+            if letter == "m":
+                module = word[i + 1:] or (args[pos + 1] if pos + 1 < len(args) else "")
+                return _is_daimon_module(module)
+            needs = _PYTHON_SHORT.get(letter)
+            if needs is None:
+                return None
+            if needs:
+                pos += 1 if i < len(word) - 1 else 2
+                break
+        else:
+            pos += 1
+    return False
 
 
-def _uv_target(args):
-    """The argv `uv run` launches, or None for an option that is not in the table.
+def _uv_target(args, uvx=False):
+    """The argv `uv run`, `uv tool run` or `uvx` launches, None when opaque.
 
     Read from argv so a quoted option value cannot hide the program, and returned
     whole so the caller classifies it like any other command (`uv run bash -c ...`).
+    Other subcommands (sync, add, pip, lock) launch nothing: [].
     """
     pos = 0
-    while pos < len(args) and args[pos].startswith("-"):
-        pos = _skip_flag(args, pos, _UV_GLOBAL_FLAGS)
+    if uvx:
+        short, long_ = _UV_TOOL_SHORT, _UV_TOOL_LONG
+    else:
+        pos = _options_end(args, 0, _UV_GLOBAL_SHORT, _UV_GLOBAL_LONG)
         if pos is None:
             return None
-    if args[pos:pos + 1] != ["run"]:
-        return []  # sync, add, pip, lock...: not a program launch
-    pos += 1
-    while pos < len(args) and args[pos].startswith("-"):
-        if args[pos] == "--":
-            pos += 1
-            break
-        if args[pos] in ("-m", "--module"):
-            return ["python", "-m", *args[pos + 1:]]
-        pos = _skip_flag(args, pos, _UV_RUN_FLAGS)
-        if pos is None:
-            return None
-    return args[pos:]
+        if args[pos:pos + 1] == ["tool"]:
+            pos = _options_end(args, pos + 1, _UV_GLOBAL_SHORT, _UV_GLOBAL_LONG)
+            short, long_ = _UV_TOOL_SHORT, _UV_TOOL_LONG
+            if pos is None:
+                return None
+        else:
+            short, long_ = _UV_RUN_SHORT, _UV_RUN_LONG
+        if args[pos:pos + 1] != ["run"]:
+            return []
+        pos += 1
+    seen = set()
+    pos = _options_end(args, pos, short, long_, seen)
+    if pos is None:
+        return None
+    # -m / --module make the operand a module name, run by the interpreter.
+    return ["python", "-m", *args[pos:]] if seen & {"m", "--module"} else args[pos:]
 
 
-def _argv_words(argv):
+def _argv_words(argv, budget=_MAX_WRAPPER_DEPTH):
     """The command words the invocation classifier should see, or None if opaque.
 
-    The argv is unwrapped (VAR=val, env, timeout, sudo) before it is classified,
-    and a shell's script is the one word it interprets, never a re-quoted join.
-    Ordinary program arguments are data, so `rg daimon cli.py` is not an
-    invocation.
+    The argv is unwrapped (VAR=val, env, timeout, sudo, uv) before it is
+    classified, and a shell's script is the one word it interprets, never a
+    re-quoted join. Ordinary program arguments are data, so `rg daimon cli.py`
+    is not an invocation. One budget bounds every kind of layer, so a
+    hostile nesting ends as opaque instead of recursing.
     """
-    start = _unwrap_prefix(argv, 0)
-    if start is None:
+    unwrapped = _unwrap_prefix(argv, 0, budget)
+    if unwrapped is None:
         return None
+    start, budget = unwrapped
     program, *args = argv[start:]
-    binary = Path(program).name
+    binary = _binary(program)
     if binary in _SHELLS:
         script = _shell_script(args)
         return None if script is None else (script or program,)
-    if binary == "uv":
-        target = _uv_target(args)
+    if binary in ("uv", "uvx"):
+        target = _uv_target(args, uvx=binary == "uvx")
         if target is None:
             return None
-        return _argv_words(target) if target else (program,)
-    if re.fullmatch(r"python[\d.]*", binary):
+        return _argv_words(target, budget - 1) if target else (program,)
+    if re.fullmatch(r"python[\d.]*t?", binary):
         module = _python_module_run(args)
         return None if module is None else ("python -m daimon_briefing" if module else program,)
     return (program,)
@@ -1249,13 +1300,15 @@ def _argv_words(argv):
 
 def _codex_shell_commands(value):
     """`_argv_words` of a command, or None. A string command keeps its raw text
-    too, for the separators (`cd x && daimon brief`) that no argv can express."""
+    too, for the separators (`cd x && daimon brief`) that no argv can express.
+    A string that cannot be split is judged by that raw text alone, as every
+    other host's shell command is."""
     text = (value,) if isinstance(value, str) else ()
     if text:
         try:
             argv = shlex.split(value)
         except ValueError:
-            return None
+            return text
     else:
         argv = value
     if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
@@ -1275,7 +1328,7 @@ def _codex_response_call(payload):
     # write_stdin carry a cell/session handle, not the originating call ID,
     # so their output can also be a continuation of a Daimon invocation.
     label = f"{namespace}.{name}" if namespace else name
-    builtin = label.removeprefix("functions.").lower()
+    builtin = label.lower().removeprefix("functions.")
     # multi_tool_use.parallel fans out to inner calls whose outputs arrive as
     # one composite result, so no inner call can be attributed.
     if builtin in ("exec", "wait", "write_stdin", "multi_tool_use.parallel"):
