@@ -7,7 +7,7 @@ confidence: 0.95
 created: 2026-12-16
 authors: ["codex", "claude-code"]
 anchors:
-  - path: plugin/daimon_briefing/transcript.py
+  - path: plugin/daimon_briefing/shell_classify.py
 evidence:
   - commit: 230917a1
   - note: "PR #1579 Codex argv and tool provenance regressions"
