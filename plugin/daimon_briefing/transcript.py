@@ -808,8 +808,7 @@ def _kimi_daimon_calls(numbered: list[tuple[int, dict]]) -> tuple[set[int], set[
     return lines, ids
 
 
-def _from_kimi_wire(numbered: list[tuple[int, dict]], fates: dict[int, str],
-                    all_numbered: list[tuple[int, dict]] | None = None) -> list[dict]:
+def _from_kimi_wire(numbered: list[tuple[int, dict]], fates: dict[int, str]) -> list[dict]:
     """Fold a Kimi Code wire event log into conversation messages.
 
     `numbered` pairs each object with its 1-based PHYSICAL line in the raw
@@ -825,7 +824,7 @@ def _from_kimi_wire(numbered: list[tuple[int, dict]], fates: dict[int, str],
     objects = [obj for _line, obj in numbered]
     messages: list[dict] = []
     appended = _kimi_appended_texts(objects)
-    daimon_lines, daimon_calls = _kimi_daimon_calls(numbered if all_numbered is None else all_numbered)
+    daimon_lines, daimon_calls = _kimi_daimon_calls(numbered)
     mirrored: set[str] = set()
     buf: list[str] = []
     buf_start_line: int | None = None
@@ -1118,22 +1117,12 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
     reads in `fates`, and `_row_account` buckets whatever it did not name as
     a row with no turn in it.
     """
-    all_numbered = _numbered_objects_of(text)
-    objects = [obj for _line, obj in all_numbered]
+    numbered = _numbered_objects_of(text)
+    objects = [obj for _line, obj in numbered]
     nonempty = sum(1 for line in text.splitlines() if line.strip())
-    # Classify exclusions once, before any adapter admits text or a tool.
-    # Keep original line numbers for citation IDs and the physical-row account.
-    exclusions = {}
-    numbered = []
-    for line, obj in all_numbered:
-        reason = excluded_reason(obj)
-        if reason is None:
-            numbered.append((line, obj))
-        else:
-            exclusions[line] = f"excluded:{reason}"
 
     def done(messages: list[dict], fates: dict[int, str]):
-        return messages, _row_account(nonempty, all_numbered, {**exclusions, **fates})
+        return messages, _row_account(nonempty, numbered, fates)
 
     # #988: Kimi Code writes an event log, not a message list, so its branch
     # runs first and is total — a wire log must never fall through to the
@@ -1142,7 +1131,7 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
     # message ids on physical line number.
     if kimi or _is_kimi_wire(objects):
         fates: dict[int, str] = {}
-        return done(_from_kimi_wire(numbered, fates, all_numbered), fates)
+        return done(_from_kimi_wire(numbered, fates), fates)
 
     if antigravity or _is_antigravity_transcript(objects):
         agy_fates: dict[int, str] = {}
@@ -1279,6 +1268,12 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
             fates[line_no] = ADMITTED
             continue
 
+        # The generic/Claude schema owns these flags. Native adapters use
+        # their own event types and statuses, even when field names coincide.
+        excluded = excluded_reason(obj)
+        if excluded is not None:
+            fates[line_no] = f"excluded:{excluded}"
+            continue
         role = admitted_role(obj)
         if role is None:
             if _row_kind(obj) is not None:

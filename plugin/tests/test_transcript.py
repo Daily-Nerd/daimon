@@ -941,18 +941,14 @@ def test_codex_nonzero_exit_without_output_is_a_bound_error(tmp_path):
     assert result["content"] == "exit code 1" and result["tool_error"] and result["id"] == "e"
 
 
-def test_tool_adapters_apply_row_exclusions_before_reading_any_payload(tmp_path):
-    calls = [
-        {"type": "response_item", "isMeta": True, "payload": {
-            "type": "function_call", "name": "read", "call_id": "meta"}},
-        {"type": "response_item", "payload": {
-            "type": "function_call_output", "output": "not a witness", "call_id": "meta"}},
-        {"type": "event_msg", "isSidechain": True, "payload": {"type": "item_completed", "item": {
-            "type": "CommandExecution", "id": "x", "command": ["false"]}}},
-        {"type": "run_command", "isSidechain": True, "status": "done",
-         "run_command": {"command": "false"}},
-    ]
-    assert transcript.from_file(_write_jsonl(tmp_path / "tools.jsonl", calls)) == []
+def test_generic_row_exclusions_cover_tool_blocks(tmp_path):
+    calls = [{"type": "assistant", "uuid": "a", "isMeta": True,
+              "message": {"content": [{"type": "tool_use", "name": "Read"}]}},
+             {"type": "user", "uuid": "b", "isSidechain": True,
+              "message": {"content": [{"type": "tool_result", "content": "hidden"}]}}]
+    detail = transcript.from_file_detailed(_write_jsonl(tmp_path / "tools.jsonl", calls))
+    assert detail["messages"] == []
+    assert detail["account"].excluded == {"meta": 1, "sidechain": 1}
 
 
 def test_codex_mirror_order_does_not_change_name_or_duplicate_the_activity(tmp_path):
@@ -971,17 +967,19 @@ def test_codex_mirror_order_does_not_change_name_or_duplicate_the_activity(tmp_p
         assert result["content"] == "failure" and result["tool_error"] and result["id"] == "cmd"
 
 
-def test_host_tool_rows_respect_the_same_exclusion_rule(tmp_path):
-    for host, row in [
+def test_native_tool_calls_use_host_event_fields(tmp_path):
+    for host, row, name in [
         ("kimi", {"type": "context.append_loop_event",
-                  "event": {"type": "tool.call", "name": "read"}}),
+                  "event": {"type": "tool.call", "name": "read"}}, "read"),
         ("antigravity", {"type": "PLANNER_RESPONSE", "step_index": 1,
-                         "tool_calls": [{"name": "read"}]}),
-        ("windsurf", {"type": "planner_response", "status": "done",
-                      "planner_response": {"response": "ignored host text"}}),
+                         "tool_calls": [{"name": "read"}]}, "read"),
+        ("windsurf", {"type": "run_command", "status": "done",
+                      "run_command": {"command": "echo test"}}, "run_command"),
+        ("codex", {"type": "response_item", "payload": {
+            "type": "function_call", "name": "read", "call_id": "c"}}, "read"),
     ]:
         header = [{"type": "metadata", "protocol_version": "1.0"}] if host == "kimi" else []
         path = _write_jsonl(tmp_path / f"{host}.jsonl", header + [dict(row, isMeta=True)])
         detail = transcript.from_file_detailed(path)
-        assert detail["messages"] == [], host
-        assert detail["account"].excluded == {"meta": 1}, host
+        assert [m["content"] for m in detail["messages"]] == [name], host
+        assert detail["account"].excluded == {}, host

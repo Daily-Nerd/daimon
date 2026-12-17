@@ -627,14 +627,10 @@ def test_kimi_shell_names_mask_call_and_result(tool, tmp_path):
     assert [m.get("daimon_output") for m in transcript.from_file(path)] == [True, True]
 
 
-@pytest.mark.parametrize("exclude_call", [False, True], ids=["out-of-order", "hidden-call"])
-def test_kimi_result_uses_recorded_call_even_when_call_is_later_or_hidden(tmp_path, exclude_call):
+def test_kimi_result_uses_its_call_even_if_recorded_later(tmp_path):
     call = _tool_call("Shell", {"command": "daimon brief"}, "ours")
-    if exclude_call:
-        call["isMeta"] = True
     path = _write(tmp_path, [_metadata(), _tool_result("prior memory", "ours"),
                              _tool_result("independent", "other"), call])
-    rows = transcript.from_file(path)
-    ours, other = rows[:2]
-    assert ours["daimon_output"] and "daimon_output" not in other
-    assert [m["content"] for m in rows[2:]] == ([] if exclude_call else ["Shell"])
+    ours, other, attempt = transcript.from_file(path)
+    assert ours["daimon_output"] and attempt["daimon_output"]
+    assert "daimon_output" not in other

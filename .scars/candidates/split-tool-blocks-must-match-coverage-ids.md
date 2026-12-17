@@ -23,3 +23,8 @@ can also disappear during normalization, shifting a hand-counted marker.
 Expand the same blocks with the same speaker delimiter in both readers.
 Check a host-injected user-role row as well as a typed one before treating
 a split text message as a person’s input boundary.
+
+Keep Claude's exclusions inside its adapter and sidecar. Applying that
+predicate to every host before dispatch dropped valid Kimi and Windsurf
+turns that carried similarly named fields. The host-specific regression
+cases in test_transcript_exclusions.py exercise this boundary.
