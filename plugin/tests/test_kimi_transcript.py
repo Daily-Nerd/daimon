@@ -634,3 +634,21 @@ def test_kimi_result_uses_its_call_even_if_recorded_later(tmp_path):
     ours, other, attempt = transcript.from_file(path)
     assert ours["daimon_output"] and attempt["daimon_output"]
     assert "daimon_output" not in other
+
+
+@pytest.mark.parametrize("args", ["truncated", [], {}, '{"command":null}', {"command": "  "}])
+def test_kimi_unclassifiable_shell_and_its_earlier_result_are_dropped(tmp_path, args):
+    path = _write(tmp_path, [_metadata(), _tool_result("hidden", " x "),
+                             _tool_call("Bash", args, "x"),
+                             _tool_call("Bash", '{"command":"pwd"}', "ok"),
+                             _tool_result("ordinary", "ok")])
+    detailed = transcript.from_file_detailed(path)
+    assert [m["content"] for m in detailed["messages"]] == ["Bash", "ordinary"]
+    assert detailed["account"].dropped["tool-origin-unknown"] == 2
+
+
+def test_kimi_json_encoded_self_shell_masks_result_recorded_first(tmp_path):
+    path = _write(tmp_path, [_metadata(), _tool_result("echo", "c"),
+                             _tool_call("Shell", '{"command":"daimon brief"}', " c ")])
+    rows = transcript.from_file(path)
+    assert [m.get("daimon_output") for m in rows] == [True, True]

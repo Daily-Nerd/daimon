@@ -188,28 +188,62 @@ class SessionRead(NamedTuple):
     status: str
 
 
+def _tool_call_id(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _tool_arguments(value: object) -> dict | None:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (ValueError, RecursionError):
+            return None
+    return value if isinstance(value, dict) else None
+
+
 def _hermes_call(raw: dict) -> dict | None:
     fn = raw.get("function")
     if not isinstance(fn, dict):
         return None
     name = fn.get("name")
     command = None
-    if name == "terminal":
-        args = fn.get("arguments")
-        if isinstance(args, str):
-            try:
-                args = json.loads(args)
-            except (ValueError, RecursionError):
-                return None
-        if not isinstance(args, dict) or not isinstance(args.get("command"), str):
+    if isinstance(name, str) and name.lower() in ("process", "execute_code"):
+        # A process handle or a program can indirectly invoke a tool. Neither
+        # identifies the command whose output the host returned.
+        return None
+    if isinstance(name, str) and name.lower() == "terminal":
+        args = _tool_arguments(fn.get("arguments"))
+        command = args.get("command") if args is not None else None
+        if not isinstance(command, str) or not command.strip():
             return None
-        command = args["command"]
     return tool_call_message(name, daimon=is_daimon_tool_call(name, command))
+
+
+def _hermes_ambiguous_ids(rows: list) -> set[str]:
+    """A later conflicting declaration invalidates even an earlier result."""
+    functions: dict[str, object] = {}
+    ambiguous: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict) or row.get("role") != "assistant":
+            continue
+        calls = row.get("tool_calls")
+        if not isinstance(calls, list):
+            continue
+        for raw in calls:
+            if isinstance(raw, dict) and (cid := _tool_call_id(raw.get("id"))):
+                fn = raw.get("function")
+                if cid in functions and fn != functions[cid]:
+                    ambiguous.add(cid)
+                else:
+                    functions[cid] = fn
+    return ambiguous
 
 
 def _hermes_messages(rows: list) -> list:
     messages = []
+    ambiguous = _hermes_ambiguous_ids(rows)
     call_ids: dict[str, bool] = {}
+    results: set[str] = set()
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -221,9 +255,10 @@ def _hermes_messages(rows: list) -> list:
             if text_blocks != content:
                 content = text_blocks
         if role == "tool":
-            call_id = row.get("tool_call_id")
-            if not isinstance(call_id, str) or call_id not in call_ids:
+            call_id = _tool_call_id(row.get("tool_call_id"))
+            if call_id not in call_ids or call_id in results:
                 continue
+            results.add(call_id)
             text = _text_of(content)
             msg = make_message("tool", text[:_TOOL_RESULT_MAX_CHARS] or "(no output)", HOST,
                                id=call_id, tool_result=True)
@@ -240,12 +275,16 @@ def _hermes_messages(rows: list) -> list:
             messages.append(make_message(role, content, no_signal_authorship(role), **metadata))
         if role == "assistant" and isinstance(calls, list):
             for raw in calls:
-                call = _hermes_call(raw) if isinstance(raw, dict) else None
+                if not isinstance(raw, dict):
+                    continue
+                call_id = _tool_call_id(raw.get("id"))
+                if call_id in call_ids or call_id in ambiguous:
+                    continue
+                call = _hermes_call(raw)
                 if call is None:
                     continue
                 messages.append(call)
-                call_id = raw.get("id")
-                if isinstance(call_id, str) and call_id:
+                if call_id:
                     call_ids[call_id] = bool(call.get("daimon_output"))
     return messages
 
@@ -451,10 +490,10 @@ def _claude_messages(obj: dict, role: str, mid: str | None,
             if not content:
                 return
         msg = make_message(role, content, claude_authored_by(obj, role))
-        if cut:
+        if cut and not text_seen:
             msg["speaker_line"] = True
-            if speaker:
-                msg["said_by"] = speaker
+        if speaker:
+            msg["said_by"] = speaker
         said = obj.get("said_by")
         if isinstance(said, str) and said.strip():
             msg["said_by"] = said.strip()
@@ -770,7 +809,7 @@ def _kimi_tool_message(event: dict, daimon_calls: set[str]) -> dict | None:
     result = event.get("result")
     if not isinstance(result, dict):
         return None
-    call_id = str(event.get("toolCallId") or "").strip()
+    call_id = _tool_call_id(event.get("toolCallId"))
     if not call_id:
         return None
     output = result.get("output")
@@ -787,25 +826,35 @@ def _kimi_tool_message(event: dict, daimon_calls: set[str]) -> dict | None:
     return msg
 
 
-def _kimi_daimon_calls(numbered: list[tuple[int, dict]]) -> tuple[set[int], set[str]]:
-    """Index self calls by row and result binding, independent of visibility or order."""
-    lines: set[int] = set()
-    ids: set[str] = set()
+def _kimi_calls(numbered: list[tuple[int, dict]]) -> tuple[dict[int, dict], set[str], set[str]]:
+    """Classify calls before admitting their results, including out-of-order results."""
+    calls: dict[int, dict] = {}
+    own: set[str] = set()
+    opaque: set[str] = set()
     for line_no, obj in numbered:
         event = obj.get("event")
         if (obj.get("type") != "context.append_loop_event" or not isinstance(event, dict)
                 or event.get("type") != "tool.call"):
             continue
-        name, args = event.get("name"), event.get("args")
-        command = (args.get("command") if isinstance(name, str)
-                   and name.lower() in ("bash", "shell", "cmd")
-                   and isinstance(args, dict) else None)
-        if is_daimon_tool_call(name, command):
-            lines.add(line_no)
-            call_id = str(event.get("toolCallId") or "").strip()
-            if call_id:
-                ids.add(call_id)
-    return lines, ids
+        name = event.get("name")
+        cid = _tool_call_id(event.get("toolCallId"))
+        command = None
+        if isinstance(name, str) and name.lower() in ("bash", "shell", "cmd"):
+            args = _tool_arguments(event.get("args"))
+            command = args.get("command") if args is not None else None
+            if not isinstance(command, str) or not command.strip():
+                if cid:
+                    opaque.add(cid)
+                continue
+        is_own = is_daimon_tool_call(name, command)
+        call = tool_call_message(name, mid=f"kimi-L{line_no}", daimon=is_own)
+        if call is not None:
+            calls[line_no] = call
+            if is_own and cid:
+                own.add(cid)
+        elif cid:
+            opaque.add(cid)
+    return calls, own, opaque
 
 
 def _from_kimi_wire(numbered: list[tuple[int, dict]], fates: dict[int, str]) -> list[dict]:
@@ -824,7 +873,7 @@ def _from_kimi_wire(numbered: list[tuple[int, dict]], fates: dict[int, str]) -> 
     objects = [obj for _line, obj in numbered]
     messages: list[dict] = []
     appended = _kimi_appended_texts(objects)
-    daimon_lines, daimon_calls = _kimi_daimon_calls(numbered)
+    calls, daimon_calls, opaque = _kimi_calls(numbered)
     mirrored: set[str] = set()
     buf: list[str] = []
     buf_start_line: int | None = None
@@ -900,16 +949,18 @@ def _from_kimi_wire(numbered: list[tuple[int, dict]], fates: dict[int, str]) -> 
                     else:
                         fates[line_no] = _dropped("no-content")
             elif etype == "tool.call":
-                call = tool_call_message(event.get("name"), mid=f"kimi-L{line_no}",
-                                         daimon=line_no in daimon_lines)
+                call = calls.get(line_no)
                 if call is None:
-                    fates[line_no] = _dropped("tool-use-only")
+                    fates[line_no] = _dropped("tool-origin-unknown")
                     continue
                 flush()
                 messages.append(call)
                 fates[line_no] = ADMITTED
             elif etype == "tool.result":
                 flush()
+                if _tool_call_id(event.get("toolCallId")) in opaque:
+                    fates[line_no] = _dropped("tool-origin-unknown")
+                    continue
                 tool_msg = _kimi_tool_message(event, daimon_calls)
                 if tool_msg is not None:
                     fates[line_no] = ADMITTED
@@ -961,6 +1012,66 @@ _WINDSURF_TOOLS = {"run_command": "run_command", "grep_search_v2": "grep_search"
                    "list_directory": "list_directory"}
 
 
+def _codex_shell_commands(value):
+    """The literal script a shell runs, or the executable in a direct argv.
+
+    Quoting an argv to reconstruct a shell command hides the script after
+    -c from the invocation classifier. Ordinary program arguments are data.
+    """
+    text = (value,) if isinstance(value, str) else ()
+    if text:
+        try:
+            argv = shlex.split(value)
+        except ValueError:
+            return None
+    else:
+        argv = value
+    if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
+        return None
+    start = 0
+    if Path(argv[0]).name == "env":
+        start = 1
+        while start < len(argv):
+            word = argv[start]
+            if word == "--":
+                start += 1
+                break
+            if word in ("-i", "--ignore-environment") or re.match(r"^[A-Za-z_]\w*=", word):
+                start += 1
+            elif word in ("-u", "--unset") and start + 1 < len(argv):
+                start += 2
+            elif word.startswith("--unset="):
+                start += 1
+            elif word.startswith("-"):
+                return None  # e.g. env -S splits a new command string
+            else:
+                break
+    if start == len(argv) or not argv[start].strip():
+        return None
+    program, *args = argv[start:]
+    binary = Path(program).name
+    if binary in ("sh", "bash", "dash", "ksh", "zsh"):
+        pos = 0
+        while pos < len(args):
+            flag = args[pos]
+            if flag in ("--noprofile", "--norc", "--login", "--posix"):
+                pos += 1
+            elif flag in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"):
+                pos += 2  # option and its argument, neither is the script
+            elif flag == "--" or not flag.startswith(("-", "+")):
+                break  # remaining arguments belong to a script file
+            elif re.fullmatch(r"[-+][acefhiklmnpstuvxBCEHPT]+", flag):
+                if flag.startswith("-") and "c" in flag:
+                    return (*text, args[pos + 1]) if pos + 1 < len(args) else None
+                pos += 1
+            else:
+                return None  # an unknown option may consume the apparent script
+    # These wrappers are understood by the shared invocation classifier.
+    if binary in ("timeout", "sudo", "uv") or re.fullmatch(r"python[\d.]*", binary):
+        return (*text, shlex.join(argv[start:]))
+    return (*text, program)
+
+
 def _codex_response_call(payload):
     name = payload.get("name")
     namespace = payload.get("namespace")
@@ -975,36 +1086,32 @@ def _codex_response_call(payload):
     builtin = label.removeprefix("functions.")
     if builtin in ("exec", "wait", "write_stdin"):
         return None
-    command = None
-    if builtin in ("exec_command", "shell_command", "shell"):
-        args = payload.get("arguments")
-        try:
-            args = json.loads(args) if isinstance(args, str) else args
-        except (ValueError, RecursionError):
+    commands = ()
+    if builtin in ("exec_command", "shell_command", "shell", "container.exec"):
+        args = _tool_arguments(payload.get("arguments"))
+        if args is None:
             return None
-        if not isinstance(args, dict):
-            return None
-        command = args.get("cmd", args.get("command"))
-        if isinstance(command, list) and all(isinstance(word, str) for word in command):
-            command = shlex.join(command)
-        if not isinstance(command, str):
+        commands = _codex_shell_commands(args.get("cmd", args.get("command")))
+        if commands is None:
             return None
     # The result uses call_id. Only an independent response-item ID can
     # also bind the invocation without making two different messages share a citation.
-    mid = payload.get("id")
-    if not isinstance(mid, str) or not mid.strip() or mid == payload.get("call_id"):
-        mid = None
-    return tool_call_message(label, mid=mid, daimon=is_daimon_tool_call(label, command))
+    mid = _tool_call_id(payload.get("id"))
+    if mid == _tool_call_id(payload.get("call_id")):
+        mid = ""
+    return tool_call_message(label, mid=mid, daimon=is_daimon_tool_call(label, *commands))
 
 
 def _codex_output(value):
-    if isinstance(value, str):
-        return value.strip()[:_TOOL_RESULT_MAX_CHARS]
+    """None for absent/unsupported evidence, empty string for a recorded empty result."""
     if isinstance(value, list):
-        return "\n".join(block["text"].strip() for block in value
-                         if isinstance(block, dict) and block.get("type") == "input_text"
-                         and isinstance(block.get("text"), str)).strip()[:_TOOL_RESULT_MAX_CHARS]
-    return ""
+        texts = [block["text"].strip() for block in value
+                 if isinstance(block, dict) and block.get("type") == "input_text"
+                 and isinstance(block.get("text"), str)]
+        if value and not texts:
+            return None
+        value = "\n".join(texts)
+    return value.strip()[:_TOOL_RESULT_MAX_CHARS] if isinstance(value, str) else None
 
 
 def _codex_tool_rows(numbered):
@@ -1016,6 +1123,7 @@ def _codex_tool_rows(numbered):
     rows = {}
     calls = {}
     results = {}
+    evidence_rank = {}
     families = {}
     own = set()
     for line, obj in numbered:
@@ -1026,14 +1134,15 @@ def _codex_tool_rows(numbered):
             continue
         kind = payload.get("type")
         call = None
-        output = ""
+        output = None
+        code = None
         failed = False
         if obj.get("type") == "response_item":
             if kind not in ("function_call", "custom_tool_call",
                             "function_call_output", "custom_tool_call_output"):
                 continue
-            cid = payload.get("call_id")
-            if not isinstance(cid, str) or not cid.strip():
+            cid = _tool_call_id(payload.get("call_id"))
+            if not cid:
                 continue
             if kind.endswith("_output"):
                 if families.get(cid) != kind.removesuffix("_output"):
@@ -1055,18 +1164,16 @@ def _codex_tool_rows(numbered):
                 continue
             if item.get("status") not in (None, "completed", "failed"):
                 continue
-            cid = item.get("id")
+            cid = _tool_call_id(item.get("id"))
             argv = item.get("command")
-            if (not isinstance(cid, str) or not cid.strip() or not isinstance(argv, list)
-                    or not argv or not all(isinstance(word, str) for word in argv)):
+            commands = _codex_shell_commands(argv) if isinstance(argv, list) else None
+            if not cid or commands is None:
                 continue
             call = tool_call_message("CommandExecution",
-                                     daimon=is_daimon_tool_call("CommandExecution", shlex.join(argv)))
+                                     daimon=is_daimon_tool_call("CommandExecution", *commands))
             output = _codex_output(item.get("aggregated_output"))
             code = item.get("exit_code")
             failed = item.get("status") == "failed" or (type(code) is int and code != 0)
-            if not output and type(code) is int:
-                output = f"exit code {code}"
         else:
             continue
         if call:
@@ -1075,10 +1182,25 @@ def _codex_tool_rows(numbered):
             if cid not in calls:
                 calls[cid] = call
                 rows.setdefault(line, []).append(call)
-        if output and cid in calls and cid not in results:
-            result = make_message("tool", output, HOST, id=cid, tool_result=True)
-            results[cid] = result
-            rows.setdefault(line, []).append(result)
+        # A mirror can supply the real output after an exit status or an
+        # explicitly empty result. Upgrade in place, at the first result's position.
+        if output:
+            rank, content = 3, output
+        elif type(code) is int:
+            rank, content = 2, f"exit code {code}"
+        elif failed:
+            rank, content = 1, "failed"
+        elif output == "":
+            rank, content = 0, "(no output)"
+        else:
+            continue
+        if cid not in results:
+            results[cid] = make_message("tool", content, HOST, id=cid, tool_result=True)
+            rows.setdefault(line, []).append(results[cid])
+            evidence_rank[cid] = rank
+        elif rank > evidence_rank[cid]:
+            results[cid]["content"] = content
+            evidence_rank[cid] = rank
         if failed and cid in results:
             results[cid]["tool_error"] = True
     for cid in own:
@@ -1377,6 +1499,7 @@ DROP_REASONS = MappingProxyType({
     "tool-result-without-id": ("a tool result with no host id to be cited by "
                                "(kept out by design, #359)"),
     "tool-use-only": "a row with only tool-call blocks and no usable tool name",
+    "tool-origin-unknown": "a tool invocation could not be classified, or a result belongs to it",
     "unparsable-line": "a non-empty line that is not a JSON object",
 })
 DROP_CODES = tuple(DROP_REASONS)

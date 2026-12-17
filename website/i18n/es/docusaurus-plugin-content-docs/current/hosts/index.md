@@ -50,8 +50,8 @@ Una llamada aporta el nombre de la herramienta. Sus argumentos, incluidos los co
 |---|---|
 | Claude Code | Llamadas con nombre, incluso sin ID de mensaje. Los resultados requieren una fila con ID de mensaje. Ambos conservan el orden del transcript. |
 | Codex | Llamadas a funciones y herramientas personalizadas. Una salida vinculada aporta el resultado. Un comando completado puede aportar ambos. Se omiten los envoltorios opacos y las continuaciones sin vínculo verificable. Si dos registros comparten el ID de llamada, cuentan una vez por llamada y una vez por resultado. |
-| Kimi Code | Llamadas con nombre y resultados registrados en el archivo wire. |
-| Hermes SessionDB | Llamadas a funciones del asistente y resultados vinculados por el ID de llamada. |
+| Kimi Code | Llamadas con nombre y resultados registrados en el archivo wire. Una llamada de shell y su resultado vinculado cuentan solo si se puede identificar el comando registrado. |
+| Hermes SessionDB | Llamadas a funciones del asistente y un resultado por ID de llamada. El cargador omite `process` y `execute_code` porque su salida puede venir de otra invocación. |
 | Windsurf Cascade | Los pasos nativos de comando, búsqueda y listado de directorios aportan nombres. El transcript de texto del hook aporta solo conversación. |
 | Antigravity | Las llamadas del planificador aportan nombres. Los pasos genéricos carecen de un vínculo verificable con una llamada. |
 | Texto plano y Markdown | Solo conversación. |

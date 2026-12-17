@@ -56,7 +56,7 @@ _KIMI = _jsonl(
          event={"type": "content.part", "part": {"type": "text", "text": "yo"}}),
     _row(type="context.append_loop_event",
          event={"type": "tool.call", "name": "bash", "toolCallId": "c1",
-                "args": {}}),
+                "args": {"command": "pwd"}}),
     _row(type="context.append_loop_event",
          event={"type": "tool.result", "toolCallId": "c1",
                 "result": {"output": "ok"}}),

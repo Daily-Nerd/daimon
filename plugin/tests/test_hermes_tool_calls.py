@@ -64,3 +64,37 @@ def test_hermes_blank_text_with_calls_adds_no_conversation_turn():
     messages = transcript._hermes_messages(rows)
     assert [m["content"] for m in messages] == ["read_file"] * len(rows)
     assert serializer.conversation_message_count(messages) == 0
+
+
+def test_hermes_ambiguous_calls_and_replays_cannot_produce_witnesses():
+    def call(cid, name, arguments=None):
+        return {"id": cid, "function": {"name": name, "arguments": arguments}}
+
+    def turn(*calls):
+        return {"role": "assistant", "tool_calls": list(calls)}
+
+    def result(cid):
+        return {"role": "tool", "tool_call_id": cid, "content": cid.strip()}
+
+    valid = call(" ok ", "terminal", '{"command":"pwd"}')
+    rows = [turn(valid, call("q", "read_file")), result(" q "),
+            turn(call("q", "process", {"action": "poll"})),
+            turn(call("z", "execute_code", {"code": "synthetic"})), result("z"),
+            turn(call("bad", "read_file"), {"id": " bad ", "function": []}), result("bad"),
+            turn(call("self", "terminal", {"command": "daimon brief"})),
+            turn(call("self", "terminal", {"command": "pwd"})), result("self"),
+            turn(valid), result("ok"), result(" ok ")]
+    msgs = transcript._hermes_messages(rows)
+    assert [m["content"] for m in msgs] == ["terminal", "ok"]
+    assert msgs[1]["id"] == "ok"
+
+
+def test_opaque_process_handles_are_never_witnesses_and_leave_other_results_alone():
+    calls = [{"id": action, "function": {"name": "process", "arguments": {
+        "action": action, "session_id": "synthetic"}}} for action in ("poll", "log", "wait")]
+    calls.append({"id": "reader", "function": {"name": "read_file"}})
+    rows = [{"role": "assistant", "tool_calls": calls}, *[
+        {"role": "tool", "tool_call_id": call["id"], "content": "output"} for call in calls]]
+    msgs = transcript._hermes_messages(rows)
+    assert [m["content"] for m in msgs] == ["read_file", "output"]
+    assert msgs[1]["id"] == "reader"

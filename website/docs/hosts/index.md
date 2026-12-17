@@ -49,8 +49,8 @@ A tool call contributes its name. Arguments, including command lines and paths, 
 |---|---|
 | Claude Code | Named calls, including those without a message ID. Results require a row with a message ID. Both retain transcript order. |
 | Codex | Named function and custom tool calls. A matching output supplies a result. Completed command records can supply both. Opaque wrappers and continuations supply neither. Alternate records with the same call ID count once per call and once per result. |
-| Kimi Code | Named wire calls and recorded tool results. |
-| Hermes SessionDB | Assistant function calls and tool results linked by call ID. |
+| Kimi Code | Named wire calls and recorded tool results. A shell call and its linked result contribute only when the recorded command can be identified. |
+| Hermes SessionDB | Assistant function calls and one result per call ID. The loader omits `process` and `execute_code` because their output can come from another invocation. |
 | Windsurf Cascade | Native command, grep and directory-listing steps supply names. The text-only hook transcript supplies conversation alone. |
 | Antigravity | Planner tool calls supply names. Generic steps carry no verified link to a call. |
 | Plain text and Markdown | Conversation only. |

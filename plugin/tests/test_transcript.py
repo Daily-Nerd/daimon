@@ -919,6 +919,11 @@ def test_codex_malformed_or_canceled_tool_rows_cannot_supply_outputs(tmp_path):
             {"name": [], "arguments": "{}"}, {"name": "shell", "arguments": "not-json"},
             {"name": "shell", "arguments": "[]"}, {"name": "exec_command", "arguments": "{}"},
             {"name": "shell", "arguments": "[" * 5000 + "]" * 5000},
+            {"name": "container.exec", "arguments": {"cmd": "sh -lc 'broken quote"}},
+            {"name": "shell", "arguments": {"cmd": ["env", "ONLY_FLAG=1"]}},
+            {"name": "shell", "arguments": {"cmd": ["env", "-S", "opaque string"]}},
+            {"name": "shell", "arguments": {"cmd": ["bash", "--unknown-option", "-c", "opaque"]}},
+            {"name": "shell", "arguments": {"cmd": ["bash", "-c"]}},
             {"name": "read", "status": "canceled"}, {"name": "read", "namespace": 12},
             {"name": "x y"}, {"name": "read", "call_id": " "},
     ]):
@@ -983,3 +988,68 @@ def test_native_tool_calls_use_host_event_fields(tmp_path):
         detail = transcript.from_file_detailed(path)
         assert [m["content"] for m in detail["messages"]] == [name], host
         assert detail["account"].excluded == {}, host
+
+
+def test_codex_shell_script_provenance_is_independent_of_argv_quoting(tmp_path):
+    for n, (argv, own) in enumerate([
+        (["/bin/zsh", "-lc", "timeout 60 daimon handoff"], True),
+        (["/bin/zsh", "-lc", "DAIMON_HOME=/tmp/x daimon brief"], True),
+        (["/bin/zsh", "-lc", "python3 -m daimon_briefing"], True),
+        (["bash", "--noprofile", "--norc", "-c", "daimon brief"], True),
+        (["sh", "-o", "errexit", "-c", "daimon brief"], True),
+        (["bash", "--rcfile", "/synthetic", "-c", "rg daimon cli.py"], False),
+        (["timeout", "10", "daimon", "brief"], True),
+        (["/usr/bin/env", "MY_FLAG=yes", "/bin/zsh", "-l", "-c", "daimon brief"], True),
+        (["/usr/bin/env", "MY_FLAG=yes", "daimon", "brief"], True),
+        (["env", "-u", "FLAG", "--unset=OPT", "--", "python3", "-m", "daimon_briefing"], True),
+        (["sh", "maintenance.sh"], False),
+        (["/bin/zsh", "-lc", "rg daimon cli.py"], False),
+        (["printf", "%s", "text; daimon brief"], False),
+    ]):
+        event = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "event", "command": argv,
+            "aggregated_output": "observed"}}}
+        for call in [{"name": "container.exec"}, {"namespace": "container", "name": "exec"},
+                     {"namespace": "functions", "name": "shell"}]:
+            fn = {"type": "response_item", "payload": {"type": "function_call", **call,
+                  "call_id": "response", "arguments": _json.dumps({"cmd": argv})}}
+            out = {"type": "response_item", "payload": {"type": "function_call_output",
+                   "call_id": "response", "output": "observed"}}
+            msgs = transcript.from_file(_write_jsonl(tmp_path / f"shell-{n}.jsonl", [event, fn, out]))
+            assert len(msgs) == 4
+            assert all(bool(msg.get("daimon_output")) == own for msg in msgs)
+
+
+def test_codex_result_mirrors_keep_position_failure_and_best_evidence(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    def event(**evidence):
+        return {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "cmd ", "command": ["false"], **evidence}}}
+
+    call = response(type="function_call", name="exec_command", call_id=" cmd", id=" cmd ",
+                    arguments='{"cmd":"false"}')
+    after = {"type": "event_msg", "payload": {"type": "agent_message", "message": "after"}}
+    for placeholder in [event(status="failed"), event(exit_code=1), event(aggregated_output="")]:
+        msgs = transcript.from_file(_write_jsonl(tmp_path / "mirrors.jsonl", [
+            call, placeholder, after, response(type="function_call_output", call_id="cmd", output="detail")
+        ]))
+        assert [m["content"] for m in msgs] == ["exec_command", "detail", "after"]
+        assert "id" not in msgs[0] and msgs[1]["id"] == "cmd"
+        assert bool(msgs[1].get("tool_error")) == ("aggregated_output" not in placeholder["payload"]["item"])
+
+
+def test_codex_output_requires_host_evidence_and_keeps_explicit_empty_result(tmp_path):
+    def load(output_fields):
+        return transcript.from_file(_write_jsonl(tmp_path / "results.jsonl", [
+            {"type": "response_item", "payload": {"type": "function_call", "name": "read", "call_id": "r"}},
+            {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "r",
+                                                  **output_fields}},
+        ]))
+
+    for empty in ["", [], [{"type": "input_text", "text": " "}]]:
+        result = load({"output": empty})[1]
+        assert result["tool_result"] and result["content"] == "(no output)"
+    for missing in [{}, {"output": None}, {"output": [{"type": "other", "text": "unknown"}]}]:
+        assert len(load(missing)) == 1

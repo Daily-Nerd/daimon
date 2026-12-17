@@ -76,3 +76,20 @@ def test_a_call_inside_one_assistant_turn_does_not_create_a_second_turn(tmp_path
     assert detail["coverage"]["available"]
     assert serializer.conversation_message_count(messages) == 1
     assert serializer.substance_count(messages) == 2
+
+
+def test_split_user_turn_counts_one_speaker_line_and_keeps_both_attributions(tmp_path, monkeypatch):
+    from daimon_briefing import serializer
+
+    path = tmp_path / "split-user.jsonl"
+    path.write_text(json.dumps({"type": "user", "uuid": "u", "message": {"content": [
+        {"type": "text", "text": "!!from=42 name=Alice!!\nBefore."},
+        {"type": "tool_result", "content": "Recorded output."},
+        {"type": "text", "text": "After."},
+    ]}}))
+    monkeypatch.setenv("DAIMON_SPEAKER_LINE", "!!")
+    messages = transcript.from_file(path)
+    first, result, continuation = messages
+    assert first["said_by"] == continuation["said_by"] == "Alice (42)"
+    assert "said_by" not in result
+    assert serializer.speaker_line_count(messages) == 1
