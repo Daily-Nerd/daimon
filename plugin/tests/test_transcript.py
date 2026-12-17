@@ -919,11 +919,9 @@ def test_codex_malformed_or_canceled_tool_rows_cannot_supply_outputs(tmp_path):
             {"name": [], "arguments": "{}"}, {"name": "shell", "arguments": "not-json"},
             {"name": "shell", "arguments": "[]"}, {"name": "exec_command", "arguments": "{}"},
             {"name": "shell", "arguments": "[" * 5000 + "]" * 5000},
-            {"name": "container.exec", "arguments": {"cmd": "sh -lc 'broken quote"}},
-            {"name": "shell", "arguments": {"cmd": ["env", "ONLY_FLAG=1"]}},
-            {"name": "shell", "arguments": {"cmd": ["env", "-S", "opaque string"]}},
-            {"name": "shell", "arguments": {"cmd": ["bash", "--unknown-option", "-c", "opaque"]}},
-            {"name": "shell", "arguments": {"cmd": ["bash", "-c"]}},
+            {"name": "shell", "arguments": {"cmd": ""}},
+            {"name": "shell", "arguments": {"cmd": []}},
+            {"name": "shell", "arguments": {"cmd": [1, 2]}},
             {"name": "read", "status": "canceled"}, {"name": "read", "namespace": 12},
             {"name": "x y"}, {"name": "read", "call_id": " "},
     ]):
@@ -1132,24 +1130,26 @@ def test_codex_wrappers_are_unwrapped_as_argv_before_classifying(tmp_path):
         assert msgs and all(bool(m.get("daimon_output")) == own for m in msgs), text
 
 
-def test_codex_unrecognised_wrapper_options_fail_closed(tmp_path):
-    for argv in (["bash", "-c", "--unknown-flag", "daimon brief"],
-                 ["timeout", "--bogus", "5", "daimon", "brief"],
-                 ["timeout", "soon", "daimon", "brief"],
-                 ["sudo", "-s", "daimon brief"], ["sudo", "-i", "daimon", "brief"],
-                 ["sudo", "--bogus", "daimon", "brief"],
-                 ["uv", "run", "--bogus", "daimon", "brief"],
-                 ["uv", "--bogus", "run", "daimon", "brief"],
-                 ["python3", "--bogus", "-m", "daimon_briefing"],
-                 ["python3", "-Z", "script.py"],
-                 ["uv", "run", "-m", "--bogus", "daimon_briefing"],
-                 ["uvx", "--bogus", "daimon"], ["uv", "tool", "run", "--bogus", "daimon"],
-                 ["uv", "--quiet", "tool", "--bogus", "run", "daimon"],
-                 ["uv", "run"] * 20 + ["daimon", "brief"],
-                 ["uv", "run"] * 2000 + ["daimon"],
-                 ["env"] * 20 + ["daimon", "brief"]):
-        rows = _codex_shell_rows(argv, event_command=argv)
-        assert transcript.from_file(_write_jsonl(tmp_path / "opaque.jsonl", rows)) == [], argv
+def test_codex_unrecognised_wrapper_options_are_retained_and_judged_by_the_word_rule(tmp_path):
+    # #1580: an option the parser does not know makes the command opaque. Opaque
+    # is never dropped (that loses the witness): it is flagged iff it names
+    # daimon as a standalone word, the same rule for every host.
+    for argv, runs in ((["bash", "-c", "--unknown-flag", "daimon brief"], True),
+                       (["timeout", "--bogus", "5", "daimon", "brief"], True),
+                       (["timeout", "soon", "daimon", "brief"], True),
+                       (["sudo", "-s", "daimon brief"], True),
+                       (["sudo", "-i", "daimon", "brief"], True),
+                       (["uv", "run", "--bogus", "daimon", "brief"], True),
+                       (["python3", "--bogus", "-m", "daimon_briefing"], False),
+                       (["python3", "-Z", "script.py"], False),
+                       (["uvx", "--bogus", "daimon"], True),
+                       (["uv", "run"] * 20 + ["daimon", "brief"], True),
+                       (["uv", "run"] * 2000 + ["daimon"], True),
+                       (["env"] * 20 + ["daimon", "brief"], True),
+                       (["env", "-S", "echo", "x"], False)):
+        for rows in (_codex_shell_rows(argv, event_command=argv), _codex_shell_rows(argv)):
+            msgs = transcript.from_file(_write_jsonl(tmp_path / "opaque.jsonl", rows))
+            assert msgs and all(bool(m.get("daimon_output")) == runs for m in msgs), argv
 
 
 def test_codex_command_events_without_an_id_are_skipped(tmp_path):
@@ -1162,41 +1162,35 @@ def test_codex_command_events_without_an_id_are_skipped(tmp_path):
         assert transcript.from_file(_write_jsonl(tmp_path / "noid.jsonl", rows)) == []
 
 
-def test_codex_unsplittable_commands_fail_closed(tmp_path):
-    for text in ("env -S 'daimon brief' # don't", "bash --unknown-option -c 'daimon brief' # don't",
-                 "sh -lc 'broken quote", "uvx daimon brief 'unterminated"):
-        rows = _codex_shell_rows(text)
-        assert transcript.from_file(_write_jsonl(tmp_path / "unsplit.jsonl", rows)) == [], text
+def test_codex_unsplittable_commands_are_retained_and_judged_by_the_word_rule(tmp_path):
+    for text, runs in (("env -S 'daimon brief' # don't", True),
+                       ("bash --unknown-option -c 'daimon brief' # don't", True),
+                       ("sh -lc 'broken quote", False),
+                       ("uvx daimon brief 'unterminated", True)):
+        msgs = transcript.from_file(_write_jsonl(tmp_path / "unsplit.jsonl", _codex_shell_rows(text)))
+        assert msgs and all(bool(m.get("daimon_output")) == runs for m in msgs), text
 
 
-def test_codex_comment_stripping_follows_bash_word_rules():
-    strip = transcript._strip_shell_comment
-    for kept in ("echo a#b", "curl url#frag", "echo 'a # b'", 'echo "x # y"',
-                 "echo a#b && daimon brief", "echo \\# not", "echo '# a' b"):
-        assert strip(kept) == kept, kept
-    assert strip("pytest -q # don't run slow") == "pytest -q "
-    assert strip("echo a;# c") == "echo a;"
-    assert strip("echo a\n# c\ndaimon brief") == "echo a\n\ndaimon brief"
-    assert strip("echo 'x' # it's") == "echo 'x' "
-    assert strip("# only") == ""
+def test_codex_comments_follow_bash_word_rules(tmp_path):
+    # A `#` opens a comment only at the start of a word, unquoted. Judged through
+    # the classifier: a hidden `daimon` is data, a visible one after a mid-word
+    # `#` still runs.
+    for text, runs in (("echo a#b && daimon brief", True), ("curl url#frag && daimon brief", True),
+                       ("echo 'a # b' && daimon brief", True), ('echo "x # y" && daimon brief', True),
+                       ("echo \\# not && daimon brief", True), ("echo '# a' b; daimon brief", True),
+                       ("pytest -q # don't run slow", False), ("echo a;# daimon brief", False),
+                       ("echo a\n# daimon brief\ndaimon brief", True), ("# daimon brief", False),
+                       ("echo 'x' # daimon it's", False)):
+        assert transcript.is_daimon_tool_call("Bash", text) is runs, text
 
 
-def test_codex_comment_stripping_honours_backslashes_and_ansi_c_quotes(tmp_path):
-    strip = transcript._strip_shell_comment
-    for kept in (r"uvx --with a\ #b daimon brief", "uv run --with bar\\\n#baz daimon brief",
-                 r"echo \# && daimon brief", r"echo $'a\' # b' && daimon brief"):
-        assert strip(kept) == kept, kept
-    assert strip(r"echo a\\ #c") == r"echo a\\ "
-    assert strip("echo $'x' # c") == "echo $'x' "
+def test_codex_backslash_and_ansi_c_quotes_keep_the_comment_boundary(tmp_path):
     for text in (r"uvx --with a\ #b daimon brief", "uv run --with bar\\\n#baz daimon brief",
-                 r"echo \# && daimon brief"):
+                 r"echo \# && daimon brief", r"echo $'a\' # b' && daimon brief"):
         msgs = transcript.from_file(_write_jsonl(tmp_path / "esc.jsonl", _codex_shell_rows(text)))
         assert msgs and all(m.get("daimon_output") for m in msgs), text
-
-
-def test_codex_ansi_c_quoted_command_that_shlex_cannot_split_is_opaque(tmp_path):
-    rows = _codex_shell_rows(r"echo $'a\' # b' && daimon brief")
-    assert transcript.from_file(_write_jsonl(tmp_path / "ansi.jsonl", rows)) == []
+    assert transcript.is_daimon_tool_call("Bash", r"echo a\\ #daimon brief") is False
+    assert transcript.is_daimon_tool_call("Bash", "echo $'x' # daimon brief") is False
 
 
 def test_codex_composite_and_case_variant_builtins_are_omitted_with_their_output(tmp_path):
@@ -1221,12 +1215,12 @@ def test_codex_a_rejected_declaration_poisons_its_call_id_in_either_order(tmp_pa
             "type": "function_call", "call_id": cid, "name": name, "arguments": arguments}}
 
     normal = call("c", "shell", _json.dumps({"cmd": ["daimon", "brief"]}))
-    rejected = call("c", "shell", _json.dumps({"cmd": ["bash", "--unknown", "-c", "x"]}))
+    rejected = call("c", "shell", _json.dumps({"cmd": []}))
     parallel = call("c", "multi_tool_use.parallel", "{}")
     result = {"type": "response_item", "payload": {
         "type": "function_call_output", "call_id": "c", "output": "own memory"}}
     event = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
-        "type": "CommandExecution", "id": "c", "command": ["bash", "--unknown", "-c", "x"],
+        "type": "CommandExecution", "id": "c", "command": [7],
         "aggregated_output": "own memory"}}}
     for rows in ([normal, rejected, result], [rejected, normal, result],
                  [normal, result, rejected], [normal, parallel, result],
