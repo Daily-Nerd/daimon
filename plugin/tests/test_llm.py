@@ -2561,8 +2561,66 @@ def test_fd_incompatible_fallback_cannot_receive_transcript(monkeypatch, fd_cred
     monkeypatch.setattr(llm, "_missing_binary", lambda _: None)
     assert llm.rescue_posture() == "none"
     assert [limit["role"] for limit in llm.input_limits()] == ["primary"]
-    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+    with pytest.raises(llm.NoRescueAvailable):
         llm.rescue_unparseable([], None)
+
+    def failed_primary(messages, deadline, resolved=None):
+        assert resolved is None  # an incompatible fallback must never run
+        raise llm.EmptyOutputError("command backend returned empty output")
+
+    monkeypatch.setattr(llm, "_chat_command", failed_primary)
+    with pytest.raises(llm.EmptyOutputError, match="returned empty output"):
+        llm.chat([])
+    assert not llm.fallback_used()
+
+
+def test_fd_incompatible_rescue_preserves_http_error(monkeypatch, llm_env):
+    from daimon_briefing.credential_fd import InheritedCredential
+
+    credential = InheritedCredential("DAIMON_LLM_API_KEY", "synthetic")
+    monkeypatch.setattr(config, "inherited_credential", lambda: credential)
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
+    monkeypatch.setenv("DAIMON_LLM_COMMAND_FALLBACK", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
+
+    def unavailable(request, timeout):
+        raise _http_error(503, b"temporary outage")
+
+    monkeypatch.setattr(urllib.request, "urlopen", unavailable)
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    with pytest.raises(llm.ChatError, match="LLM HTTP 503") as error:
+        llm.chat([], retries=1)
+    assert not isinstance(error.value, llm.ChatAuthError)
+    assert not llm.fallback_used()
+
+
+def test_fd_command_rejects_unsupported_platform_before_exec(monkeypatch, fd_credential):
+    class WindowsOS:
+        name = "nt"
+
+        def __getattr__(self, name):
+            return getattr(os, name)
+
+    if os.name != "nt":  # use the native runtime in the Windows CI job
+        monkeypatch.setattr(llm, "os", WindowsOS())
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setattr(llm, "_missing_binary", lambda command: None)
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    assert llm.readiness().reason == "credential-fd-unusable"
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        llm.chat([])
+
+
+def test_fd_command_requires_pipe_nonblocking_support(monkeypatch, fd_credential):
+    monkeypatch.delattr(os, "set_blocking", raising=False)
+    monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
+    monkeypatch.setattr(llm, "_missing_binary", lambda command: None)
+    monkeypatch.setattr(llm, "_run_command", lambda *a, **k: pytest.fail("unexpected exec"))
+    assert llm.readiness().reason == "credential-fd-unusable"
+    with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+        llm.chat([])
 
 
 def test_fd_failed_pipe_creation_stops_before_exec(monkeypatch, fd_credential):
@@ -2671,3 +2729,22 @@ def test_credential_pipe_retries_only_unwritten_bytes_after_backpressure(monkeyp
     monkeypatch.setattr(os, "write", limited_write)
     with llm._credential_pipe("synthetic") as fd, os.fdopen(os.dup(fd), "rb") as pipe:
         assert pipe.read() == b"synthetic"
+
+
+def test_credential_pipe_missing_nonblocking_api_releases_writer(monkeypatch):
+    reader, writer = os.pipe()
+    monkeypatch.setattr(os, "pipe", lambda: (reader, writer))
+    monkeypatch.delattr(os, "set_blocking", raising=False)
+    try:
+        with pytest.raises(llm.ChatAuthError, match="^credential-fd-unusable$"):
+            with llm._credential_pipe("synthetic"):
+                pytest.fail("unexpected credential delivery")
+        for fd in (reader, writer):
+            with pytest.raises(OSError):
+                os.fstat(fd)
+    finally:
+        # Close on the regression path as well.
+        from contextlib import suppress
+        for fd in (reader, writer):
+            with suppress(OSError):
+                os.close(fd)

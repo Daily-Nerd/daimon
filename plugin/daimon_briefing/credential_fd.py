@@ -44,6 +44,10 @@ def _read_value(raw_fd: str, name: str) -> str | None:
         fd = int(raw_fd)
         if fd < 3:  # stdin, stdout and stderr belong to the CLI.
             return None
+        # A stale number can already belong to a Python-opened file. Claim
+        # only inheritable descriptors, leaving process-local files untouched.
+        if not os.get_inheritable(fd):
+            return None
         try:
             os.set_inheritable(fd, False)
             if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name):
@@ -59,7 +63,7 @@ def _read_value(raw_fd: str, name: str) -> str | None:
         if not data or len(data) > _MAX_BYTES:
             return None
         value = data.decode("utf-8")
-        if "\x00" in value or value.splitlines() != [value]:
+        if not value.strip() or re.search(r"[\x00-\x1f\x7f]", value) or value.splitlines() != [value]:
             return None
         return value
     except (OSError, ValueError, OverflowError):

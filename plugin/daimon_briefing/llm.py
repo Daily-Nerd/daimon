@@ -317,11 +317,7 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
     body = json.dumps(payload).encode()
     endpoint = _chat_completions_url(base)
     last = None
-    authorization = f"Bearer {key}"
-    if config.inherited_credential() is not None:
-        # http.client encodes a str header as Latin-1, whereas the host
-        # supplies the raw credential as UTF-8.
-        authorization = authorization.encode("utf-8")
+    credential = config.inherited_credential()
     for attempt in range(retries):
         attempt_timeout = timeout
         if deadline is not None:
@@ -332,8 +328,13 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
         req = urllib.request.Request(
             endpoint,
             data=body,
-            headers={"Authorization": authorization, "Content-Type": "application/json"},
+            headers={"Content-Type": "application/json"},
         )
+        if credential is not None:
+            # The host supplies UTF-8 and authorizes only the configured endpoint.
+            req.add_unredirected_header("Authorization", f"Bearer {key}".encode("utf-8"))
+        else:
+            req.add_header("Authorization", f"Bearer {key}")
         try:
             with urllib.request.urlopen(req, timeout=attempt_timeout) as r:
                 raw = _read_within_deadline(r, deadline, attempt, last)
@@ -350,6 +351,20 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
                 content = data["choices"][0]["message"]["content"]
                 served = data.get("model")
                 usage = data.get("usage") or {}
+            if credential is not None:
+                if not isinstance(content, str):
+                    raise ChatError("LLM response content is not text (body suppressed)")
+                served = served if isinstance(served, str) else None
+                _reject_credential_echo(credential, content, served)
+                if isinstance(usage, dict) and usage:
+                    # The three raw counters below go straight to the log.
+                    # Only integer counts may cross that boundary.
+                    for field in ("total_tokens", "prompt_tokens", "completion_tokens"):
+                        usage[field] = _int_or_none(usage.get(field))
+                    if not isinstance(usage.get("completion_tokens_details"), dict):
+                        usage.pop("completion_tokens_details", None)
+                else:
+                    usage = {}
             # #458 / scar 0032: record the model the response SAYS served this
             # call — the requested `mdl` is a gateway alias and proves nothing.
             # list.append is atomic under the GIL, so concurrent chunk threads
@@ -717,7 +732,9 @@ _FD_UNUSABLE = "credential-fd-unusable"
 
 
 def _fd_channel(command, backend=None):
-    """Look up the channel of the program actually receiving the credential."""
+    """Return the program's fd channel when this host can deliver it."""
+    if os.name != "posix" or not callable(getattr(os, "set_blocking", None)):
+        return None  # nonblocking pipes and subprocess pass_fds are both required
     if command is None:
         preset = preset_named(backend)
     else:
@@ -818,7 +835,7 @@ def _rescue(messages, deadline, exc, primary_label):
     if not (config.llm_fallback() and fallback is not None):
         raise exc
     if not _credential_usable("command", fallback):
-        raise ChatAuthError(_FD_UNUSABLE)
+        raise exc  # no rescue can run, so the primary diagnostic still applies
     missing = _missing_binary(fallback[0])
     if missing:
         # #747 coherence: posture already reads this config as none/gap, so
@@ -910,6 +927,8 @@ def chat(messages, model=None, temperature=None, timeout=None, retries=3, deadli
     try:
         return _chat_litellm(messages, model=model, temperature=temperature,
                              timeout=timeout, retries=retries, deadline=deadline)
+    except ChatAuthError:
+        raise
     except ChatError as e:
         return _rescue(messages, deadline, e, "litellm failed")
 
@@ -1714,20 +1733,25 @@ def _credential_pipe(value):
         try:
             reader, writer = os.pipe()
             cleanup.callback(os.close, reader)
-            try:
+            with ExitStack() as setup:
+                setup.callback(os.close, writer)
                 os.set_blocking(writer, False)
                 thread = threading.Thread(target=feed, args=(writer,))
                 thread.start()
-            except (OSError, RuntimeError):
-                os.close(writer)
-                raise
-        except (OSError, RuntimeError):
+                setup.pop_all()  # the running writer now owns this descriptor
+        except (AttributeError, OSError, RuntimeError):
             raise ChatAuthError(_FD_UNUSABLE) from None
         cleanup.callback(thread.join)
         cleanup.callback(finished.set)
         yield reader
     if failed.is_set():
         raise ChatAuthError(_FD_UNUSABLE)
+
+
+def _reject_credential_echo(credential, *fields):
+    if credential is not None and any(
+            isinstance(field, str) and credential.value in field for field in fields):
+        raise ChatAuthError("backend echoed credential (output suppressed)")
 
 
 def _chat_command(messages, deadline, resolved=None):
@@ -1777,8 +1801,7 @@ def _chat_command(messages, deadline, resolved=None):
                     env[fd_variable] = str(fd)
                     rc, out, err = _run_command(
                         argv, stdin_text, timeout, env, cwd, pass_fds=(fd,))
-                if credential.value in err or credential.value in out:
-                    raise ChatAuthError("command backend echoed credential (output suppressed)")
+                _reject_credential_echo(credential, err, out)
         except FileNotFoundError:
             raise ChatError(f"command backend binary not found: {argv[0]}")
         except subprocess.TimeoutExpired:
@@ -1803,6 +1826,9 @@ def _chat_command(messages, deadline, resolved=None):
             text, payload = _extract_output(out, output_spec)
         except (json.JSONDecodeError, KeyError, TypeError):
             raise ChatError("command backend output unparseable (body suppressed)")
+        # JSON escaping can hide an echo in stdout until its strings are decoded.
+        model = _payload_model(payload)
+        _reject_credential_echo(credential, text, model)
         if not text or not text.strip():
             # rc=0 with nothing to show for it (#225, field incident: 4+ full
             # serialize runs died on this with zero diagnostics — same
@@ -1818,7 +1844,7 @@ def _chat_command(messages, deadline, resolved=None):
         # CLI, a dollar cost and the served model); `text` carries nothing and
         # records a call that said nothing, never a guessed count.
         usage = _normalize_usage(payload.get("usage")) if isinstance(payload, dict) else None
-        _note_call_usage(_label_of(resolved), _payload_model(payload), usage,
+        _note_call_usage(_label_of(resolved), model, usage,
                          _payload_cost(payload))
         return text
     finally:

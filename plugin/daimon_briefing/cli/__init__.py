@@ -816,6 +816,12 @@ def main(argv=None) -> int:
         argv.insert(1, "propose")
 
     args = parser.parse_args(argv)
+    # Claim the host descriptor before project resolution, logs or locks open
+    # other files. Only commands using the model or its readiness consume it.
+    if (args.cmd in {"serialize", "configure"}
+            or (args.cmd == "heal" and not (args.dry_run or args.dismiss))
+            or (args.cmd == "status" and not args.suppressed)):
+        config.inherited_credential()
     # D10.3: the CLI is the human channel, so a refused write is surfaced
     # here (one handler for every verb) instead of being swallowed into the
     # appender's "not written". A library caller never goes through here.

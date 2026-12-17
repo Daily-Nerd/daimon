@@ -77,13 +77,15 @@ def test_host_serializes_with_only_an_inherited_credential(host, tmp_path):
     assert "credential-fd-unusable" in repeated.stdout + repeated.stderr
 
 
-def test_invalid_credential_refuses_even_with_saved_key(host, tmp_path):
+@pytest.mark.parametrize("credential", [(CANARY + "\n").encode(), b"  ", b"key\x01"],
+                         ids=["multiline", "blank", "control"])
+def test_invalid_credential_refuses_even_with_saved_key(host, tmp_path, credential):
     settings_dir = tmp_path / ".daimon"
     settings_dir.mkdir(exist_ok=True)
     (settings_dir / "env").write_text(
         "DAIMON_LLM_API_KEY=saved-placeholder\nDAIMON_LLM_MODEL=test\n",
         encoding="utf-8")
-    check = host(["configure", "--check", "--json"], (CANARY + "\n").encode(),
+    check = host(["configure", "--check", "--json"], credential,
                  DAIMON_LLM_BACKEND="litellm", DAIMON_CREDENTIAL_NAME="DAIMON_LLM_API_KEY")
     assert check.returncode != 0
     assert json.loads(check.stdout)["reason"] == "credential-fd-unusable"
@@ -110,9 +112,59 @@ def test_unchanged_transcript_checks_explicit_credential_first(
     read_fd, write_fd = os.pipe()
     with os.fdopen(write_fd, "wb") as writer:
         writer.write(data)
+    os.set_inheritable(read_fd, True)
     monkeypatch.setenv("DAIMON_CREDENTIAL_FD", str(read_fd))
 
     assert cli.main(["serialize", str(TRANSCRIPT)]) == expected_rc
     captured = capsys.readouterr()
     assert message in captured.err + captured.out
     assert message in (config.log_dir() / "serialize.log").read_text()
+
+
+@pytest.mark.parametrize("args", [["serialize", "unused"], ["serialize", "unused", "--host", "test"],
+                                  ["heal"], ["configure", "--check"], ["status"]])
+def test_credential_claim_precedes_cli_operation(tmp_path, monkeypatch, args):
+    import errno
+    from daimon_briefing import cli, credential_fd
+
+    path = tmp_path / "host-token"
+    path.write_bytes(CANARY.encode())
+    fd = os.open(path, os.O_RDONLY)
+    os.set_inheritable(fd, True)
+    monkeypatch.setattr(credential_fd, "_credential", None)
+    monkeypatch.setenv("DAIMON_CREDENTIAL_FD", str(fd))
+    monkeypatch.setenv("DAIMON_CREDENTIAL_NAME", "DAIMON_LLM_API_KEY")
+
+    class OperationEntered(Exception):
+        pass
+
+    def observe_entry():
+        try:
+            os.fstat(fd)
+        except OSError as exc:
+            assert exc.errno == errno.EBADF
+        else:
+            os.close(fd)
+            pytest.fail("CLI operation began with the host credential descriptor open")
+        raise OperationEntered
+
+    monkeypatch.setattr(cli.identity, "operation", observe_entry)
+    with pytest.raises(OperationEntered):
+        cli.main(args)
+
+
+def test_unrelated_cli_command_does_not_read_host_credential(tmp_path):
+    path = tmp_path / "host-token"
+    path.write_bytes(CANARY.encode())
+    with path.open("rb") as reader:
+        result = subprocess.run(
+            [sys.executable, "-m", "daimon_briefing.cli", "request", "list", "--json"],
+            cwd=tmp_path, stdin=subprocess.DEVNULL, capture_output=True,
+            text=True, timeout=30, pass_fds=(reader.fileno(),),
+            env={"HOME": str(tmp_path), "PATH": str(tmp_path),
+                 "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+                 "DAIMON_PROJECT_DIR": str(tmp_path),
+                 "DAIMON_CREDENTIAL_FD": str(reader.fileno()),
+                 "DAIMON_CREDENTIAL_NAME": "DAIMON_LLM_API_KEY"})
+        assert result.returncode == 0, result.stderr
+        assert reader.tell() == 0
