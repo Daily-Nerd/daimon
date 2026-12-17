@@ -434,7 +434,7 @@ def test_antigravity_transcript_parses_turns_authorship_ids_and_timestamps(
     detailed = transcript.from_file_detailed(tx)
     assert detailed["coverage"]["adapter"] == "antigravity"
     msgs = detailed["messages"]
-    assert len(msgs) == 4
+    assert len(msgs) == 6
     assert msgs[0] == {
         "role": "user",
         "content": "Decision 0: use Gemini API with Antigravity",
@@ -443,6 +443,10 @@ def test_antigravity_transcript_parses_turns_authorship_ids_and_timestamps(
     }
     assert "<ADDITIONAL_METADATA>" not in msgs[0]["content"]
     assert msgs[1] == {
+        "role": "tool", "content": "run_command", "tool_call": True,
+        "authored_by": "host", "id": "agy-S1-call-1",
+    }
+    assert msgs[2] == {
         "role": "assistant",
         "content": "Acknowledged turn 0: wired shared project memory.",
         "authored_by": "host",
@@ -641,12 +645,16 @@ def test_session_start_sweeps_tail_turn_skipped_by_stop_throttle(
     assert proc_start.returncode == 0
     assert "team" not in (config.log_dir() / "serialize.log").read_text(encoding="utf-8")
 
+    # SessionStart launches register-project and serialize independently.
+    # Wait for the sweep itself, since registration can write the first line.
+    swept = []
     for _ in range(50):
-        if argv_log.exists() and argv_log.read_text(encoding="utf-8").strip():
-            break
+        if argv_log.exists():
+            swept = [ln for ln in argv_log.read_text(encoding="utf-8").splitlines()
+                     if "register-project" not in ln]
+            if swept:
+                break
         time.sleep(0.02)
-    swept = [ln for ln in argv_log.read_text(encoding="utf-8").splitlines()
-             if "register-project" not in ln]
     assert swept == [f"antigravity|{project_a}|serialize {tx_a} --session conv-a"]
     log_text = (config.log_dir() / "serialize.log").read_text(encoding="utf-8")
     assert (
@@ -878,3 +886,21 @@ def test_failed_stems_key_antigravity_and_kimi_transcripts_by_session(
     stems = _load_hook_lib()._failed_session_stems()
     assert {"agy-sid", "kimi-sid"} <= stems
     assert "transcript" not in stems and "wire" not in stems
+
+
+def test_planner_keeps_text_and_calls_and_does_not_guess_the_result(tmp_path):
+    tx = tmp_path / "transcript.jsonl"
+    rows = [
+        {"type": "PLANNER_RESPONSE", "source": "MODEL", "step_index": 4,
+         "content": "before", "tool_calls": [None,
+             {"name": "run_command", "args": {"CommandLine": "daimon recall PRIVATE"}},
+             {"name": "edit", "args": {"CommandLine": "daimon brief"}}]},
+        {"type": "GENERIC", "source": "MODEL", "step_index": 5, "content": "private dump"},
+        {"type": "PLANNER_RESPONSE", "source": "MODEL", "step_index": 6,
+         "status": "CANCELED", "tool_calls": [{"name": "edit"}]}]
+    tx.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    msgs = transcript.from_file(tx)
+    assert [m["content"] for m in msgs] == ["before", "run_command", "edit"]
+    assert len({m["id"] for m in msgs}) == 3
+    assert msgs[1]["daimon_output"] and not msgs[2].get("daimon_output")
+    assert all(m["tool_call"] and m["authored_by"] == "host" for m in msgs[1:])

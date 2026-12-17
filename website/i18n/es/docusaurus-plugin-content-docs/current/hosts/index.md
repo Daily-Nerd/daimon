@@ -42,6 +42,23 @@ los hosts tienen uno.
 | Antigravity | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND` (o `claude-cli` / `codex-cli` / `litellm`). |
 | Windsurf (Cascade) | ninguno | No soportado. Usá `DAIMON_LLM_COMMAND`. |
 
+## Qué ve el extractor de las herramientas
+
+Una llamada aporta el nombre de la herramienta. Sus argumentos, incluidos los comandos y las rutas, quedan fuera del mensaje de llamada. Un resultado separado puede contener hasta 500 caracteres de la salida registrada. La llamada por sí sola no demuestra que la operación haya tenido éxito.
+
+| Fuente del transcript | Actividad que reconoce el cargador |
+|---|---|
+| Claude Code | Llamadas con nombre, incluso sin ID de mensaje. Los resultados requieren una fila con ID de mensaje. Ambos conservan el orden del transcript. |
+| Codex | Llamadas a funciones y herramientas personalizadas. Una salida vinculada aporta el resultado. Un comando completado puede aportar ambos. Se omiten los envoltorios opacos y las continuaciones sin vínculo verificable. Si dos registros comparten el ID de llamada, cuentan una vez por llamada y una vez por resultado. |
+| Kimi Code | Llamadas con nombre y resultados registrados en el archivo wire. |
+| Hermes SessionDB | Llamadas a funciones del asistente y resultados vinculados por el ID de llamada. |
+| Windsurf Cascade | Los pasos nativos de comando, búsqueda y listado de directorios aportan nombres. El transcript de texto del hook aporta solo conversación. |
+| Antigravity | Las llamadas del planificador aportan nombres. Los pasos genéricos carecen de un vínculo verificable con una llamada. |
+| Texto plano y Markdown | Solo conversación. |
+| Gemini CLI y Cursor | Sin adaptador específico de eventos de herramientas. |
+
+Cada llamada visible y cada resultado registrado cuentan una vez para `DAIMON_MIN_MESSAGES`. La captura también requiere un turno de conversación. Las llamadas reconocidas como propias de Daimon y sus resultados quedan fuera del extractor y del conteo. Los registros desconocidos aparecen como descartados. Una fila de origen que produce varios mensajes sigue contando como una sola fila en el informe del cargador.
+
 ## Quién escribió un mensaje
 
 Una fila con rol de usuario en un transcript es solo una posición. Los hosts

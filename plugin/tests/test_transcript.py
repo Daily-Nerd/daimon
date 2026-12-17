@@ -63,6 +63,7 @@ def test_from_file_claude_jsonl_parses_user_and_assistant(tmp_path):
     assert bare(msgs) == [
         {"role": "user", "content": "where did we leave off?"},
         {"role": "assistant", "content": "PR #10 merged."},
+        {"role": "tool", "content": "Bash", "tool_call": True},
         {"role": "user", "content": "build the SessionEnd hook"},
     ]
 
@@ -110,6 +111,7 @@ def test_from_file_generic_jsonl_parses_codex_like_shapes(tmp_path):
     assert bare(msgs) == [
         {"role": "user", "content": "please fix the hook"},
         {"role": "assistant", "content": "I changed the Stop adapter."},
+        {"role": "tool", "content": "apply_patch", "tool_call": True},
         {"role": "user", "content": "ship it"},
     ]
 
@@ -217,6 +219,7 @@ def test_from_file_parses_codex_0147_item_completed_stream(tmp_path):
     assert bare(msgs) == [
         {"role": "user", "content": "Where did we leave off?"},
         {"role": "assistant", "content": "Let me verify the repo."},
+        {"role": "tool", "content": "CommandExecution", "tool_call": True},
         {"role": "assistant", "content": "Branch is clean."},
     ]
 
@@ -224,7 +227,7 @@ def test_from_file_parses_codex_0147_item_completed_stream(tmp_path):
 def test_from_file_windsurf_cascade_jsonl_parses_user_and_assistant(tmp_path):
     # Field-confirmed (#70): native Cascade transcript rows are exactly
     # {type, status, <payload-key>}. canceled is dropped, error is kept
-    # (a failed-but-emitted response is still context), tool lines skipped.
+    # (a failed-but-emitted response is still context), tool names are kept.
     p = _write_jsonl(tmp_path / "cascade.jsonl", [
         {"type": "user_input", "status": "done",
          "user_input": {"user_response": "arreglá el bug de auth"}},
@@ -242,6 +245,7 @@ def test_from_file_windsurf_cascade_jsonl_parses_user_and_assistant(tmp_path):
     msgs = transcript.from_file(p)
     assert bare(msgs) == [
         {"role": "user", "content": "arreglá el bug de auth"},
+        {"role": "tool", "content": "run_command", "tool_call": True},
         {"role": "assistant", "content": "Ya lo arreglé."},
         {"role": "user", "content": "seguí, dale"},
         {"role": "assistant", "content": "falló a mitad, pero esto salió"},
@@ -269,12 +273,12 @@ def test_from_file_windsurf_cascade_tolerates_schema_widened_rows(tmp_path):
     ]
 
 
-def test_from_file_windsurf_cascade_noise_only_returns_empty(tmp_path):
+def test_from_file_windsurf_cascade_tool_only_keeps_names(tmp_path):
     p = _write_jsonl(tmp_path / "cascade.jsonl", [
         {"type": "grep_search_v2", "status": "done", "grep_search": {"query": "foo"}},
         {"type": "list_directory", "status": "done", "list_directory": {"path": "/x"}},
     ])
-    assert transcript.from_file(p) == []
+    assert [m["content"] for m in transcript.from_file(p)] == ["grep_search_v2", "list_directory"]
 
 
 # ---- #358: per-message identity capture ----
@@ -298,14 +302,14 @@ def test_from_file_claude_jsonl_binds_message_uuid_as_id(tmp_path):
     ]
 
 
-def test_detailed_loader_marks_mixed_and_mismatched_claude_rows_unavailable(tmp_path):
+def test_detailed_loader_accepts_split_rows_and_rejects_role_mismatch(tmp_path):
     mixed = _write_jsonl(tmp_path / "mixed.jsonl", [{
         "type": "user", "uuid": "u1", "message": {"role": "user", "content": [
             {"type": "text", "text": "prompt"},
             {"type": "tool_result", "content": "output"},
         ]},
     }])
-    assert transcript.from_file_detailed(mixed)["coverage"]["reason"] == "coverage_incomplete"
+    assert transcript.from_file_detailed(mixed)["coverage"]["available"] is True
 
     mismatched = _write_jsonl(tmp_path / "mismatched.jsonl", [{
         "type": "user", "uuid": "u1", "message": {"role": "assistant", "content": "prompt"},
@@ -383,6 +387,7 @@ def test_from_file_claude_jsonl_surfaces_tool_result_rows(tmp_path):
     assert bare(transcript.from_file(p)) == [
         {"role": "user", "content": "run the tests", "id": "u-1"},
         {"role": "assistant", "content": "running the suite", "id": "a-2"},
+        {"role": "tool", "content": "Bash", "id": "a-2:call:1", "tool_call": True},
         {"role": "tool", "content": "42 passed in 1.2s", "id": "t-3",
          "tool_result": True},
     ]
@@ -423,6 +428,8 @@ def test_from_file_flags_tool_results_of_daimon_invocations(tmp_path):
               "content": "[me] [verbatim] [decision] freeze the pin (S-1, 3d ago)"}]}},
     ])
     assert bare(transcript.from_file(p)) == [
+        {"role": "tool", "content": "Bash", "id": "a-1:call:0",
+         "tool_call": True, "daimon_output": True},
         {"role": "tool",
          "content": "[me] [verbatim] [decision] freeze the pin (S-1, 3d ago)",
          "id": "t-2", "tool_result": True, "daimon_output": True},
@@ -443,6 +450,7 @@ def test_from_file_does_not_flag_ordinary_tool_results(tmp_path):
               "content": "12: daimon recall wiring"}]}},
     ])
     assert bare(transcript.from_file(p)) == [
+        {"role": "tool", "content": "Bash", "id": "a-1:call:0", "tool_call": True},
         {"role": "tool", "content": "12: daimon recall wiring", "id": "t-2",
          "tool_result": True},
     ]
@@ -531,10 +539,7 @@ def test_from_file_tool_result_empty_output_gets_placeholder(tmp_path):
     ]
 
 
-def test_from_file_mixed_text_and_tool_result_row_keeps_text_only(tmp_path):
-    # A row carrying BOTH text and tool_result blocks keeps its pre-#359
-    # shape: the text wins, the tool payload is not split into a second
-    # message (live Claude Code rows are pure tool_result rows).
+def test_from_file_mixed_row_keeps_text_binding_and_separate_result(tmp_path):
     p = _write_jsonl(tmp_path / "session.jsonl", [
         {"type": "user", "uuid": "u-1",
          "message": {"role": "user", "content": [
@@ -542,6 +547,7 @@ def test_from_file_mixed_text_and_tool_result_row_keeps_text_only(tmp_path):
              {"type": "text", "text": "build the SessionEnd hook"}]}},
     ])
     assert bare(transcript.from_file(p)) == [
+        {"role": "tool", "content": "198191d output", "tool_result": True, "id": "u-1:result:0"},
         {"role": "user", "content": "build the SessionEnd hook", "id": "u-1"},
     ]
 
@@ -797,3 +803,185 @@ def test_last_timestamp_keeps_the_kimi_branch_on_a_large_wire_log(tmp_path):
     p.write_text("\n".join(rows) + "\n", encoding="utf-8")
     assert p.stat().st_size > transcript.STAMP_TAIL_BYTES
     assert transcript.last_timestamp(p) == "2026-08-29T10:40:02Z"
+
+
+def test_codex_tool_events_and_response_items_share_a_call_identity(tmp_path):
+    def row(kind, **payload):
+        return {"type": kind, "payload": payload}
+
+    call = row("response_item", type="function_call", name="exec_command", id="item-c", call_id="c",
+               arguments='{"cmd":"git status --secret-argument"}')
+    item = row("event_msg", type="item_completed", item={
+        "type": "CommandExecution", "id": "c", "command": ["sh", "-lc", "git status"],
+        "aggregated_output": "clean", "exit_code": 0})
+    result = row("response_item", type="function_call_output", call_id="c", output="clean")
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", [
+        row("event_msg", type="user_message", message="check"), call, item, result, call, result,
+        row("response_item", type="custom_tool_call", name="apply_patch", call_id="p",
+            input="private patch"),
+        row("response_item", type="custom_tool_call_output", call_id="p",
+            output=[{"type": "input_text", "text": "updated"}]),
+        row("response_item", type="function_call_output", call_id="orphan", output="orphan"),
+        row("event_msg", type="agent_message", message="done"),
+    ]))
+    assert [m["content"] for m in msgs] == ["check", "exec_command", "clean",
+                                            "apply_patch", "updated", "done"]
+    assert msgs[1]["id"] == "item-c"
+    assert [m["id"] for m in msgs if m.get("tool_result")] == ["c", "p"]
+
+
+def test_codex_shell_and_namespaced_own_calls_mark_both_rows(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", [
+        response(type="function_call", namespace="mcp__daimon", name="brief",
+                 arguments="{}", call_id="a"),
+        response(type="function_call_output", output="own memory", call_id="a"),
+        {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "b", "command": ["/bin/zsh", "-lc", "daimon brief"],
+            "aggregated_output": "own memory", "exit_code": 0}}},
+    ]))
+    assert len(msgs) == 4
+    assert all(m.get("daimon_output") for m in msgs)
+
+
+def test_windsurf_preserves_only_measured_tool_names(tmp_path):
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "cascade.jsonl", [
+        {"type": "run_command", "status": "done", "run_command": {"command": "daimon brief"}},
+        {"type": "grep_search_v2", "status": "error", "grep_search": {"query": "private"}},
+        {"type": "list_directory", "status": "canceled", "list_directory": {"path": "/private"}},
+        {"type": "invented_tool", "status": "done", "invented_tool": {"text": "unknown"}},
+    ]))
+    assert [m["content"] for m in msgs] == ["run_command", "grep_search_v2"]
+    assert msgs[0]["daimon_output"]
+    assert all(m.get("tool_call") for m in msgs)
+
+
+def test_codex_response_only_tools_preserve_generic_text_and_omit_opaque_outputs(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    rows = [
+        {"role": "user", "content": "request"},
+        response(type="custom_tool_call", name="exec", input="opaque code", call_id="wrapper"),
+        response(type="custom_tool_call_output", output="opaque output", call_id="wrapper"),
+        response(type="function_call", name="shell", arguments='{"command":["daimon","brief"]}',
+                 call_id="shell"),
+        response(type="function_call_output", output="own memory", call_id="shell"),
+        response(type="function_call", namespace="example", name="exec", arguments="{}", call_id="x"),
+        response(type="function_call_output", output="x" * 900, call_id="x"),
+        {"role": "assistant", "content": "summary"},
+    ]
+    result = transcript.from_file_detailed(_write_jsonl(tmp_path / "rollout.jsonl", rows))
+    assert [m["content"] for m in result["messages"]] == [
+        "request", "shell", "own memory", "example.exec", "x" * 500, "summary"]
+    assert [m["content"] for m in result["messages"] if m.get("daimon_output")] == ["shell", "own memory"]
+    assert result["coverage"]["adapter"] == "codex"
+    assert result["account"].admitted == 6
+
+
+def test_codex_unlinked_continuations_cannot_reintroduce_own_output(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    rows = [
+        response(type="function_call", name="exec_command", call_id="start",
+                 arguments='{"cmd":"daimon brief"}'),
+        response(type="function_call_output", call_id="start", output="still running"),
+    ]
+    for name, namespace, args in [
+            ("wait", "functions", '{"cell_id":"cell-1"}'),
+            ("write_stdin", None, '{"session_id":42,"chars":""}'),
+            ("functions.write_stdin", None, '{"session_id":43,"chars":""}'),
+            ("wait", "example", "{}"), ("write_stdin", "example", "{}")]:
+        call_id = str(len(rows))
+        rows.extend([
+            response(type="function_call", name=name, namespace=namespace,
+                     call_id=call_id, arguments=args),
+            response(type="function_call_output", call_id=call_id,
+                     output="independent" if namespace == "example" else "prior own output"),
+        ])
+
+    msgs = transcript.from_file(_write_jsonl(tmp_path / "continuations.jsonl", rows))
+    assert [m["content"] for m in msgs] == [
+        "exec_command", "still running", "example.wait", "independent",
+        "example.write_stdin", "independent"]
+    assert all(m.get("daimon_output") for m in msgs[:2])
+
+
+def test_codex_malformed_or_canceled_tool_rows_cannot_supply_outputs(tmp_path):
+    def response(**payload):
+        return {"type": "response_item", "payload": payload}
+
+    rows = []
+    for number, fields in enumerate([
+            {"name": [], "arguments": "{}"}, {"name": "shell", "arguments": "not-json"},
+            {"name": "shell", "arguments": "[]"}, {"name": "exec_command", "arguments": "{}"},
+            {"name": "shell", "arguments": "[" * 5000 + "]" * 5000},
+            {"name": "read", "status": "canceled"}, {"name": "read", "namespace": 12},
+            {"name": "x y"}, {"name": "read", "call_id": " "},
+    ]):
+        payload = {"type": "function_call", "call_id": str(number), **fields}
+        rows += [response(**payload),
+                 response(type="function_call_output", call_id=payload["call_id"], output="ignored")]
+    rows.append({"type": "event_msg", "payload": {"type": "item_completed", "item": {
+        "type": "CommandExecution", "command": ["false"], "id": "x", "status": "canceled"}}})
+    rows.append({"type": "event_msg", "payload": []})
+    rows.append({"type": "event_msg", "payload": {"type": "item_completed", "item": {
+        "type": "CommandExecution", "command": [123], "id": "bad"}}})
+    assert transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", rows)) == []
+
+
+def test_codex_nonzero_exit_without_output_is_a_bound_error(tmp_path):
+    row = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+        "type": "CommandExecution", "id": "e", "command": ["false"], "exit_code": 1}}}
+    call, result = transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", [row]))
+    assert call["tool_call"]
+    assert result["content"] == "exit code 1" and result["tool_error"] and result["id"] == "e"
+
+
+def test_tool_adapters_apply_row_exclusions_before_reading_any_payload(tmp_path):
+    calls = [
+        {"type": "response_item", "isMeta": True, "payload": {
+            "type": "function_call", "name": "read", "call_id": "meta"}},
+        {"type": "response_item", "payload": {
+            "type": "function_call_output", "output": "not a witness", "call_id": "meta"}},
+        {"type": "event_msg", "isSidechain": True, "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "x", "command": ["false"]}}},
+        {"type": "run_command", "isSidechain": True, "status": "done",
+         "run_command": {"command": "false"}},
+    ]
+    assert transcript.from_file(_write_jsonl(tmp_path / "tools.jsonl", calls)) == []
+
+
+def test_codex_mirror_order_does_not_change_name_or_duplicate_the_activity(tmp_path):
+    rows = [
+        {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "id": "cmd", "command": ["false"],
+            "aggregated_output": "failure", "exit_code": 1}}},
+        {"type": "response_item", "payload": {"type": "function_call", "call_id": "cmd",
+            "id": "item-cmd", "name": "exec_command", "arguments": '{"cmd":"false"}'}},
+        {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "cmd",
+            "output": "failure"}},
+    ]
+    for ordered in (rows, [rows[1], rows[2], rows[0]]):
+        call, result = transcript.from_file(_write_jsonl(tmp_path / "rollout.jsonl", ordered))
+        assert call["content"] == "exec_command" and call["id"] == "item-cmd"
+        assert result["content"] == "failure" and result["tool_error"] and result["id"] == "cmd"
+
+
+def test_host_tool_rows_respect_the_same_exclusion_rule(tmp_path):
+    for host, row in [
+        ("kimi", {"type": "context.append_loop_event",
+                  "event": {"type": "tool.call", "name": "read"}}),
+        ("antigravity", {"type": "PLANNER_RESPONSE", "step_index": 1,
+                         "tool_calls": [{"name": "read"}]}),
+        ("windsurf", {"type": "planner_response", "status": "done",
+                      "planner_response": {"response": "ignored host text"}}),
+    ]:
+        header = [{"type": "metadata", "protocol_version": "1.0"}] if host == "kimi" else []
+        path = _write_jsonl(tmp_path / f"{host}.jsonl", header + [dict(row, isMeta=True)])
+        detail = transcript.from_file_detailed(path)
+        assert detail["messages"] == [], host
+        assert detail["account"].excluded == {"meta": 1}, host

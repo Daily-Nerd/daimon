@@ -181,7 +181,7 @@ excluded (a code above), or dropped with one of these codes:
 | `unknown-row-type` | the row declares a top-level type the adapter does not read as a turn, whatever role it carries |
 | `no-content` | a turn with no text in it |
 | `tool-result-without-id` | a tool result with no host id to be cited by |
-| `tool-use-only` | a row of tool calls and no text |
+| `tool-use-only` | a row with only tool-call blocks and no usable tool name |
 | `unparsable-line` | a non-empty line that is not a JSON object |
 
 When a capture dropped rows, `serialize.log` gets one line per reason,

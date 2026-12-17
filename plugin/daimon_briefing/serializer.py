@@ -696,9 +696,10 @@ def _render_line(i, m, content) -> str:
     role = m.get("role", "unknown")
     # #359: a failed tool result renders its error status inline — the
     # extractor must see WHICH way the signal points, not just that one
-    # exists. Only flagged tool rows (transcript.py's Claude Code branch)
-    # qualify; a markdown "tool:" role row renders exactly as before.
-    if m.get("tool_result") and m.get("tool_error"):
+    # exists. The adapter distinguishes a call from a recorded result.
+    if m.get("tool_call"):
+        role = "tool call"
+    elif m.get("tool_result") and m.get("tool_error"):
         role = f"{role} (error)"
     # #358: a bracketed [mN] marker names an identified message so the
     # extractor can cite where each verbatim quote came from. Id-less
@@ -800,12 +801,11 @@ def signal_message_ids(messages) -> set[str]:
 
     Keyed on the `tool_result` flag transcript.py sets, never on the role
     string — a markdown transcript's "tool:" role row has no tool payload
-    behind it and must not count as evidence. Empty for hosts that surface
-    no tool rows (Windsurf, Codex, hermes, markdown): grounding degrades to
-    a no-op there."""
+    behind it and must not count as evidence. Attempts and blanked self-output
+    are never witnesses."""
     out: set[str] = set()
     for m in messages or []:
-        if not (isinstance(m, dict) and m.get("tool_result")):
+        if not (isinstance(m, dict) and m.get("tool_result")) or m.get("daimon_output"):
             continue
         mid = _message_id(m)
         if mid is not None:
@@ -1884,8 +1884,7 @@ def ground_outcomes(checkpoint, signal_ids) -> int:
       "inferred", grounded: false. The quote (and its quote_verified stamp)
       stays: transcription remains honestly attested — it is the OUTCOME
       that is unwitnessed;
-    - everything else is untouched. Signal-free sessions (Windsurf, Codex,
-      hermes, markdown — no parseable tool results) never downgrade:
+    - everything else is untouched. Sessions without an identifiable tool result never downgrade:
       grounding is impossible there, and absence of evidence about the HOST
       is not evidence against the claim.
 
@@ -2768,36 +2767,27 @@ def _stamp_run_facts(checkpoint: dict, quotes_downgraded: int,
         checkpoint[schema.CAPTURE_DROPPED_PARTIALS] = list(dropped)
 
 
+def _message_counts(messages) -> tuple[int, int, int]:
+    """Conversation turns, visible tool calls, and visible tool results (#1500)."""
+    turns = calls = results = 0
+    for message in messages or ():
+        if isinstance(message, dict) and message.get("tool_call"):
+            calls += not message.get("daimon_output")
+        elif isinstance(message, dict) and message.get("tool_result"):
+            results += not message.get("daimon_output")
+        elif not isinstance(message, dict) or not message.get("continues_turn"):
+            turns += 1
+    return turns, calls, results
+
+
 def conversation_message_count(messages) -> int:
-    """Non-tool rows: the turns of a conversation (#750).
-
-    #359: tool rows are evidence, not conversation, so this count never
-    includes them. It answers "is there a conversation at all", which is what
-    `require_readable`, the foreign-source check and the importer's display
-    ask. The too-short gate does not use it: `substance_count` does (#1494)."""
-    return sum(1 for m in messages or []
-               if not (isinstance(m, dict) and m.get("tool_result")))
-
-
-def _tool_result_count(messages) -> int:
-    """Admitted tool-result rows the extractor reads: every `tool_result` row
-    except daimon's own tool output, which `extraction_messages` blanks."""
-    return sum(1 for m in messages or []
-               if isinstance(m, dict) and m.get("tool_result")
-               and not m.get("daimon_output"))
+    """Tool activity can contribute substance only to an actual conversation."""
+    return _message_counts(messages)[0]
 
 
 def substance_count(messages) -> int:
-    """What the extractor has to read: text turns plus admitted tool results,
-    minus daimon's own tool output (#1494). THE too-short count, for every
-    capture door.
-
-    An agent session of a few turns and many tool calls used to be skipped as
-    too short while the extractor read all of its tool results (#359). The
-    gate now counts the rows the extractor reads. `require_readable` still
-    refuses a transcript with no conversation rows first, so tool rows alone
-    never qualify."""
-    return conversation_message_count(messages) + _tool_result_count(messages)
+    """The extractor's visible turns, call names and results, across all doors."""
+    return sum(_message_counts(messages))
 
 
 def require_readable(messages, account, *, foreign: bool = False) -> None:
@@ -2847,12 +2837,19 @@ def require_enough_messages(messages) -> None:
     one gate both `serialize_strict` and the capture preflight (#1132 PR 10b)
     apply, so a too-short session is a skip before anything else is judged and
     can never be reported as a refusal."""
-    total = substance_count(messages)
-    if total < config.min_messages():
-        turns = conversation_message_count(messages)
+    turns, calls, results = _message_counts(messages)
+    if messages and not turns:
+        # Direct serializer callers lack the richer source account used by capture.
+        require_readable(messages, None)
+    total = turns + calls + results
+    minimum = config.min_messages()
+    if total < minimum:
+        call_text = f" + {calls} tool call{'s' if calls != 1 else ''}" if calls else ""
+        turn_label = "turn" if turns == 1 else "turns"
+        result_label = "tool result" if results == 1 else "tool results"
         raise TooShortError(
-            f"transcript too short ({turns} turns + {total - turns} tool "
-            f"results = {total} < {config.min_messages()})"
+            f"transcript too short ({turns} {turn_label}{call_text} + {results} "
+            f"{result_label} = {total} < {minimum})"
         )
 
 

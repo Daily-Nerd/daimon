@@ -41,6 +41,23 @@ by naming a backend in `DAIMON_LLM_BACKEND`. Not every host has one.
 | Antigravity | none | Unsupported. Use `DAIMON_LLM_COMMAND` (or `claude-cli` / `codex-cli` / `litellm`). |
 | Windsurf (Cascade) | none | Unsupported. Use `DAIMON_LLM_COMMAND`. |
 
+## What the extractor sees from tools
+
+A tool call contributes its name. Arguments, including command lines and paths, stay out of the call message. A separate result can contain up to 500 characters of the recorded output. An attempt alone cannot support a claim that the operation succeeded.
+
+| Transcript source | Tool activity the loader recognizes |
+|---|---|
+| Claude Code | Named calls, including those without a message ID. Results require a row with a message ID. Both retain transcript order. |
+| Codex | Named function and custom tool calls. A matching output supplies a result. Completed command records can supply both. Opaque wrappers and continuations supply neither. Alternate records with the same call ID count once per call and once per result. |
+| Kimi Code | Named wire calls and recorded tool results. |
+| Hermes SessionDB | Assistant function calls and tool results linked by call ID. |
+| Windsurf Cascade | Native command, grep and directory-listing steps supply names. The text-only hook transcript supplies conversation alone. |
+| Antigravity | Planner tool calls supply names. Generic steps carry no verified link to a call. |
+| Plain text and Markdown | Conversation only. |
+| Gemini CLI and Cursor | No dedicated tool-event adapter. |
+
+Each visible call and each recorded result counts toward `DAIMON_MIN_MESSAGES` once. Capture also requires a conversation turn. Daimon's own recognized calls and their results are hidden from the extractor and the count. Unknown records stay in the dropped-row report. A source row that yields several messages still counts as one row in the loader report.
+
 ## Who wrote a message
 
 A user-role row in a transcript is only a position. Hosts also write skill
