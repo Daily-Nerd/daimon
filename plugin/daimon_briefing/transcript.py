@@ -19,7 +19,6 @@ consumers to suppress.
 import hashlib
 import json
 import re
-import shlex
 from datetime import datetime, timezone
 from pathlib import Path
 from types import MappingProxyType
@@ -335,75 +334,26 @@ def _text_of(content) -> str:
 _TOOL_RESULT_MAX_CHARS = 500
 
 
-# #512: `daimon` as the INVOKED binary — start of command or after a shell
-# separator / substitution, tolerating env-var prefixes, sudo, uv run (with
-# flags), python -m, and path prefixes. Deliberately NOT a bare substring:
-# `rg daimon cli.py` greps ABOUT daimon and its output is a genuine witness
-# (measured: a blanket tool-row strip costs 9.5% of the corpus's verifiable
-# quotes; this invocation-scoped rule costs 0.06%).
-#
-# #781: the backtick is NOT in the delimiter class, though it opens a command
-# substitution in shell. In a repository whose own directory is named `daimon`
-# and whose issue bodies, PR bodies, docstrings and commit messages discuss its
-# commands constantly, a backtick opens a markdown inline code span far more
-# often. Measured over the local corpus: 127 rows were flagged ONLY by that
-# delimiter and NOT ONE was a shell substitution — every one was prose a person
-# wrote, blanked from the extractor as though daimon had produced it.
-# The substitution it protected is still covered: `$(...)` reaches this pattern
-# through the `(` delimiter, which is the spelling anyone writes today. The
-# residual is legacy backtick substitution, which fails toward admitting an
-# echo rather than destroying a witness — a real trade, measured at zero here
-# and pinned by test_modern_command_substitution_still_matches.
-_DAIMON_CMD_RE = re.compile(
-    r"(?:^|[|;&(]|\&\&|\|\|)\s*"
-    r"(?:\S+=\S+\s+)*(?:sudo\s+)?"
-    # #778: `timeout` is the only wrapper with measured field usage, and the
-    # case that earns it is `timeout N daimon handoff`, whose output is the
-    # densest memory content daimon renders. Flags and the duration are both
-    # consumed (`timeout -k 5 30s daimon ...`). Env assignments repeat after
-    # it because both `timeout 60 FOO=1 daimon` and `FOO=1 timeout 60 daimon`
-    # are real orderings. The wider wrapper family (`nice`, `xargs`, `env`,
-    # `time`) is deliberately NOT enumerated: measured usage is zero and each
-    # one adds prose-matching surface next to a repo whose own directory is
-    # named `daimon`.
-    r"(?:timeout\s+(?:-\S+\s+|\d+[a-z]*\s+)*)?"
-    r"(?:\S+=\S+\s+)*"
-    # #585: a shell wrapper puts a QUOTE immediately before the command, and
-    # quotes are deliberately absent from the delimiter class above — adding
-    # them there would match `rg "daimon" cli.py`, which greps ABOUT daimon and
-    # whose output is a genuine witness. Recognise the wrapper explicitly
-    # instead, the same way `uv run` is handled below.
-    r"(?:(?:\S*/)?(?:ba|z|da|k)?sh\s+-[a-z]*c\s+['\"]?)?"
-    r"(?:uv\s+run\s+(?:--?[\w-]+(?:[= ]\S+)?\s+)*)?"
-    # #778: the module spelling gets its own branch. The old inline
-    # `(?:python\s+-m\s+)?` could never fire: it required a following bare
-    # `daimon`, and the module is `daimon_briefing`. This is how the CLI runs
-    # from a source checkout, so it is what anyone testing a branch produces,
-    # and it appears in no manifest section at all.
-    r"(?:(?:\S*/)?python[\d.]*\s+-m\s+daimon_briefing(?:\.[\w.]+)?(?:\s|$)"
-    r"|(?:\S*/)?daimon(?:\s|$))", re.MULTILINE)
-# #783: re.MULTILINE means `^` matches at every line start, not just the start of
-# the command. That is mostly right — a multi-line script whose second line invokes
-# daimon is a genuine invocation — but it also matches a line of PROSE that happens
-# to begin with `daimon`, inside a heredoc body or a quoted argument. Those rows are
-# blanked from the extractor as though daimon had produced them.
-# Measured before deciding, at three corpus definitions so the answer could not rest
-# on one: of the matches anchored at a non-first line start, ~13% are prose (heredoc
-# body plus quoted string) and ~87% are genuine commands. The number that decides the
-# trade is COMMANDS FLAGGED ONLY BY PROSE, since anything with a real invocation
-# elsewhere is flagged correctly regardless: that is ~2.3%, stable across all three.
-# Kept as-is, deliberately. Heredoc opener/terminator tracking is short and was
-# written to take this measurement, but it would not touch the quoted-string group,
-# so it narrows the family without closing it. Dropping re.MULTILINE is worse still:
-# it loses ordinary multi-line shell, which is common and genuine.
-# Two things a future editor should know. The affected commands are mostly commit
-# bodies and prose file writes, so the count is low while the content per command is
-# dense — do not read 2.3% as uniformly cheap. And `daimon audit quotes` cannot judge
-# a change here: it returns identical output with this detection disabled entirely,
-# so it is never the gate. The cost lands on what the extractor reads, and that half
-# has no instrument today; when it gets one, revisit. This is the third narrowing of
-# this pattern, and #591 is the standing argument that provenance belongs on the
-# message rather than inferred from a command string.
+# Which commands count as a daimon invocation is decided by the shell
+# command classifier further down (`_command_runs_daimon`), one function for
+# every host. A command is judged by what it RUNS, not by how its text reads.
+# The measured trade-offs that shaped the older regex, kept here so the
+# evidence survives it:
+#   #512  a bare substring is wrong: `rg daimon cli.py` greps ABOUT daimon and
+#         its output is a genuine witness (a blanket tool-row strip cost 9.5%
+#         of the corpus's verifiable quotes; invocation-scoped detection 0.06%).
+#   #781  a backtick is NOT a command substitution here: 127 of 127 corpus rows
+#         flagged only by that delimiter were markdown prose, so a backtick span
+#         stays literal text and only `$(...)` recurses.
+#   #783  prose that starts a line with `daimon` (heredoc bodies, quoted
+#         arguments) was ~2.3% of commands flagged only by prose. The scanner
+#         closes it structurally: heredoc bodies and quoted strings are data.
+#   #778  `timeout N daimon handoff` is the wrapper with real field usage.
+#   #585  `sh -c '...'` puts a quote before the command; the script is read
+#         from argv, so `rg "daimon" cli.py` stays data.
+#   #591  provenance belongs on the message itself; until hosts supply it, this
+#         inference is the interim.
+
 
 
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
@@ -422,10 +372,14 @@ def tool_call_message(name, *, mid=None, daimon=False) -> dict | None:
 
 
 def is_daimon_tool_call(name, *commands) -> bool:
-    """Classify using only the host's tool name and actual command fields."""
+    """Classify using only the host's tool name and actual command fields.
+
+    A command is a string (every host) or an argv list (Codex events). Both go
+    through the one classifier, so a spelling cannot hide an invocation on one
+    host and not on another.
+    """
     return ((isinstance(name, str) and "daimon" in name.lower())
-            or any(isinstance(cmd, str) and _DAIMON_CMD_RE.search(cmd)
-                   for cmd in commands))
+            or any(_command_runs_daimon(cmd) for cmd in commands))
 
 
 def _is_daimon_tool_use(block: dict) -> bool:
@@ -1127,8 +1081,13 @@ def _binary(word):
     return re.split(r"[\\/]", word)[-1].lower().removesuffix(".exe")
 
 
+_NO_COMMAND = "no command left"  # sentinel: the wrappers peeled to nothing
+
+
 def _unwrap_prefix(argv, pos, budget):
-    """(position of the first non-wrapper word, budget left), or None when opaque.
+    """(position of the first non-wrapper word, budget left), `_NO_COMMAND` when
+    the wrappers leave nothing to run (`env`, `FOO=1`, `env | cut`), or None
+    when opaque (an option the tables do not know, spent budget).
 
     Wrappers are peeled iteratively, so any nesting of VAR=val, env, timeout
     and sudo ends at the program that actually runs. Nothing is re-quoted: a
@@ -1137,7 +1096,9 @@ def _unwrap_prefix(argv, pos, budget):
     while budget > 0:
         while pos < len(argv) and _ENV_NAME.match(argv[pos]):
             pos += 1
-        if pos >= len(argv) or not argv[pos].strip():
+        if pos >= len(argv):
+            return _NO_COMMAND
+        if not argv[pos].strip():
             return None
         binary = _binary(argv[pos])
         pos += 1
@@ -1173,33 +1134,54 @@ def _unwrap_prefix(argv, pos, budget):
     return None
 
 
-def _shell_script(args):
-    """The word a POSIX shell interprets as its -c script, else None.
-
-    Options and `--` may follow -c, and the first operand after them is the
-    script. Without -c the operand is a script file, which is data.
-    """
-    has_c = False
+def _shell_parse(args):
+    """(has -c, has -s, index of the first operand) of a POSIX shell's argv, or
+    None when an option is outside the tables (it may consume the apparent
+    script). A cluster holding `o` or `O` (`-eo pipefail`) takes one operand per
+    such letter."""
+    has_c = has_s = False
     pos = 0
     while pos < len(args):
         flag = args[pos]
         if flag in ("--noprofile", "--norc", "--login", "--posix"):
             pos += 1
-        elif flag in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"):
+        elif flag in ("--rcfile", "--init-file"):
             pos += 2  # option and its argument, neither is the script
         elif flag in ("--", "-"):
             pos += 1
             break
         elif not flag.startswith(("-", "+")):
             break
-        elif re.fullmatch(r"[-+][acefhiklmnpstuvxBCEHPT]+", flag):
+        elif re.fullmatch(r"[-+][acefhiklmnoOpstuvxBCEHPT]+", flag):
             has_c = has_c or (flag.startswith("-") and "c" in flag)
-            pos += 1
+            has_s = has_s or (flag.startswith("-") and "s" in flag)
+            pos += 1 + flag.count("o") + flag.count("O")
         else:
-            return None  # an unknown option may consume the apparent script
+            return None
+    return has_c, has_s, pos
+
+
+def _shell_script(args):
+    """The word a POSIX shell interprets as its -c script, else None.
+
+    Options and `--` may follow -c, and the first operand after them is the
+    script. Without -c the operand is a script file, which is data.
+    """
+    parsed = _shell_parse(args)
+    if parsed is None:
+        return None
+    has_c, _has_s, pos = parsed
     if not has_c:
         return ""
     return args[pos] if pos < len(args) else None
+
+
+def _shell_reads_stdin(args):
+    """True when a bare shell takes its script from stdin: no -c, and either no
+    operand or -s. `bash script.sh <<EOF` hands the body to the script as data.
+    Called after `_shell_script`, which already refused an unparseable argv."""
+    has_c, has_s, pos = _shell_parse(args)
+    return not has_c and (has_s or pos >= len(args))
 
 
 def _is_daimon_module(name):
@@ -1279,94 +1261,412 @@ def _uv_target(args, uvx=False):
     return ["python", "-m", *rest] if seen & {"m", "--module"} else rest
 
 
-def _argv_words(argv, budget=_MAX_WRAPPER_DEPTH):
-    """The command words the invocation classifier should see, or None if opaque.
+# ---- #1580: one classifier for "did daimon run this shell command?" ----
+#
+# Every host hands its command field to `is_daimon_tool_call`, which asks
+# `_command_runs_daimon`. A string is split into simple commands by `_scan_shell`
+# (a bash-like scanner, not shlex: shlex cuts `#` mid-word and cannot see `$( )`
+# or heredocs); an argv list (Codex events) skips the scan. Each simple command
+# is unwrapped (VAR=val, env, timeout, sudo, uv, a shell's -c script) down to the
+# program that actually runs, and only a program named `daimon` (or
+# `python -m daimon_briefing`) counts. Ordinary arguments are data, so
+# `rg daimon cli.py` is not an invocation and its output stays a witness.
+#
+# Scanner rules, each measured on the local corpus (173,514 command occurrences):
+#   * quotes and heredoc bodies are data, so `git commit -m 'daimon brief'` and a
+#     heredoc line that starts with `daimon` do not count. Exception: the body of
+#     a heredoc consumed by a bare shell (`bash <<EOF`) is a script.
+#   * `#` opens a comment only at the start of a word, as in bash.
+#   * `; & | ( ) newline` end a command, and a leading `if then do while ! { }`
+#     is skipped: the daimon-end checkpoint flow lives behind `then` and `do`.
+#   * `$( )` recurses; a backtick span is literal (#781).
+#   * a variable in the program word is opaque unless its tail is static
+#     (`$HOME/.venv/bin/daimon`).
+# `_Budget` bounds every kind of nesting (wrappers, `sh -c`, `$( )`) at once, so
+# a hostile ladder ends as opaque instead of recursing.
+#
+# Opaque commands (an unknown option, an unterminated quote, a dynamic program
+# word, spent budget) are NEVER dropped. They are flagged iff they name `daimon`
+# as a standalone word, the same rule for every host. Measured: dropping would
+# lose ~1,200 witnesses (0.7% of the corpus) to defend ~27 commands that name the
+# word; flagging every mention would flag 177 directory names (`daimon-wt-x`).
+# Residual: an obfuscated spelling inside an opaque command (`d""aimon`) is
+# missed. That is adversarial, not accidental, and #591 is the real answer.
+# Known gaps, measured at zero use: `nohup`, `nice`, `xargs`, `exec`, `eval`,
+# `command`, and `D=.../daimon; $D x` (opaque, flagged only if the word shows).
+_MAX_SHELL_NODES = 64
+_RESERVED_WORDS = frozenset(("!", "{", "}", "if", "then", "else", "elif", "do", "while",
+                             "until", "time", "fi", "done"))
+_STANDALONE_DAIMON = re.compile(r"(?<![\w/.-])daimon(?![\w/.-])", re.IGNORECASE)
+_PLAIN_RUN = re.compile(r"[^\\'\"$#\n \t<>&;|()]+")
+_VAR_START = re.compile(r"[A-Za-z_{@*#?0-9]")
+_DYNAMIC = ("\0", "\1")  # a `$( )` or a variable left inside a decoded word
 
-    The argv is unwrapped (VAR=val, env, timeout, sudo, uv) before it is
-    classified, and a shell's script is the one word it interprets, never a
-    re-quoted join. Ordinary program arguments are data, so `rg daimon cli.py`
-    is not an invocation. One budget bounds every kind of layer, so a
-    hostile nesting ends as opaque instead of recursing.
-    """
-    unwrapped = _unwrap_prefix(argv, 0, budget)
-    if unwrapped is None:
-        return None
-    start, budget = unwrapped
-    program, *args = argv[start:]
-    binary = _binary(program)
-    if binary in _SHELLS:
-        script = _shell_script(args)
-        return None if script is None else (script or binary,)
-    if binary in ("uv", "uvx"):
-        target = _uv_target(args, uvx=binary == "uvx")
-        if target is None:
-            return None
-        return _argv_words(target, budget - 1) if target else (binary,)
-    if re.fullmatch(r"python[\d.]*t?", binary):
-        module = _python_module_run(args)
-        return None if module is None else ("python -m daimon_briefing" if module else binary,)
-    return (binary,)
+
+class _Unparseable(Exception):
+    """The command cannot be resolved to what it runs."""
 
 
-def _strip_shell_comment(text):
-    """`text` without the comments bash would discard.
+class _Budget:
+    __slots__ = ("nodes",)
 
-    A `#` opens a comment only unquoted and at the start of a word (string start,
-    whitespace, or one of ; & | ( )). shlex's own comment option cuts at any `#`,
-    which would turn `curl url#frag` into `curl url`. An escaped character is a
-    word character, except backslash-newline, a continuation that leaves the
-    word boundary where it was. `$'...'` is a quote mode of its own because a
-    backslash escapes inside it.
-    """
-    out = []
-    quote = None
-    prev = "\n"
-    i = 0
-    while i < len(text):
+    def __init__(self):
+        self.nodes = _MAX_SHELL_NODES
+
+    def spend(self):
+        self.nodes -= 1
+        if self.nodes < 0:
+            raise _Unparseable("node budget")
+
+
+def _quoted_end(text, i, close):
+    """Index after the `close` quote of a literal that opened just before text[i]."""
+    j = text.find(close, i)
+    if j < 0:
+        raise _Unparseable("unterminated quote")
+    return j + 1
+
+
+def _dollar_quote_end(text, i):
+    """Index after a `$'...'` literal whose opener ends just before text[i]."""
+    n = len(text)
+    while i < n:
+        if text[i] == "'":
+            return i + 1
+        i += 2 if text[i] == "\\" else 1
+    raise _Unparseable("unterminated $'")
+
+
+def _paren_end(text, i):
+    """Index of the `)` closing a `$(` whose opener ends just before text[i]."""
+    depth = 1
+    n = len(text)
+    while i < n:
         ch = text[i]
-        if quote == "'":
-            quote = None if ch == "'" else quote
-        elif ch == "\\" and i + 1 < len(text):
-            out.append(text[i:i + 2])
-            if text[i + 1] != "\n" or quote:
-                prev = "\\"
+        if ch == "\\":
             i += 2
             continue
-        elif quote == '"':
-            quote = None if ch == '"' else quote
-        elif quote == "$'":
-            quote = None if ch == "'" else quote
-        elif ch == "'":
-            quote = "$'" if prev == "$" else "'"
-        elif ch == '"':
-            quote = '"'
-        elif ch == "#" and (prev.isspace() or prev in ";&|()"):
-            while i < len(text) and text[i] != "\n":
-                i += 1
+        if ch == "'":
+            i = _quoted_end(text, i + 1, "'")
             continue
-        out.append(ch)
-        prev = ch
+        if ch == '"':
+            i = _double_quote_end(text, i + 1)
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i
         i += 1
+    raise _Unparseable("unbalanced $(")
+
+
+def _double_quote_end(text, i):
+    """Index after the `"` closing a double-quoted string that opened before text[i]."""
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+        elif ch == '"':
+            return i + 1
+        elif ch == "$" and text.startswith("(", i + 1) and not text.startswith("((", i + 1):
+            i = _paren_end(text, i + 2) + 1
+        else:
+            i += 1
+    raise _Unparseable("unterminated double quote")
+
+
+def _decode_double_quoted(body, subs):
+    """The word a double-quoted body yields: escapes resolved, `$( )` collected
+    into `subs`, variables left as a marker."""
+    out = []
+    k = 0
+    while k < len(body):
+        ch = body[k]
+        if ch == "\\" and k + 1 < len(body):
+            out.append(body[k + 1] if body[k + 1] in '"\\$`' else body[k:k + 2])
+            k += 2
+        elif ch == "$" and body.startswith("(", k + 1) and not body.startswith("((", k + 1):
+            end = _paren_end(body, k + 2)
+            subs.append(body[k + 2:end])
+            out.append("\0")
+            k = end + 1
+        elif ch == "$" and _VAR_START.match(body[k + 1:k + 2] or " "):
+            out.append("\1")
+            k += 1
+        else:
+            out.append(ch)
+            k += 1
     return "".join(out)
 
 
-def _codex_shell_commands(value):
-    """`_argv_words` of a command, or None. A string command keeps its raw text
-    too, for the separators (`cd x && daimon brief`) that no argv can express.
-    A string is split after bash comments are removed; one that still cannot
-    be split is opaque."""
-    text = (value,) if isinstance(value, str) else ()
-    if text:
+def _heredoc_body(text, i, delimiter, strip_tabs):
+    """(body, index after the terminator line) for a heredoc whose body starts at
+    text[i]. A missing terminator runs to the end, as in bash (which warns)."""
+    n = len(text)
+    start = i
+    while i < n:
+        j = text.find("\n", i)
+        line = text[i:n if j < 0 else j]
+        nxt = n if j < 0 else j + 1
+        if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+            return text[start:i], nxt
+        i = nxt
+    return text[start:], n
+
+
+def _scan_shell(text):
+    """(simple commands, `$( )` scripts) of a shell script, or raise _Unparseable.
+
+    A simple command is `(words, heredoc bodies)`. Words are decoded (quotes
+    removed, so `"daimon"` and `d'ai'mon` are `daimon`); redirections and
+    heredoc bodies leave the word list. One pass, linear in the text.
+    """
+    segments = []
+    subs = []
+    words = []
+    bodies = []
+    cur = []
+    have = False
+    skip = 0       # redirection targets still to swallow
+    pending = []   # heredocs whose body starts at the next newline
+    n = len(text)
+    i = 0
+
+    def end_word():
+        nonlocal cur, have, skip
+        if have:
+            if skip:
+                skip -= 1
+            else:
+                words.append("".join(cur))
+        cur, have = [], False
+
+    def end_command():
+        nonlocal words, bodies
+        end_word()
+        if words:
+            segments.append((words, bodies))
+        words, bodies = [], []
+
+    while i < n:
+        ch = text[i]
+        run = _PLAIN_RUN.match(text, i)
+        if run:
+            cur.append(run.group())
+            have = True
+            i = run.end()
+        elif ch == "\\":
+            if i + 1 >= n:
+                cur.append("\\")
+                have = True
+                i += 1
+            elif text[i + 1] == "\n":
+                i += 2
+            else:
+                cur.append(text[i + 1])
+                have = True
+                i += 2
+        elif ch == "'":
+            end = _quoted_end(text, i + 1, "'")
+            cur.append(text[i + 1:end - 1])
+            have = True
+            i = end
+        elif ch == "$" and text.startswith("'", i + 1):
+            end = _dollar_quote_end(text, i + 2)
+            cur.append(text[i + 2:end - 1])
+            have = True
+            i = end
+        elif ch == '"':
+            end = _double_quote_end(text, i + 1)
+            cur.append(_decode_double_quoted(text[i + 1:end - 1], subs))
+            have = True
+            i = end
+        elif ch == "$" and text.startswith("((", i + 1):
+            cur.append("\1")  # arithmetic: text, not a command
+            have = True
+            i = _paren_end(text, i + 2) + 1
+        elif ch == "$" and text.startswith("(", i + 1):
+            end = _paren_end(text, i + 2)
+            subs.append(text[i + 2:end])
+            cur.append("\0")
+            have = True
+            i = end + 1
+        elif ch == "$" and text.startswith("{", i + 1) and "}" in text[i + 2:]:
+            cur.append("\1")
+            have = True
+            i = text.index("}", i + 2) + 1
+        elif ch == "$" and _VAR_START.match(text[i + 1:i + 2] or " "):
+            cur.append("\1")
+            have = True
+            i += 1
+        elif ch == "#" and not have:
+            while i < n and text[i] != "\n":
+                i += 1
+        elif ch == "\n":
+            end_command()
+            i += 1
+            while pending:
+                delimiter, strip_tabs, sink = pending.pop(0)
+                body, i = _heredoc_body(text, i, delimiter, strip_tabs)
+                sink.append(body)
+        elif ch in " \t":
+            end_word()
+            i += 1
+        elif ch in "<>":
+            # a file-descriptor number glued to the operator (`2>`) is not a word
+            if have and "".join(cur).isdigit():
+                cur, have = [], False
+            else:
+                end_word()
+            if text.startswith("<<<", i):
+                skip += 1
+                i += 3
+            elif text.startswith("<<", i):
+                i += 2
+                strip_tabs = text.startswith("-", i)
+                i += strip_tabs
+                while i < n and text[i] in " \t":
+                    i += 1
+                delimiter = []
+                while i < n and text[i] not in " \t\n;&|()<>":
+                    if text[i] in "'\"":
+                        end = _quoted_end(text, i + 1, text[i])
+                        delimiter.append(text[i + 1:end - 1])
+                        i = end
+                    elif text[i] == "\\":
+                        delimiter.append(text[i + 1:i + 2])
+                        i += 2
+                    else:
+                        delimiter.append(text[i])
+                        i += 1
+                if not delimiter:
+                    raise _Unparseable("heredoc without delimiter")
+                pending.append(("".join(delimiter), strip_tabs, bodies))
+            elif text.startswith("(", i + 1):
+                i += 1  # process substitution: the paren below ends a command
+            else:
+                i += 1
+                while i < n and text[i] in "&|<>":
+                    i += 1
+                skip += 1
+        elif ch == "&" and text.startswith(">", i + 1):
+            end_word()
+            i += 2 + text.startswith(">", i + 2)
+            skip += 1
+        elif ch in ";&|()":  # end a command
+            end_command()
+            i += 1
+            while i < n and text[i] in ";&|" and ch in ";&|":
+                i += 1
+        else:  # a `#` inside a word, a lone `$`: ordinary characters
+            cur.append(ch)
+            have = True
+            i += 1
+    end_command()  # a heredoc opened on the last line has no body: nothing to read
+    return segments, subs
+
+
+def _run_argv(argv, bodies, budget, depth):
+    """True when argv runs daimon, False when it does not, _Unparseable when it
+    cannot be told."""
+    if depth <= 0:
+        raise _Unparseable("depth")
+    unwrapped = _unwrap_prefix(argv, 0, depth)
+    if unwrapped is None:
+        raise _Unparseable("opaque wrapper")
+    if unwrapped == _NO_COMMAND:
+        return False
+    start, depth = unwrapped
+    program, *args = argv[start:]
+    binary = _binary(program)
+    if any(mark in binary for mark in _DYNAMIC):
+        raise _Unparseable("dynamic program word")
+    if binary == "daimon":
+        return True
+    if binary in _SHELLS:
+        script = _shell_script(args)
+        if script is None:
+            raise _Unparseable("opaque shell option")
+        if script:
+            return _run_script(script, budget, depth - 1)
+        if _shell_reads_stdin(args):
+            return any([_run_script(body, budget, depth - 1) for body in bodies])
+        return False
+    if binary in ("uv", "uvx"):
+        target = _uv_target(args, uvx=binary == "uvx")
+        if target is None:
+            raise _Unparseable("opaque uv option")
+        return _run_argv(target, bodies, budget, depth - 1) if target else False
+    if re.fullmatch(r"python[\d.]*t?", binary):
+        module = _python_module_run(args)
+        if module is None:
+            raise _Unparseable("opaque python option")
+        return module
+    return False
+
+
+def _run_script(text, budget, depth):
+    """True when any command in the script runs daimon. A command that cannot be
+    resolved matters only when no other proves a hit: then the script is opaque."""
+    budget.spend()
+    if depth <= 0:
+        raise _Unparseable("depth")
+    segments, subs = _scan_shell(text)
+    hit = opaque = False
+    for words, bodies in segments:
+        while words and words[0] in _RESERVED_WORDS:
+            words = words[1:]
+        if not words:
+            continue
         try:
-            argv = shlex.split(_strip_shell_comment(value))
-        except ValueError:
-            return None
+            hit = _run_argv(words, bodies, budget, depth) or hit
+        except _Unparseable:
+            opaque = True
+    for sub in subs:
+        try:
+            hit = _run_script(sub, budget, depth - 1) or hit
+        except _Unparseable:
+            opaque = True
+    if opaque and not hit:
+        raise _Unparseable("opaque command")
+    return hit
+
+
+def _command_runs_daimon(command) -> bool:
+    """Did this host command run daimon? `command` is a string or an argv list.
+
+    Anything else, an empty command included, runs nothing the host reported.
+    """
+    if isinstance(command, str):
+        text = command
+    elif isinstance(command, list) and command and all(isinstance(w, str) for w in command):
+        text = " ".join(command)
     else:
-        argv = value
-    if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
-        return None
-    words = _argv_words(argv)
-    return None if words is None else (*text, *words)
+        return False
+    if not text.strip():
+        return False
+    try:
+        if isinstance(command, str):
+            return _run_script(command, _Budget(), _MAX_WRAPPER_DEPTH)
+        return _run_argv(command, (), _Budget(), _MAX_WRAPPER_DEPTH)
+    except (_Unparseable, RecursionError):
+        # RecursionError: a hostile nest of quotes and `$( )` deeper than the
+        # interpreter allows. It is opaque like any other unresolvable text.
+        return bool(_STANDALONE_DAIMON.search(text))
+
+
+def _codex_command(value):
+    """The command a Codex shell call carries, or None when the host gave nothing
+    usable (absent, empty, or not a string or list of strings): such a call names
+    no command, so its output cannot be attributed and the row is dropped."""
+    if isinstance(value, str):
+        return value if value.strip() else None
+    if isinstance(value, list) and value and all(isinstance(w, str) for w in value):
+        return value
+    return None
 
 
 def _codex_response_call(payload):
@@ -1390,9 +1690,10 @@ def _codex_response_call(payload):
         args = _tool_arguments(payload.get("arguments"))
         if args is None:
             return None
-        commands = _codex_shell_commands(args.get("cmd", args.get("command")))
+        commands = _codex_command(args.get("cmd", args.get("command")))
         if commands is None:
             return None
+        commands = (commands,)
     # The result uses call_id. Only an independent response-item ID can
     # also bind the invocation without making two different messages share a citation.
     mid = _tool_call_id(payload.get("id"))
@@ -1472,14 +1773,14 @@ def _codex_tool_rows(numbered):
                 continue
             cid = _tool_call_id(item.get("id"))
             argv = item.get("command")
-            commands = _codex_shell_commands(argv) if isinstance(argv, list) else None
+            commands = _codex_command(argv) if isinstance(argv, list) else None
             if not cid:
                 continue
             if commands is None:
                 opaque.add(cid)
                 continue
             call = tool_call_message("CommandExecution",
-                                     daimon=is_daimon_tool_call("CommandExecution", *commands))
+                                     daimon=is_daimon_tool_call("CommandExecution", commands))
             output = _codex_output(item.get("aggregated_output"))
             code = item.get("exit_code")
             failed = item.get("status") == "failed" or (type(code) is int and code != 0)
