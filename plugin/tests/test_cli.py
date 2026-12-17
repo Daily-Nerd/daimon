@@ -4957,14 +4957,16 @@ def test_recall_inject_classifier_error_falls_open_to_todays_behavior(
         tmp_checkpoint_dir, capsys, monkeypatch):
     # The classifier sits on the per-prompt critical path: if it raises, the
     # command must behave exactly as it did before #450 — suggestions, rc 0.
-    from daimon_briefing import recall
+    from daimon_briefing.cli import inject
 
     _seed_recall_history()
 
     def boom(_prompt):
         raise RuntimeError("classifier exploded")
 
-    monkeypatch.setattr(recall, "is_machine_prompt", boom)
+    # cli.inject binds the classifier at import, so it is patched where it is
+    # looked up; patching the recall re-export left this test exercising nothing.
+    monkeypatch.setattr(inject, "is_machine_prompt", boom)
     rc, out = _inject(monkeypatch, capsys, _MATCHING_TEXT)
     assert rc == 0
     assert "S-old" in out
