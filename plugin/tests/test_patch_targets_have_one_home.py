@@ -1,9 +1,13 @@
-"""#1582: a patch target must be DEFINED in the module it patches.
+"""#1582: a patch must land where production code looks the name up.
 
-`monkeypatch.setattr(mod, "name", fake)` succeeds when `mod` merely re-exports
-`name`, but code in the defining module keeps calling the real function, so
-the test stays green and stops testing anything. This guard scans every test
-file and fails when a patch target on a daimon_briefing module is a re-export.
+`monkeypatch.setattr(mod, "name", fake)` succeeds on any attribute of `mod`,
+but it only changes behaviour when production code reads `name` through `mod`
+at call time: a function body in `mod` loads it as a global, or another module
+reads `mod.name` through an alias. A re-export that nobody reads through `mod`
+(callers look it up in the defining module) and a name defined in `mod` that
+every consumer imported by value are both dead patches: the test stays green
+and stops testing anything. This guard scans every test file and fails on
+them, naming the modules that do look the name up.
 """
 from __future__ import annotations
 
@@ -11,7 +15,7 @@ import ast
 import functools
 import importlib
 import importlib.util
-import inspect
+import re
 import sys
 import textwrap
 import types
@@ -28,46 +32,14 @@ TESTS_DIR = Path(__file__).parent
 # Pinned so silent growth is visible: bump it only on purpose.
 PINNED_SKIPPED = 24
 
-_FACADE = ("cli/__init__.py is the call-time facade: submodules read "
-           "`_cli.<name>`, so patching it there is how every caller sees it")
-_OWN = "the module's own code reads this imported name from its globals"
-
-# "module.name" -> (max patch sites, reason, must be read by production code).
-# Re-exports that tests patch on purpose because production code looks the
-# name up THROUGH that module at call time. Anything not listed here and not
-# defined in the patched module fails; a listed name must still be re-exported,
-# may not gain sites, and (unless the flag is False) must still be read through
-# the patched module, so a facade that stops being read cannot hide a dead patch.
-KNOWN_REEXPORT_PATCHES: dict[str, tuple[int, str, bool]] = {
-    "daimon_briefing.api.queue": (
-        1, "contract test replaces the api attribute to prove the pin trips",
-        False),
-    "daimon_briefing.briefing.GREETING": (1, _OWN, True),
-    "daimon_briefing.cli._append_retry_log": (6, _FACADE, True),
-    "daimon_briefing.cli._chat": (152, _FACADE, True),
-    "daimon_briefing.cli._cmd_heal": (3, _FACADE, True),
-    "daimon_briefing.cli._cmd_resolve": (1, _FACADE, True),
-    "daimon_briefing.cli._heal_plan": (8, _FACADE, True),
-    "daimon_briefing.cli._heal_plan_all": (1, _FACADE, True),
-    "daimon_briefing.cli._hooks_status_report": (2, _FACADE, True),
-    "daimon_briefing.cli._plugin_drift_present": (1, _FACADE, True),
-    "daimon_briefing.cli._run_serialize": (13, _FACADE, True),
-    "daimon_briefing.cli._save_seen": (1, _FACADE, True),
-    "daimon_briefing.cli._save_seen_atomic": (1, _FACADE, True),
-    "daimon_briefing.cli._write_worldcheck_ledger": (10, _FACADE, True),
-    "daimon_briefing.cli._write_worldcheck_outcomes": (4, _FACADE, True),
-    "daimon_briefing.cli.inject.is_machine_prompt": (1, _OWN, True),
-    "daimon_briefing.cli.projects_rows": (1, _FACADE, True),
-    "daimon_briefing.cli.ruling._layer_overcap_warning": (1, _OWN, True),
-    "daimon_briefing.cli.serialize._append_serialize_log": (1, _OWN, True),
-    "daimon_briefing.config.inherited_credential": (8, _OWN, True),
-    "daimon_briefing.hooks._chat": (47, _OWN, True),
-    "daimon_briefing.refutations.signable_problem": (1, _OWN, True),
+# The one deliberate exemption: "module.name" -> reason.
+EXEMPT = {
+    "daimon_briefing.api.queue":
+        "a contract test replaces the api attribute to prove the pin trips",
 }
 
 
-
-@dataclass(frozen=True)  # hashable: problem() is memoized
+@dataclass(frozen=True)
 class Target:
     module: str
     name: str
@@ -273,117 +245,51 @@ def scan_source(source, filename, root=ROOT):
     return targets, skipped
 
 
-@functools.lru_cache(maxsize=None)
-def _top_level(modname):
-    """(names the module binds itself, {imported name: source module})."""
-    mod = importlib.import_module(modname)
-    path = getattr(mod, "__file__", None)
-    if not path:
-        return set(), {}
-    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
-    pkg = modname if Path(path).name == "__init__.py" \
-        else modname.rpartition(".")[0]
-    names: set[str] = set()
-    imported: dict[str, str] = {}
-
-    def targets_of(t):
-        if isinstance(t, ast.Name):
-            names.add(t.id)
-        elif isinstance(t, (ast.Tuple, ast.List)):
-            for e in t.elts:
-                targets_of(e)
-        elif isinstance(t, ast.Starred):
-            targets_of(t.value)
-
-    def visit(stmts):
-        for st in stmts:
-            if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef,
-                               ast.ClassDef)):
-                names.add(st.name)
-            elif isinstance(st, ast.Import):
-                for a in st.names:
-                    imported[a.asname or a.name.split(".")[0]] = a.name
-            elif isinstance(st, ast.ImportFrom):
-                base = st.module or ""
-                if st.level:
-                    up = pkg.split(".")[: len(pkg.split(".")) - (st.level - 1)]
-                    base = ".".join(up + ([st.module] if st.module else []))
-                for a in st.names:
-                    imported[a.asname or a.name] = base
-            elif isinstance(st, ast.Assign):
-                for t in st.targets:
-                    targets_of(t)
-            elif isinstance(st, (ast.AnnAssign, ast.AugAssign)):
-                targets_of(st.target)
-            elif isinstance(st, (ast.For, ast.AsyncFor)):
-                targets_of(st.target)
-                visit(st.body + st.orelse)
-            elif isinstance(st, (ast.If, ast.While)):
-                visit(st.body + st.orelse)
-            elif isinstance(st, (ast.With, ast.AsyncWith)):
-                visit(st.body)
-            elif isinstance(st, ast.Try):
-                visit(st.body + st.orelse + st.finalbody)
-                for h in st.handlers:
-                    visit(h.body)
-
-    visit(tree.body)
-    return names, imported
-
-
-@functools.lru_cache(maxsize=None)
-def problem(t: Target, root=ROOT):
-    """None when the target has one home, else a message naming the home.
-
-    Only re-exports of names defined elsewhere inside ROOT are flagged:
-    patching an imported stdlib name (`store.datetime`) targets the module's
-    own namespace, which is where its code looks it up.
-    """
-    mod = importlib.import_module(t.module)
-    obj = getattr(mod, t.name)
-    if isinstance(obj, types.ModuleType):
-        return None
-    if inspect.isfunction(obj) or inspect.isclass(obj):
-        home = obj.__module__
-        if home == t.module or not _in_root(home, root):
-            return None
-    else:
-        names, imported = _top_level(t.module)
-        if t.name in names or t.name not in imported:
-            return None
-        home = imported[t.name]
-        if not _in_root(home, root):
-            return None
-    return (f"{t.file}:{t.line} patches {t.module}.{t.name}, a re-export "
-            f"defined in {home}. Patch {home}.{t.name} instead, or code in "
-            f"{home} keeps calling the real one.")
-
-
 _LIVE_CACHE: dict = {}
+_DOTTED = re.compile(r"^[A-Za-z_]\w*\.[A-Za-z_]\w*$")
 
 
 def _live_reads(root=ROOT):
-    """(module, attr) pairs production code reads as `<module>.attr`, the
-    (alias-name, attr) pairs read off unresolvable names, and {module: global
-    names it loads itself}. Cached per root."""
-    if root in _LIVE_CACHE:
-        return _LIVE_CACHE[root]
+    """What production code looks up at call time, per module.
+
+    Returns (attr_reads, hinted, global_reads): `(module, attr)` pairs read as
+    `<alias>.attr`, `(alias-name, attr)` pairs read off names that cannot be
+    resolved statically (a module passed as a parameter), and
+    {module: names its function bodies load as globals}. Cached per package.
+    """
+    pkg_dir = Path(importlib.import_module(root).__file__).parent
+    key = (root, str(pkg_dir))
+    if key in _LIVE_CACHE:
+        return _LIVE_CACHE[key]
     attr_reads: set[tuple[str, str]] = set()
     hinted: set[tuple[str, str]] = set()
     global_reads: dict[str, set[str]] = {}
-    pkg_dir = Path(importlib.import_module(root).__file__).parent
     for path in sorted(pkg_dir.rglob("*.py")):
         rel = path.relative_to(pkg_dir).with_suffix("")
         parts = [root, *rel.parts]
         if parts[-1] == "__init__":
             parts.pop()
+        modname = ".".join(parts)
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        global_reads[".".join(parts)] = {
-            n.id for n in ast.walk(tree)
-            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        lambda_names = {n.id for lam in ast.walk(tree)
+                        if isinstance(lam, ast.Lambda)
+                        for n in ast.walk(lam.body)
+                        if isinstance(n, ast.Name)
+                        and isinstance(n.ctx, ast.Load)}
+        reads = global_reads.setdefault(modname, set())
 
-        def visit(node, scopes):
-            if isinstance(node, ast.Attribute) and isinstance(
+        def visit(node, scopes, reads=reads, lambda_names=lambda_names):
+            if isinstance(node, ast.Name):
+                if isinstance(node.ctx, ast.Load) and (
+                        len(scopes) > 1 or node.id in lambda_names):
+                    reads.add(node.id)
+            elif isinstance(node, ast.Constant) and isinstance(
+                    node.value, str) and _DOTTED.match(node.value):
+                # a registry that resolves "module.name" strings at call time
+                # (surfaces.py steps) reads through that module too.
+                mod_part, _, attr = node.value.partition(".")
+                hinted.add((mod_part.lstrip("_"), attr))
+            elif isinstance(node, ast.Attribute) and isinstance(
                     node.ctx, ast.Load):
                 mod = _resolve_module(node.value, scopes)
                 if mod is not None:
@@ -393,18 +299,44 @@ def _live_reads(root=ROOT):
                     # cannot be resolved statically; match it by its name.
                     hinted.add((node.value.id.lstrip("_"), node.attr))
 
-        walk_scoped(tree, root, visit, ".".join(parts if path.name == "__init__.py" else parts[:-1]))
-    _LIVE_CACHE[root] = (attr_reads, hinted, global_reads)
-    return _LIVE_CACHE[root]
+        walk_scoped(tree, root, visit,
+                    ".".join(parts if path.name == "__init__.py"
+                             else parts[:-1]))
+    _LIVE_CACHE[key] = (attr_reads, hinted, global_reads)
+    return _LIVE_CACHE[key]
 
 
-def is_live(t: Target, root=ROOT):
-    """True when production code looks the name up through t.module at call
-    time (its own global read, or `<alias>.name`), so patching it bites."""
+def _lookers(t: Target, root):
+    """Modules that look t.name up somewhere other than through t.module."""
+    attr_reads, _hinted, global_reads = _live_reads(root)
+    found = {m for m, n in attr_reads if n == t.name and m != t.module}
+    found |= {m for m, names in global_reads.items()
+              if t.name in names and m != t.module}
+    return sorted(found)
+
+
+def problem(t: Target, root=ROOT):
+    """None when patching t.module.t.name changes what production code does.
+
+    A patch on (M, N) bites only if production code reads N through M at call
+    time: a function body in M loads N as a global, or some module reads
+    `M.N` through an alias of M. Otherwise the patch is dead, whether N is a
+    re-export (callers look it up in the defining module) or defined in M but
+    only ever imported by value elsewhere.
+    """
     attr_reads, hinted, global_reads = _live_reads(root)
-    return ((t.module, t.name) in attr_reads
+    if ((t.module, t.name) in attr_reads
             or (t.module.rpartition(".")[2].lstrip("_"), t.name) in hinted
-            or t.name in global_reads.get(t.module, set()))
+            or t.name in global_reads.get(t.module, set())):
+        return None
+    if isinstance(getattr(importlib.import_module(t.module), t.name, None),
+                  types.ModuleType):
+        return None
+    where = _lookers(t, root)
+    return (f"{t.file}:{t.line} patches {t.module}.{t.name}, but no code "
+            f"looks it up through {t.module} at call time, so the patch "
+            f"changes nothing. It is looked up in "
+            f"{', '.join(where) or 'no production module'}; patch it there.")
 
 
 def scan_tree():
@@ -434,27 +366,65 @@ def fake_pkg(tmp_path, monkeypatch):
     pkg = tmp_path / "zz_home"
     pkg.mkdir()
     (pkg / "__init__.py").write_text("")
-    (pkg / "defs.py").write_text("def real():\n    return 1\n")
-    (pkg / "reexp.py").write_text("from zz_home.defs import real\nown = 2\n")
+    (pkg / "defs.py").write_text(textwrap.dedent('''
+        def used_here():
+            return helper()
+
+        def helper():
+            return 1
+
+        def dead():
+            return 2
+
+        def orphan():
+            return 3
+    '''))
+    (pkg / "reexp.py").write_text(textwrap.dedent('''
+        from zz_home.defs import dead, helper
+
+        def f():
+            return helper()
+    '''))
+    (pkg / "consumer.py").write_text(textwrap.dedent('''
+        from zz_home import defs
+        from zz_home.defs import orphan
+
+        def g():
+            return defs.dead() + orphan()
+    '''))
     monkeypatch.syspath_prepend(str(tmp_path))
     yield "zz_home"
     for k in [k for k in sys.modules if k.split(".")[0] == "zz_home"]:
         del sys.modules[k]
 
 
-def test_reexport_patch_is_reported_with_defining_module(fake_pkg):
-    src = textwrap.dedent('''
+def _check(fake_pkg, module, name):
+    src = textwrap.dedent(f'''
         def test_x(monkeypatch):
-            from zz_home import reexp
-            monkeypatch.setattr(reexp, "real", lambda: 2)
-            monkeypatch.setattr(reexp, "own", 3)
+            from zz_home import {module}
+            monkeypatch.setattr({module}, "{name}", None)
     ''')
-    targets, skipped = scan_source(src, "t.py", root="zz_home")
-    problems = [problem(t, root="zz_home") for t in targets]
-    bad = [p for p in problems if p]
-    assert len(targets) == 2 and skipped == 0
-    assert len(bad) == 1
-    assert "zz_home.defs" in bad[0] and "t.py:4" in bad[0]
+    targets, skipped = scan_source(src, "t.py", root=fake_pkg)
+    assert len(targets) == 1 and skipped == 0
+    return problem(targets[0], root=fake_pkg)
+
+
+def test_row1_defined_here_and_used_by_own_code_passes(fake_pkg):
+    assert _check(fake_pkg, "defs", "helper") is None
+
+
+def test_row2_reexport_read_through_the_module_passes(fake_pkg):
+    assert _check(fake_pkg, "reexp", "helper") is None
+
+
+def test_row3_reexport_never_read_through_the_module_fails(fake_pkg):
+    msg = _check(fake_pkg, "reexp", "dead")
+    assert msg and "t.py:4" in msg and "zz_home.defs" in msg
+
+
+def test_row4_defined_here_but_only_read_elsewhere_fails(fake_pkg):
+    msg = _check(fake_pkg, "defs", "orphan")
+    assert msg and "t.py:4" in msg and "zz_home.consumer" in msg
 
 
 def test_every_patch_form_is_recognised(fake_pkg):
@@ -464,14 +434,14 @@ def test_every_patch_form_is_recognised(fake_pkg):
         from unittest.mock import patch
 
         def test_forms(monkeypatch):
-            monkeypatch.setattr("zz_home.reexp.real", None)
-            with mock.patch("zz_home.reexp.real"):
+            monkeypatch.setattr("zz_home.reexp.dead", None)
+            with mock.patch("zz_home.reexp.dead"):
                 pass
-            with patch("zz_home.reexp.own"):
+            with patch("zz_home.defs.helper"):
                 pass
-            with patch.object(r, "real"):
+            with patch.object(r, "dead"):
                 pass
-            with mock.patch.object(r, "real"):
+            with mock.patch.object(r, "dead"):
                 pass
             monkeypatch.setattr(r, "later", 1, raising=False)
             monkeypatch.setattr(r, dynamic_name, 1)
@@ -479,7 +449,7 @@ def test_every_patch_form_is_recognised(fake_pkg):
     ''')
     targets, skipped = scan_source(src, "t.py", root="zz_home")
     assert [(t.name, t.line) for t in targets] == [
-        ("real", 7), ("real", 8), ("own", 10), ("real", 12), ("real", 14)]
+        ("dead", 7), ("dead", 8), ("helper", 10), ("dead", 12), ("dead", 14)]
     assert skipped == 2
     bad = [t.line for t in targets if problem(t, root="zz_home")]
     assert bad == [7, 8, 12, 14]
@@ -492,11 +462,11 @@ def _real_tree():
     return targets, skipped, offenders
 
 
-def test_real_tree_patches_have_one_home():
+def test_real_tree_patches_bite():
     targets, skipped, offenders = _real_tree()
     assert targets, "scanner found no patch targets: it is broken"
     new = sorted(msg for t, msg in offenders
-                 if f"{t.module}.{t.name}" not in KNOWN_REEXPORT_PATCHES)
+                 if f"{t.module}.{t.name}" not in EXEMPT)
     assert not new, "\n" + "\n".join(new)
     assert skipped == PINNED_SKIPPED, (
         f"unresolvable patch targets changed: {skipped} != pinned "
@@ -504,19 +474,8 @@ def test_real_tree_patches_have_one_home():
         f"move the pin on purpose.")
 
 
-def test_known_reexport_patches_only_shrink():
+def test_exemption_is_still_needed():
     _, _, offenders = _real_tree()
-    sites: dict[str, list[Target]] = {}
-    for t, _msg in offenders:
-        sites.setdefault(f"{t.module}.{t.name}", []).append(t)
-    stale = sorted(set(KNOWN_REEXPORT_PATCHES) - set(sites))
-    assert not stale, f"no longer patched as a re-export, delete: {stale}"
-    for key, (cap, _reason, must_be_read) in KNOWN_REEXPORT_PATCHES.items():
-        assert len(sites[key]) <= cap, (
-            f"{key}: {len(sites[key])} patch sites, cap is {cap}. Patch the "
-            f"defining module instead of adding sites.")
-        if must_be_read:
-            assert is_live(sites[key][0]), (
-                f"{key} is no longer read through its module by production "
-                f"code: every patch on it is dead. Retarget "
-                f"{[f'{t.file}:{t.line}' for t in sites[key]]}")
+    flagged = {f"{t.module}.{t.name}" for t, _ in offenders}
+    assert set(EXEMPT) <= flagged, (
+        f"exemption no longer needed, delete: {sorted(set(EXEMPT) - flagged)}")
