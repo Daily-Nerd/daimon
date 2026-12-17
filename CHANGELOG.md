@@ -16,6 +16,37 @@ Daimon reports `credential-fd-unusable` if the credential or its delivery channe
 is unusable for the selected backend. With the descriptor unset, existing
 credential settings continue to work.
 
+## [0.95.0](https://github.com/Daily-Nerd/daimon/compare/v0.94.0...v0.95.0) (2026-12-17)
+
+
+### Features
+
+* **serialize:** accept model credentials via DAIMON_CREDENTIAL_FD and DAIMON_CREDENTIAL_NAME ([a86d193](https://github.com/Daily-Nerd/daimon/commit/a86d193665ce598384f686bb735103006e0b192c))
+* **transcript:** expose tool call names across host adapters ([47bbb61](https://github.com/Daily-Nerd/daimon/commit/47bbb6103fa5b4fca3fa936f654942651fc11f7b)), closes [#1500](https://github.com/Daily-Nerd/daimon/issues/1500)
+
+
+### Bug Fixes
+
+* **serialize:** validate credential ownership and backend delivery boundaries ([be15b1e](https://github.com/Daily-Nerd/daimon/commit/be15b1e8fe5c5f80a83f517e4b2eced84d65b029))
+* **transcript:** classify every host's shell commands with one scanner ([e332d20](https://github.com/Daily-Nerd/daimon/commit/e332d203f97a60d4f038de6aedb4fe041c8acbb6))
+* **transcript:** classify uv tool runs, python clusters and unsplittable commands ([b81d5b1](https://github.com/Daily-Nerd/daimon/commit/b81d5b1456e919aa87f109f85e6074e29a0fc694))
+* **transcript:** honour backslash and ANSI-C quoting in comment stripping ([49b2fef](https://github.com/Daily-Nerd/daimon/commit/49b2feff7466d08410df151d560a40b244c0e00f))
+* **transcript:** keep Claude exclusion rules scoped to its adapter ([230917a](https://github.com/Daily-Nerd/daimon/commit/230917a1b1a1154934792bdc6a25ecd8d9342bf9))
+* **transcript:** preserve provenance across wrapped calls and repeated results ([93e2554](https://github.com/Daily-Nerd/daimon/commit/93e255483bc763606fa5b2f33243218f78437d60)), closes [#1500](https://github.com/Daily-Nerd/daimon/issues/1500)
+* **transcript:** read uv global options and keep python inline code as data ([6e749ac](https://github.com/Daily-Nerd/daimon/commit/6e749ac50bcfd9020d7609e5971985a1e6a4fcb4))
+* **transcript:** strip shell comments like bash and normalize program words ([576c509](https://github.com/Daily-Nerd/daimon/commit/576c5095e2b0d21aac6c07ee08784407d1405116))
+* **transcript:** unwrap codex wrappers as argv and close parallel and opaque call ids ([317814e](https://github.com/Daily-Nerd/daimon/commit/317814e7b6795e30a371ac0e1b9beba338183741))
+
+
+### Documentation
+
+* **scar:** record the shared classifier and the opaque-command rule ([2df2823](https://github.com/Daily-Nerd/daimon/commit/2df2823cb1afd3f607543e51ba3ca8dd8189f5ff))
+
+
+### Code Refactoring
+
+* **render:** move the stats renderers into render_stats ([477cc1b](https://github.com/Daily-Nerd/daimon/commit/477cc1b76966e1a9385bf2a00d0c4deda5807a03))
+
 ## [0.94.0](https://github.com/Daily-Nerd/daimon/compare/v0.93.1...v0.94.0) (2026-12-16)
 
 
