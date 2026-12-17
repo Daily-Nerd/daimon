@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import cli, ledger, render
+from daimon_briefing import cli, ledger, render_stats
 
 _SRC = Path(__file__).parent.parent / "daimon_briefing"
 
@@ -65,7 +65,7 @@ def _fired(marker: str, w: dict) -> bool:
     # because the shape was wrong, not because the gate held. The disagreement
     # assertion below is what surfaced it. Keep the wrapper.
     return any(marker in ln
-               for ln in render._capture_window_lines({"window": w}))
+               for ln in render_stats._capture_window_lines({"window": w}))
 
 
 # A stats gate is proven through the renderer; the marker is bound here so the
@@ -167,11 +167,11 @@ def test_each_margin_line_names_the_constant_it_is_judged_against(
     and lies the day the constant moves, so the line is proven to FOLLOW the
     constant: same window, different constant, different number."""
     noun, silent = STATS_GATE_MARGINS[name]
-    lines = render._capture_window_lines({"window": silent})
+    lines = render_stats._capture_window_lines({"window": silent})
     assert any(f"against the {getattr(ledger, name)}% {noun}" in ln
                for ln in lines), f"{name}'s margin line does not name it"
     monkeypatch.setattr(ledger, name, getattr(ledger, name) + 7)
-    moved = render._capture_window_lines({"window": silent})
+    moved = render_stats._capture_window_lines({"window": silent})
     assert any(f"against the {getattr(ledger, name)}% {noun}" in ln
                for ln in moved), \
         f"{name}'s margin line carries a typed literal, not the constant"

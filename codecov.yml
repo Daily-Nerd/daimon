@@ -45,6 +45,7 @@ component_management:
       paths:
         - plugin/daimon_briefing/briefing.py
         - plugin/daimon_briefing/render.py
+        - plugin/daimon_briefing/render_stats.py
     - component_id: storage-ledger
       name: storage-ledger
       paths:
