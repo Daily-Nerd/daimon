@@ -40,8 +40,6 @@ READERS = {"get", "listing", "records", "inbox", "inbox_listing", "join",
 ALLOWED_NON_PRINTING = {
     ("cli/_ledger.py", "_layer_overcap_warning"):
         "counts buckets over the cap; prints slugs and numbers",
-    ("cli/ruling.py", "_checks_payload"):
-        "ids, lifecycle words, hosts and counts of the armed checks",
     ("cli/trust.py", "_cmd_trust_verdict"):
         "prints the quarantine id and its state word",
     ("cli/amend.py", "_cmd_amend_verdict"):

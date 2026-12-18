@@ -75,6 +75,15 @@ PINS = (
     # export it. The exception of a contract call belongs beside the call.
     Pin("pending", "queue", CONTRACT, "office pending queue"),
     Pin("pending", "MaskFailed", PROMOTE, "office pending queue failure, per room"),
+    # checks: the office reads `firing_summary` today, which only counts per
+    # (ruling, host). `api.ruling_checks` adds lifecycle, mode and the
+    # closed codes behind one documented, raising read; the office moves to
+    # it, and the tolerated row goes with that move.
+    Pin("api", "ruling_checks", CONTRACT, "office metrics panel of what each ruling's check did"),
+    Pin("api", "RulingChecks", CONTRACT, "office ruling checks result"),
+    Pin("api", "RulingCheckRow", CONTRACT, "office ruling checks row"),
+    Pin("api", "RulingChecksUnreadable", CONTRACT, "office ruling checks refusal, rendered as could not read"),
+    Pin("checks", "firing_summary", TOLERATED, "office ruling counts per host; remove this row after the office consumer moves to api.ruling_checks"),
     # requests: the two listings are api re-exports. The record reads
     # (`get`, `records`, `recipient_join`) sit beside `api.join` and
     # `api.inbox` but are not them. The verdict verbs and `open_request`

@@ -55,6 +55,33 @@ Una ruta de módulo es estable para importar cuando `import daimon_briefing.<nom
 
 Cada `Blocker(id, kind, state, tier)` tiene un `kind` de `request`, `loop` o `decision`. Una solicitud libera el loop cuando está `done`, no cuando está `accepted`. `text` es None para un loop que el lector no puede ver, y un loop olvidado no se lista. Se lanza `LoopsUnreadable` cuando el ledger de eventos no se puede leer, nunca una tupla vacía. No hay herramienta MCP para loops.
 
+## Verificaciones de reglas
+
+`api.ruling_checks(project_dir=None)` dice qué hizo la verificación de cada regla en un proyecto: qué reglas llevan una verificación, si está armada, qué entrega cada host para ella y cuántas veces corrió según el registro de ejecuciones. Devuelve `RulingChecks(log_state, window_since, rows, machine_hooks)`, y `rows` es una tupla de `RulingCheckRow`, una por regla y host:
+
+`RulingCheckRow(ruling_id, host, lifecycle, intent, mode, fired, clean, violation, unresolved, other, denied, last_fired, inherited_from)`
+
+Las filas cubren cada regla del proyecto que lleva una verificación, en cualquier ciclo de vida, por cada host para el que daimon tiene un perfil (un host que no puede entregar la verificación es una fila `unsupported` explícita), más las reglas activas que tiene una capa por encima del proyecto. Si el proyecto tiene una copia activa de la misma regla, gana su fila. Un host que el registro nombra para una regla pero que no tiene perfil recibe una fila extra con el modo `unknown`, de modo que sus cuentas se muestran y no se descartan.
+
+| Campo | Valores |
+|---|---|
+| `log_state` | `read`, o `absent` cuando ningún hook escribió nunca el registro (las filas se listan igual, con cuentas en cero) |
+| `lifecycle` | `armed`, `disarmed`, `proposed` |
+| `intent` | `enforce`, `warn`, `record-only` (cualquier otro valor se lee como `record-only`) |
+| `mode` | lo que ese host entrega ahora para la intención: `unsupported`, `record-only`, `warn`, `enforce`; o `unknown` para un host visto en el registro sin perfil |
+
+`fired` cuenta cada fila registrada. `clean`, `violation` y `unresolved` cuentan los tres resultados, `other` cuenta las filas con un resultado fuera de esos tres (`fired - clean - violation - unresolved`) y `denied` cuenta las filas en las que el hook le dijo al host que bloqueara. `denied` es una señal parcial, no una cuenta de reglas cumplidas. `last_fired` es la marca de tiempo mayor, o `""`. `inherited_from` es `""` para una regla propia del proyecto y el directorio de la capa para una heredada; el registro no lleva proyecto, así que las cuentas de una fila heredada son de toda la capa. `machine_hooks` es `(host, last_ts)` por host para las filas del registro que no nombran ninguna regla. Muestran que un hook corrió en esta máquina y no dicen nada de ninguna verificación.
+
+Lea los números por lo que son:
+
+- Son una ventana, nunca un total histórico. El registro tiene tope (se recorta a sus últimos 64 KiB al pasar de 256 KiB), toda cuenta empieza en `window_since` y un consumidor debe mostrar esa marca junto a las cuentas. `window_since` es `""` cuando el registro no existe o no tiene ninguna fila con marca de tiempo.
+- Son reportadas, no probadas. El registro es un archivo plano al que cualquier proceso del mismo usuario puede agregar filas. No presente una cuenta como prueba de que una regla se cumplió.
+- `fired == 0` dice que nada corrió en la ventana. Nunca significa que la regla se cumplió. Una fila solo puede ejecutarse mientras su `lifecycle` es `armed` y su `mode` no es `unsupported`, y una fila desarmada conserva las cuentas que registró antes de desarmarse.
+- Los hosts son un conjunto abierto. Un perfil nuevo agrega filas, así que no asuma una lista fija.
+- Solo vuelven ids y cuentas, nunca el texto de una regla.
+
+`RulingChecksUnreadable` se lanza cuando no se puede leer el registro de ejecuciones o un libro de reglas, nunca cuentas en cero para ninguno de los dos. Un checkout rechazado lanza `ProjectRefused` como los demás lectores de proyecto. No hay un número de formato aparte: un cambio en estos nombres, campos o valores de código se publica como un commit que rompe compatibilidad, y el host fija una versión exacta. No existe herramienta MCP para esto. `daimon ruling checks --json` es una vista de las mismas filas.
+
 ## Decisiones desde un host
 
 Un host que le muestra una solicitud a una persona, espera y después registra su decisión puede decir "solo si la solicitud sigue como la mostré". `daimon_briefing.requests.accept`, `reject`, `needs_info`, `suppress` y `done` aceptan un argumento opcional `expected_version`, solo por nombre: el `updated_event_id` que el host leyó en el registro (de `join`, `listing`, `inbox`, o `request list|inbox --json`). Leelo de nuevo al mostrar la solicitud y devolvé exactamente ese string. Es el id de la última fila que movió la solicitud, así que también cambia cuando un agente presenta una declaración de cierre, cuando llega una respuesta o cuando un segundo needs-info reemplaza la nota del primero, y nada de eso cambia el estado ni la revisión.

@@ -50,6 +50,11 @@ EVENTS = frozenset({
     "ruled", "revision-proposed",
 })
 STATES = frozenset({"candidate", "active", "overturned"})
+# #943: the lifecycle of a record's check, DERIVED from its state in `fold`
+# and never stored. `proposed` is not a mode: a candidate's check never
+# reaches a host. A state this table does not know reads as `proposed`.
+CHECK_LIFECYCLES = {"candidate": "proposed", "active": "armed",
+                    "overturned": "disarmed"}
 # #1238: why a record left its state, stamped on the `overturned` and
 # `overturn-proposed` rows. "rejected" = it was a candidate that never earned
 # ratification; "retired" = it was active and stopped applying. A label, not
@@ -1334,11 +1339,8 @@ def fold(rows: list[dict]) -> dict[str, dict]:
     for current in out.values():
         if "check" not in current:
             continue
-        current["check_lifecycle"] = {
-            "candidate": "proposed",
-            "active": "armed",
-            "overturned": "disarmed",
-        }.get(current["state"], "proposed")
+        current["check_lifecycle"] = CHECK_LIFECYCLES.get(
+            current["state"], "proposed")
     return out
 
 
@@ -1618,16 +1620,32 @@ def inherited_active(project_dir) -> list[dict]:
     corrupt layer ledger, ...) — the same fail-open posture
     `active_request_policies` already holds for this ledger."""
     try:
-        return _inherited_active(project_dir)
+        return _inherited_active(project_dir, strict=False)
     except Exception:
         return []
 
 
-def _inherited_active(project_dir) -> list[dict]:
+def inherited_active_strict(project_dir) -> list[dict]:
+    """`inherited_active` for a reader that must tell "no layer holds a
+    ruling" from "a layer could not be read": the same rows, but a layer
+    ledger that cannot be vouched for (and any failure resolving the layers)
+    raises instead of reading as empty."""
+    return _inherited_active(project_dir, strict=True)
+
+
+def _inherited_active(project_dir, *, strict: bool) -> list[dict]:
     seen: set = set()
     out: list[dict] = []
     for layer in config.layer_scopes(project_dir):
-        for record in records(project_dir=layer).values():
+        if strict:
+            got = read_events(layer)
+            if got.unscannable:
+                raise RefutationError(
+                    f"a layer ledger cannot be read: {got.unscannable}")
+            layer_records = fold(got.rows)
+        else:
+            layer_records = records(project_dir=layer)
+        for record in layer_records.values():
             if record.get("polarity") != "ruling":
                 continue
             if record.get("state") != "active":
@@ -2300,10 +2318,14 @@ def listing(*, states=None, polarity=None, project_dir=None) -> list[dict]:
     unknown = wanted - STATES
     if unknown:
         raise RefutationError(f"unknown state: {', '.join(sorted(unknown))}")
-    rows = [row for row in records(project_dir=project_dir).values()
-            if row["state"] in wanted
-            and (polarity is None or row.get("polarity") == polarity)]
-    rows.sort(key=lambda row: (row.get("state") != "active",
-                               row.get("updated_order") or 0,
-                               row["refutation_id"]))
-    return rows
+    return ordered(row for row in records(project_dir=project_dir).values()
+                   if row["state"] in wanted
+                   and (polarity is None or row.get("polarity") == polarity))
+
+
+def ordered(rows) -> list[dict]:
+    """`rows` in `refute list` order (see `listing`): the one sort, so a
+    reader that folds the ledger itself lists in the order the CLI does."""
+    return sorted(rows, key=lambda row: (row.get("state") != "active",
+                                         row.get("updated_order") or 0,
+                                         row["refutation_id"]))

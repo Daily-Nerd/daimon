@@ -615,6 +615,69 @@ def _checks_table(project, *extra):
     return cli.main(["ruling", "checks", "--project", str(project), *extra])
 
 
+ROW_KEYS = ["ruling_id", "lifecycle", "intent", "host", "mode", "fired",
+            "last_fired", "clean", "violation", "unresolved",
+            "inherited_from"]
+PAYLOAD_KEYS = ["rows", "manifest", "hosts", "log", "window_since",
+                "no_hook_script"]
+
+
+def test_the_json_is_a_projection_of_the_library_rows(tmp_path, capsys):
+    """`ruling checks --json` and `api.ruling_checks` are one derivation: the
+    CLI's rows are the library's rows in its own shape (null cells where the
+    table prints none, tri-state `fired`), in the same order, and the keys
+    keep their order, which is part of the --json contract."""
+    from daimon_briefing import api
+    live = _arm(tmp_path, subject="live", match="gh pr create")
+    retired = _arm(tmp_path, subject="gone", match="gh release create")
+    refutations.retire(retired, channel="cli-tty", project_dir=str(tmp_path))
+    proposed = _propose(tmp_path, subject="idea", match="gh issue create")
+    _write_log(_row(ruling_id=live, outcome="clean"),
+               _row(ruling_id=live, outcome="violation", host="codex"),
+               _row(ruling_id=live, outcome="clean", host="made-up-host"),
+               _row(ruling_id=retired, outcome="violation"))
+    assert _checks_table(tmp_path, "--json") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert list(payload) == PAYLOAD_KEYS
+    assert payload["log"]["state"] == "read"
+    assert payload["window_since"] == "2026-09-06T10:00:00Z"
+    library = [row for row in api.ruling_checks(str(tmp_path)).rows
+               if row.mode != "unknown"]
+    assert [(r["ruling_id"], r["host"]) for r in payload["rows"]] == [
+        (row.ruling_id, row.host) for row in library]
+    for cli_row, row in zip(payload["rows"], library):
+        assert list(cli_row) == ROW_KEYS
+        assert (cli_row["lifecycle"], cli_row["intent"], cli_row["mode"]) == (
+            row.lifecycle, row.intent, row.mode)
+        if row.lifecycle != "armed" or row.mode == "unsupported":
+            # No liveness cell: the library keeps a disarmed row's historic
+            # counts, the table prints none.
+            assert cli_row["fired"] is None and cli_row["clean"] is None
+        elif row.last_fired:
+            assert cli_row["fired"] is True
+            assert (cli_row["clean"], cli_row["violation"],
+                    cli_row["unresolved"], cli_row["last_fired"]) == (
+                row.clean, row.violation, row.unresolved, row.last_fired)
+        else:
+            assert cli_row["fired"] is False and cli_row["clean"] is None
+    by = {(r["ruling_id"], r["host"]): r for r in payload["rows"]}
+    assert by[(live, CC)]["clean"] == 1 and by[(live, "codex")]["violation"] == 1
+    assert by[(retired, CC)]["fired"] is None
+    assert by[(proposed, CC)]["fired"] is None
+    assert not any(r["host"] == "made-up-host" for r in payload["rows"])
+
+
+def test_the_json_for_an_unreadable_ledger_lists_no_rows_and_says_so(
+        tmp_path, capsys, monkeypatch):
+    _arm(tmp_path)
+    monkeypatch.setattr(refutations, "read_events",
+                        lambda *a, **kw: refutations.Events([], "os error"))
+    assert _checks_table(tmp_path, "--json") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["rows"] == [] and payload["log"]["state"] == "unreadable"
+    assert list(payload) == PAYLOAD_KEYS
+
+
 def test_ruling_checks_crosses_every_ruling_with_every_host(tmp_path, capsys):
     """The CLI has no notion of which host it is on, so the table enumerates
     the profiles rather than guessing. A missing row is a host whose column
@@ -1549,24 +1612,38 @@ def test_for_ruling_ignores_the_other_rulings_rows(tmp_path):
     assert theirs["fired"] == 2 and theirs["violation"] == 2
 
 
-def test_a_ledger_that_cannot_be_read_leaves_the_log_scoped_to_nothing(
+def test_a_ledger_that_cannot_be_read_is_unreadable_never_zero(
         tmp_path, monkeypatch):
     """The id set is what scopes a GLOBAL log to this project. If it cannot
-    be built, the safe answer is an empty set: attributing rows without
-    knowing whose they are is how another project's counts reach this
-    project's output (scar 0055). The earlier never-raises test returns at
-    the absent-log branch and never reaches this one."""
+    be built, the summary says the read failed: an empty set would fold every
+    firing away as foreign and report `read` with nothing fired, an
+    unreadable ledger passing for a project whose checks never ran. Rows
+    cannot be attributed without knowing whose they are (scar 0055), so none
+    are, and no state is claimed for them. The earlier never-raises test
+    returns at the absent-log branch and never reaches this one."""
     ruling_id = _arm(tmp_path)
     _write_log(_row(ruling_id=ruling_id, outcome="clean"),
                _row(cause="no-match", host="codex"))
     monkeypatch.setattr(refutations, "read_events",
                         lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("x")))
     summary = checks.firing_summary(str(tmp_path))
-    assert summary.log_state == "read"
+    assert summary.log_state == "unreadable"
     assert summary.rulings == {} and summary.totals["fired"] == 0
-    # The project-level rows still land: they are attributed to no ruling,
-    # so scoping cannot affect them.
-    assert summary.hook_seen["codex"]["rows"] == 1
+    assert summary.hook_seen == {} and summary.window_since == ""
+
+
+def test_a_layer_that_cannot_be_read_is_unreadable_never_skipped(
+        tmp_path, monkeypatch):
+    """A layer's check arms here too, so a layer whose ledger cannot be
+    resolved must not read as a layer holding no rulings."""
+    ruling_id = _arm(tmp_path)
+    _write_log(_row(ruling_id=ruling_id, outcome="clean"))
+
+    def boom(_project_dir):
+        raise RuntimeError("layers unresolvable")
+
+    monkeypatch.setattr(refutations.config, "layer_scopes", boom)
+    assert checks.firing_summary(str(tmp_path)).log_state == "unreadable"
 
 
 def test_stats_survives_a_ledger_read_that_explodes(tmp_path, monkeypatch,

@@ -27,10 +27,10 @@ from . import authority, checks_runtime, config, refutations
 
 # The three outcomes, never folded (spec 2.3). A row carrying anything else
 # is still a firing — it ran — but it lands in no outcome column.
-_OUTCOMES = ("clean", "violation", "unresolved")
+OUTCOMES = ("clean", "violation", "unresolved")
 
 
-def _empty_fold() -> dict:
+def empty_fold() -> dict:
     return {"fired": 0, "clean": 0, "violation": 0, "unresolved": 0,
             "denied": 0, "last_ts": ""}
 
@@ -38,7 +38,7 @@ def _empty_fold() -> dict:
 def _absorb(fold: dict, row: dict) -> None:
     fold["fired"] += 1
     outcome = str(row.get("outcome") or "")
-    if outcome in _OUTCOMES:
+    if outcome in OUTCOMES:
         fold[outcome] += 1
     if str(row.get("decision_emitted") or "") == "deny":
         fold["denied"] += 1
@@ -92,7 +92,7 @@ class FiringSummary(NamedTuple):
         """One ruling across every host, for the `ruling show` liveness line.
         `host` names the host that wrote the most recent row, which is the
         only host a single line can honestly attribute a last firing to."""
-        fold = _empty_fold()
+        fold = empty_fold()
         fold["host"] = ""
         for (rid, host), part in self.rulings.items():
             if rid != ruling_id:
@@ -125,64 +125,96 @@ def firing_summary(project_dir=None) -> FiringSummary:
         # The path resolution may be exactly what failed, so the guard must
         # not depend on it: a raise in here defeats the whole promise.
         try:
-            where = _log_path()
+            where = log_path()
         except Exception:  # noqa: BLE001
             where = ""
-        return FiringSummary("unreadable", {}, {}, _empty_fold(), where)
+        return FiringSummary("unreadable", {}, {}, empty_fold(), where)
 
 
-def _log_path() -> str:
+def log_path() -> str:
     return str(config.log_dir() / checks_runtime.FIRING_LOG_NAME)
 
 
-def _firing_summary(project_dir) -> FiringSummary:
-    where = _log_path()
-    path = Path(where)
-    if not path.exists():
-        return FiringSummary("absent", {}, {}, _empty_fold(), where)
+class Scope(NamedTuple):
+    """The rulings a firing may be attributed to, from this project's ledger.
 
-    try:
-        # One read of the ruling ledger, and its health with it: a read that
-        # cannot be vouched for (an OS error, a transient failure, an
-        # undecodable byte) must not count as "this project has no rulings",
-        # which would fold every firing away as foreign (#1132 PR 10a).
-        got = refutations.read_events(project_dir)
-        if got.unscannable:
-            return FiringSummary("unreadable", {}, {}, _empty_fold(), where)
-        mine = {str(record.get("refutation_id") or "")
-                for record in refutations.fold(got.rows).values()
-                if record.get("polarity") == "ruling"}
-    except Exception:  # noqa: BLE001
-        mine = set()
-    # #1095: a layer's active check arms here too (`sync_layers`, and
-    # `armed_for` matches this project by path prefix), so a firing it logs
-    # has to fold into THIS project's counts or `status`/`stats` read a
-    # gate that fires on every action as one that has never fired.
-    # `inherited_active` never raises on its own (fail-open to `[]`), so
-    # this needs no guard of its own.
-    mine |= {str(record.get("refutation_id") or "")
-            for record in refutations.inherited_active(project_dir)
-            if isinstance(record.get("check"), dict)}
+    `own` is every ruling of the project's own ledger, in every state, by id;
+    `inherited` is the active rulings a layer above holds (`inherited_from`
+    set), own-wins not applied. Both come from raising reads."""
 
+    own: dict
+    inherited: list
+
+    def ids(self) -> set:
+        """The ids whose firings fold into this project: all its own, plus a
+        layer's active ruling that carries a check (#1095: it arms here too,
+        so a firing it logs has to count here)."""
+        return (set(self.own)
+                | {str(record.get("refutation_id") or "")
+                   for record in self.inherited
+                   if isinstance(record.get("check"), dict)})
+
+
+def ruling_scope(project_dir) -> Scope:
+    """Read this project's ruling ledger and its layers, ONCE, and raise when
+    either cannot be vouched for. A read that cannot be trusted must not
+    become "this project has no rulings", which folds every firing away as
+    foreign (#1132 PR 10a): the caller decides what an unreadable ledger
+    reports, this never answers for it with an empty set."""
+    got = refutations.read_events(project_dir)
+    if got.unscannable:
+        raise OSError(f"the ruling ledger cannot be read: {got.unscannable}")
+    own = {str(record.get("refutation_id") or ""): record
+           for record in refutations.fold(got.rows).values()
+           if record.get("polarity") == "ruling"}
+    return Scope(own, refutations.inherited_active_strict(project_dir))
+
+
+class LogFold(NamedTuple):
+    """One pass over the firing log: the folds and where the window starts."""
+
+    rulings: dict
+    hook_seen: dict
+    totals: dict
+    window_since: str
+
+
+def fold_log(path: Path, mine: set) -> LogFold:
+    """Fold the firing log at `path` for the ids in `mine`. Raises `OSError`
+    or `UnicodeDecodeError` when the file cannot be read; malformed lines are
+    skipped, never fatal.
+
+    STREAMED, one line at a time, single pass. `daimon status` folds this on
+    every run, and reading it whole held the entire file in memory: 150 MB
+    resident on a 34 MB log. Nothing here needs two passes or random access.
+    Not on jsonl.read: it loads the whole file, and this fold streams."""
     rulings: dict = {}
     hook_seen: dict = {}
-    totals = _empty_fold()
-    # Mutable because the fold is one streaming pass and the oldest stamp is
-    # not known until it ends.
+    totals = empty_fold()
+    # Mutable because the oldest stamp is not known until the pass ends.
     window = {"since": ""}
-    # STREAMED, one line at a time, single pass. `daimon status` folds this
-    # on every run and the log has no cap yet, so reading it whole made the
-    # most-used verb hold the entire file: 150 MB of resident memory on a
-    # 34 MB log. Nothing here needs two passes or random access.
-    # Not on jsonl.read: it loads the whole file, and this fold streams.
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            _fold_line(line, mine, rulings, hook_seen, totals, window)
+    return LogFold(rulings, hook_seen, totals, window["since"])
+
+
+def _firing_summary(project_dir) -> FiringSummary:
+    where = log_path()
+    path = Path(where)
+    if not path.exists():
+        return FiringSummary("absent", {}, {}, empty_fold(), where)
     try:
-        with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
-                _fold_line(line, mine, rulings, hook_seen, totals, window)
-    except (OSError, UnicodeDecodeError):
-        return FiringSummary("unreadable", {}, {}, _empty_fold(), where)
-    return FiringSummary("read", rulings, hook_seen, totals, where,
-                         window["since"])
+        # #1095: a layer's active check arms here too (`sync_layers`, and
+        # `armed_for` matches this project by path prefix), so its firings
+        # fold into THIS project's counts or `status`/`stats` read a gate
+        # that fires on every action as one that has never fired.
+        mine = ruling_scope(project_dir).ids()
+        folded = fold_log(path, mine)
+    except Exception:  # noqa: BLE001 - any failed read is unreadable, never empty
+        return FiringSummary("unreadable", {}, {}, empty_fold(), where)
+    return FiringSummary("read", folded.rulings, folded.hook_seen,
+                         folded.totals, where, folded.window_since)
 
 
 def _fold_line(line, mine: set, rulings: dict, hook_seen: dict,
@@ -216,7 +248,7 @@ def _fold_line(line, mine: set, rulings: dict, hook_seen: dict,
             if stamp > seen["last_ts"]:
                 seen["last_ts"] = stamp
         elif ruling_id in mine:
-            _absorb(rulings.setdefault((ruling_id, host), _empty_fold()), row)
+            _absorb(rulings.setdefault((ruling_id, host), empty_fold()), row)
             _absorb(totals, row)
 
 
