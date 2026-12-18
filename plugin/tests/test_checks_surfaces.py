@@ -1549,24 +1549,38 @@ def test_for_ruling_ignores_the_other_rulings_rows(tmp_path):
     assert theirs["fired"] == 2 and theirs["violation"] == 2
 
 
-def test_a_ledger_that_cannot_be_read_leaves_the_log_scoped_to_nothing(
+def test_a_ledger_that_cannot_be_read_is_unreadable_never_zero(
         tmp_path, monkeypatch):
     """The id set is what scopes a GLOBAL log to this project. If it cannot
-    be built, the safe answer is an empty set: attributing rows without
-    knowing whose they are is how another project's counts reach this
-    project's output (scar 0055). The earlier never-raises test returns at
-    the absent-log branch and never reaches this one."""
+    be built, the summary says the read failed: an empty set would fold every
+    firing away as foreign and report `read` with nothing fired, an
+    unreadable ledger passing for a project whose checks never ran. Rows
+    cannot be attributed without knowing whose they are (scar 0055), so none
+    are, and no state is claimed for them. The earlier never-raises test
+    returns at the absent-log branch and never reaches this one."""
     ruling_id = _arm(tmp_path)
     _write_log(_row(ruling_id=ruling_id, outcome="clean"),
                _row(cause="no-match", host="codex"))
     monkeypatch.setattr(refutations, "read_events",
                         lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("x")))
     summary = checks.firing_summary(str(tmp_path))
-    assert summary.log_state == "read"
+    assert summary.log_state == "unreadable"
     assert summary.rulings == {} and summary.totals["fired"] == 0
-    # The project-level rows still land: they are attributed to no ruling,
-    # so scoping cannot affect them.
-    assert summary.hook_seen["codex"]["rows"] == 1
+    assert summary.hook_seen == {} and summary.window_since == ""
+
+
+def test_a_layer_that_cannot_be_read_is_unreadable_never_skipped(
+        tmp_path, monkeypatch):
+    """A layer's check arms here too, so a layer whose ledger cannot be
+    resolved must not read as a layer holding no rulings."""
+    ruling_id = _arm(tmp_path)
+    _write_log(_row(ruling_id=ruling_id, outcome="clean"))
+
+    def boom(_project_dir):
+        raise RuntimeError("layers unresolvable")
+
+    monkeypatch.setattr(refutations.config, "layer_scopes", boom)
+    assert checks.firing_summary(str(tmp_path)).log_state == "unreadable"
 
 
 def test_stats_survives_a_ledger_read_that_explodes(tmp_path, monkeypatch,
