@@ -15,7 +15,7 @@ scope (standalone host script copies, see test_read_layers.py).
 
 import ast
 
-from .test_read_layers import LAYER, modules
+from .test_read_layers import LAYER, dotted_name, modules
 
 CENSUSED_LAYERS = ("ledger", "write")
 CLOCK_MODULE = "daimon_briefing/clock.py"
@@ -193,7 +193,7 @@ def _imported(tree):
 def found_sites():
     found = set()
     for key, path in modules().items():
-        if LAYER.get(key) not in CENSUSED_LAYERS or key == CLOCK_MODULE:
+        if LAYER.get(dotted_name(key)) not in CENSUSED_LAYERS or key == CLOCK_MODULE:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         visitor = _Visitor(_imported(tree))
