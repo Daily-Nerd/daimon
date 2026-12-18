@@ -21,6 +21,15 @@ descriptor (the key is delivered as `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`; any
 other name is refused). `daimon_briefing.api.credential_fd_names()` returns the
 names the configured backend accepts, so a host does not keep its own list.
 
+`daimon_briefing.api.ruling_checks(project_dir)` reports what each ruling's check
+did, one row per ruling and host: lifecycle, intent, the mode that host delivers,
+and the counts of runs, outcomes and denials over the firing log. Counts are a
+window that starts at `window_since`, reported and not proven. It raises
+`RulingChecksUnreadable` when the log or a ruling ledger cannot be read, never
+zero counts. `daimon ruling checks --json` is a view of the same rows, and
+`status`, `stats` and `ruling show` now show an unreadable ruling ledger as
+unreadable instead of as no firings.
+
 ## [0.95.0](https://github.com/Daily-Nerd/daimon/compare/v0.94.0...v0.95.0) (2026-12-17)
 
 

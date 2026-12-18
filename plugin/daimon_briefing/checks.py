@@ -27,10 +27,10 @@ from . import authority, checks_runtime, config, refutations
 
 # The three outcomes, never folded (spec 2.3). A row carrying anything else
 # is still a firing — it ran — but it lands in no outcome column.
-_OUTCOMES = ("clean", "violation", "unresolved")
+OUTCOMES = ("clean", "violation", "unresolved")
 
 
-def _empty_fold() -> dict:
+def empty_fold() -> dict:
     return {"fired": 0, "clean": 0, "violation": 0, "unresolved": 0,
             "denied": 0, "last_ts": ""}
 
@@ -38,7 +38,7 @@ def _empty_fold() -> dict:
 def _absorb(fold: dict, row: dict) -> None:
     fold["fired"] += 1
     outcome = str(row.get("outcome") or "")
-    if outcome in _OUTCOMES:
+    if outcome in OUTCOMES:
         fold[outcome] += 1
     if str(row.get("decision_emitted") or "") == "deny":
         fold["denied"] += 1
@@ -92,7 +92,7 @@ class FiringSummary(NamedTuple):
         """One ruling across every host, for the `ruling show` liveness line.
         `host` names the host that wrote the most recent row, which is the
         only host a single line can honestly attribute a last firing to."""
-        fold = _empty_fold()
+        fold = empty_fold()
         fold["host"] = ""
         for (rid, host), part in self.rulings.items():
             if rid != ruling_id:
@@ -128,7 +128,7 @@ def firing_summary(project_dir=None) -> FiringSummary:
             where = log_path()
         except Exception:  # noqa: BLE001
             where = ""
-        return FiringSummary("unreadable", {}, {}, _empty_fold(), where)
+        return FiringSummary("unreadable", {}, {}, empty_fold(), where)
 
 
 def log_path() -> str:
@@ -190,7 +190,7 @@ def fold_log(path: Path, mine: set) -> LogFold:
     Not on jsonl.read: it loads the whole file, and this fold streams."""
     rulings: dict = {}
     hook_seen: dict = {}
-    totals = _empty_fold()
+    totals = empty_fold()
     # Mutable because the oldest stamp is not known until the pass ends.
     window = {"since": ""}
     with path.open("r", encoding="utf-8") as handle:
@@ -203,7 +203,7 @@ def _firing_summary(project_dir) -> FiringSummary:
     where = log_path()
     path = Path(where)
     if not path.exists():
-        return FiringSummary("absent", {}, {}, _empty_fold(), where)
+        return FiringSummary("absent", {}, {}, empty_fold(), where)
     try:
         # #1095: a layer's active check arms here too (`sync_layers`, and
         # `armed_for` matches this project by path prefix), so its firings
@@ -212,7 +212,7 @@ def _firing_summary(project_dir) -> FiringSummary:
         mine = ruling_scope(project_dir).ids()
         folded = fold_log(path, mine)
     except Exception:  # noqa: BLE001 - any failed read is unreadable, never empty
-        return FiringSummary("unreadable", {}, {}, _empty_fold(), where)
+        return FiringSummary("unreadable", {}, {}, empty_fold(), where)
     return FiringSummary("read", folded.rulings, folded.hook_seen,
                          folded.totals, where, folded.window_since)
 
@@ -248,7 +248,7 @@ def _fold_line(line, mine: set, rulings: dict, hook_seen: dict,
             if stamp > seen["last_ts"]:
                 seen["last_ts"] = stamp
         elif ruling_id in mine:
-            _absorb(rulings.setdefault((ruling_id, host), _empty_fold()), row)
+            _absorb(rulings.setdefault((ruling_id, host), empty_fold()), row)
             _absorb(totals, row)
 
 

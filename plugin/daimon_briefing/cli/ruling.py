@@ -12,7 +12,7 @@ import sys
 
 import daimon_briefing.cli as _cli
 
-from .. import (authority, briefing, buckets, checks, checks_sync, config, normalize,
+from .. import (authority, briefing, buckets, checks, checks_read, checks_sync, config, normalize,
                 refutations, render, store)
 from ._ledger import (
     _check_args,
@@ -632,102 +632,63 @@ def _cmd_ruling_show(args) -> int:
 def _checks_payload(project) -> dict:
     """The `ruling checks` answer, once, for both the table and `--json`.
 
-    One row per (ruling that carries a check) x (host profile). The CLI has
-    no notion of which host it is running on — there is no `config.host()` —
-    so the hosts are ENUMERATED from `checks_host.PROFILES` rather than
-    guessed. A host left out is a column an author would never see.
+    A PROJECTION of `checks_read.derive`, the one derivation of the rows (the
+    library reader `api.ruling_checks` is the other): one row per (ruling that
+    carries a check) x (host profile), own rulings first, then a layer's
+    active ones (#1095, own active copy wins, #1102). The CLI has no notion of
+    which host it is running on, so hosts are the enumerated profiles; a host
+    the log names that has no profile has no column here and is left out.
 
-    Scoping is by this project's ledger, and the ids that come out of it are
-    the only ids the firing summary and the audit are allowed to contribute
-    (scar 0055: the manifest and the log are both global, and rendering
-    another bucket's ids writes them into this project's checkpoint).
+    What this adds is the table's presentation of a count. `fired` is
+    tri-state and the renderer's only input: None means the row has no
+    liveness cell (not armed, an unsupported host, or a log daimon could not
+    read: a `never fired` there would be a claim this read cannot support),
+    False means it has one and nothing has fired, True means the counts are
+    real. Counts and `last_fired` are null wherever the table prints none,
+    including a never-fired row, so a consumer reading `clean` without
+    checking `last_fired` cannot get a "0 clean" reading. `inherited_from` is
+    None for an own row. A disarmed row's historic counts are in the library
+    read and deliberately not here.
 
-    Reading `check_lifecycle` here makes a fourth consumer of the field
-    (scar 0053). The other three are `_ruling_lines`, `checks_sync._sync` and the
-    viewer payload; none of them changes behavior for this one, and this
-    reader adds no new derivation — it renders the value the fold already
-    computed.
+    A ruling ledger that cannot be read lists no rows and reports the log as
+    unreadable, the state the header already renders, instead of rows built
+    from a ledger nobody could vouch for.
 
-    #1095: after this project's own rows, a second pass over
-    `refutations.inherited_active` contributes one more ruling — a layer's
-    active check, deduped against an id this project already owns its own
-    copy of (own wins, same rule `inherited_active` itself applies). Each of
-    those rows carries `inherited_from` (the absolute owning layer
-    directory); an own row carries `None`, so `--json` never needs a caller
-    to guess which rows are whose.
-
-    #1102: "own wins" is scoped to an ACTIVE own copy, via
-    `refutations.own_active_ruling_ids` — a ruling promoted to a layer and
-    then retired, overturned, or left a candidate in this project's own
-    bucket must not shadow the layer's active copy. The own row still
-    renders (disarmed/proposed, same as before); the exclusion set alone is
-    narrowed."""
+    The key order of the payload is part of the --json contract, so the keys
+    added later (`window_since`, `no_hook_script`) stay appended."""
     from .. import checks_host
 
-    def _rows_for(record, *, inherited_from: str) -> list:
-        check = record["check"]
-        lifecycle = record["check_lifecycle"]
-        ruling_id = record["refutation_id"]
-        intent = str(check.get("intent") or "warn")
-        built = []
-        for host, profile in checks_host.PROFILES.items():
-            mode = checks_host.mode_for(profile, intent)
-            # No liveness cell where nothing could have fired. A `never
-            # fired` on a disarmed check or an unsupported host reports a
-            # wiring that does not exist, which is the opposite of what this
-            # table is for.
-            # A log daimon could not read leaves every cell blank too: the
-            # header says why, and a `never fired` here would be a claim
-            # this read cannot support.
-            live = (lifecycle == "armed" and mode != "unsupported"
-                    and summary.log_state != "unreadable")
-            fold = summary.rulings.get((ruling_id, host)) if live else None
-            # Counts are null wherever the table prints none, including the
-            # never-fired row: a consumer reading `clean` without checking
-            # `last_fired` would get the "0 clean" reading constraint 2
-            # exists to prevent. `lifecycle` and `mode` still tell a
-            # never-fired row from one with no liveness cell at all.
-            # Bound once, so the "has it fired" test and the four values
-            # that depend on it cannot answer differently.
-            seen = fold if fold and fold["last_ts"] else None
-            built.append({
-                "ruling_id": ruling_id, "lifecycle": lifecycle,
-                "intent": intent, "host": host, "mode": mode,
-                # Tri-state, and the renderer's only input: None means the
-                # row has no liveness cell at all, False means it has one
-                # and nothing has fired, True means the counts are real.
-                "fired": (seen is not None) if live else None,
-                "last_fired": seen["last_ts"] if seen else None,
-                "clean": seen["clean"] if seen else None,
-                "violation": seen["violation"] if seen else None,
-                "unresolved": seen["unresolved"] if seen else None,
-                "inherited_from": inherited_from or None,
-            })
-        return built
-
-    summary = checks.firing_summary(project)
     audit = checks_sync.audit(project)
+    try:
+        derived = checks_read.derive(project)
+    except checks_read.RulingChecksUnreadable:
+        derived = checks_read.Derived("unreadable", checks.log_path(), "", {},
+                                      ())
     rows = []
-    for record in refutations.listing(polarity="ruling", project_dir=project):
-        check = record.get("check")
-        lifecycle = record.get("check_lifecycle")
-        if not isinstance(check, dict) or not lifecycle:
+    for found in derived.rows:
+        if found.mode == checks_read.UNKNOWN_MODE:
             continue
-        rows.extend(_rows_for(record, inherited_from=""))
-    own_active_ids = refutations.own_active_ruling_ids(project)
-    for record in refutations.inherited_active(project):
-        if record["refutation_id"] in own_active_ids:
-            continue
-        if not isinstance(record.get("check"), dict):
-            continue
-        rows.extend(_rows_for(
-            record, inherited_from=str(record.get("inherited_from") or "")))
+        live = (found.lifecycle == "armed" and found.mode != "unsupported"
+                and derived.log_state != "unreadable")
+        # Bound once, so the "has it fired" test and the values that depend
+        # on it cannot answer differently.
+        seen = live and found.last_fired != ""
+        rows.append({
+            "ruling_id": found.ruling_id, "lifecycle": found.lifecycle,
+            "intent": found.intent, "host": found.host, "mode": found.mode,
+            "fired": seen if live else None,
+            "last_fired": found.last_fired if seen else None,
+            "clean": found.clean if seen else None,
+            "violation": found.violation if seen else None,
+            "unresolved": found.unresolved if seen else None,
+            "inherited_from": found.inherited_from or None,
+        })
     return {"rows": rows, "manifest": audit._asdict(),
-            "hosts": summary.hook_seen,
-            "log": {"state": summary.log_state, "path": summary.path},
+            "hosts": derived.hook_seen,
+            "log": {"state": derived.log_state, "path": derived.path},
             # #955: where the counts start. Appended, because key order is
             # part of the --json contract.
-            "window_since": summary.window_since,
+            "window_since": derived.window_since,
             # #1469: hosts that have a row here and no script to install.
             # Appended, same reason. A relay calls the host core itself, so
             # `hooks install` has nothing to write for it and a reader of

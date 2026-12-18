@@ -615,6 +615,69 @@ def _checks_table(project, *extra):
     return cli.main(["ruling", "checks", "--project", str(project), *extra])
 
 
+ROW_KEYS = ["ruling_id", "lifecycle", "intent", "host", "mode", "fired",
+            "last_fired", "clean", "violation", "unresolved",
+            "inherited_from"]
+PAYLOAD_KEYS = ["rows", "manifest", "hosts", "log", "window_since",
+                "no_hook_script"]
+
+
+def test_the_json_is_a_projection_of_the_library_rows(tmp_path, capsys):
+    """`ruling checks --json` and `api.ruling_checks` are one derivation: the
+    CLI's rows are the library's rows in its own shape (null cells where the
+    table prints none, tri-state `fired`), in the same order, and the keys
+    keep their order, which is part of the --json contract."""
+    from daimon_briefing import api
+    live = _arm(tmp_path, subject="live", match="gh pr create")
+    retired = _arm(tmp_path, subject="gone", match="gh release create")
+    refutations.retire(retired, channel="cli-tty", project_dir=str(tmp_path))
+    proposed = _propose(tmp_path, subject="idea", match="gh issue create")
+    _write_log(_row(ruling_id=live, outcome="clean"),
+               _row(ruling_id=live, outcome="violation", host="codex"),
+               _row(ruling_id=live, outcome="clean", host="made-up-host"),
+               _row(ruling_id=retired, outcome="violation"))
+    assert _checks_table(tmp_path, "--json") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert list(payload) == PAYLOAD_KEYS
+    assert payload["log"]["state"] == "read"
+    assert payload["window_since"] == "2026-09-06T10:00:00Z"
+    library = [row for row in api.ruling_checks(str(tmp_path)).rows
+               if row.mode != "unknown"]
+    assert [(r["ruling_id"], r["host"]) for r in payload["rows"]] == [
+        (row.ruling_id, row.host) for row in library]
+    for cli_row, row in zip(payload["rows"], library):
+        assert list(cli_row) == ROW_KEYS
+        assert (cli_row["lifecycle"], cli_row["intent"], cli_row["mode"]) == (
+            row.lifecycle, row.intent, row.mode)
+        if row.lifecycle != "armed" or row.mode == "unsupported":
+            # No liveness cell: the library keeps a disarmed row's historic
+            # counts, the table prints none.
+            assert cli_row["fired"] is None and cli_row["clean"] is None
+        elif row.last_fired:
+            assert cli_row["fired"] is True
+            assert (cli_row["clean"], cli_row["violation"],
+                    cli_row["unresolved"], cli_row["last_fired"]) == (
+                row.clean, row.violation, row.unresolved, row.last_fired)
+        else:
+            assert cli_row["fired"] is False and cli_row["clean"] is None
+    by = {(r["ruling_id"], r["host"]): r for r in payload["rows"]}
+    assert by[(live, CC)]["clean"] == 1 and by[(live, "codex")]["violation"] == 1
+    assert by[(retired, CC)]["fired"] is None
+    assert by[(proposed, CC)]["fired"] is None
+    assert not any(r["host"] == "made-up-host" for r in payload["rows"])
+
+
+def test_the_json_for_an_unreadable_ledger_lists_no_rows_and_says_so(
+        tmp_path, capsys, monkeypatch):
+    _arm(tmp_path)
+    monkeypatch.setattr(refutations, "read_events",
+                        lambda *a, **kw: refutations.Events([], "os error"))
+    assert _checks_table(tmp_path, "--json") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["rows"] == [] and payload["log"]["state"] == "unreadable"
+    assert list(payload) == PAYLOAD_KEYS
+
+
 def test_ruling_checks_crosses_every_ruling_with_every_host(tmp_path, capsys):
     """The CLI has no notion of which host it is on, so the table enumerates
     the profiles rather than guessing. A missing row is a host whose column

@@ -50,6 +50,11 @@ EVENTS = frozenset({
     "ruled", "revision-proposed",
 })
 STATES = frozenset({"candidate", "active", "overturned"})
+# #943: the lifecycle of a record's check, DERIVED from its state in `fold`
+# and never stored. `proposed` is not a mode: a candidate's check never
+# reaches a host. A state this table does not know reads as `proposed`.
+CHECK_LIFECYCLES = {"candidate": "proposed", "active": "armed",
+                    "overturned": "disarmed"}
 # #1238: why a record left its state, stamped on the `overturned` and
 # `overturn-proposed` rows. "rejected" = it was a candidate that never earned
 # ratification; "retired" = it was active and stopped applying. A label, not
@@ -1334,11 +1339,8 @@ def fold(rows: list[dict]) -> dict[str, dict]:
     for current in out.values():
         if "check" not in current:
             continue
-        current["check_lifecycle"] = {
-            "candidate": "proposed",
-            "active": "armed",
-            "overturned": "disarmed",
-        }.get(current["state"], "proposed")
+        current["check_lifecycle"] = CHECK_LIFECYCLES.get(
+            current["state"], "proposed")
     return out
 
 

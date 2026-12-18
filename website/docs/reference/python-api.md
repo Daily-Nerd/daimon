@@ -55,6 +55,33 @@ A module path is import-stable when `import daimon_briefing.<name>` keeps workin
 
 Each `Blocker(id, kind, state, tier)` has a `kind` of `request`, `loop` or `decision`. A request releases the loop when it is `done`, not when it is `accepted`. `text` is None for a loop the reader may not see, and a forgotten loop is not listed. `LoopsUnreadable` is raised when the events ledger cannot be read, never an empty tuple. There is no MCP tool for loops.
 
+## Ruling checks
+
+`api.ruling_checks(project_dir=None)` says what each ruling's check did in a project: which rulings carry a check, whether it is armed, what each host delivers for it, and how often it ran in the firing log. It returns `RulingChecks(log_state, window_since, rows, machine_hooks)`, and `rows` is a tuple of `RulingCheckRow`, one per ruling and host:
+
+`RulingCheckRow(ruling_id, host, lifecycle, intent, mode, fired, clean, violation, unresolved, other, denied, last_fired, inherited_from)`
+
+The rows cover every ruling of the project that carries a check, in any lifecycle, times every host daimon has a profile for (a host that cannot deliver the check is an explicit `unsupported` row), plus the active rulings a layer above the project holds. If the project has an active copy of the same ruling, its own row wins. A host the log names for a ruling but that has no profile gets one extra row with the mode `unknown`, so its counts are shown rather than dropped.
+
+| Field | Values |
+|---|---|
+| `log_state` | `read`, or `absent` when no hook ever wrote the log (the rows are still listed, with zero counts) |
+| `lifecycle` | `armed`, `disarmed`, `proposed` |
+| `intent` | `enforce`, `warn`, `record-only` (anything else reads as `record-only`) |
+| `mode` | what that host delivers now for the intent: `unsupported`, `record-only`, `warn`, `enforce`; or `unknown` for a host seen in the log with no profile |
+
+`fired` counts every logged row. `clean`, `violation` and `unresolved` count the three outcomes, `other` counts rows with an outcome outside those three (`fired - clean - violation - unresolved`), and `denied` counts the rows where the hook told the host to block. `denied` is a subset signal, not a count of rules honoured. `last_fired` is the greatest stamp, or `""`. `inherited_from` is `""` for the project's own ruling and the layer directory for an inherited one; the log carries no project, so an inherited row's counts are layer-wide. `machine_hooks` is `(host, last_ts)` per host for log rows that name no ruling. They show that a hook ran on this machine and say nothing about any check.
+
+Read the numbers for what they are:
+
+- They are a window, never a lifetime. The firing log is capped (trimmed to its last 64 KiB once it passes 256 KiB), every count starts at `window_since`, and a consumer should show that stamp next to the counts. `window_since` is `""` when the log is absent or holds no stamped row.
+- They are reported, not proven. The log is a plain file that any process of the same user can append to. Do not present a count as proof that a rule was kept.
+- `fired == 0` says nothing ran in the window. It never means the rule was kept. A row can only fire while its `lifecycle` is `armed` and its `mode` is not `unsupported`, and a disarmed row keeps the counts it logged before it was disarmed.
+- The hosts are an open set. A new profile adds rows, so do not assume a fixed list.
+- Only ids and counts come back, never ruling text.
+
+`RulingChecksUnreadable` is raised when the firing log or a ruling ledger cannot be read, never zero counts for either. A refused checkout raises `ProjectRefused` like the other project readers. There is no separate format number: a change to these names, fields or code values ships as a breaking commit, and a host pins an exact release. There is no MCP tool for it. `daimon ruling checks --json` is a view of the same rows.
+
 ## Decisions from a host
 
 A host that shows a request to a person, waits, and then records the person's decision can say "only if the request is still as I showed it". `daimon_briefing.requests.accept`, `reject`, `needs_info`, `suppress` and `done` take an optional keyword-only `expected_version`: the `updated_event_id` the host read on the record (from `join`, `listing`, `inbox`, or `request list|inbox --json`). Read it fresh when you display the request and pass back exactly that string. It is the id of the last row that moved the request, so it also changes when an agent files a completion claim, when a reply lands, or when a second needs-info replaces the first note, none of which change the state or the revision.

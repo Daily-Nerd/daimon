@@ -48,7 +48,7 @@ allowlist gate.
 
 Refused checkouts (SEALED git posture). A reader that takes a project path
 (`lookup`, `match`, `why`, `queue`, `listing`, `inbox`, `inbox_listing`, `join`,
-`ledger_health`, `masked`, `loops`) raises `ProjectRefused` for a checkout
+`ledger_health`, `masked`, `loops`, `ruling_checks`) raises `ProjectRefused` for a checkout
 hostgit refused, never an empty answer; the check is in the function itself, so
 a consumer that imports it from its own module gets it too. A subdirectory is
 judged by the checkout it lies in. The writers (`write_handoff`, `open_loop`,
@@ -180,6 +180,41 @@ see, and a forgotten loop is not listed. It raises `LoopsUnreadable` when the
 events ledger cannot be read, never an empty tuple for that. There is no MCP
 tool for it.
 
+Ruling checks (`ruling_checks`). `ruling_checks(project_dir=None)` is what
+each ruling's check did: a `RulingChecks(log_state, window_since, rows,
+machine_hooks)` whose `rows` are one `RulingCheckRow` per (ruling, host), for
+every own ruling that carries a check in any lifecycle times every host that
+has a profile, plus the active rulings a layer above holds (an own active copy
+wins) and one extra row for each host the log names for a ruling that has no
+profile. A row is `(ruling_id, host, lifecycle, intent, mode, fired, clean,
+violation, unresolved, other, denied, last_fired, inherited_from)`. The codes
+are closed: `lifecycle` is `armed`, `disarmed` or `proposed`; `intent` is
+`enforce`, `warn` or `record-only`; `mode` is what that host delivers now for
+the intent, `unsupported`, `record-only`, `warn` or `enforce`, or `unknown`
+for a host seen in the log with no profile; `log_state` is `read` or `absent`
+(no hook ever wrote the log, and the rows are still listed). `other` is
+`fired - clean - violation - unresolved`, the rows with an outcome outside
+the three. `denied` counts the rows where the hook emitted a deny, a subset
+signal and not "honoured". `last_fired` and `window_since` are stamps, `""`
+when there is none. `inherited_from` is `""` for an own ruling and the layer
+for an inherited one, whose counts are layer-wide because a log row carries no
+project. `machine_hooks` is `(host, last_ts)` per host for rows with no ruling
+id, which prove a hook ran on this machine and nothing about a check.
+
+Every count is REPORTED, NOT PROVEN and a WINDOW, never a lifetime: the firing
+log is a capped plain file (trimmed to its last 64 KiB past 256 KiB) that any
+process of the same user can append to, and every count starts at
+`window_since`. `fired == 0` says nothing happened in the window, never that
+the rule was kept, and a row can only fire while its `lifecycle` is `armed`
+and its `mode` is not `unsupported`; a disarmed row keeps the counts it
+logged before it was disarmed. A consumer shows `window_since` and does not
+present a count as proof. Hosts are an open set: a new profile adds rows, so
+a consumer must not assume a fixed list. No ruling text is returned, only
+ids. It raises `RulingChecksUnreadable` when the firing log or a ruling ledger
+cannot be read, never zero counts for either. There is no separate format
+number: any change to these names, fields or code values ships as a breaking
+commit, and a consumer pins an exact release. There is no MCP tool for it.
+
 Handoff (`write_handoff`). `write_handoff(project, text)` leaves the baton the
 next briefing leads with, for a project given as a path. It is ALWAYS agent
 tier: it never asks the terminal, so a host process that holds a TTY still
@@ -296,6 +331,8 @@ from .loops import block_write as block_loop
 from .loops import write as open_loop
 from .loops_read import Blocker, LoopRow, LoopsUnreadable
 from .loops_read import read as loops
+from .checks_read import RulingCheckRow, RulingChecks, RulingChecksUnreadable
+from .checks_read import read as ruling_checks
 from .hostgit import declare as declare_project
 from .inspector import human_lines as why_lines
 from .inspector import inspect_item as why
@@ -339,7 +376,9 @@ __all__ = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read_m
            "HandoffNotRecorded", "write_handoff", "open_loop", "LoopTextRefused",
            "LoopClosed", "LoopCapReached", "LoopNotRecorded",
            "LoopParentRefused", "LoopBlockerRefused", "block_loop", "loops",
-           "LoopRow", "Blocker", "LoopsUnreadable", "Handoff", "PanelCard",
+           "LoopRow", "Blocker", "LoopsUnreadable", "ruling_checks",
+           "RulingChecks", "RulingCheckRow", "RulingChecksUnreadable",
+           "Handoff", "PanelCard",
            "Panel", "DecisionCount", "PeerCount", "Withheld",
            "Drift", "DriftItem",
            "Briefing",

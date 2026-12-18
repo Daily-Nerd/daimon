@@ -36,6 +36,7 @@ READERS = {
     "ledger_health": lambda p: api.ledger_health(p),
     "masked": lambda p: api.masked(p, "events.jsonl", []),
     "loops": lambda p: api.loops(p),
+    "ruling_checks": lambda p: api.ruling_checks(p),
 }
 # Writers raise the write form of the same refusal (a ProjectRefused).
 WRITERS = {
