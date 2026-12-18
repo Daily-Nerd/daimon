@@ -2740,7 +2740,7 @@ def _stamp_llm_provenance(checkpoint: dict) -> None:
             "one (#458)",
             len(served), served, model)
         # Count through the SAME local usage-counter mechanism the cli
-        # commands use (#54) — mcp_tools.py already records via
+        # commands use (#54) — mcp/tools.py already records via
         # cli._note_usage from outside cli, so this matches the existing
         # architecture rather than inventing a counter subsystem. Lazy
         # import keeps the module graph acyclic (cli imports this module);

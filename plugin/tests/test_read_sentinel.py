@@ -34,7 +34,8 @@ from typing import Callable
 import pytest
 
 import daimon_briefing
-from daimon_briefing import cli, mcp_tools, refutation_guard, schema, store
+from daimon_briefing import cli, refutation_guard, schema, store
+from daimon_briefing.mcp import tools as mcp_tools
 from tests import _leaves, _sentinel_drive as drive, _sentinel_world as sw
 from tests._sentinel_dests import DESTS
 
@@ -976,7 +977,7 @@ CONVERTED = {
     **{f"cli:ruling {verb}": ("cli/_ledger.py", frozenset({"masked"}))
        for verb in ("list", "show", "ratify", "revise", "retire")},
     "cli:decide": ("pending.py", frozenset({"masked"})),
-    "mcp:requests_inbox": ("mcp_tools.py", frozenset({"masked"})),
+    "mcp:requests_inbox": ("mcp/tools.py", frozenset({"masked"})),
     "cli:amend list": ("cli/amend.py", frozenset({"masked"})),
     "cli:trust list": ("cli/trust.py", frozenset({"masked"})),
     "cli:trust show": ("cli/trust.py", frozenset({"masked"})),
@@ -1001,7 +1002,7 @@ CONVERTED_RECALL = {
     "cli:recall": ("cli/search.py", frozenset({"query"})),
     "cli:recall-inject": ("cli/inject.py", frozenset({"suggest"})),
     "cli:action-recall": ("cli/action_recall.py", frozenset({"suggest"})),
-    "mcp:daimon_recall": ("mcp_tools.py", frozenset({"query"})),
+    "mcp:daimon_recall": ("mcp/tools.py", frozenset({"query"})),
 }
 
 # Shrink-only: surfaces that do not yet read through the view. Each PR from 7a

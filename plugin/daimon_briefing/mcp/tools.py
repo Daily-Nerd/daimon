@@ -15,7 +15,7 @@ handler raises a ToolError (every attempt counts); a handler's own effects
 
 Delivery effects (#1402) are the other kind: a `surfaced` stamp says a card
 reached an agent, so it is not committed when the response is built but
-returned on `ToolResult.delivered` for `mcp_server.serve` to commit once the
+returned on `ToolResult.delivered` for `mcp.server.serve` to commit once the
 response has been written. A handler called directly (a test) delivered
 nothing and so stamps nothing.
 """
@@ -25,11 +25,10 @@ import json
 import time
 from dataclasses import dataclass
 
-from . import (briefing, config, display, effects_commit, loops_read,
-               peer_messages, peer_reports, recall, recall_telemetry,
-               requests, view)
-from .effects import Effects, Telemetry
-from .terms import salient_terms
+from .. import (briefing, config, display, effects_commit, loops_read, peer_messages,
+                peer_reports, recall, recall_telemetry, requests, view)
+from ..effects import Effects, Telemetry
+from ..terms import salient_terms
 
 
 class ToolError(Exception):
@@ -156,7 +155,7 @@ def _brief(arguments: dict, fx) -> str:
         raise ToolError('slug and project are two answers to "which bucket" '
                         "— pass one")
     read = _read({"slug": slug, "project": project_arg}, refusal_ok=True)
-    from . import cli
+    from .. import cli
     # Strictly scoped read (#94): never the global pointer. A named slug is
     # passed straight through; otherwise the resolved project's own bucket.
     target = read.slug or read.project
@@ -188,7 +187,7 @@ def _brief(arguments: dict, fx) -> str:
 
 @_tool("projects")
 def _projects(arguments: dict, fx) -> ToolResult:
-    from . import cli
+    from .. import cli
 
     # No selector to decide: the listing names and teases other buckets, so
     # without the host's grant it is the model's own bucket only (#1223).
@@ -204,7 +203,7 @@ def _projects(arguments: dict, fx) -> ToolResult:
 
 @_tool("status")
 def _status(arguments: dict, fx) -> str:
-    from . import cli
+    from .. import cli
     payload, _rc = cli.status_payload(_read(arguments, refusal_ok=True).project_arg)
     return json.dumps(payload, ensure_ascii=False, indent=2)
 

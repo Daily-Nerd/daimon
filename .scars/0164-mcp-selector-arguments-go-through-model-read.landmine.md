@@ -9,8 +9,8 @@ authors: ["Kibukx"]
 promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
-  - path: plugin/daimon_briefing/mcp_tools.py
-  - path: plugin/daimon_briefing/mcp_server.py
+  - path: plugin/daimon_briefing/mcp/tools.py
+  - path: plugin/daimon_briefing/mcp/server.py
 evidence:
   - note: tests/test_mcp_model_scope.py walks every declared tool argument; an argument in neither view.MODEL_SELECTORS nor the test's NON_SELECTORS fails, and every declared selector must be refused without DAIMON_MODEL_CROSS_PROJECT
   - note: tests/test_mcp_server.py::test_status_tool_matches_cli_payload: passing the RESOLVED project to status_payload changed identity.cwd from the process cwd to the project, so status takes ModelRead.project_arg (the argument as given)

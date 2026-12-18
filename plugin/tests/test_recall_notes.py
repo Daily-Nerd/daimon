@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 import daimon_briefing
-from daimon_briefing import cli, config, mcp_tools, recall, store, trust
+from daimon_briefing import cli, config, recall, store, trust
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.surfaces import Writer
 
 HOT = "walrusharbor"

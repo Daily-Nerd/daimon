@@ -7,7 +7,8 @@ import json
 
 import pytest
 
-from daimon_briefing import mcp_server, mcp_tools, recall, store
+from daimon_briefing.mcp import server as mcp_server, tools as mcp_tools
+from daimon_briefing import recall, store
 from daimon_briefing.surfaces import Writer
 
 HOT = "walrusharbor"

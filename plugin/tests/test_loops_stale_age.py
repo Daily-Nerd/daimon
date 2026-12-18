@@ -5,7 +5,8 @@ cross-project route, where `daimon loops` would list a different project)."""
 import datetime as dt
 import time
 
-from daimon_briefing import briefing, cli, mcp_tools, store
+from daimon_briefing import briefing, cli, store
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.hosts import hooks
 
 from ._prepared import in_hand

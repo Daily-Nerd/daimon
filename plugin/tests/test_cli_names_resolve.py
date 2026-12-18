@@ -1,5 +1,5 @@
 """`cli.<name>` is a stable seam while `cli/__init__.py` is split (#1132 PR 5):
-tests, `mcp_tools`, `host_detect` and the verb modules resolve helpers through
+tests, `mcp.tools`, `host_detect` and the verb modules resolve helpers through
 the `cli` namespace. Every moved name stays re-exported there.
 
 `REQUIRED` is the set found when the split started. The scans below also walk
@@ -197,7 +197,7 @@ def _scan():
         found |= set(_attrs(path, {"cli"}))
     for path in (PKG / "cli").glob("*.py"):
         found |= set(_attrs(path, {"_cli"}))
-    for name in ("mcp_tools.py", "hosts/host_detect.py"):
+    for name in ("mcp/tools.py", "hosts/host_detect.py"):
         found |= set(_attrs(PKG / name, {"cli", "_cli"}))
     return found
 

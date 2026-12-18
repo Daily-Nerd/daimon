@@ -20,8 +20,8 @@ from typing import NamedTuple
 import pytest
 
 import daimon_briefing
-from daimon_briefing import (api, briefing, cli, config, ledger, marks, mcp_tools,
-                             store, testing)
+from daimon_briefing import api, briefing, cli, config, ledger, marks, store, testing
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.hosts import hooks
 from tests._prepared import own_read
 

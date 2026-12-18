@@ -3,7 +3,8 @@ import re
 
 import pytest
 
-from daimon_briefing import api, briefing, cli, config, invite, mcp_tools
+from daimon_briefing import api, briefing, cli, config, invite
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.cli._surface import children
 from tests import _furniture_seed as seed
 

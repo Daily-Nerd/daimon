@@ -16,8 +16,8 @@ REPO = PKG.parent.parent
 
 # Every module that reads a severity from a record or a row. `requests.py`
 # owns the table and is the only one allowed to spell a level.
-READERS = ("cli/request.py", "cli/lifecycle.py", "mcp_server.py",
-           "mcp_tools.py", "pending.py", "briefing.py", "api.py", "view.py",
+READERS = ("cli/request.py", "cli/lifecycle.py", "mcp/server.py",
+           "mcp/tools.py", "pending.py", "briefing.py", "api.py", "view.py",
            "surfaces.py")
 
 

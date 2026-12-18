@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 
 import daimon_briefing
-from daimon_briefing import briefing, cli, config, mcp_server, refutations
+from daimon_briefing import briefing, cli, config, refutations
+from daimon_briefing.mcp import server as mcp_server
 
 MATCH = "gh pr create"
 BODY = "#!/bin/sh\nexit 0\n"

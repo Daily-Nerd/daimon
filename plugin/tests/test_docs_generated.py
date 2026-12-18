@@ -85,7 +85,7 @@ def test_the_mcp_table_marks_arguments_only_a_cross_project_grant_offers():
     table = _docgen.mcp_table("en")
     assert "`daimon_recall`" in table and "`requests_inbox`" in table
     assert "all_projects" in table and "DAIMON_MODEL_CROSS_PROJECT" in table
-    assert sys.modules["daimon_briefing.mcp_server"]
+    assert sys.modules["daimon_briefing.mcp.server"]
 
 
 def test_no_command_help_promises_a_future_release():

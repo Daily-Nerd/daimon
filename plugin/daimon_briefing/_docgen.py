@@ -306,7 +306,7 @@ _MCP_UI = {
 
 
 def _descriptors(cross: bool):
-    from . import mcp_server
+    from .mcp import server as mcp_server
     with mock.patch.object(config, "model_cross_project",
                            lambda: cross):
         return {t["name"]: t for t in mcp_server._tool_descriptors()}

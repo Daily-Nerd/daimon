@@ -16,9 +16,9 @@ semantic rule — this module owns serialization to MCP shapes, nothing else).
 import json
 import logging
 
-from . import config, effects_commit, requests
-from .effects import Effects
-from .invite import invite
+from .. import config, effects_commit, requests
+from ..effects import Effects
+from ..invite import invite
 
 log = logging.getLogger(__name__)
 
@@ -163,7 +163,7 @@ def _handle_initialize(params):
     client_version = str((params or {}).get("protocolVersion") or "")
     version = (client_version if client_version in SUPPORTED_PROTOCOL_VERSIONS
                else SUPPORTED_PROTOCOL_VERSIONS[0])
-    from . import __version__
+    from .. import __version__
     return {
         "protocolVersion": version,
         "capabilities": {"tools": {}},
@@ -183,18 +183,18 @@ def _call_tool(params):
     Tool-level failures come back as isError content (the agent can read
     them); only an unknown tool is a protocol error — that's a client bug,
     not a daimon state."""
-    from . import mcp_tools
+    from . import tools
     name = str((params or {}).get("name") or "")
     arguments = (params or {}).get("arguments") or {}
-    handler = mcp_tools.HANDLERS.get(name)
+    handler = tools.HANDLERS.get(name)
     if handler is None:
         raise _UnknownTool(name)
-    from . import identity
+    from .. import identity
     try:
         # One operation per call: every resolution it makes shares one scan.
         with identity.operation():
             result = handler(arguments)
-    except mcp_tools.ToolError as e:
+    except tools.ToolError as e:
         return {"content": [{"type": "text", "text": str(e)}],
                 "isError": True}, Effects.none()
     # The payload is block 1; each note is a block of its own after it.

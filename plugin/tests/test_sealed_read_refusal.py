@@ -15,7 +15,8 @@ import shutil
 
 import pytest
 
-from daimon_briefing import cli, config, hostgit, mcp_tools, refutations
+from daimon_briefing import cli, config, hostgit, refutations
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.hosts import hooks
 from tests import _leaves
 from tests.test_hostgit_config_gate import _plain

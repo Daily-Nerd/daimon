@@ -7,7 +7,8 @@ import time
 
 import pytest
 
-from daimon_briefing import briefing, cli, config, mcp_tools, store
+from daimon_briefing import briefing, cli, config, store
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 

@@ -12,7 +12,8 @@ import json
 
 import pytest
 
-from daimon_briefing import cli, mcp_tools, requests, store
+from daimon_briefing import cli, requests, store
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.surfaces import Writer
 
 pytestmark = pytest.mark.usefixtures("attended")

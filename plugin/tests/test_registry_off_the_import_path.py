@@ -41,7 +41,7 @@ def test_importing_the_briefing_and_rendering_a_brief_never_reads_the_registry(
         tmp_path):
     code = BROKEN + (
         "import daimon_briefing.briefing, daimon_briefing.cli as cli\n"
-        "import daimon_briefing.mcp_tools, daimon_briefing.api\n"
+        "import daimon_briefing.mcp.tools, daimon_briefing.api\n"
         "import sys\nsys.exit(cli.main(['brief']))\n")
     done = _fresh(code, tmp_path)
     assert done.returncode == 0, done.stderr[-600:]

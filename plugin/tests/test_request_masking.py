@@ -202,7 +202,7 @@ def test_the_hook_prints_nothing_and_stamps_nothing_when_masked_raises(
 
 
 def test_the_mcp_inbox_tool_masks_every_row(tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
     rid = _ask(sender=OTHER_PEER, ask=m.QUARANTINED, why=m.FORGOTTEN)
     tid = m.quarantine()
     m.forget()
@@ -217,7 +217,7 @@ def test_the_mcp_inbox_tool_fails_closed_when_masked_raises(
         tmp_checkpoint_dir, monkeypatch):
     import pytest
 
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
 
     def boom(*_a, **_k):
         raise RuntimeError("no")
@@ -263,7 +263,7 @@ def test_a_forgotten_title_never_reaches_the_dumps(tmp_checkpoint_dir,
 
 
 def test_the_mcp_inbox_masks_a_title(tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
     monkeypatch.setenv("DAIMON_PROJECT_DIR", m.PROJECT)
     rid = _ask(ask="a plain ask", title=m.QUARANTINED)
     tid = m.quarantine()
@@ -281,7 +281,7 @@ def test_a_title_only_value_is_absent_from_the_serialized_dump_bytes(
         tmp_checkpoint_dir, capsys, monkeypatch):
     """#1131: judged on the bytes each dump emits, not on the parsed record.
     A forgotten value and a redacted secret that live only in a title."""
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
     secret = "AKIAIOSFODNN7EXAMPLE"
     _ask(ask="a plain ask", title=m.FORGOTTEN)
     _ask(ask="another plain ask", title=f"rotate {secret}")
@@ -328,7 +328,7 @@ def test_a_quarantined_severity_reason_is_withheld_and_the_level_is_not(
 
 def test_a_severity_reason_never_reaches_any_dump_bytes_once_forgotten_or_a_secret(
         tmp_checkpoint_dir, capsys, monkeypatch):
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
     secret = "AKIAIOSFODNN7EXAMPLE"
     _ask(ask="a plain ask", severity="critical", severity_reason=m.FORGOTTEN)
     _ask(ask="another plain ask", severity="high",

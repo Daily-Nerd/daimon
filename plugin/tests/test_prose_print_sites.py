@@ -26,7 +26,7 @@ MODULES = (
     PKG / "cli" / "_ledger.py", PKG / "cli" / "refute.py",
     PKG / "cli" / "ruling.py", PKG / "cli" / "request.py",
     PKG / "cli" / "trust.py", PKG / "cli" / "amend.py",
-    PKG / "pending.py", PKG / "mcp_tools.py",
+    PKG / "pending.py", PKG / "mcp" / "tools.py",
 )
 
 LEDGER_MODULES = {"refutations", "requests", "trust", "amendments"}

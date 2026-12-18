@@ -4,7 +4,8 @@ import time
 
 import pytest
 
-from daimon_briefing import briefing, cli, hostgit, mcp_tools, store
+from daimon_briefing import briefing, cli, hostgit, store
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.hosts import hooks
 from tests._prepared import own_read
 from tests.test_hostgit_config_gate import _plain

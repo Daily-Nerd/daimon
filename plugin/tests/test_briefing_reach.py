@@ -14,7 +14,8 @@ import inspect
 
 import pytest
 
-from daimon_briefing import api, briefing, cli, mcp_tools, requests
+from daimon_briefing import api, briefing, cli, requests
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.hosts import hooks
 from daimon_briefing import pending
 from tests import _furniture_seed as seed

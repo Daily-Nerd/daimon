@@ -3,7 +3,8 @@ same value on every surface (host API, MCP, CLI). A transport that holds
 messages reads it to know when to offer them again."""
 import json
 
-from daimon_briefing import api, cli, mcp_server, peer_messages
+from daimon_briefing import api, cli, peer_messages
+from daimon_briefing.mcp import server as mcp_server
 from tests.test_peer_messages import admit
 
 EPOCH = "peer-admission-4"

@@ -12,7 +12,8 @@ import json
 
 import pytest
 
-from daimon_briefing import api, briefing, cli, marks, mcp_server, testing
+from daimon_briefing import api, briefing, cli, marks, testing
+from daimon_briefing.mcp import server as mcp_server
 from daimon_briefing.hosts import hooks
 
 DEGRADED = "a degraded verbatim item"

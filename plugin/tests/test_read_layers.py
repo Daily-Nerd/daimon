@@ -45,7 +45,6 @@ FILE_READ_CALLS = {"read_text", "read_bytes", "read"}
 # kept equal by scripts/sync_hooks.py; the copies cannot import the package.
 LAYER: dict[str, str] = {
     "daimon_briefing": "entry",  # package entry: Hermes register()
-    "mcp_server": "entry",  # MCP stdio server
     "effects_commit": "entry",  # commits a read's Effects after its output
     "index_locate": "index",  # read-only id locator over the recall index; imports nothing of the package
     "recall": "index",  # the derived recall index, rebuilt from checkpoints and ledgers
@@ -79,7 +78,9 @@ LAYER: dict[str, str] = {
     "ids": "read",  # the event id shape, a constant; stdlib only, no reads
     "hosts.hooks": "read",  # Hermes pre_llm_call injects a briefing
     "inspector": "read",  # `why`: the evidence receipt for one item
-    "mcp_tools": "read",  # MCP tool handlers: render briefings, recall and status
+    "mcp": "read",  # the MCP server and its tool handlers (#1587 stage 2); the package holds no logic
+    "mcp.server": "entry",  # MCP stdio server
+    "mcp.tools": "read",  # MCP tool handlers: render briefings, recall and status
     "pending": "read",  # the proposals-awaiting-a-human queue
     "heal_host": "read",  # the host heal verbs: plans over heal.plan_all, launches through heal.launch, folds outcomes through serialize_liveness (api.heal_plan, api.heal_all)
     "serialize_log_window": "write",  # the one definition of the part of serialize.log that is read; stdlib only, mirrored into the hooks
@@ -389,7 +390,7 @@ def test_an_entry_module_is_never_a_write_module_and_calls_no_ledger_writer():
                 pytest.fail(f"{key}:{node.lineno} writes a ledger directly")
     assert not {k for k, v in LAYER.items()
                 if v == "write" and (k.startswith("cli.") or k.endswith("__main__")
-                                     or k.endswith("mcp_server"))}
+                                     or k.endswith("mcp.server"))}
 
 
 def test_the_raw_read_sites_are_exactly_the_listed_ones():
@@ -726,7 +727,7 @@ _STRATUM_GROUPS = {
     "briefing": set("""recall recipient_hint refutation_guard peer_reports
         pending checks_sync briefing anchor focus handoff inspector receipts
         worldcheck loops_read loops""".split()),
-    "surface": set("""effects_commit render render_stats mcp_server mcp_tools
+    "surface": set("""effects_commit render render_stats mcp mcp.server mcp.tools
         hosts hosts.codex_hooks hosts.kimi_hooks hosts.antigravity_hooks
         hosts.host_detect hosts.host_mcp_caps hosts.skill_install
         hosts.skill_content hosts.skill_targets hosts.hooks""".split()),
@@ -798,7 +799,7 @@ STRATUM_ALLOWLIST: dict[tuple[str, str], str] = {
     ("hosts.host_detect", "cli"):
         "lazy: reads the CLI's hook host table and status report; the table "
         "moves below cli before hosts/ (PR 1)",
-    ("mcp_tools", "cli"):
+    ("mcp.tools", "cli"):
         "lazy: three payload builders still live in cli (`status_payload`, "
         "`projects_listing`, `loops_lists_project`); they move below cli "
         "before mcp/ (PR 2)",
@@ -819,8 +820,7 @@ LAZY_CYCLE_EDGES = 47
 
 # Entry modules live in these packages and in the listed top-level files.
 ENTRY_PACKAGES = ("cli", "mcp")
-ENTRY_TOP_LEVEL = {"daimon_briefing", "effects_commit", "_docgen",
-                   "mcp_server"}   # mcp_server joins mcp/ in PR 2: drop it then
+ENTRY_TOP_LEVEL = {"daimon_briefing", "effects_commit", "_docgen"}
 
 
 def kernel_crossings(table, root, kernel) -> set:
