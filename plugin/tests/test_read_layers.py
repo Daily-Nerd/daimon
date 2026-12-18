@@ -23,7 +23,9 @@ was read in an earlier statement (`raw = p.read_text(); json.loads(raw)`).
 """
 
 import ast
+import functools
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -42,191 +44,195 @@ FILE_READ_CALLS = {"read_text", "read_bytes", "read"}
 # standalone host scripts (`hook/`) and of redact/checks_runtime/checks_host,
 # kept equal by scripts/sync_hooks.py; the copies cannot import the package.
 LAYER: dict[str, str] = {
-    "daimon_briefing/__init__.py": "entry",  # package entry: Hermes register()
-    "daimon_briefing/mcp_server.py": "entry",  # MCP stdio server
-    "daimon_briefing/effects_commit.py": "entry",  # commits a read's Effects after its output
-    "daimon_briefing/index_locate.py": "index",  # read-only id locator over the recall index; imports nothing of the package
-    "daimon_briefing/recall.py": "index",  # the derived recall index, rebuilt from checkpoints and ledgers
-    "daimon_briefing/authority.py": "ledger",  # the one owner of the tier a row carries (#1301); imports only channels
-    "daimon_briefing/amendments.py": "ledger",  # owns amendments.jsonl and its fold
-    "daimon_briefing/buckets.py": "ledger",  # bucket migration and its receipt ledger (migrations.jsonl)
-    "daimon_briefing/bucket_tools.py": "ledger",  # bucket doctor and stamp: surveys roots, writes the identity record
-    "daimon_briefing/checks.py": "ledger",  # folds logs/checks.jsonl, the firing log of armed checks
-    "daimon_briefing/heal.py": "ledger",  # plans serialize repairs from the capture ledger and holds the heal lock
-    "daimon_briefing/jsonl.py": "ledger",  # the JSONL substrate: append, read health, rewrite
-    "daimon_briefing/ledger.py": "ledger",  # owns logs/serialize.log, the capture ledger heal parses
-    "daimon_briefing/ledger_census.py": "ledger",  # per-ledger health census of a bucket
-    "daimon_briefing/peer_reports.py": "read",  # folds and renders what other people's machines sent, from transport_ledger.read; no raw read (D1, #1350)
-    "daimon_briefing/transport_ledger.py": "ledger",  # owns checkpoints/.peers/inbound.jsonl: ingest, forget step, repair (D1, #1350)
-    "daimon_briefing/ledger_repair.py": "ledger",  # repairs and re-scrubs a bucket ledger
-    "daimon_briefing/recall_telemetry.py": "ledger",  # owns logs/recall-delivery.jsonl
-    "daimon_briefing/refutations.py": "ledger",  # owns refutations.jsonl (refutations and rulings) and its fold
-    "daimon_briefing/relations.py": "ledger",  # owns relations.jsonl and its fold
-    "daimon_briefing/requests.py": "ledger",  # owns requests.jsonl and its fold
-    "daimon_briefing/surfaces.py": "ledger",  # registry of every store shape and its delete strategy
-    "daimon_briefing/terms.py": "ledger",  # salient-term extraction shared by recall and carry; imports nothing from daimon
-    "daimon_briefing/unsafe_text.py": "ledger",  # the one list of characters that never display; imports nothing, shared by display and (later) normalize
-    "daimon_briefing/trust.py": "ledger",  # owns trust.jsonl (quarantine) and its fold
-    "daimon_briefing/anchor.py": "read",  # drift scan of anchored items; no bucket reads
-    "daimon_briefing/briefing.py": "read",  # builds and renders the briefing
-    "daimon_briefing/display.py": "read",  # bounded display helpers for foreign text
-    "daimon_briefing/fence.py": "read",  # the one wrapper that marks session text as data inside a model prompt; stdlib only, reads no store
-    "daimon_briefing/invite.py": "read",  # the one door for CLI invitations in model-facing text (#1502); asks config what the reader can run
-    "daimon_briefing/marks.py": "read",  # the briefing text marks the renderers and api.parse_briefing share; stdlib only
-    "daimon_briefing/daimon_home.py": "read",  # where daimon's home is, resolved per call from DAIMON_HOME; stdlib only, mirrored into the hooks (#1495), reads no store
-    "daimon_briefing/ids.py": "read",  # the event id shape, a constant; stdlib only, no reads
-    "daimon_briefing/hooks.py": "read",  # Hermes pre_llm_call injects a briefing
-    "daimon_briefing/inspector.py": "read",  # `why`: the evidence receipt for one item
-    "daimon_briefing/mcp_tools.py": "read",  # MCP tool handlers: render briefings, recall and status
-    "daimon_briefing/pending.py": "read",  # the proposals-awaiting-a-human queue
-    "daimon_briefing/heal_host.py": "read",  # the host heal verbs: plans over heal.plan_all, launches through heal.launch, folds outcomes through serialize_liveness (api.heal_plan, api.heal_all)
-    "daimon_briefing/serialize_log_window.py": "write",  # the one definition of the part of serialize.log that is read; stdlib only, mirrored into the hooks
-    "daimon_briefing/serialize_liveness.py": "read",  # read-only liveness rows over serialize.log, heartbeats and checkpoints (api.serializes)
-    "daimon_briefing/recipient_hint.py": "read",  # advisory note for `request open`: a quiet recipient with an active sibling bucket; tenant rule via view.buckets
-    "daimon_briefing/receipts.py": "read",  # verifies and reports provenance receipts of checkpoints
-    "daimon_briefing/refutation_guard.py": "read",  # `refute guard` and `refute search`: match a query over the refutation rows a reader may see
-    "daimon_briefing/render.py": "read",  # every human and rich renderer
-    "daimon_briefing/render_stats.py": "read",  # the `daimon stats` renderers, plain and rich; render.render_stats dispatches
-    "daimon_briefing/focus.py": "read",  # what the baton and the topic name; regexes over text, no reads
-    "daimon_briefing/worldcheck.py": "read",  # spot-checks checkpoint claims against the world
-    "daimon_briefing/api.py": "view",  # re-exports of the read side
-    "daimon_briefing/effects.py": "view",  # effects record of a read
-    "daimon_briefing/view.py": "view",  # the read view
-    "daimon_briefing/capture.py": "write",  # the serialize-time capture pipeline
-    "daimon_briefing/importer.py": "write",  # the import plan: selection and call count over the capture pipeline (#1236)
-    "daimon_briefing/carry.py": "write",  # merges unresolved items forward at write time
-    "daimon_briefing/channels.py": "write",  # authority of each write channel
-    "daimon_briefing/storage.py": "write",  # why a write did not land: StorageUnwritable and the appenders' Outcome; stdlib only, reads no store
-    "daimon_briefing/clock.py": "write",  # the one clock and id source every ledger stamp reads
-    "daimon_briefing/checks_host.py": "write",  # host adapter of the check runtime
-    "daimon_briefing/checks_sync.py": "write",  # builds the armed-check manifest and bodies from judged rows; the only writer of ~/.daimon/checks
-    "daimon_briefing/checks_runtime.py": "write",  # standalone check runtime, mirrored into the hooks
-    "daimon_briefing/codex_hooks.py": "write",  # edits Codex hook config
-    "daimon_briefing/config.py": "write",  # settings and paths; reads no checkpoint
-    "daimon_briefing/credential_fd.py": "write",  # supplies the host credential to serializer configuration
-    "daimon_briefing/hostgit.py": "write",  # the one module that spawns git/gh or reads a project .git; stdlib only
-    "daimon_briefing/identity.py": "write",  # claims a bucket for a location and returns the ref; asks store, reads no checkpoint
-    "daimon_briefing/configure.py": "write",  # writes ~/.daimon/env
-    "daimon_briefing/field_table.py": "write",  # the checkpoint field contract and validator
-    "daimon_briefing/loops.py": "write",  # opening a loop mid-session: its limits, its checks and the one `opened` row (api.open_loop)
-    "daimon_briefing/loops_read.py": "read",  # api.loops: derives each owed loop's state from the events rows and the checkpoint through the view; closed fields only, no raw read (#1501)
-    "daimon_briefing/handoff.py": "write",  # the baton's size cap and the in-process agent-tier write (api.write_handoff)
-    "daimon_briefing/forget.py": "write",  # runs every step of the forget registry in phase order
-    "daimon_briefing/harvest.py": "write",  # harvests host memory files into checkpoints
-    "daimon_briefing/host_detect.py": "write",  # host and plugin detection for installers
-    "daimon_briefing/host_mcp_caps.py": "write",  # host MCP capability table
-    "daimon_briefing/antigravity_hooks.py": "write",  # edits Antigravity hook and MCP configs
-    "daimon_briefing/kimi_hooks.py": "write",  # edits Kimi hook config
-    "daimon_briefing/llm.py": "write",  # LLM client for extraction
-    "daimon_briefing/multihash.py": "write",  # the vitni outputs_hash encoding, shared by receipts (mint) and the view (read)
-    "daimon_briefing/normalize.py": "write",  # canonical content keys used by write gates and the view
-    "daimon_briefing/policy.py": "write",  # admission gate for every write and inbound row
-    "daimon_briefing/privacy.py": "write",  # residue audit: it must see raw bytes to prove a forget reached them
-    "daimon_briefing/provenance.py": "write",  # quote provenance receipts bound at capture
-    "daimon_briefing/redact.py": "write",  # secret scrubbing at every write boundary
-    "daimon_briefing/peer_messages.py": "write",  # pure grammar and custody decision for a message another person sent; reads no store (#1350)
-    "daimon_briefing/session_transcript.py": "write",  # is a file a session transcript of host H; stdlib only, mirrored into the hooks (#1362)
-    "daimon_briefing/shell_classify.py": "write",  # does a host command run daimon; pure text in, bool out, stdlib only (#1584)
-    "daimon_briefing/scope.py": "write",  # the one bucket-name parser; a leaf, stdlib only
-    "daimon_briefing/schema.py": "write",  # ITEM_FIELDS, the one table of item sections and kinds
-    "daimon_briefing/scoring.py": "write",  # effective weights used by capture and rendering
-    "daimon_briefing/serializer.py": "write",  # LLM extraction and checkpoint validation
-    "daimon_briefing/skill_content.py": "write",  # skill text shipped to hosts
-    "daimon_briefing/skill_install.py": "write",  # installs skills into a host
-    "daimon_briefing/store.py": "write",  # owns the checkpoint store; its read primitives are the readers the layers above must stop calling
-    "daimon_briefing/testing.py": "write",  # supported test helpers for hosts (deterministic clock)
-    "daimon_briefing/tool_context.py": "write",  # tool-call context capture for extraction
-    "daimon_briefing/transcript.py": "write",  # host transcript loaders
-    "daimon_briefing/cli/__init__.py": "entry",  # parser, dispatch and shared helpers
-    "daimon_briefing/cli/__main__.py": "entry",  # python -m daimon_briefing.cli
-    "daimon_briefing/cli/_cap_refusal.py": "entry",  # shared over-cap refusal text
-    "daimon_briefing/cli/_observe.py": "entry",  # the one place the CLI asks the terminal for a channel (#1301)
-    "daimon_briefing/cli/_hookhosts.py": "entry",  # hook host table and drift checks
-    "daimon_briefing/cli/_surface.py": "entry",  # the parser tree as data, shared by the help golden test and the docs generator
-    "daimon_briefing/_docgen.py": "entry",  # writes the generated reference pages (a dev command, not a runtime path)
-    "daimon_briefing/cli/_lifecycle.py": "entry",  # no-host-named branch shared by hooks and skill
-    "daimon_briefing/cli/check.py": "entry",  # check sync
-    "daimon_briefing/cli/configure_cmd.py": "entry",  # configure wizard
-    "daimon_briefing/cli/hooks.py": "entry",  # hooks install, list, status
-    "daimon_briefing/cli/ledger_cmd.py": "entry",  # ledger repair
-    "daimon_briefing/cli/serialize.py": "entry",  # serialize, write-checkpoint, heal
-    "daimon_briefing/cli/import_cmd.py": "entry",  # import: the bounded first fill (#1236)
-    "daimon_briefing/cli/skill.py": "entry",  # skill install and show
-    "daimon_briefing/cli/_ledger.py": "read",  # shared renderers and resolvers of the ledger verbs
-    "daimon_briefing/cli/action_recall.py": "read",  # PreToolUse recall backend
-    "daimon_briefing/cli/amend.py": "read",  # amend verbs
-    "daimon_briefing/cli/audit.py": "read",  # audit verbs: residue and quotes
-    "daimon_briefing/cli/brief.py": "read",  # brief and anchor
-    "daimon_briefing/cli/handoff.py": "read",  # handoff and log
-    "daimon_briefing/cli/history.py": "read",  # diff and blame
-    "daimon_briefing/cli/inject.py": "read",  # recall-inject UserPromptSubmit backend
-    "daimon_briefing/cli/lifecycle.py": "read",  # resolve, forget, reverify, loops, decide
-    "daimon_briefing/cli/projects.py": "read",  # projects, slug, bucket migrate
-    "daimon_briefing/cli/refute.py": "read",  # refute verbs
-    "daimon_briefing/cli/relations_cmd.py": "read",  # relations verbs
-    "daimon_briefing/cli/request.py": "read",  # request verbs
-    "daimon_briefing/cli/ruling.py": "read",  # ruling verbs
-    "daimon_briefing/cli/search.py": "read",  # recall, why, serve (stub)
-    "daimon_briefing/cli/stats.py": "read",  # stats aggregates
-    "daimon_briefing/cli/transport_cmd.py": "entry",  # `daimon transport ingest`: the machine verb a transport client runs (D1, #1350)
-    "daimon_briefing/cli/status.py": "read",  # status, verify-receipt, mcp serve
-    "daimon_briefing/cli/trust.py": "read",  # trust verbs
+    "daimon_briefing": "entry",  # package entry: Hermes register()
+    "mcp_server": "entry",  # MCP stdio server
+    "effects_commit": "entry",  # commits a read's Effects after its output
+    "index_locate": "index",  # read-only id locator over the recall index; imports nothing of the package
+    "recall": "index",  # the derived recall index, rebuilt from checkpoints and ledgers
+    "authority": "ledger",  # the one owner of the tier a row carries (#1301); imports only channels
+    "amendments": "ledger",  # owns amendments.jsonl and its fold
+    "buckets": "ledger",  # bucket migration and its receipt ledger (migrations.jsonl)
+    "bucket_tools": "ledger",  # bucket doctor and stamp: surveys roots, writes the identity record
+    "checks": "ledger",  # folds logs/checks.jsonl, the firing log of armed checks
+    "heal": "ledger",  # plans serialize repairs from the capture ledger and holds the heal lock
+    "jsonl": "ledger",  # the JSONL substrate: append, read health, rewrite
+    "ledger": "ledger",  # owns logs/serialize.log, the capture ledger heal parses
+    "ledger_census": "ledger",  # per-ledger health census of a bucket
+    "peer_reports": "read",  # folds and renders what other people's machines sent, from transport_ledger.read; no raw read (D1, #1350)
+    "transport_ledger": "ledger",  # owns checkpoints/.peers/inbound.jsonl: ingest, forget step, repair (D1, #1350)
+    "ledger_repair": "ledger",  # repairs and re-scrubs a bucket ledger
+    "recall_telemetry": "ledger",  # owns logs/recall-delivery.jsonl
+    "refutations": "ledger",  # owns refutations.jsonl (refutations and rulings) and its fold
+    "relations": "ledger",  # owns relations.jsonl and its fold
+    "requests": "ledger",  # owns requests.jsonl and its fold
+    "surfaces": "ledger",  # registry of every store shape and its delete strategy
+    "terms": "ledger",  # salient-term extraction shared by recall and carry; imports nothing from daimon
+    "unsafe_text": "ledger",  # the one list of characters that never display; imports nothing, shared by display and (later) normalize
+    "trust": "ledger",  # owns trust.jsonl (quarantine) and its fold
+    "anchor": "read",  # drift scan of anchored items; no bucket reads
+    "briefing": "read",  # builds and renders the briefing
+    "display": "read",  # bounded display helpers for foreign text
+    "fence": "read",  # the one wrapper that marks session text as data inside a model prompt; stdlib only, reads no store
+    "invite": "read",  # the one door for CLI invitations in model-facing text (#1502); asks config what the reader can run
+    "marks": "read",  # the briefing text marks the renderers and api.parse_briefing share; stdlib only
+    "daimon_home": "read",  # where daimon's home is, resolved per call from DAIMON_HOME; stdlib only, mirrored into the hooks (#1495), reads no store
+    "ids": "read",  # the event id shape, a constant; stdlib only, no reads
+    "hooks": "read",  # Hermes pre_llm_call injects a briefing
+    "inspector": "read",  # `why`: the evidence receipt for one item
+    "mcp_tools": "read",  # MCP tool handlers: render briefings, recall and status
+    "pending": "read",  # the proposals-awaiting-a-human queue
+    "heal_host": "read",  # the host heal verbs: plans over heal.plan_all, launches through heal.launch, folds outcomes through serialize_liveness (api.heal_plan, api.heal_all)
+    "serialize_log_window": "write",  # the one definition of the part of serialize.log that is read; stdlib only, mirrored into the hooks
+    "serialize_liveness": "read",  # read-only liveness rows over serialize.log, heartbeats and checkpoints (api.serializes)
+    "recipient_hint": "read",  # advisory note for `request open`: a quiet recipient with an active sibling bucket; tenant rule via view.buckets
+    "receipts": "read",  # verifies and reports provenance receipts of checkpoints
+    "refutation_guard": "read",  # `refute guard` and `refute search`: match a query over the refutation rows a reader may see
+    "render": "read",  # every human and rich renderer
+    "render_stats": "read",  # the `daimon stats` renderers, plain and rich; render.render_stats dispatches
+    "focus": "read",  # what the baton and the topic name; regexes over text, no reads
+    "worldcheck": "read",  # spot-checks checkpoint claims against the world
+    "api": "view",  # re-exports of the read side
+    "effects": "view",  # effects record of a read
+    "view": "view",  # the read view
+    "capture": "write",  # the serialize-time capture pipeline
+    "importer": "write",  # the import plan: selection and call count over the capture pipeline (#1236)
+    "carry": "write",  # merges unresolved items forward at write time
+    "channels": "write",  # authority of each write channel
+    "storage": "write",  # why a write did not land: StorageUnwritable and the appenders' Outcome; stdlib only, reads no store
+    "clock": "write",  # the one clock and id source every ledger stamp reads
+    "checks_host": "write",  # host adapter of the check runtime
+    "checks_sync": "write",  # builds the armed-check manifest and bodies from judged rows; the only writer of ~/.daimon/checks
+    "checks_runtime": "write",  # standalone check runtime, mirrored into the hooks
+    "codex_hooks": "write",  # edits Codex hook config
+    "config": "write",  # settings and paths; reads no checkpoint
+    "credential_fd": "write",  # supplies the host credential to serializer configuration
+    "hostgit": "write",  # the one module that spawns git/gh or reads a project .git; stdlib only
+    "identity": "write",  # claims a bucket for a location and returns the ref; asks store, reads no checkpoint
+    "configure": "write",  # writes ~/.daimon/env
+    "field_table": "write",  # the checkpoint field contract and validator
+    "loops": "write",  # opening a loop mid-session: its limits, its checks and the one `opened` row (api.open_loop)
+    "loops_read": "read",  # api.loops: derives each owed loop's state from the events rows and the checkpoint through the view; closed fields only, no raw read (#1501)
+    "handoff": "write",  # the baton's size cap and the in-process agent-tier write (api.write_handoff)
+    "forget": "write",  # runs every step of the forget registry in phase order
+    "harvest": "write",  # harvests host memory files into checkpoints
+    "host_detect": "write",  # host and plugin detection for installers
+    "host_mcp_caps": "write",  # host MCP capability table
+    "antigravity_hooks": "write",  # edits Antigravity hook and MCP configs
+    "kimi_hooks": "write",  # edits Kimi hook config
+    "llm": "write",  # LLM client for extraction
+    "multihash": "write",  # the vitni outputs_hash encoding, shared by receipts (mint) and the view (read)
+    "normalize": "write",  # canonical content keys used by write gates and the view
+    "policy": "write",  # admission gate for every write and inbound row
+    "privacy": "write",  # residue audit: it must see raw bytes to prove a forget reached them
+    "provenance": "write",  # quote provenance receipts bound at capture
+    "redact": "write",  # secret scrubbing at every write boundary
+    "peer_messages": "write",  # pure grammar and custody decision for a message another person sent; reads no store (#1350)
+    "session_transcript": "write",  # is a file a session transcript of host H; stdlib only, mirrored into the hooks (#1362)
+    "shell_classify": "write",  # does a host command run daimon; pure text in, bool out, stdlib only (#1584)
+    "scope": "write",  # the one bucket-name parser; a leaf, stdlib only
+    "schema": "write",  # ITEM_FIELDS, the one table of item sections and kinds
+    "scoring": "write",  # effective weights used by capture and rendering
+    "serializer": "write",  # LLM extraction and checkpoint validation
+    "skill_content": "write",  # skill text shipped to hosts
+    "skill_install": "write",  # installs skills into a host
+    "store": "write",  # owns the checkpoint store; its read primitives are the readers the layers above must stop calling
+    "testing": "write",  # supported test helpers for hosts (deterministic clock)
+    "tool_context": "write",  # tool-call context capture for extraction
+    "transcript": "write",  # host transcript loaders
+    "cli": "entry",  # parser, dispatch and shared helpers
+    "cli.__main__": "entry",  # python -m daimon_briefing.cli
+    "cli._cap_refusal": "entry",  # shared over-cap refusal text
+    "cli._observe": "entry",  # the one place the CLI asks the terminal for a channel (#1301)
+    "cli._hookhosts": "entry",  # hook host table and drift checks
+    "cli._surface": "entry",  # the parser tree as data, shared by the help golden test and the docs generator
+    "_docgen": "entry",  # writes the generated reference pages (a dev command, not a runtime path)
+    "cli._lifecycle": "entry",  # no-host-named branch shared by hooks and skill
+    "cli.check": "entry",  # check sync
+    "cli.configure_cmd": "entry",  # configure wizard
+    "cli.hooks": "entry",  # hooks install, list, status
+    "cli.ledger_cmd": "entry",  # ledger repair
+    "cli.serialize": "entry",  # serialize, write-checkpoint, heal
+    "cli.import_cmd": "entry",  # import: the bounded first fill (#1236)
+    "cli.skill": "entry",  # skill install and show
+    "cli._ledger": "read",  # shared renderers and resolvers of the ledger verbs
+    "cli.action_recall": "read",  # PreToolUse recall backend
+    "cli.amend": "read",  # amend verbs
+    "cli.audit": "read",  # audit verbs: residue and quotes
+    "cli.brief": "read",  # brief and anchor
+    "cli.handoff": "read",  # handoff and log
+    "cli.history": "read",  # diff and blame
+    "cli.inject": "read",  # recall-inject UserPromptSubmit backend
+    "cli.lifecycle": "read",  # resolve, forget, reverify, loops, decide
+    "cli.projects": "read",  # projects, slug, bucket migrate
+    "cli.refute": "read",  # refute verbs
+    "cli.relations_cmd": "read",  # relations verbs
+    "cli.request": "read",  # request verbs
+    "cli.ruling": "read",  # ruling verbs
+    "cli.search": "read",  # recall, why, serve (stub)
+    "cli.stats": "read",  # stats aggregates
+    "cli.transport_cmd": "entry",  # `daimon transport ingest`: the machine verb a transport client runs (D1, #1350)
+    "cli.status": "read",  # status, verify-receipt, mcp serve
+    "cli.trust": "read",  # trust verbs
 }
 
 # (module, qualname of the enclosing def, primitive) -> why it is still here.
 RAW_READ_SITES: dict[tuple[str, str, str], str] = {
-    ("daimon_briefing/cli/_hookhosts.py", "_plugin_drift", "json.loads"):
+    ("cli._hookhosts", "_plugin_drift", "json.loads"):
         "host plugin record (~/.claude/plugins), not a bucket path",
-    ("daimon_briefing/cli/_hookhosts.py", "_plugin_manifest_version", "json.loads"):
+    ("cli._hookhosts", "_plugin_manifest_version", "json.loads"):
         "daimon's own plugin manifest file, not a bucket path",
-    ("daimon_briefing/cli/action_recall.py", "_cmd_action_recall", "store.read_latest_body"):
+    ("cli.action_recall", "_cmd_action_recall", "store.read_latest_body"):
         "reads the own latest checkpoint directly; moves onto the view in PR 7",
-    ("daimon_briefing/cli/inject.py", "_cmd_recall_inject", "store.read_latest_body"):
+    ("cli.inject", "_cmd_recall_inject", "store.read_latest_body"):
         "reads the own latest checkpoint directly; moves onto the view in PR 7",
-    ("daimon_briefing/cli/import_cmd.py", "_cmd_import", "store.read_checkpoint"):
+    ("cli.import_cmd", "_cmd_import", "store.read_checkpoint"):
         "reads the checkpoint this run just wrote, for its capture_cost stamp "
         "and to tell a written checkpoint from a skip; no item text shown",
-    ("daimon_briefing/cli/serialize.py", "_run_serialize", "store.read_checkpoint"):
+    ("cli.serialize", "_run_serialize", "store.read_checkpoint"):
         "reads the checkpoint this run just wrote, for its capture_fallback "
         "stamp (#1255); no item text shown",
-    ("daimon_briefing/cli/inject.py", "_load_seen", "json.loads"):
+    ("cli.inject", "_load_seen", "json.loads"):
         "the per-session seen/cooldown state file, not a checkpoint",
-    ("daimon_briefing/cli/lifecycle.py", "_cmd_forget", "store.items_for_project"):
+    ("cli.lifecycle", "_cmd_forget", "store.items_for_project"):
         "forget's pool builder (write layer) binds across every surface copy; the registry in PR 12",
-    ("daimon_briefing/cli/lifecycle.py", "_cmd_forget", "store.read_latest_body"):
+    ("cli.lifecycle", "_cmd_forget", "store.read_latest_body"):
         "forget's pool builder reads the live checkpoint to splice it; the registry in PR 12",
-    ("daimon_briefing/cli/stats.py", "_stats_resolutions", "jsonl.read"):
+    ("cli.stats", "_stats_resolutions", "jsonl.read"):
         "counts events rows for the stats credit rollup, no content shown",
-    ("daimon_briefing/cli/stats.py", "_verified_receipts", "json.loads"):
+    ("cli.stats", "_verified_receipts", "json.loads"):
         "the one walk behind the per-receipt stats folds (stitching, quote "
         "roles): aggregate counters over stored checkpoints, no item text shown",
-    ("daimon_briefing/cli/stats.py", "_stats_store", "json.loads"):
+    ("cli.stats", "_stats_store", "json.loads"):
         "aggregate counters over stored checkpoints, no item text shown",
-    ("daimon_briefing/cli/status.py", "_checkpoint_info", "json.loads"):
+    ("cli.status", "_checkpoint_info", "json.loads"):
         "pointer envelope for status; moves onto store.read_meta in PR 7",
-    ("daimon_briefing/cli/status.py", "_cmd_verify_receipt", "store.read_latest_body"):
+    ("cli.status", "_cmd_verify_receipt", "store.read_latest_body"):
         "verifies the raw bytes a receipt binds",
-    ("daimon_briefing/receipts.py", "_ensure_pubkey", "json.loads"):
+    ("receipts", "_ensure_pubkey", "json.loads"):
         "receipt key file, not a bucket path",
-    ("daimon_briefing/receipts.py", "_load_pubkey", "json.loads"):
+    ("receipts", "_load_pubkey", "json.loads"):
         "receipt key file, not a bucket path",
-    ("daimon_briefing/receipts.py", "_verify_receipt", "json.loads"):
+    ("receipts", "_verify_receipt", "json.loads"):
         "receipt sidecar and checkpoint bytes it binds",
-    ("daimon_briefing/receipts.py", "status_line", "store.read_latest_body"):
+    ("receipts", "status_line", "store.read_latest_body"):
         "receipt status of the own latest checkpoint",
-    ("daimon_briefing/receipts.py", "verbatim_degraded", "json.loads"):
+    ("receipts", "verbatim_degraded", "json.loads"):
         "receipt sidecar next to a checkpoint",
-    ("daimon_briefing/worldcheck.py", "_receipt_eligible", "store.read_checkpoint"):
+    ("worldcheck", "_receipt_eligible", "store.read_checkpoint"):
         "probe bookkeeping reads a stored checkpoint",
-    ("daimon_briefing/worldcheck.py", "_receipt_probes", "store.read_checkpoint"):
+    ("worldcheck", "_receipt_probes", "store.read_checkpoint"):
         "probe bookkeeping reads a stored checkpoint",
-    ("daimon_briefing/worldcheck.py", "_verify_probe", "json.loads"):
+    ("worldcheck", "_verify_probe", "json.loads"):
         "output of the verifier subprocess, not a bucket path",
 }
 
 
 def modules():
-    """{key: path} for every module the table must cover."""
+    """{path key: path} for every module the table must cover.
+
+    The key is the path relative to the plugin directory
+    (`daimon_briefing/store.py`). The census tests that scan source files use
+    it as a file name; the layer table itself is keyed by `dotted_name`."""
     found = {}
     pkg = Path(daimon_briefing.__file__).parent
     for path in sorted(pkg.rglob("*.py")):
@@ -236,10 +242,35 @@ def modules():
     return found
 
 
+def dotted_name(rel: str) -> str:
+    """`daimon_briefing/store/layout.py` -> `store.layout`; a package's
+    `__init__.py` is the package name; the root `__init__.py` is
+    `daimon_briefing`."""
+    parts = rel.removesuffix(".py").split("/")
+    assert parts[0] == "daimon_briefing", rel
+    parts = parts[1:]
+    if parts and parts[-1] == "__init__":
+        parts = parts[:-1]
+    return ".".join(parts) or "daimon_briefing"
+
+
+def dotted_modules():
+    """{dotted name: path} for every module the table must cover."""
+    return {dotted_name(rel): path for rel, path in modules().items()}
+
+
+def primitive_owners(table) -> set:
+    """The names a store primitive is called through: `store` today, and the
+    last name of every `store.<sub>` module once the store is peeled."""
+    return {key.rsplit(".", 1)[-1] for key in table
+            if key == "store" or key.startswith("store.")}
+
+
 class _Visitor(ast.NodeVisitor):
-    def __init__(self, imported_from):
+    def __init__(self, imported_from, owners=frozenset({"store"})):
         self.stack: list[str] = []
         self.imported_from = imported_from
+        self.owners = owners
         self.sites: set[tuple[str, str]] = set()
 
     def _scope(self, node):
@@ -259,7 +290,7 @@ class _Visitor(ast.NodeVisitor):
         func = node.func
         if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
             owner, attr = func.value.id, func.attr
-            if owner == "store" and attr in STORE_PRIMITIVES:
+            if owner in self.owners and attr in STORE_PRIMITIVES:
                 return f"store.{attr}"
             if owner == "jsonl" and attr in JSONL_PRIMITIVES:
                 return f"jsonl.{attr}"
@@ -287,34 +318,45 @@ def _reads_a_file(call: ast.Call) -> bool:
     return False
 
 
-def _imports(tree):
+def _imports(tree, owners=frozenset({"store"})):
+    """{local name: "store" | "jsonl"} for a primitive imported by name, from
+    any spelling of the module (`.store`, `..store.x`, `daimon_briefing.store`)."""
     out = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module in ("store", "jsonl"):
-            for alias in node.names:
-                out[alias.asname or alias.name] = node.module
+        if not (isinstance(node, ast.ImportFrom) and node.module):
+            continue
+        origin = node.module.removeprefix("daimon_briefing.").split(".")
+        if origin[0] == "store" and origin[-1] in owners:
+            kind = "store"
+        elif origin == ["jsonl"]:
+            kind = "jsonl"
+        else:
+            continue
+        for alias in node.names:
+            out[alias.asname or alias.name] = kind
     return out
 
 
-def raw_sites(path: Path):
+def raw_sites(path: Path, owners=frozenset({"store"})):
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    visitor = _Visitor(_imports(tree))
+    visitor = _Visitor(_imports(tree, owners), owners)
     visitor.visit(tree)
     return visitor.sites
 
 
 def found_raw_sites():
     found = set()
-    for key, path in modules().items():
+    owners = primitive_owners(LAYER)
+    for key, path in dotted_modules().items():
         if LAYER.get(key) not in ("read", "entry"):
             continue
-        for qualname, primitive in raw_sites(path):
+        for qualname, primitive in raw_sites(path, owners):
             found.add((key, qualname, primitive))
     return found
 
 
 def test_every_module_has_a_layer_and_every_layer_has_a_module():
-    on_disk = set(modules())
+    on_disk = set(dotted_modules())
     assert on_disk - set(LAYER) == set(), (
         f"modules with no layer: {sorted(on_disk - set(LAYER))}")
     assert set(LAYER) - on_disk == set(), (
@@ -328,16 +370,14 @@ def test_layer_values_are_known_and_all_used():
 
 def test_the_view_layer_is_view_effects_and_api():
     view_modules = {k for k, v in LAYER.items() if v == "view"}
-    assert view_modules == {"daimon_briefing/view.py",
-                            "daimon_briefing/effects.py",
-                            "daimon_briefing/api.py"}
+    assert view_modules == {"view", "effects", "api"}
 
 
 def test_an_entry_module_is_never_a_write_module_and_calls_no_ledger_writer():
     for key, layer in LAYER.items():
         if layer != "entry":
             continue
-        tree = ast.parse(modules()[key].read_text(encoding="utf-8"))
+        tree = ast.parse(dotted_modules()[key].read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call)
                     and isinstance(node.func, ast.Attribute)
@@ -346,8 +386,8 @@ def test_an_entry_module_is_never_a_write_module_and_calls_no_ledger_writer():
                     and node.func.attr in JSONL_WRITERS):
                 pytest.fail(f"{key}:{node.lineno} writes a ledger directly")
     assert not {k for k, v in LAYER.items()
-                if v == "write" and ("/cli/" in k or k.endswith("__main__.py")
-                                     or k.endswith("mcp_server.py"))}
+                if v == "write" and (k.startswith("cli.") or k.endswith("__main__")
+                                     or k.endswith("mcp_server"))}
 
 
 def test_the_raw_read_sites_are_exactly_the_listed_ones():
@@ -444,36 +484,128 @@ def test_the_scan_finds_each_kind_of_raw_read():
 
 UPWARD = {"read", "view", "index", "entry"}
 ALLOWED_UPWARD = {
-    ("daimon_briefing/requests.py", "display"):
+    ("requests", "display"):
         "stdlib-only presenter, one wording for every channel",
-    ("daimon_briefing/ledger.py", "display"):
+    ("ledger", "display"):
         "stdlib-only presenter, one wording for every channel",
-    ("daimon_briefing/requests.py", "marks"):
+    ("requests", "marks"):
         "stdlib-only constants: the request id shape and the owed close line "
         "are spelled once, with the briefing format the parser reads back",
-    ("daimon_briefing/requests.py", "ids"):
+    ("requests", "ids"):
         "stdlib-only constant: the event id shape a pinned verdict must "
         "carry is the one `clock.new_id` mints, spelled once",
 }
-LEAVES = {"daimon_briefing/jsonl.py": {"surfaces"},
-          "daimon_briefing/surfaces.py": set()}
+LEAVES = {"jsonl": {"surfaces"},
+          "surfaces": set()}
 
 
-def _package_imports(path) -> set:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    mods = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ImportFrom):
-            continue
-        if node.level == 1:
+class Edge(NamedTuple):
+    target: str   # the dotted table key the import lands on
+    lazy: bool    # inside a function body (the import runs at call time)
+
+
+def _source_of(root, key):
+    base = root / "daimon_briefing"
+    if key == "daimon_briefing":
+        return base / "__init__.py"
+    rel = Path(*key.split("."))
+    package = base / rel / "__init__.py"
+    return package if package.exists() else base / f"{rel}.py"
+
+
+def _longest_known(dotted: str, known) -> str | None:
+    """The table key that is the longest dotted prefix of `dotted`."""
+    parts = dotted.split(".")
+    for n in range(len(parts), 0, -1):
+        if ".".join(parts[:n]) in known:
+            return ".".join(parts[:n])
+    return None
+
+
+def _walk_imports(node, in_function=False):
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.Import, ast.ImportFrom)):
+            yield child, in_function
+        yield from _walk_imports(child, in_function or isinstance(
+            child, (ast.FunctionDef, ast.AsyncFunctionDef)))
+
+
+@functools.lru_cache(maxsize=None)
+def _parsed(path: str):
+    return ast.parse(Path(path).read_text(encoding="utf-8"))
+
+
+def import_edges(root, key, table) -> list:
+    path = _source_of(root, key)
+    return list(_edges(str(path), path.stat().st_mtime_ns, key,
+                       frozenset(table)))
+
+
+@functools.lru_cache(maxsize=None)
+def _edges(path_str: str, mtime: int, key: str, known: frozenset) -> tuple:
+    return tuple(_import_edges(Path(path_str), key, known))
+
+
+def _import_edges(path, key, known) -> list:
+    """Every import of `key` that lands on a module of `table`, resolved to its
+    dotted table key (longest prefix), top-level or inside a function.
+
+    `from . import layout` in `store/events.py` is `store.layout`; `from .. import
+    high` is `high`. An import of the importer itself or of one of its own
+    parent packages is not an edge between modules and is dropped.
+    """
+    here = [] if key == "daimon_briefing" else key.split(".")
+    package = here if path.name == "__init__.py" else here[:-1]
+    tree = _parsed(str(path))
+    edges = []
+
+    def land(dotted):
+        target = _longest_known(dotted, known)
+        if target and target != "daimon_briefing" and not (
+                key == target or key.startswith(target + ".")):
+            return target
+        return None
+
+    for node, lazy in _walk_imports(tree):
+        candidates = []
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                parts = alias.name.split(".")
+                if parts[0] == "daimon_briefing" and len(parts) > 1:
+                    candidates.append(".".join(parts[1:]))
+        elif node.level:
+            if node.level - 1 > len(package):
+                continue
+            base = package[:len(package) - (node.level - 1)]
+            prefix = ".".join(base + ([node.module] if node.module else []))
+            for alias in node.names:
+                candidates.append(f"{prefix}.{alias.name}" if prefix
+                                  else alias.name)
             if node.module:
-                mods.add(node.module.split(".")[0])
-            else:
-                mods.update(a.name for a in node.names)
-        elif node.level == 0 and (node.module or "").startswith(
-                "daimon_briefing."):
-            mods.add(node.module.split(".")[1])
-    return mods
+                candidates.append(prefix)
+        elif (node.module or "").split(".")[0] == "daimon_briefing":
+            parts = node.module.split(".")[1:]
+            prefix = ".".join(parts)
+            for alias in node.names:
+                candidates.append(f"{prefix}.{alias.name}" if prefix
+                                  else alias.name)
+            if prefix:
+                candidates.append(prefix)
+        # a name imported from a module is one edge to that module, unless the
+        # name is itself a table module (`from . import layout`)
+        for dotted in candidates:
+            target = land(dotted)
+            if target is None:
+                continue
+            exact = [c for c in candidates if c in known]
+            if exact and dotted not in exact:
+                continue
+            edges.append(Edge(target, lazy))
+    return sorted(set(edges))
+
+
+def _package_imports(root, key, table) -> set:
+    return {e.target for e in import_edges(root, key, table)}
 
 
 def _upward_crossings(layer_table, root) -> set:
@@ -481,9 +613,8 @@ def _upward_crossings(layer_table, root) -> set:
     for rel, layer in layer_table.items():
         if layer != "ledger":
             continue
-        for mod in _package_imports(root / rel):
-            target = layer_table.get(f"daimon_briefing/{mod}.py")
-            if target in UPWARD:
+        for mod in _package_imports(root, rel, layer_table):
+            if layer_table.get(mod) in UPWARD:
                 found.add((rel, mod))
     return found
 
@@ -496,15 +627,14 @@ def test_the_direction_scan_sees_an_upward_import(tmp_path):
     (tmp_path / "daimon_briefing").mkdir()
     (tmp_path / "daimon_briefing" / "low.py").write_text(
         "def f():\n    from . import high\n")
-    table = {"daimon_briefing/low.py": "ledger",
-             "daimon_briefing/high.py": "read"}
-    assert _upward_crossings(table, tmp_path) == {
-        ("daimon_briefing/low.py", "high")}
+    (tmp_path / "daimon_briefing" / "high.py").write_text("")
+    table = {"low": "ledger", "high": "read"}
+    assert _upward_crossings(table, tmp_path) == {("low", "high")}
 
 
 def test_jsonl_and_surfaces_are_leaves():
     for rel, allowed in LEAVES.items():
-        assert _package_imports(PLUGIN / rel) == allowed, rel
+        assert _package_imports(PLUGIN, rel, LAYER) == allowed, rel
 
 
 # ---- the view's import direction (#1132 PR 11a) ------------------------------
@@ -523,16 +653,15 @@ VIEW_MAY_IMPORT_ABOVE = {
 
 def _view_crossings(layer_table, root) -> set:
     found = set()
-    for mod in _package_imports(root / "daimon_briefing/view.py"):
-        target = layer_table.get(f"daimon_briefing/{mod}.py")
-        if target in UPWARD:
+    for mod in _package_imports(root, "view", layer_table):
+        if layer_table.get(mod) in UPWARD:
             found.add(mod)
     return found
 
 
 def test_the_view_imports_nothing_above_it_but_the_listed_modules():
     assert _view_crossings(LAYER, PLUGIN) == set(VIEW_MAY_IMPORT_ABOVE)
-    assert "recall" not in _package_imports(PLUGIN / "daimon_briefing/view.py")
+    assert "recall" not in _package_imports(PLUGIN, "view", LAYER)
 
 
 def test_the_briefing_import_in_the_view_is_never_at_module_level():
@@ -548,5 +677,534 @@ def test_the_view_scan_sees_an_upward_import(tmp_path):
     (tmp_path / "daimon_briefing").mkdir()
     (tmp_path / "daimon_briefing" / "view.py").write_text(
         "from . import recall\n")
-    assert _view_crossings({"daimon_briefing/recall.py": "index"},
+    (tmp_path / "daimon_briefing" / "recall.py").write_text("")
+    assert _view_crossings({"view": "view", "recall": "index"},
                            tmp_path) == {"recall"}
+
+
+# ---- the kernel, the strata and the import graph (#1587 stage 0) --------------
+#
+# Two orthogonal checks on top of the layers. The layers say what a module may
+# DO (read raw bytes, write a ledger, be an entry point). The strata say what it
+# may DEPEND ON: a module imports only from its own stratum or a lower one, at
+# the top of the file or inside a function. The kernel is the lowest stratum:
+# leaf utilities every other module imports, which import nothing but each
+# other. Allowlists only shrink: a row whose import is gone fails, a new
+# unlisted import fails. Design: vault `Target Package Structure Design
+# 2026-12-17`, sections 3 to 4.
+
+KERNEL = frozenset("""
+    authority channels clock config credential_fd daimon_home display fence
+    hostgit ids index_locate invite jsonl marks multihash normalize policy
+    redact schema scope serialize_log_window session_transcript shell_classify
+    storage surfaces terms transcript unsafe_text""".split())
+
+KERNEL_ALLOWLIST: dict[tuple[str, str], str] = {
+    ("config", "briefing"):
+        "lazy import in the one function that renders a briefing for a path "
+        "config resolves (config.py:1359); moves up to where its dependencies "
+        "live, or takes them as parameters (design section 7)",
+    ("config", "store"):
+        "same function: it asks the store for a bucket; moves up or takes the "
+        "bucket as a parameter (design section 7)",
+}
+
+STRATA = ("kernel", "store", "ledger", "pipeline", "view", "briefing",
+          "surface", "cli")
+_STRATUM_GROUPS = {
+    "kernel": KERNEL,
+    "store": {"store", "buckets", "identity"},
+    "ledger": set("""effects provenance requests refutations relations trust
+        amendments checks ledger recall_telemetry transport_ledger bucket_tools
+        peer_messages checks_host checks_runtime""".split()),
+    "pipeline": set("""serializer configure capture carry scoring field_table
+        llm tool_context harvest importer heal heal_host serialize_liveness
+        forget privacy ledger_repair ledger_census""".split()),
+    "view": {"view"},
+    "briefing": set("""recall recipient_hint refutation_guard peer_reports
+        pending checks_sync briefing anchor focus handoff inspector receipts
+        worldcheck loops_read loops""".split()),
+    "surface": set("""effects_commit render render_stats mcp_server mcp_tools
+        codex_hooks kimi_hooks antigravity_hooks host_detect host_mcp_caps
+        skill_install skill_content hooks""".split()),
+}
+# The facades re-export or glue everything: they import any stratum and no
+# stratum rule applies to what imports them.
+_FACADES = {"api", "daimon_briefing", "_docgen", "testing"}
+
+
+def _stratum_of(key: str):
+    if key in _FACADES:
+        return None
+    if key == "cli" or key.startswith("cli."):
+        return "cli"
+    for name, members in _STRATUM_GROUPS.items():
+        if key in members:
+            return name
+    return "<unassigned>"
+
+
+STRATUM: dict[str, str | None] = {key: _stratum_of(key) for key in LAYER}
+
+STRATUM_ALLOWLIST: dict[tuple[str, str], str] = {
+    ("briefing", "effects_commit"):
+        "legitimate: a read commits its Effects after its output; "
+        "effects_commit is the entry that does it (lazy)",
+    ("recall", "effects_commit"):
+        "legitimate: same commit-after-output step as briefing (lazy)",
+    ("config", "briefing"):
+        "the kernel exception above (lazy); cut in design section 7",
+    ("config", "store"):
+        "the kernel exception above (lazy); cut in design section 7",
+    ("ledger", "heal"):
+        "lazy: the capture ledger calls heal; heal's result type or the call "
+        "moves down or is passed in, before heal joins serialize/ (PR 9c)",
+    ("privacy", "recall"):
+        "legitimate: the residue audit must see the recall index to prove a "
+        "forget reached it (lazy)",
+    ("privacy", "view"):
+        "legitimate: the residue audit reads through the view (lazy)",
+    ("refutations", "checks_sync"):
+        "lazy: a ruling regenerates the armed checks; one reasoned row or "
+        "inverted, before forget/ (PR 12)",
+    ("store", "briefing"):
+        "lazy (store.py:1430): the store must not know the briefing; the "
+        "function moves to the layer that owns its dependencies, before "
+        "store/ is peeled (PR 11d)",
+    ("store", "ledger_census"):
+        "lazy (store.py:393): invert so the census caller passes what it "
+        "needs, before forget/ (PR 12)",
+    ("store", "receipts"):
+        "top level: receipts is split into mint (below store) and verify "
+        "(above) before store/ is peeled (PR 11)",
+    ("store", "refutations"):
+        "lazy: the store reads a ruling; passed in or moved up, before "
+        "store/ is peeled (PR 11d)",
+    ("store", "serializer"):
+        "top level: iter_items and PROMPT_VERSION move to schema (PR 5)",
+    ("transport_ledger", "ledger_repair"):
+        "top level: the repair is passed in, before forget/ (PR 12)",
+    ("view", "briefing"):
+        "lazy and documented above: briefing imports the view at module "
+        "level, so the view reaches it inside functions only",
+    ("effects_commit", "cli"):
+        "lazy: commits usage and seen-state through the CLI's private "
+        "writers (`_note_usage`, `_save_seen`); the design scan did not "
+        "cover cli, and the writers move below cli before hosts/ and mcp/ "
+        "are peeled",
+    ("host_detect", "cli"):
+        "lazy: reads the CLI's hook host table and status report; the table "
+        "moves below cli before hosts/ (PR 1)",
+    ("mcp_tools", "cli"):
+        "lazy: three payload builders still live in cli (`status_payload`, "
+        "`projects_listing`, `loops_lists_project`); they move below cli "
+        "before mcp/ (PR 2)",
+    ("serializer", "cli"):
+        "lazy: counts usage through `cli._note_usage`; the counter moves "
+        "below cli before serialize/ (PR 9)",
+}
+
+# Every module that can sit in a top-level import cycle today. Cutting the
+# edges is PR 5 of the plan; the set only shrinks.
+TOP_LEVEL_CYCLE_MODULES = {"field_table", "ledger", "serializer", "store"}
+
+# The one strongly connected component over every import, lazy ones included:
+# how many modules are in it and how many lazy edges sit inside it. Both
+# numbers only go down.
+LAZY_CYCLE_MODULES = 85
+LAZY_CYCLE_EDGES = 48
+
+# Entry modules live in these packages and in the listed top-level files.
+ENTRY_PACKAGES = ("cli", "mcp")
+ENTRY_TOP_LEVEL = {"daimon_briefing", "effects_commit", "_docgen",
+                   "mcp_server"}   # mcp_server joins mcp/ in PR 2: drop it then
+
+
+def kernel_crossings(table, root, kernel) -> set:
+    found = set()
+    for key in table:
+        if key not in kernel:
+            continue
+        for edge in import_edges(root, key, table):
+            if edge.target not in kernel:
+                found.add((key, edge.target))
+    return found
+
+
+def stratum_violations(table, root, strata) -> set:
+    """(importer, imported) pairs where the imported module is in a higher
+    stratum. A module with no stratum (a facade) is exempt on both sides."""
+    rank = {name: i for i, name in enumerate(STRATA)}
+    found = set()
+    for key in table:
+        if strata.get(key) is None:
+            continue
+        for edge in import_edges(root, key, table):
+            target = strata.get(edge.target)
+            if target is not None and rank[target] > rank[strata[key]]:
+                found.add((key, edge.target))
+    return found
+
+
+def _package_dirs(root):
+    base = root / "daimon_briefing"
+    dirs = set()
+    for path in base.rglob("*.py"):
+        parts = path.relative_to(base).parts[:-1]
+        if not parts or "_hooks" in parts or "__pycache__" in parts:
+            continue
+        for n in range(1, len(parts) + 1):
+            dirs.add(".".join(parts[:n]))
+    return dirs
+
+
+def packages_without_init(root, table) -> set:
+    """P1: a package directory with no `__init__.py` file or no table row."""
+    return {pkg for pkg in _package_dirs(root)
+            if pkg not in table
+            or not (root / "daimon_briefing" / Path(*pkg.split(".")) /
+                    "__init__.py").exists()}
+
+
+def misplaced_entries(table, top_level) -> set:
+    """P2: an `entry` module outside the entry packages and the listed files."""
+    return {key for key, layer in table.items()
+            if layer == "entry" and key not in top_level
+            and key.split(".")[0] not in ENTRY_PACKAGES}
+
+
+def _components(graph):
+    """Strongly connected components of size above one, as sets."""
+    index, low, stack, on, out = {}, {}, [], set(), []
+
+    def visit(v):
+        index[v] = low[v] = len(index)
+        stack.append(v)
+        on.add(v)
+        for w in sorted(graph.get(v, ())):
+            if w not in index:
+                visit(w)
+                low[v] = min(low[v], low[w])
+            elif w in on:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            comp = set()
+            while True:
+                w = stack.pop()
+                on.discard(w)
+                comp.add(w)
+                if w == v:
+                    break
+            if len(comp) > 1:
+                out.append(comp)
+
+    for v in sorted(graph):
+        if v not in index:
+            visit(v)
+    return sorted(out, key=min)
+
+
+def _graph(table, root, lazy):
+    return {key: {e.target for e in import_edges(root, key, table)
+                  if lazy or not e.lazy} for key in table}
+
+
+def import_cycles(table, root, lazy=False) -> list:
+    """The import cycles of the package: strongly connected components over
+    top-level imports, or over every import with `lazy=True`."""
+    return _components(_graph(table, root, lazy))
+
+
+def package_cycles(table, root) -> dict:
+    """P3: {package: modules in an import cycle inside it}, every import
+    counted. A package is acyclic at module level."""
+    graph = _graph(table, root, lazy=True)
+    found: dict[str, set] = {}
+    for pkg in {k.split(".")[0] for k in table if "." in k}:
+        members = {k for k in table if k.split(".")[0] == pkg}
+        inner = {k: graph[k] & members for k in members}
+        for comp in _components(inner):
+            found.setdefault(pkg, set()).update(comp)
+    return found
+
+
+def _init_has_logic(path) -> bool:
+    """True when a package `__init__` holds more than imports, a docstring and
+    `__all__` (so importing any submodule runs that logic first)."""
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)):
+            continue
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == "__all__"):
+            continue
+        return True
+    return False
+
+
+def kernel_under_logic_init(table, root, kernel) -> set:
+    """P4: a kernel module whose package `__init__` holds logic. Importing the
+    leaf would run that logic first, so the leaf would not be a leaf."""
+    found = set()
+    for key in kernel:
+        parts = key.split(".")
+        for n in range(1, len(parts)):
+            package = ".".join(parts[:n])
+            if package in table and _init_has_logic(
+                    _source_of(root, package)):
+                found.add(key)
+    return found
+
+
+# ---- dotted keys, relative-import resolution, primitive owners (#1587 stage 0) --
+
+def _tree(root, files):
+    """Write a synthetic `daimon_briefing` tree: {relative path: source}."""
+    for rel, src in files.items():
+        path = root / "daimon_briefing" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(src)
+
+
+def test_the_dotted_name_follows_the_path_shape():
+    assert dotted_name("daimon_briefing/store.py") == "store"
+    assert dotted_name("daimon_briefing/store/__init__.py") == "store"
+    assert dotted_name("daimon_briefing/store/layout.py") == "store.layout"
+    assert dotted_name("daimon_briefing/cli/status.py") == "cli.status"
+    assert dotted_name("daimon_briefing/__init__.py") == "daimon_briefing"
+
+
+def test_the_table_is_keyed_by_the_dotted_names_of_the_modules():
+    assert set(dotted_modules()) == set(LAYER)
+    assert all("/" not in key and not key.endswith(".py") for key in LAYER)
+
+
+def test_a_relative_import_inside_a_subpackage_resolves_to_its_dotted_name(
+        tmp_path):
+    """Anti-vacuity: `from . import layout` inside `store/` is `store.layout`
+    and `from .. import high` is the top-level `high`; the old first-name scan
+    saw neither."""
+    _tree(tmp_path, {
+        "__init__.py": "",
+        "high.py": "",
+        "store/__init__.py": "",
+        "store/layout.py": "",
+        "store/events.py": (
+            "from . import layout\n"
+            "from .. import high\n"
+            "def f():\n"
+            "    from ..high import thing\n"
+            "    from .layout import helper\n"),
+    })
+    table = {"daimon_briefing": "entry", "high": "read", "store": "write",
+             "store.layout": "write", "store.events": "write"}
+    found = {(e.target, e.lazy) for e in
+             import_edges(tmp_path, "store.events", table)}
+    assert found == {("store.layout", False), ("high", False),
+                     ("high", True), ("store.layout", True)}
+
+
+def test_an_upward_relative_import_inside_a_subpackage_is_caught(tmp_path):
+    """The direction scan must not go blind once a package exists."""
+    _tree(tmp_path, {
+        "__init__.py": "",
+        "high.py": "",
+        "pkg/__init__.py": "",
+        "pkg/low.py": "from .. import high\n",
+    })
+    table = {"daimon_briefing": "entry", "high": "read", "pkg": "ledger",
+             "pkg.low": "ledger"}
+    assert _upward_crossings(table, tmp_path) == {("pkg.low", "high")}
+
+
+def test_an_absolute_import_maps_to_the_longest_known_prefix(tmp_path):
+    _tree(tmp_path, {
+        "__init__.py": "",
+        "store/__init__.py": "",
+        "store/layout.py": "",
+        "user.py": ("from daimon_briefing.store.layout import path_for\n"
+                    "from daimon_briefing.store import read_meta\n"
+                    "import daimon_briefing.store.layout\n"),
+    })
+    table = {"daimon_briefing": "entry", "store": "write",
+             "store.layout": "write", "user": "read"}
+    targets = {e.target for e in import_edges(tmp_path, "user", table)}
+    assert targets == {"store.layout", "store"}
+
+
+def test_the_primitive_owners_come_from_the_dotted_names():
+    assert primitive_owners({"store": "write", "jsonl": "ledger"}) == {"store"}
+    assert primitive_owners({"store": "write", "store.checkpoint": "write",
+                             "store.layout": "write"}) == {
+        "store", "checkpoint", "layout"}
+
+
+def test_a_primitive_called_through_a_store_submodule_is_a_raw_read():
+    src = ("from .store.checkpoint import read_checkpoint\n"
+           "def f():\n"
+           "    checkpoint.read_latest_body()\n"
+           "    read_checkpoint(1)\n")
+    tree = ast.parse(src)
+    owners = primitive_owners({"store": "write", "store.checkpoint": "write"})
+    visitor = _Visitor(_imports(tree, owners), owners)
+    visitor.visit(tree)
+    assert visitor.sites == {("f", "store.read_latest_body"),
+                             ("f", "store.read_checkpoint")}
+
+
+# ---- kernel, stratum, package and cycle rules (#1587 stage 0) -----------------
+
+def test_a_kernel_module_importing_a_non_kernel_module_is_caught(tmp_path):
+    """Anti-vacuity: the kernel rule sees both a top-level and a lazy import."""
+    _tree(tmp_path, {
+        "__init__.py": "",
+        "leaf.py": "import json\nfrom . import other\n",
+        "lazy_leaf.py": "def f():\n    from . import other\n",
+        "clean.py": "from . import leaf\n",
+        "other.py": "",
+    })
+    table = {"daimon_briefing": "entry", "leaf": "write", "lazy_leaf": "write",
+             "clean": "write", "other": "write"}
+    kernel = {"leaf", "lazy_leaf", "clean"}
+    assert kernel_crossings(table, tmp_path, kernel) == {
+        ("leaf", "other"), ("lazy_leaf", "other")}
+
+
+def test_the_real_kernel_imports_only_the_kernel_but_the_listed_edges():
+    assert kernel_crossings(LAYER, PLUGIN, KERNEL) == set(KERNEL_ALLOWLIST)
+    assert KERNEL <= set(LAYER)
+    assert all(reason.strip() for reason in KERNEL_ALLOWLIST.values())
+
+
+def test_the_stratum_rule_catches_an_upward_import_top_level_and_lazy(tmp_path):
+    _tree(tmp_path, {
+        "__init__.py": "",
+        "low.py": "from . import high\n",
+        "low_lazy.py": "def f():\n    from . import high\n",
+        "high.py": "from . import low\n",
+        "api.py": "from . import low\n",
+    })
+    table = {"daimon_briefing": "entry", "low": "ledger", "low_lazy": "ledger",
+             "high": "read", "api": "view"}
+    strata = {"low": "ledger", "low_lazy": "ledger", "high": "view",
+              "api": None}
+    assert stratum_violations(table, tmp_path, strata) == {
+        ("low", "high"), ("low_lazy", "high")}
+
+
+def test_the_real_tree_has_exactly_the_listed_stratum_violations():
+    assert set(STRATUM) == set(LAYER), (
+        "every module needs a stratum: "
+        f"{sorted(set(LAYER) ^ set(STRATUM))}")
+    assert stratum_violations(LAYER, PLUGIN, STRATUM) == set(
+        STRATUM_ALLOWLIST), (
+        "the stratum allowlist only shrinks: delete a row when its import is "
+        "cut, and never add one")
+    assert all(reason.strip() for reason in STRATUM_ALLOWLIST.values())
+    assert set(STRATUM.values()) - {None} <= set(STRATA)
+
+
+def test_a_package_without_an_init_row_is_caught(tmp_path):
+    _tree(tmp_path, {"__init__.py": "", "pkg/inner.py": "",
+                     "ok/__init__.py": "", "ok/inner.py": ""})
+    table = {"daimon_briefing": "entry", "pkg.inner": "write", "ok": "write",
+             "ok.inner": "write"}
+    assert packages_without_init(tmp_path, table) == {"pkg"}
+    table["pkg"] = "write"
+    assert packages_without_init(tmp_path, table) == {"pkg"}  # row, no file
+    (tmp_path / "daimon_briefing" / "pkg" / "__init__.py").write_text("")
+    assert packages_without_init(tmp_path, table) == set()
+
+
+def test_the_real_packages_each_have_an_init_and_a_row():
+    assert packages_without_init(PLUGIN, LAYER) == set()
+
+
+def test_an_entry_module_outside_the_entry_packages_is_caught():
+    table = {"daimon_briefing": "entry", "cli": "entry", "cli.x": "entry",
+             "mcp": "read", "mcp.server": "entry", "store": "write",
+             "store.cmd": "entry", "api": "view"}
+    assert misplaced_entries(table, {"daimon_briefing"}) == {"store.cmd"}
+
+
+def test_the_real_entry_modules_live_where_the_design_allows():
+    assert misplaced_entries(LAYER, ENTRY_TOP_LEVEL) == set()
+    assert {k for k in ENTRY_TOP_LEVEL} <= {k for k, v in LAYER.items()
+                                            if v == "entry"}
+
+
+def test_a_cycle_inside_a_package_is_caught(tmp_path):
+    _tree(tmp_path, {
+        "__init__.py": "",
+        "pkg/__init__.py": "",
+        "pkg/a.py": "from . import b\n",
+        "pkg/b.py": "from . import a\n",
+        "pkg/c.py": "from . import a\n",
+    })
+    table = {"daimon_briefing": "entry", "pkg": "write", "pkg.a": "write",
+             "pkg.b": "write", "pkg.c": "write"}
+    assert package_cycles(table, tmp_path) == {"pkg": {"pkg.a", "pkg.b"}}
+
+
+def test_no_real_package_has_an_import_cycle_inside_it():
+    assert package_cycles(LAYER, PLUGIN) == {}
+
+
+def test_a_kernel_module_under_a_package_with_logic_in_its_init_is_caught(
+        tmp_path):
+    _tree(tmp_path, {
+        "__init__.py": "",
+        "pkg/__init__.py": "def helper():\n    return 1\n",
+        "pkg/leaf.py": "",
+        "facade/__init__.py": "from .leaf import x as x\n__all__ = ['x']\n",
+        "facade/leaf.py": "",
+    })
+    table = {"daimon_briefing": "entry", "pkg": "write", "pkg.leaf": "write",
+             "facade": "write", "facade.leaf": "write"}
+    assert kernel_under_logic_init(table, tmp_path, {"pkg.leaf",
+                                                    "facade.leaf"}) == {
+        "pkg.leaf"}
+
+
+def test_the_real_kernel_never_lives_under_a_package_with_logic():
+    assert kernel_under_logic_init(LAYER, PLUGIN, KERNEL) == set()
+
+
+def test_a_top_level_import_cycle_is_found_and_a_lazy_one_is_not(tmp_path):
+    _tree(tmp_path, {
+        "__init__.py": "",
+        "a.py": "from . import b\n",
+        "b.py": "from . import c\n",
+        "c.py": "from . import a\n",
+        "x.py": "from . import y\n",
+        "y.py": "def f():\n    from . import x\n",
+    })
+    table = {"daimon_briefing": "entry", "a": "write", "b": "write",
+             "c": "write", "x": "write", "y": "write"}
+    assert import_cycles(table, tmp_path) == [{"a", "b", "c"}]
+    assert import_cycles(table, tmp_path, lazy=True) == [{"a", "b", "c"},
+                                                          {"x", "y"}]
+
+
+def test_the_top_level_import_cycles_are_exactly_the_listed_set():
+    found = set().union(*import_cycles(LAYER, PLUGIN), set())
+    assert found == TOP_LEVEL_CYCLE_MODULES, (
+        "the top-level cycle set only shrinks: remove a module once its cycle "
+        "is cut; a new cycle is never added here")
+    assert len(import_cycles(LAYER, PLUGIN)) <= 1
+
+
+def test_the_lazy_import_cycles_do_not_grow():
+    """Imports inside functions hide most of the cycles. The size of the one
+    strongly connected component over every import, and the number of lazy
+    edges inside it, may only go down; lower the numbers when you cut one."""
+    components = import_cycles(LAYER, PLUGIN, lazy=True)
+    assert len(components) == 1
+    members = components[0]
+    inside = sum(1 for key in LAYER
+                 for e in import_edges(PLUGIN, key, LAYER)
+                 if e.lazy and key in members and e.target in members)
+    assert (len(members), inside) == (LAZY_CYCLE_MODULES, LAZY_CYCLE_EDGES)

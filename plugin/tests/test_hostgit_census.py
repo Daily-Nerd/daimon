@@ -25,7 +25,7 @@ import pytest
 
 from daimon_briefing import testing
 
-from .test_read_layers import LAYER, PLUGIN, modules
+from .test_read_layers import LAYER, PLUGIN, dotted_name, modules
 
 HOSTGIT = "daimon_briefing/hostgit.py"
 REPO = PLUGIN.parent
@@ -138,7 +138,7 @@ def test_the_scan_covers_hostgit_the_hooks_and_the_package():
 
 
 def test_hostgit_is_a_write_layer_module():
-    assert LAYER[HOSTGIT] == "write"
+    assert LAYER[dotted_name(HOSTGIT)] == "write"
 
 
 def _sites(tmp_path, source: str) -> set[tuple[str, str]]:

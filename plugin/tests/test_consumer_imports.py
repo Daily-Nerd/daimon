@@ -318,3 +318,120 @@ def test_census_matches_the_consumer_tree() -> None:
         f"PINS has but consumer no longer uses: {gone}; "
         f"reached by dynamic dispatch, not checked: {dispatched}"
     )
+
+
+# ---- the stable module paths and the private names a sibling pins (#1587) -----
+#
+# Stage 0 of the package restructure. Before any module moves, this file says
+# which module PATHS are stable. A module in `STABLE_MODULES` keeps its import
+# path forever: if it grows too large it becomes a package of the same name and
+# keeps DEFINING every name below. It never becomes an alias of another module,
+# because a sibling test that patches `requests.recipient_join` only works while
+# `requests` defines it. Every other module may move, with no alias, and every
+# importer in this repository is rewritten in the same change.
+#
+# `PRIVATE_PINS` are underscore names (and a few public ones the PINS table does
+# not carry) that the sibling's code or tests reach today. They are TOLERATED:
+# the sibling accepts breakage, the row exists so a rename fails here instead of
+# in the sibling's next bump. `PINS` above stays public names only.
+
+STABLE_MODULES = (
+    "amendments", "api", "briefing", "bucket_tools", "channels", "checks",
+    "checks_host", "checks_runtime", "cli", "config", "forget", "hostgit",
+    "identity", "ids", "ledger", "marks", "normalize", "peer_messages",
+    "peer_reports", "pending", "recall", "recall_telemetry", "refutations",
+    "requests", "serializer", "store", "surfaces", "testing", "transcript",
+    "trust", "view",
+)
+
+STABLE_OWNER = "the sibling office consumer"
+STABLE_EXPIRY = (
+    "dropped only when that consumer imports through `daimon_briefing.api` "
+    "alone and a scan of its tree shows no other import; reviewed at each "
+    "minor release")
+
+
+class PrivatePin(NamedTuple):
+    module: str
+    attr: str
+    use: str      # what the sibling does with it, never where it lives
+    owner: str = STABLE_OWNER
+    expires: str = STABLE_EXPIRY
+
+
+PRIVATE_PINS = (
+    PrivatePin("config", "_file_values", "production read of the settings file and a test patch"),
+    PrivatePin("recall", "_rebuild_locked", "test patch of the index rebuild"),
+    PrivatePin("briefing", "_OWED_PANEL_HEADER", "panel header the office pins"),
+    PrivatePin("briefing", "_REQUEST_PANEL_HEADER", "panel header the office pins"),
+    PrivatePin("briefing", "_VERDICT_PANEL_HEADER", "panel header the office pins"),
+    PrivatePin("briefing", "_OVERDUE_PANEL_HEADER", "panel header the office pins"),
+    PrivatePin("briefing", "owed_panel_lines", "office renders the owed panel"),
+    PrivatePin("briefing", "handoff_block", "office renders the handoff block"),
+    PrivatePin("ledger", "_stats_capture", "office metrics read of the capture ledger"),
+    PrivatePin("identity", "_HOLDER", "test read of the bucket holder"),
+    PrivatePin("hostgit", "_reset", "test reset of the git cache"),
+    PrivatePin("amendments", "_MAX_TEXT", "test read of the amendment text cap"),
+    PrivatePin("amendments", "_ITEM_ID_RE", "test read of the item id shape"),
+    PrivatePin("serializer", "_render_transcript", "test read of the transcript rendering"),
+)
+
+
+def _stable_module(name: str):
+    return importlib.import_module(
+        "daimon_briefing" if name == "daimon_briefing"
+        else f"daimon_briefing.{name}")
+
+
+@pytest.mark.parametrize("name", STABLE_MODULES)
+def test_a_stable_module_path_imports(name: str) -> None:
+    assert _stable_module(name) is not None
+
+
+def test_the_stable_module_list_is_unique_and_covers_every_pin() -> None:
+    assert len(STABLE_MODULES) == len(set(STABLE_MODULES))
+    pinned = {p.module for p in PINS} | {p.module for p in PRIVATE_PINS}
+    assert pinned <= set(STABLE_MODULES), (
+        f"pinned but not listed as stable: {sorted(pinned - set(STABLE_MODULES))}")
+
+
+def test_every_stable_module_has_a_layer_row() -> None:
+    from .test_read_layers import LAYER
+
+    assert set(STABLE_MODULES) <= set(LAYER)
+
+
+def _assert_private(pin: PrivatePin) -> None:
+    module = _stable_module(pin.module)
+    assert hasattr(module, pin.attr), (
+        f"daimon_briefing.{pin.module}.{pin.attr} is gone; the sibling uses it "
+        f"for {pin.use}")
+    assert pin.use.strip() and pin.owner.strip() and pin.expires.strip()
+
+
+@pytest.mark.parametrize("pin", PRIVATE_PINS,
+                         ids=[f"{p.module}.{p.attr}" for p in PRIVATE_PINS])
+def test_a_private_pin_exists_and_says_who_and_until_when(pin: PrivatePin) -> None:
+    _assert_private(pin)
+
+
+def test_private_pins_are_not_public_pins_twice() -> None:
+    public = {(p.module, p.attr) for p in PINS}
+    assert not public & {(p.module, p.attr) for p in PRIVATE_PINS}
+    assert len({(p.module, p.attr) for p in PRIVATE_PINS}) == len(PRIVATE_PINS)
+
+
+def test_config_and_recall_stay_single_files() -> None:
+    """The sibling reads `config.__file__` and `recall.__file__`: a package
+    would change both, so neither is ever peeled into one."""
+    for name in ("config", "recall"):
+        assert Path(_stable_module(name).__file__).name == f"{name}.py"
+
+
+def test_a_missing_private_name_fails_naming_the_use(monkeypatch) -> None:
+    from daimon_briefing import hostgit
+
+    monkeypatch.delattr(hostgit, "_reset")
+    pin = next(p for p in PRIVATE_PINS if p.attr == "_reset")
+    with pytest.raises(AssertionError, match=r"test reset of the git cache"):
+        _assert_private(pin)
