@@ -2,7 +2,8 @@ import sys
 
 import pytest
 
-from daimon_briefing import render, render_stats
+from daimon_briefing import render
+from daimon_briefing.render import stats as render_stats
 from daimon_briefing.surfaces import Writer
 from tests._prepared import render_brief
 

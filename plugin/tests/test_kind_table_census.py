@@ -39,7 +39,7 @@ ALLOWLIST = {
     ("briefing.py", "build"): "the briefing result shape, not a table",
     ("briefing.py", "_kept_checkpoint"):
         "rebuilds a checkpoint shape from a Selection (inverse of build)",
-    ("render.py", "_SECTIONS"): "titles and colours per section (labels)",
+    ("__init__.py", "_SECTIONS"): "titles and colours per section (labels)",
     ("scoring.py", "TYPE_RULES"): "decay parameters keyed by scoring type",
 }
 

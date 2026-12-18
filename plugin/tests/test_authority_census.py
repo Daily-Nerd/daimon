@@ -58,7 +58,7 @@ CHANNEL_LITERALS = {"cli-agent", "cli-tty", "ui", "signed"}
 # Calls to `isatty()` that do not decide a tier or a channel.
 ISATTY_NOT_A_TIER = {
     # the Rich renderer's "is stdout a terminal" gate
-    "render.py",
+    "render/__init__.py",
     # which host the process runs under (stdin AND stdout)
     "hosts/host_detect.py",
     # the configure wizard's "may I prompt" gate: it writes settings, not rows

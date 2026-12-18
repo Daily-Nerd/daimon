@@ -66,7 +66,7 @@ def _capture_window_entries(c: dict) -> list[tuple[str, bool]]:
     distance it is over by. A gate with nothing to judge stays absent — see
     ledger.capture_gates for why zero is not an honest stand-in for unmeasured.
     """
-    from .ledger import (_CAPTURE_ERROR_GATE_PCT, _RESCUE_GATE_PCT,
+    from ..ledger import (_CAPTURE_ERROR_GATE_PCT, _RESCUE_GATE_PCT,
                          capture_gates)
     w = c.get("window")
     if not w:

@@ -88,8 +88,8 @@ LAYER: dict[str, str] = {
     "recipient_hint": "read",  # advisory note for `request open`: a quiet recipient with an active sibling bucket; tenant rule via view.buckets
     "receipts": "read",  # verifies and reports provenance receipts of checkpoints
     "refutation_guard": "read",  # `refute guard` and `refute search`: match a query over the refutation rows a reader may see
-    "render": "read",  # every human and rich renderer
-    "render_stats": "read",  # the `daimon stats` renderers, plain and rich; render.render_stats dispatches
+    "render": "read",  # every human and rich renderer; the package __init__ keeps the old render.py (#1587 stage 3a)
+    "render.stats": "read",  # the `daimon stats` renderers, plain and rich; render.render_stats dispatches
     "focus": "read",  # what the baton and the topic name; regexes over text, no reads
     "worldcheck": "read",  # spot-checks checkpoint claims against the world
     "api": "view",  # re-exports of the read side
@@ -727,7 +727,7 @@ _STRATUM_GROUPS = {
     "briefing": set("""recall recipient_hint refutation_guard peer_reports
         pending checks_sync briefing anchor focus handoff inspector receipts
         worldcheck loops_read loops""".split()),
-    "surface": set("""effects_commit render render_stats mcp mcp.server mcp.tools
+    "surface": set("""effects_commit render render.stats mcp mcp.server mcp.tools
         hosts hosts.codex_hooks hosts.kimi_hooks hosts.antigravity_hooks
         hosts.host_detect hosts.host_mcp_caps hosts.skill_install
         hosts.skill_content hosts.skill_targets hosts.hooks""".split()),

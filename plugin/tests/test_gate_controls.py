@@ -27,7 +27,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import cli, ledger, render_stats
+from daimon_briefing import cli, ledger
+from daimon_briefing.render import stats as render_stats
 
 _SRC = Path(__file__).parent.parent / "daimon_briefing"
 
