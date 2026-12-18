@@ -35,12 +35,15 @@ def host(tmp_path, sample_checkpoint):
             sys.exit(0)
         sys.stdin.read()
         token = {CANARY!r}
-        fd = int(os.environ["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"])
+        used = [v for v in ("CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+                            "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR") if v in os.environ]
+        assert len(used) == 1, used
+        fd = int(os.environ[used[0]])
         with os.fdopen(fd, "rb") as stream:
             assert stream.read() == token.encode()
         assert all(token not in value for value in os.environ.values())
         assert all(token not in arg for arg in sys.argv)
-        Path({str(tmp_path / "delivered")!r}).touch()
+        Path({str(tmp_path / "delivered")!r}).write_text(used[0])
         print({json.dumps({"result": json.dumps(sample_checkpoint)})!r})
     """), encoding="utf-8")
     stub.chmod(0o700)
@@ -75,6 +78,25 @@ def test_host_serializes_with_only_an_inherited_credential(host, tmp_path):
     repeated = host(serialize, b"")
     assert repeated.returncode != 0
     assert "credential-fd-unusable" in repeated.stdout + repeated.stderr
+
+
+@pytest.mark.parametrize(("name", "variable"), [
+    ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"),
+    ("ANTHROPIC_API_KEY", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"),
+])
+def test_the_credential_name_picks_the_descriptor_variable(host, tmp_path, name, variable):
+    serialize = ["serialize", str(TRANSCRIPT.resolve()), "--host", "test-host"]
+    result = host(serialize, CANARY.encode(), DAIMON_CREDENTIAL_NAME=name)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "delivered").read_text() == variable
+    assert CANARY not in result.stdout + result.stderr
+
+
+def test_a_name_the_preset_does_not_list_is_refused(host):
+    check = host(["configure", "--check", "--json"], CANARY.encode(),
+                 DAIMON_CREDENTIAL_NAME="OPENAI_API_KEY")
+    assert check.returncode != 0
+    assert json.loads(check.stdout)["reason"] == "credential-fd-unusable"
 
 
 @pytest.mark.parametrize("credential", [(CANARY + "\n").encode(), b"  ", b"key\x01"],

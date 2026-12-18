@@ -16,6 +16,11 @@ Daimon reports `credential-fd-unusable` if the credential or its delivery channe
 is unusable for the selected backend. With the descriptor unset, existing
 credential settings continue to work.
 
+The `claude-cli` preset takes `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` by
+descriptor (the key is delivered as `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`; any
+other name is refused). `daimon_briefing.api.credential_fd_names()` returns the
+names the configured backend accepts, so a host does not keep its own list.
+
 ## [0.95.0](https://github.com/Daily-Nerd/daimon/compare/v0.94.0...v0.95.0) (2026-12-17)
 
 

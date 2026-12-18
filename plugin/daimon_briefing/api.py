@@ -59,6 +59,12 @@ briefing readers (`render_briefing`, `preview_briefing`, `briefing_text`) answer
 with a state and name the refusal in their note, `serializes`, `serialize_rows`
 and the heal calls stay fail-open.
 
+`credential_fd_names()` is the tuple of credential names the configured
+backend accepts by descriptor (the values `DAIMON_CREDENTIAL_NAME` may take), in
+preference order, empty when it takes none. A host reads it instead of keeping
+its own list. It is what serialize checks, so a name outside it is refused with
+`credential-fd-unusable`. It judges the primary backend only, never a rescue.
+
 `project_slug` is `store.location_slug`: the pure character transform that
 seeds a bucket name from a location. Resolving WHICH directory a value means is `config.resolve_project_dir`
 (#948), which the view's functions apply themselves.
@@ -311,9 +317,10 @@ from .store import read_meta
 from .surfaces import Writer
 from .transcript import EXCLUDED_ROWS, Admitted, admitted_messages
 from .config import ProjectRefused, checkout_refusal
+from .llm import credential_fd_names
 from .view import ledger_health, lookup, masked, match, receipt_state
 
-__all__ = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",
+__all__ = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",
            "inbox_listing", "inbox", "join", "admission_epoch", "peer_counts",
            "received_requests", "PeerRequestRef", "ReceivedRequestsError",
            "received_request_text", "ReceivedText", "ReceivedTextError",

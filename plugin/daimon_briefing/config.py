@@ -1595,15 +1595,22 @@ def llm_base_url() -> str:
     ).rstrip("/")
 
 
+def accepted_key_names() -> tuple[str, ...]:
+    """The credential names the active HTTP backend takes as its API key.
+
+    The one list `llm_api_key` filters an inherited credential by and the
+    list `api.credential_fd_names` publishes for an HTTP backend."""
+    preset = _active_http_preset()
+    if preset is None:
+        return ("DAIMON_LLM_API_KEY", "LITELLM_API_KEY")
+    return preset.accepted_key_vars(llm_base_url())
+
+
 def llm_api_key() -> str | None:
     preset = _active_http_preset()
     credential = inherited_credential()
     if credential is not None:
-        accepted = (
-            preset.accepted_key_vars(llm_base_url())
-            if preset else ("DAIMON_LLM_API_KEY", "LITELLM_API_KEY")
-        )
-        return credential.value if credential.name in accepted else None
+        return credential.value if credential.name in accepted_key_names() else None
     if preset is not None:
         key = _get("DAIMON_LLM_API_KEY")
         if key:

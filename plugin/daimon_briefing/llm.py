@@ -731,18 +731,37 @@ class Readiness(NamedTuple):
 _FD_UNUSABLE = "credential-fd-unusable"
 
 
-def _fd_channel(command, backend=None):
-    """Return the program's fd channel when this host can deliver it."""
+def _fd_channels(command, backend=None):
+    """The (credential name, fd variable) pairs the program takes by descriptor
+    on this host; empty when it takes none or the host cannot deliver one."""
     if os.name != "posix" or not callable(getattr(os, "set_blocking", None)):
-        return None  # nonblocking pipes and subprocess pass_fds are both required
+        return ()  # nonblocking pipes and subprocess pass_fds are both required
     if command is None:
         preset = preset_named(backend)
     else:
         try:
             preset = _preset_of(shlex.split(command[0]))
         except ValueError:
-            return None
-    return preset.credential_channel if preset else None
+            return ()
+    return preset.credential_channels if preset else ()
+
+
+def _fd_channel(command, backend, name):
+    """The fd variable the program reads credential `name` from, or None."""
+    return next((variable for n, variable in _fd_channels(command, backend)
+                 if n == name), None)
+
+
+def credential_fd_names():
+    """The credential names the configured backend accepts by descriptor, in
+    the order it prefers them; empty when it takes none (or this host cannot
+    pass one). `DAIMON_CREDENTIAL_NAME` must be one of these, or serialize
+    refuses with `credential-fd-unusable`. Read from the same tables serialize
+    checks, so it cannot drift from what serialize accepts."""
+    backend = resolve_backend()["backend"]
+    if is_command_backend(backend):
+        return tuple(n for n, _ in _fd_channels(_resolve_command(), backend))
+    return config.accepted_key_names()  # litellm and the HTTP presets
 
 
 def _credential_usable(backend, command=None):
@@ -753,8 +772,7 @@ def _credential_usable(backend, command=None):
         return False
     if is_http_backend(backend):
         return bool(config.llm_api_key())
-    channel = _fd_channel(command, backend)
-    return bool(channel and channel[0] == credential.name)
+    return _fd_channel(command, backend, credential.name) is not None
 
 
 def _primary_credential_usable(backend):
@@ -1055,7 +1073,9 @@ class CommandPreset:
     model_flags: tuple = ("--model",)
     # Options whose value is a `key=value` override (codex `-c model="x"`).
     config_flags: tuple = ()
-    credential_channel: tuple[str, str] | None = None  # (credential name, fd variable)
+    # (credential name, fd variable) pairs the program reads by descriptor;
+    # DAIMON_CREDENTIAL_NAME picks one. Empty = no credential by descriptor.
+    credential_channels: tuple[tuple[str, str], ...] = ()
 
 
 # #1077: the child still loads the user's plugins under DAIMON_DISABLE=1,
@@ -1081,7 +1101,10 @@ CLAUDE_CLI = CommandPreset(
     help_args=("--help",),
     help_text=lambda exe: _claude_help_text(exe),
     flag_cache=_claude_flag_cache,
-    credential_channel=("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"),
+    credential_channels=(
+        ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"),
+        ("ANTHROPIC_API_KEY", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"),
+    ),
 )
 
 # #1440: the Codex CLI on its own runtime and credential. The call:
@@ -1796,7 +1819,7 @@ def _chat_command(messages, deadline, resolved=None):
             if credential is None:
                 rc, out, err = _run_command(argv, stdin_text, timeout, env, cwd)
             else:
-                _, fd_variable = _fd_channel(resolved)
+                fd_variable = _fd_channel(resolved, None, credential.name)
                 with _credential_pipe(credential.value) as fd:
                     env[fd_variable] = str(fd)
                     rc, out, err = _run_command(

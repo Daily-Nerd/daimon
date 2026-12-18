@@ -69,6 +69,7 @@ PINS = (
     Pin("api", "masked", CONTRACT, "ruling anchor count check against the raw ledger"),
     Pin("api", "why", CONTRACT, "item receipt in the office"),
     Pin("api", "why_lines", CONTRACT, "item receipt lines in the office"),
+    Pin("api", "credential_fd_names", CONTRACT, "office reads the credential names serialize takes by descriptor"),
     # pending: `queue` is `api.queue`; `MaskFailed` is what `api.queue` raises
     # when the judge fails, and the consumer must catch it, yet api does not
     # export it. The exception of a contract call belongs beside the call.
