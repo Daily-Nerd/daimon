@@ -57,7 +57,7 @@ def test_the_skill_text_quotes_a_line_the_renderer_writes():
     item = samples.sample("trust_lines").splitlines()[0]
     assert item.startswith("- [")
     squash = lambda t: re.sub(r"\s+", " ", t)  # noqa: E731
-    skill = (_REPO / "plugin/daimon_briefing/skill_content.py").read_text("utf-8")
+    skill = (_REPO / "plugin/daimon_briefing/hosts/skill_content.py").read_text("utf-8")
     assert squash(item[2:]) in squash(skill)
     assert squash(item) in squash(skill)
 
@@ -68,7 +68,7 @@ def test_no_published_text_keeps_the_old_quote_separator():
     # line must not put its quote after two spaces and an em-dash.
     old = re.compile(r"\S  " + _EM_DASH + r' "')
     paths = [_REPO / "README.md",
-             _REPO / "plugin/daimon_briefing/skill_content.py",
+             _REPO / "plugin/daimon_briefing/hosts/skill_content.py",
              *(p for root in ("website/docs", "website/blog", "website/i18n")
                for p in (_REPO / root).rglob("*.md"))]
     assert [str(p) for p in paths if old.search(p.read_text("utf-8"))] == []

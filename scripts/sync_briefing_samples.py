@@ -20,7 +20,7 @@ Two kinds of published copy, both named in the tables below:
 * landing data: website/src/generated/briefing-sample.json, imported by the
   landing components, so the TSX holds no briefing text of its own.
 
-The skill text in plugin/daimon_briefing/skill_content.py quotes one sample
+The skill text in plugin/daimon_briefing/hosts/skill_content.py quotes one sample
 line inside prose it cannot regenerate; the drift test checks that line too.
 """
 

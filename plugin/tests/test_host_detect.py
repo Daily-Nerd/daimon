@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import host_detect
+from daimon_briefing.hosts import host_detect
 
 
 def _home(tmp_path) -> Path:
@@ -97,7 +97,7 @@ def test_cursor_is_wirable_at_both_scopes(tmp_path):
 
 
 def test_a_skills_only_install_is_seen_as_installed(tmp_path):
-    from daimon_briefing import skill_install
+    from daimon_briefing.hosts import skill_install
 
     home = _home(tmp_path)
     assert not host_detect._skill_installed("cursor", home=home, cwd=tmp_path,
@@ -145,7 +145,7 @@ def test_a_missing_or_unreadable_registry_is_never_plugin(tmp_path):
 
 
 def test_an_installed_skill_file_is_the_settings_channel(tmp_path):
-    from daimon_briefing import skill_install
+    from daimon_briefing.hosts import skill_install
 
     home = _home(tmp_path)
     (home / ".kimi-code").mkdir()

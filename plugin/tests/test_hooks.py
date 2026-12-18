@@ -3,7 +3,8 @@ import json
 import pytest
 
 import daimon_briefing as plugin
-from daimon_briefing import hooks, identity, marks
+from daimon_briefing.hosts import hooks
+from daimon_briefing import identity, marks
 from tests.conftest import make_messages
 from daimon_briefing.surfaces import Writer
 

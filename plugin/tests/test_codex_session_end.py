@@ -40,7 +40,7 @@ def _hooks(rel):
 
 @pytest.mark.parametrize("rel", [
     "hook/codex-hooks.py",
-    "plugin/daimon_briefing/codex_hooks.py",
+    "plugin/daimon_briefing/hosts/codex_hooks.py",
 ])
 def test_session_end_is_registered_with_an_explicit_timeout(rel):
     entry = _hooks(rel).get("daimon-codex-session-end.py")
@@ -57,7 +57,7 @@ def test_both_hook_manifests_agree():
     # The standalone manager runs in whatever interpreter Codex invokes and
     # cannot import the package, so the shape lives in two files by necessity.
     assert _hooks("hook/codex-hooks.py") == _hooks(
-        "plugin/daimon_briefing/codex_hooks.py")
+        "plugin/daimon_briefing/hosts/codex_hooks.py")
 
 
 def test_stop_is_still_registered():

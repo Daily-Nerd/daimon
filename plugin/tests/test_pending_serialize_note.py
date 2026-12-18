@@ -20,8 +20,9 @@ from typing import NamedTuple
 import pytest
 
 import daimon_briefing
-from daimon_briefing import (api, briefing, cli, config, hooks, ledger, marks,
-                             mcp_tools, store, testing)
+from daimon_briefing import (api, briefing, cli, config, ledger, marks, mcp_tools,
+                             store, testing)
+from daimon_briefing.hosts import hooks
 from tests._prepared import own_read
 
 NOTE = "a serialize is in flight"
@@ -302,7 +303,7 @@ def test_every_prepare_caller_is_a_known_entrance():
                              and node.func.id in ("prepare",
                                                   "prepare_view")))):
                 callers.add(str(path.relative_to(root)))
-    assert callers == {"briefing.py", "hooks.py", "cli/brief.py",
+    assert callers == {"briefing.py", "hosts/hooks.py", "cli/brief.py",
                        "cli/lifecycle.py"}
 
 

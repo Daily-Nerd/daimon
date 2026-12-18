@@ -150,7 +150,7 @@ PREPARE_MANIFEST = {
     ("cli/brief.py", "_cmd_brief", "_prepared", "store.Route.OWN_ELSE_GLOBAL"),
     ("cli/brief.py", "_prepared", "prepare", "route"),
     ("cli/lifecycle.py", "_cmd_loops", "prepare_view", "store.Route.OWN"),
-    ("hooks.py", "pre_llm_call", "prepare",
+    ("hosts/hooks.py", "pre_llm_call", "prepare",
      "briefing.injection_read_route(project)"),
     ("briefing.py", "machine_brief", "prepare", "store.Route.OWN"),
     ("briefing.py", "prepare", "prepare_view", "route"),

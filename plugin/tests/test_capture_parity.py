@@ -21,7 +21,8 @@ import copy
 import json
 import os
 
-from daimon_briefing import cli, hooks, provenance, store, transcript
+from daimon_briefing import cli, provenance, store, transcript
+from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/parity"

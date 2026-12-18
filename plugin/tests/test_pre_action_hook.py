@@ -400,7 +400,7 @@ def test_the_registered_matcher_and_timeout_come_from_the_profile_row():
 
     cx = core.PROFILES["codex"]
     codex = {h["script"]: h for h in
-             _module("plugin/daimon_briefing/codex_hooks.py",
+             _module("plugin/daimon_briefing/hosts/codex_hooks.py",
                      "_codex_for_reg").HOOKS}
     row = codex["daimon-codex-pre-action.py"]
     assert row["event"] == cx.event
@@ -424,7 +424,7 @@ def test_the_manual_claude_code_manager_registers_the_same_event():
 
 
 @pytest.mark.parametrize("rel", ["hook/codex-hooks.py",
-                                 "plugin/daimon_briefing/codex_hooks.py"])
+                                 "plugin/daimon_briefing/hosts/codex_hooks.py"])
 def test_both_codex_manifests_register_the_pre_action_hook(rel):
     """The standalone manager cannot import the package, so the shape lives
     in two files by necessity; test_codex_session_end asserts they agree."""
@@ -443,7 +443,7 @@ def test_the_codex_install_ships_the_core_and_the_runtime():
     """`FILES` is scripts plus the shared modules. A script installed without
     the two siblings it loads is the silent half-install the fail-open tests
     above describe, arriving through the supported path."""
-    from daimon_briefing import codex_hooks
+    from daimon_briefing.hosts import codex_hooks
     assert "daimon-codex-pre-action.py" in codex_hooks.FILES
     assert "checks_host.py" in codex_hooks.FILES
     assert "checks_runtime.py" in codex_hooks.FILES
@@ -452,7 +452,8 @@ def test_the_codex_install_ships_the_core_and_the_runtime():
 def test_the_status_audit_can_see_every_file_the_install_writes():
     """`hooks status` reads `spec["files"]`, so a file installed but not
     listed there is never audited and goes stale invisibly."""
-    from daimon_briefing import cli, codex_hooks
+    from daimon_briefing import cli
+    from daimon_briefing.hosts import codex_hooks
     spec = cli._HOOK_HOSTS["codex"]
     assert set(codex_hooks.FILES) <= set(spec["files"])
     assert "PreToolUse" in spec["events"]

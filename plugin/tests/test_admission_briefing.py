@@ -7,7 +7,8 @@ import time
 
 import pytest
 
-from daimon_briefing import briefing, cli, config, hooks, mcp_tools, store
+from daimon_briefing import briefing, cli, config, mcp_tools, store
+from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/admission-brief"

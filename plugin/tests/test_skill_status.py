@@ -13,7 +13,8 @@ import re
 
 import pytest
 
-from daimon_briefing import __version__, skill_install, skill_targets
+from daimon_briefing import __version__
+from daimon_briefing.hosts import skill_install, skill_targets
 
 
 def _home(tmp_path):
@@ -595,7 +596,7 @@ def test_the_audit_and_the_installer_agree_on_who_is_served(tmp_path):
     """The whole point of the fix: two commands, one answer. `host_detect`
     learned the plugin channel in #1001 and the audit shipped in #1006 without
     it, so each had its own idea of who serves claude."""
-    from daimon_briefing import host_detect
+    from daimon_briefing.hosts import host_detect
 
     home = _home(tmp_path)
     _plugin_registry(home)
@@ -628,7 +629,7 @@ def test_a_channel_resolver_that_raises_leaves_the_audit_standing(tmp_path,
     """An audit is what a person runs to find out what is wrong, so it may not
     be the thing that crashes. A channel it cannot resolve degrades to the
     content verdict rather than taking the whole report down."""
-    from daimon_briefing import host_detect
+    from daimon_briefing.hosts import host_detect
 
     home = _home(tmp_path)
     skill_install.install("kimi", project=False, home=home, cwd=tmp_path)

@@ -17,9 +17,9 @@ import json
 
 import pytest
 
-from daimon_briefing import (api, briefing, cli, clock, hooks,
-                             host_mcp_caps, marks, mcp_server, mcp_tools,
+from daimon_briefing import (api, briefing, cli, clock, marks, mcp_server, mcp_tools,
                              requests, store)
+from daimon_briefing.hosts import hooks, host_mcp_caps
 from tests import _furniture_seed as seed
 from tests._prepared import own_read
 

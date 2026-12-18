@@ -258,7 +258,7 @@ def test_a_fold_that_raises_is_a_note_not_a_blank_briefing(
 def _skill_texts():
     from pathlib import Path
 
-    from daimon_briefing import skill_content
+    from daimon_briefing.hosts import skill_content
     repo = Path(__file__).resolve().parents[2]
     return {"full": skill_content.render_full(),
             "plugin": (repo / "skills" / "daimon-briefing" / "SKILL.md")
@@ -277,7 +277,7 @@ def test_every_skill_surface_teaches_the_peers_line_and_its_limit(surface):
 
 
 def test_the_transport_verb_is_declared_not_agent_facing():
-    from daimon_briefing import skill_content
+    from daimon_briefing.hosts import skill_content
     assert "transport" in skill_content.NOT_AGENT_FACING
 
 

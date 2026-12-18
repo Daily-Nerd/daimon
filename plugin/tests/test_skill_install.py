@@ -8,7 +8,7 @@ than guess.
 
 import pytest
 
-from daimon_briefing.skill_install import SkillInstallError, install, uninstall
+from daimon_briefing.hosts.skill_install import SkillInstallError, install, uninstall
 
 
 def _run(host, tmp_path, project=False):
@@ -233,7 +233,7 @@ def test_unknown_host_refuses(tmp_path):
 
 def _rows():
     """Every (host, scope, spec) with a delivery row."""
-    from daimon_briefing.skill_targets import HOSTS
+    from daimon_briefing.hosts.skill_targets import HOSTS
 
     for host, scopes in sorted(HOSTS.items()):
         for scope, spec in sorted(scopes.items()):
@@ -248,8 +248,8 @@ def _skill_rows():
 def test_every_row_has_a_skills_root_or_an_explicit_unsupported_reason():
     """#1327: a host that cannot take the bundled skills says so, with a
     reason. Silence is how Codex, Gemini and Cursor went without one."""
-    from daimon_briefing.skill_install import UNSUPPORTED_SKILLS
-    from daimon_briefing.skill_targets import HOSTS
+    from daimon_briefing.hosts.skill_install import UNSUPPORTED_SKILLS
+    from daimon_briefing.hosts.skill_targets import HOSTS
 
     for host, scopes in sorted(HOSTS.items()):
         for scope, spec in sorted(scopes.items()):
@@ -262,8 +262,8 @@ def test_every_row_has_a_skills_root_or_an_explicit_unsupported_reason():
 
 
 def test_unsupported_rows_name_only_real_rows():
-    from daimon_briefing.skill_install import UNSUPPORTED_SKILLS
-    from daimon_briefing.skill_targets import HOSTS
+    from daimon_briefing.hosts.skill_install import UNSUPPORTED_SKILLS
+    from daimon_briefing.hosts.skill_targets import HOSTS
 
     for host, scope in UNSUPPORTED_SKILLS:
         assert scope in HOSTS[host], f"{host}/{scope}"
@@ -297,7 +297,7 @@ def test_every_directory_form_row_still_ends_in_its_skills_root():
 def test_every_host_with_a_skills_root_receives_every_bundled_skill(tmp_path):
     """#1327 (and #1000): table-driven over every row that has a skills_root,
     whatever its density."""
-    from daimon_briefing.skill_targets import BUNDLED_SKILLS
+    from daimon_briefing.hosts.skill_targets import BUNDLED_SKILLS
 
     rows = _skill_rows()
     assert {h for h, _, _ in rows} >= {"claude", "codex", "cursor", "gemini",
@@ -325,7 +325,7 @@ def test_density_never_decides_which_skills_exist(tmp_path, monkeypatch):
     and with full density writes identical bundled output."""
     import dataclasses
 
-    from daimon_briefing import skill_targets
+    from daimon_briefing.hosts import skill_targets
 
     out = {}
     for density in ("compact", "full"):
@@ -349,7 +349,7 @@ def test_codex_skills_land_in_the_documented_agents_directory(tmp_path):
 
 
 def test_codex_block_stays_compact_with_a_realistic_agents_md(tmp_path):
-    from daimon_briefing.skill_install import CHAR_CAPS
+    from daimon_briefing.hosts.skill_install import CHAR_CAPS
 
     home = tmp_path / "home"
     (home / ".codex").mkdir(parents=True)
@@ -401,8 +401,8 @@ def test_only_the_explicit_unsupported_rows_get_no_bundled_skill(tmp_path):
     """Rewritten from the pin that froze #1327 as intended behavior: the one
     install path that still writes no `daimon-end` is a row the table names
     as unsupported, with its reason."""
-    from daimon_briefing.skill_install import UNSUPPORTED_SKILLS
-    from daimon_briefing.skill_targets import BUNDLED_SKILLS
+    from daimon_briefing.hosts.skill_install import UNSUPPORTED_SKILLS
+    from daimon_briefing.hosts.skill_targets import BUNDLED_SKILLS
 
     assert ("windsurf", "project") in UNSUPPORTED_SKILLS
     _, _home, cwd = _run("windsurf", tmp_path, project=True)
@@ -471,7 +471,7 @@ def test_a_build_missing_its_packaged_skill_refuses_loudly(tmp_path, monkeypatch
     """Package data absent is a BUILD fault, not a user condition. Writing the
     `daimon` skill and silently skipping the rest would reproduce #1000 with
     the installer reporting success."""
-    from daimon_briefing import skill_install
+    from daimon_briefing.hosts import skill_install
 
     monkeypatch.setattr(skill_install, "_BUNDLED_DIR", tmp_path / "gone")
     home = tmp_path / "home"

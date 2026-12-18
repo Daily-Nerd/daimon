@@ -3,7 +3,7 @@
 from importlib import metadata
 from pathlib import Path
 
-from . import hooks
+from .hosts import hooks
 
 try:
     # Single source of truth: the installed distribution (pyproject version).

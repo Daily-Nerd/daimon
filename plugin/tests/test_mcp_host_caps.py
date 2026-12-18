@@ -11,7 +11,8 @@ that install another way, Claude Code's plugin manifest and Gemini's
 standalone script).
 """
 
-from daimon_briefing import cli, host_mcp_caps
+from daimon_briefing import cli
+from daimon_briefing.hosts import host_mcp_caps
 
 _INSTALLER_HOSTS = set(cli._HOOK_HOSTS) | {"claude-code", "gemini"}
 

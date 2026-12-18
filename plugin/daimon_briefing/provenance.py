@@ -130,7 +130,7 @@ def _codex_home() -> Path:
 
 def _kimi_home() -> Path:
     """Kimi's config directory, same env var and default as the Kimi hooks
-    and installer already use (`daimon_briefing.kimi_hooks.config_home`,
+    and installer already use (`daimon_briefing.hosts.kimi_hooks.config_home`,
     `_daimon_hook_lib.kimi_home`): `KIMI_CODE_HOME` when set, else
     `~/.kimi-code`. Kept a free function, mirroring `_codex_home`, so the
     default resolves from the real environment unless a caller injects

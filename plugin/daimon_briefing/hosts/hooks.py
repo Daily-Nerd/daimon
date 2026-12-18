@@ -14,8 +14,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import (briefing, capture, config, effects_commit, harvest, jsonl,
-               ledger, llm, recall, serializer, store, transcript, view)
+from .. import (briefing, capture, config, effects_commit, harvest, jsonl, ledger, llm,
+                recall, serializer, store, transcript, view)
 
 log = logging.getLogger("daimon_briefing")
 

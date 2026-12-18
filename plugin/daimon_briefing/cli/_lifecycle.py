@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from .. import host_detect
+from ..hosts import host_detect
 
 
 def flag_guard(args) -> int | None:

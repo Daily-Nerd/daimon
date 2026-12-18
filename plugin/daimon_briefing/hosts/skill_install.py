@@ -17,7 +17,8 @@ skills-only row (no rules file, just the bundled skills).
 import re
 from pathlib import Path
 
-from . import __version__, skill_content, skill_targets
+from .. import __version__
+from . import skill_content, skill_targets
 
 _MARK_START = "<!-- daimon:skill v{v} start -->"
 _MARK_END = "<!-- daimon:skill v{v} end -->"
@@ -40,7 +41,7 @@ UNSUPPORTED_SKILLS: dict[tuple[str, str], str] = {
 # `_skills/` is the byte-identical mirror of the plugin-root `skills/` tree
 # (scripts/sync_hooks.py, guarded in tests/test_packaging.py); the wheel carries
 # `daimon_briefing/` only.
-_BUNDLED_DIR = Path(__file__).resolve().parent / "_skills"
+_BUNDLED_DIR = Path(__file__).resolve().parent.parent / "_skills"
 
 # Per-host read caps, in BYTES. Codex documents project_doc_max_bytes and
 # stops reading past it, so a file over the cap is silently half-applied.

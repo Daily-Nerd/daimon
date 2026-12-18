@@ -85,7 +85,7 @@ def _install_one(host: str) -> int:
     if spec.get("register") == "codex":
         # Codex owns its own install path: two scripts registered under two
         # events straight into ~/.codex/hooks.json (#262), not a printed snippet.
-        from .. import codex_hooks
+        from ..hosts import codex_hooks
 
         lines = codex_hooks.install(pkg, Path.home())
         render.render_install_summary(lines + ["", *_checks_lines()],
@@ -96,7 +96,7 @@ def _install_one(host: str) -> int:
         # JSON. The ConfigError is caught here and reported: that file holds
         # the person's provider credentials, and a traceback out of an install
         # verb reads as "daimon broke my config" when nothing was written.
-        from .. import kimi_hooks
+        from ..hosts import kimi_hooks
 
         try:
             lines = kimi_hooks.install(pkg, Path.home())
@@ -108,7 +108,7 @@ def _install_one(host: str) -> int:
                                       title=f"daimon hooks install {host}")
         return 0
     if spec.get("register") == "antigravity":
-        from .. import antigravity_hooks
+        from ..hosts import antigravity_hooks
 
         try:
             lines = antigravity_hooks.install(pkg, Path.home())
@@ -201,7 +201,7 @@ def _remove_one(host: str) -> int:
         print(f"error: unknown host '{host}' (known: {known})", file=sys.stderr)
         return 2
     if spec.get("register") == "kimi":
-        from .. import kimi_hooks
+        from ..hosts import kimi_hooks
 
         try:
             lines = kimi_hooks.remove(Path.home())
@@ -212,7 +212,7 @@ def _remove_one(host: str) -> int:
         render.render_hooks_install(lines)
         return 0
     if spec.get("register") == "antigravity":
-        from .. import antigravity_hooks
+        from ..hosts import antigravity_hooks
 
         try:
             lines = antigravity_hooks.remove(Path.home())
@@ -228,7 +228,7 @@ def _remove_one(host: str) -> int:
         # offered one for it), but the MCP registration this same install verb
         # now writes IS ours to take back — mcp_servers.daimon only, never the
         # hooks.json entries a person may still want registered.
-        from .. import codex_hooks
+        from ..hosts import codex_hooks
 
         lines = codex_hooks.remove_mcp(Path.home())
         render.render_hooks_install(lines)

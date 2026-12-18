@@ -20,14 +20,14 @@ def home(tmp_path, monkeypatch):
     # detection falls back to `shutil.which`, and the box running the suite
     # has claude, codex, gemini and kimi on it.
     monkeypatch.setenv("PATH", "")
-    monkeypatch.setattr("daimon_briefing.host_detect.is_interactive",
+    monkeypatch.setattr("daimon_briefing.hosts.host_detect.is_interactive",
                         lambda: False)
     return h
 
 
 def _detected(home, *names):
     for name in names:
-        from daimon_briefing.host_detect import HOST_SPECS
+        from daimon_briefing.hosts.host_detect import HOST_SPECS
 
         (home / HOST_SPECS[name][0]).mkdir(parents=True, exist_ok=True)
 
@@ -180,7 +180,7 @@ def test_one_failing_host_fails_the_whole_run(home, monkeypatch, capsys):
     the prose, so a partial wiring reported as success is a machine everyone
     believes is set up."""
     _detected(home, "kimi", "codex")
-    from daimon_briefing import skill_install
+    from daimon_briefing.hosts import skill_install
 
     real = skill_install.install
 

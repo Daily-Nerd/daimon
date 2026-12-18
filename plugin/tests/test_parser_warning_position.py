@@ -12,8 +12,8 @@ import json
 
 import pytest
 
-from daimon_briefing import (api, briefing, cli, hooks, marks, mcp_server,
-                             testing)
+from daimon_briefing import api, briefing, cli, marks, mcp_server, testing
+from daimon_briefing.hosts import hooks
 
 DEGRADED = "a degraded verbatim item"
 WARY_ITEM = "Run VERIFY BEFORE TRUSTING checks weekly, mind the ⚠ sign"

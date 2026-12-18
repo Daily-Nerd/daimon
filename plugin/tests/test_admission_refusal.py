@@ -7,7 +7,8 @@ import re
 
 import pytest
 
-from daimon_briefing import capture, cli, hooks, jsonl, ledger, serializer, store
+from daimon_briefing import capture, cli, jsonl, ledger, serializer, store
+from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 from tests.conftest import make_messages
 

@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import cli, config, skill_content, store, view
+from daimon_briefing import cli, config, store, view
+from daimon_briefing.hosts import skill_content
 from daimon_briefing.cli import _observe
 from daimon_briefing.surfaces import Writer
 

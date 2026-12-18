@@ -28,16 +28,16 @@ def _imported_names(path: Path) -> set:
 
 
 def test_host_detect_does_not_import_skill_install():
-    assert "skill_install" not in _imported_names(PKG / "host_detect.py")
+    assert "skill_install" not in _imported_names(PKG / "hosts" / "host_detect.py")
 
 
 def test_skill_targets_is_a_leaf_over_detection_and_install():
-    reached = _imported_names(PKG / "skill_targets.py")
+    reached = _imported_names(PKG / "hosts" / "skill_targets.py")
     assert not reached & {"host_detect", "skill_install", "skill_content"}
 
 
 def test_the_targets_are_defined_once():
-    from daimon_briefing import skill_install, skill_targets
+    from daimon_briefing.hosts import skill_install, skill_targets
 
     for name in ("HOSTS", "HostSpec", "BUNDLED_SKILLS", "installed_marker"):
         assert hasattr(skill_targets, name)

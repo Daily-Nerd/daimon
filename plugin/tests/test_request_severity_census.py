@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import requests, skill_content
+from daimon_briefing import requests
+from daimon_briefing.hosts import skill_content
 
 PKG = Path(requests.__file__).parent
 REPO = PKG.parent.parent

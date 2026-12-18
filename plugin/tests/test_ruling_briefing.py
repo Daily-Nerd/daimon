@@ -279,7 +279,7 @@ def test_mcp_brief_shows_rulings_with_no_checkpoint(tmp_checkpoint_dir,
 
 def test_hook_injects_rulings_with_no_checkpoint(tmp_checkpoint_dir,
                                                  monkeypatch):
-    from daimon_briefing import hooks
+    from daimon_briefing.hosts import hooks
     _rule("hook injects me on day one")
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
     out = hooks.pre_llm_call(
@@ -293,7 +293,8 @@ def test_hook_injects_rulings_with_no_checkpoint(tmp_checkpoint_dir,
 def test_hook_injected_briefing_carries_rulings(tmp_checkpoint_dir,
                                                 sample_checkpoint,
                                                 monkeypatch):
-    from daimon_briefing import hooks, store
+    from daimon_briefing.hosts import hooks
+    from daimon_briefing import store
     _rule("hook injection carries this")
     store.write_checkpoint("S-prev", sample_checkpoint, project_dir=PROJECT, writer=Writer.HUMAN)
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)

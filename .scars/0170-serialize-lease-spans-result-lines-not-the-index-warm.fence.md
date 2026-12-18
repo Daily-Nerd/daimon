@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/cli/serialize.py
-  - path: plugin/daimon_briefing/hooks.py
+  - path: plugin/daimon_briefing/hosts/hooks.py
 evidence:
   - commit: 70eedbd
   - commit: 1f06bad

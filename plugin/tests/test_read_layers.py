@@ -77,7 +77,7 @@ LAYER: dict[str, str] = {
     "marks": "read",  # the briefing text marks the renderers and api.parse_briefing share; stdlib only
     "daimon_home": "read",  # where daimon's home is, resolved per call from DAIMON_HOME; stdlib only, mirrored into the hooks (#1495), reads no store
     "ids": "read",  # the event id shape, a constant; stdlib only, no reads
-    "hooks": "read",  # Hermes pre_llm_call injects a briefing
+    "hosts.hooks": "read",  # Hermes pre_llm_call injects a briefing
     "inspector": "read",  # `why`: the evidence receipt for one item
     "mcp_tools": "read",  # MCP tool handlers: render briefings, recall and status
     "pending": "read",  # the proposals-awaiting-a-human queue
@@ -103,7 +103,8 @@ LAYER: dict[str, str] = {
     "checks_host": "write",  # host adapter of the check runtime
     "checks_sync": "write",  # builds the armed-check manifest and bodies from judged rows; the only writer of ~/.daimon/checks
     "checks_runtime": "write",  # standalone check runtime, mirrored into the hooks
-    "codex_hooks": "write",  # edits Codex hook config
+    "hosts": "write",  # host config writers: hook, MCP and skill install per host (#1587 stage 1)
+    "hosts.codex_hooks": "write",  # edits Codex hook config
     "config": "write",  # settings and paths; reads no checkpoint
     "credential_fd": "write",  # supplies the host credential to serializer configuration
     "hostgit": "write",  # the one module that spawns git/gh or reads a project .git; stdlib only
@@ -115,10 +116,10 @@ LAYER: dict[str, str] = {
     "handoff": "write",  # the baton's size cap and the in-process agent-tier write (api.write_handoff)
     "forget": "write",  # runs every step of the forget registry in phase order
     "harvest": "write",  # harvests host memory files into checkpoints
-    "host_detect": "write",  # host and plugin detection for installers
-    "host_mcp_caps": "write",  # host MCP capability table
-    "antigravity_hooks": "write",  # edits Antigravity hook and MCP configs
-    "kimi_hooks": "write",  # edits Kimi hook config
+    "hosts.host_detect": "write",  # host and plugin detection for installers
+    "hosts.host_mcp_caps": "write",  # host MCP capability table
+    "hosts.antigravity_hooks": "write",  # edits Antigravity hook and MCP configs
+    "hosts.kimi_hooks": "write",  # edits Kimi hook config
     "llm": "write",  # LLM client for extraction
     "multihash": "write",  # the vitni outputs_hash encoding, shared by receipts (mint) and the view (read)
     "normalize": "write",  # canonical content keys used by write gates and the view
@@ -133,9 +134,9 @@ LAYER: dict[str, str] = {
     "schema": "write",  # ITEM_FIELDS, the one table of item sections and kinds
     "scoring": "write",  # effective weights used by capture and rendering
     "serializer": "write",  # LLM extraction and checkpoint validation
-    "skill_content": "write",  # skill text shipped to hosts
-    "skill_install": "write",  # installs skills into a host
-    "skill_targets": "write",  # where each host takes its skill and the installed marker; a leaf shared by host_detect and skill_install (#1587)
+    "hosts.skill_content": "write",  # skill text shipped to hosts
+    "hosts.skill_install": "write",  # installs skills into a host
+    "hosts.skill_targets": "write",  # where each host takes its skill and the installed marker; a leaf shared by host_detect and skill_install (#1587)
     "store": "write",  # owns the checkpoint store; its read primitives are the readers the layers above must stop calling
     "testing": "write",  # supported test helpers for hosts (deterministic clock)
     "tool_context": "write",  # tool-call context capture for extraction
@@ -726,8 +727,9 @@ _STRATUM_GROUPS = {
         pending checks_sync briefing anchor focus handoff inspector receipts
         worldcheck loops_read loops""".split()),
     "surface": set("""effects_commit render render_stats mcp_server mcp_tools
-        codex_hooks kimi_hooks antigravity_hooks host_detect host_mcp_caps
-        skill_install skill_content skill_targets hooks""".split()),
+        hosts hosts.codex_hooks hosts.kimi_hooks hosts.antigravity_hooks
+        hosts.host_detect hosts.host_mcp_caps hosts.skill_install
+        hosts.skill_content hosts.skill_targets hosts.hooks""".split()),
 }
 # The facades re-export or glue everything: they import any stratum and no
 # stratum rule applies to what imports them.
@@ -793,7 +795,7 @@ STRATUM_ALLOWLIST: dict[tuple[str, str], str] = {
         "writers (`_note_usage`, `_save_seen`); the design scan did not "
         "cover cli, and the writers move below cli before hosts/ and mcp/ "
         "are peeled",
-    ("host_detect", "cli"):
+    ("hosts.host_detect", "cli"):
         "lazy: reads the CLI's hook host table and status report; the table "
         "moves below cli before hosts/ (PR 1)",
     ("mcp_tools", "cli"):

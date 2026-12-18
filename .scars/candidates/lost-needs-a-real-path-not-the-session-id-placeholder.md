@@ -8,7 +8,7 @@ created: 2026-11-21
 authors: ["claude-code"]
 anchors:
   - path: plugin/daimon_briefing/ledger.py
-  - path: plugin/daimon_briefing/hooks.py
+  - path: plugin/daimon_briefing/hosts/hooks.py
 evidence:
   - commit: 8bd2aa3
   - note: archived 2026-12-02: redundant: the _transcript_gone docstring and its test guard it (by Kibukx, explicit)
