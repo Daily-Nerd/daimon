@@ -110,7 +110,7 @@ def all_surfaces():
 # naming the variable, so a new reader of an axis fails until it is listed.
 OUTPUT_MODES = {
     "DAIMON_LLM_BRIEFING": (("off",), {"config.py"}),
-    "DAIMON_PLAIN": (("plain", "rich"), {"render.py", "cli/__init__.py"}),
+    "DAIMON_PLAIN": (("plain", "rich"), {"render/__init__.py", "cli/__init__.py"}),
     "STDIN_TTY": (("agent", "human"), set()),
     "DAIMON_BRIEF_GLOBAL_FALLBACK": (("", "full"), {"config.py"}),
     "DAIMON_EXTRA_READ_SLUGS": (("", "set"), {"config.py"}),
@@ -126,7 +126,7 @@ TTY_MODULES = {
     # Every CLI verb asks it; no other module may.
     "cli/_observe.py",
     # Not tier decisions: an interactive wizard and the renderer/host gates.
-    "cli/configure_cmd.py", "hosts/host_detect.py", "render.py",
+    "cli/configure_cmd.py", "hosts/host_detect.py", "render/__init__.py",
     # the bucket verbs' stdout gate: names print to a terminal, counts elsewhere
     "cli/projects.py",
 }

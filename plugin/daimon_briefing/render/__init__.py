@@ -11,9 +11,9 @@ import re
 import sys
 from contextlib import contextmanager
 
-from . import (briefing, config, display, llm, marks, redact)
-from . import render_stats as _stats_impl
-from .amendments import found_label as _amend_found_label
+from .. import (briefing, config, display, llm, marks, redact)
+from . import stats as _stats_impl
+from ..amendments import found_label as _amend_found_label
 
 _TRUTHY = ("1", "true", "yes", "on")
 

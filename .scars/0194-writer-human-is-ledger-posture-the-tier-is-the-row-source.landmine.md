@@ -12,7 +12,7 @@ promoted_from: candidates/writer-human-is-ledger-posture-the-tier-is-the-row-sou
 anchors:
   - path: plugin/daimon_briefing/cli/handoff.py
   - path: plugin/daimon_briefing/handoff.py
-  - path: plugin/daimon_briefing/render.py
+  - path: plugin/daimon_briefing/render/__init__.py
 evidence:
   - commit: 739a20aa
   - note: daimon handoff passed writer=Writer.HUMAN on every write while the row's source was already observed (cli-tty or agent); the brief ignored the source and printed one fixed 'left deliberately by previous session' label, so an agent's baton read as a person's. The in-process agent writer passes the same Writer.HUMAN and an agent source.

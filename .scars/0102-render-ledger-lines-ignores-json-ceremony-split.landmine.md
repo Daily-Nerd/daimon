@@ -11,7 +11,7 @@ promoted_by_source: git-config-interactive
 anchors:
   - path: plugin/daimon_briefing/cli/_ledger.py
   - path: plugin/daimon_briefing/cli/ruling.py
-  - path: plugin/daimon_briefing/render.py
+  - path: plugin/daimon_briefing/render/__init__.py
 evidence:
   - note: issue #1094: propose --ratify ceremony first draft used render.render_ledger_lines() unconditionally; tests/test_ruling_policy_cli.py::test_revise_no_request_policy_clears_an_active_grant and test_show_names_a_pending_proposal_that_carries_a_request_policy (both pass --json and json.loads() the captured stdout) failed because the ceremony text landed on stdout ahead of the JSON, corrupting it
 expires:
@@ -20,7 +20,7 @@ expires:
 status: active
 ---
 
-`render.render_ledger_lines` (plugin/daimon_briefing/render.py) has no `file=`
+`render.render_ledger_lines` (plugin/daimon_briefing/render/__init__.py) has no `file=`
 parameter — its plain-mode branch is a bare `print(ln)` loop, always to
 stdout, regardless of caller context. `ruling ratify`'s existing ceremony
 already knows this: it picks `ceremony = sys.stderr if args.json else

@@ -161,7 +161,7 @@ def test_no_checkpoint_day_one_path_still_renders_the_line(
 
 def test_render_brief_no_checkpoint_branch_still_renders_the_line(
         tmp_checkpoint_dir, capsys):
-    # `briefing.render`'s own b-is-None path is covered above; render.py has
+    # `briefing.render`'s own b-is-None path is covered above; render/__init__.py has
     # a SEPARATE b-is-None branch (render_brief's own, not delegated to
     # briefing.render) that must carry the same line.
     recipient = "/p/dc-recipient-j"
