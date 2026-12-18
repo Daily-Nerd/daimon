@@ -314,7 +314,7 @@ def test_a_hung_import_shows_in_status_and_is_not_healable(
     assert plan.targets == ()
     assert [(s.session_id, s.reason) for s in plan.skipped] == [(SID, "import")]
     assert heal.plan_all(text, now, force=True).targets == ()
-    lines = "\n".join(render._outstanding_lines(out))
+    lines = "\n".join(render.status._outstanding_lines(out))
     assert SID in lines and "daimon import" in lines
     assert "run `daimon heal`" not in lines
 
@@ -327,7 +327,7 @@ def test_status_wording_for_a_failed_import_points_at_import_not_heal(
     assert [(f["sid"], f["kind"], f["class"]) for f in out] == [
         (SID, "error", "import")
     ]
-    lines = "\n".join(render._outstanding_lines(out))
+    lines = "\n".join(render.status._outstanding_lines(out))
     assert SID in lines and "daimon import" in lines
     assert "run `daimon heal`" not in lines
     assert "cause: LLM HTTP 429" in lines
@@ -610,7 +610,7 @@ def test_a_held_import_admission_names_import_as_its_cure(tmp_path, log_dir):
     assert [(f["class"], f["reason"]) for f in held] == [
         ("admission-refused", "import")
     ]
-    lines = "\n".join(render._outstanding_lines(held))
+    lines = "\n".join(render.status._outstanding_lines(held))
     assert "then re-run `daimon import`" in lines
     assert "daimon heal" not in lines
     # A live refusal keeps heal as its cure.
@@ -632,7 +632,7 @@ def test_a_held_import_admission_names_import_as_its_cure(tmp_path, log_dir):
         lambda p: True,
         admission_state=lambda p: ("unreadable", "fix it"),
     )
-    assert "then `daimon heal`" in "\n".join(render._outstanding_lines(held))
+    assert "then `daimon heal`" in "\n".join(render.status._outstanding_lines(held))
 
 def _first_seen_of(sid):
     return store.read_checkpoint(sid)["working_context"]["open_questions"][0][

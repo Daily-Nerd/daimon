@@ -223,7 +223,7 @@ def test_status_names_the_skip_and_does_not_send_the_reader_to_heal(tmp_path):
     t = _transcript(tmp_path, f".claude/projects/-work-BrandMeV2/{SID}.jsonl")
     out = ledger._compute_outstanding(_unknown_project_log(now, t), now)
     assert out[0]["class"] == "project-unknown"
-    text = "\n".join(render._outstanding_lines(out))
+    text = "\n".join(render.status._outstanding_lines(out))
     assert SID in text and "project" in text
     assert "run `daimon heal`" not in text
 

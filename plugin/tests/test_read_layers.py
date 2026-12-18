@@ -90,6 +90,7 @@ LAYER: dict[str, str] = {
     "refutation_guard": "read",  # `refute guard` and `refute search`: match a query over the refutation rows a reader may see
     "render": "read",  # every human and rich renderer; the package __init__ keeps the old render.py (#1587 stage 3a)
     "render.stats": "read",  # the `daimon stats` renderers, plain and rich; render.render_stats dispatches
+    "render.status": "read",  # the `daimon status` renderers and their line builders; render.render_status dispatches
     "focus": "read",  # what the baton and the topic name; regexes over text, no reads
     "worldcheck": "read",  # spot-checks checkpoint claims against the world
     "api": "view",  # re-exports of the read side
@@ -728,7 +729,7 @@ _STRATUM_GROUPS = {
     "briefing": set("""recall recipient_hint refutation_guard peer_reports
         pending checks_sync briefing anchor focus handoff inspector receipts
         worldcheck loops_read loops checks_read""".split()),
-    "surface": set("""effects_commit render render.stats mcp mcp.server mcp.tools
+    "surface": set("""effects_commit render render.stats render.status mcp mcp.server mcp.tools
         hosts hosts.codex_hooks hosts.kimi_hooks hosts.antigravity_hooks
         hosts.host_detect hosts.host_mcp_caps hosts.skill_install
         hosts.skill_content hosts.skill_targets hosts.hooks""".split()),
@@ -818,7 +819,10 @@ TOP_LEVEL_CYCLE_MODULES = {"field_table", "ledger", "serializer", "store"}
 # numbers only go down. `checks_read` joined it (86) with no new edge: the
 # `ruling checks` CLI imports it and it reads through `refutations`, which
 # are both members, so any reader between them sits in the component.
-LAZY_CYCLE_MODULES = 86
+# `render.status` joined it (87) with no new edge: render already imported
+# display, marks and redact and was a member; the peel gives those same three
+# edges their own node.
+LAZY_CYCLE_MODULES = 87
 LAZY_CYCLE_EDGES = 47
 
 # Entry modules live in these packages and in the listed top-level files.

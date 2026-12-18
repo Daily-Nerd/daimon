@@ -61,7 +61,7 @@ def test_a_first_attempt_in_flight_stays_silent_as_before():
 
 
 def test_status_renders_the_repair_in_flight():
-    lines = render._outstanding_lines([{
+    lines = render.status._outstanding_lines([{
         "sid": "S1", "kind": "in-flight", "class": "repairing", "age": 30,
         "age_str": "30s", "heartbeat_age": 5, "transcript": "/t/S1.jsonl",
         "project": "/p", "spawned": True, "line": None}])
