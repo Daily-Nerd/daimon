@@ -115,7 +115,7 @@ def test_the_module_is_shipped_beside_the_hooks_by_the_sync_mechanism():
 
 @pytest.mark.parametrize("rel", [
     "hook/daimon-hooks.py", "hook/codex-hooks.py",
-    "plugin/daimon_briefing/codex_hooks.py"])
+    "plugin/daimon_briefing/hosts/codex_hooks.py"])
 def test_the_installers_of_both_sweeping_hosts_ship_the_module(rel):
     # Claude Code (daimon-hooks.py) and Codex (both installers) run the sweep.
     # An install without the module silently reverts to spawning every file.

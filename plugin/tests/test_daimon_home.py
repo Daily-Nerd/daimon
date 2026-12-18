@@ -146,7 +146,7 @@ def test_a_packaged_install_ships_the_resolver(tmp_path, monkeypatch, host):
     assert installed.read_bytes() == Path(daimon_home.__file__).read_bytes()
 
 
-@pytest.mark.parametrize("module", ["codex_hooks", "kimi_hooks"])
+@pytest.mark.parametrize("module", ["hosts.codex_hooks", "hosts.kimi_hooks"])
 def test_the_host_installers_list_the_resolver_as_a_module(module):
     import importlib
     mod = importlib.import_module(f"daimon_briefing.{module}")

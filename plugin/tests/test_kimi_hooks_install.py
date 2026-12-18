@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import kimi_hooks
+from daimon_briefing.hosts import kimi_hooks
 
 REPO = Path(__file__).resolve().parents[2]
 PKG_HOOKS = REPO / "plugin" / "daimon_briefing" / "_hooks"
@@ -600,9 +600,9 @@ def test_kimi_is_a_known_skill_host(tmp_path):
     `.kimi-code/skills/`, with a LISTING injected at session start and the
     body loaded only on invocation. So it takes the `owned`/`full` shape, not
     the always-injected compact block the rules-file hosts need."""
-    from daimon_briefing import skill_install
+    from daimon_briefing.hosts import skill_targets
 
-    spec = skill_install.HOSTS.get("kimi")
+    spec = skill_targets.HOSTS.get("kimi")
     assert spec is not None
     for scope in ("global", "project"):
         row = spec[scope]
@@ -613,7 +613,7 @@ def test_kimi_is_a_known_skill_host(tmp_path):
 
 
 def test_installing_the_skill_for_kimi_writes_a_usable_skill_file(tmp_path):
-    from daimon_briefing import skill_install
+    from daimon_briefing.hosts import skill_install
 
     skill_install.install("kimi", project=False, home=tmp_path, cwd=tmp_path)
     path = tmp_path / ".kimi-code" / "skills" / "daimon" / "SKILL.md"

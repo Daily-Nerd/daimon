@@ -18,8 +18,8 @@ import subprocess
 
 import pytest
 
-from daimon_briefing import (anchor, api, briefing, cli, hooks, marks,
-                             mcp_server, store)
+from daimon_briefing import anchor, api, briefing, cli, marks, mcp_server, store
+from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 
 SRC = "def foo(x):\n    return x + 1\n\n\ndef bar():\n    return 2\n"

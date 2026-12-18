@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: hook/codex-hooks.py
-  - path: plugin/daimon_briefing/codex_hooks.py
+  - path: plugin/daimon_briefing/hosts/codex_hooks.py
   - path: hooks/hooks.json
 evidence:
   - note: #1031, registering a second PreToolUse hook beside daimon-pre-action.py

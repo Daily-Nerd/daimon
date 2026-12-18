@@ -10,7 +10,8 @@ import json
 
 import pytest
 
-from daimon_briefing import api, cli, hooks, mcp_server, store
+from daimon_briefing import api, cli, mcp_server, store
+from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 
 NOW = 1_800_000_000.0

@@ -7,7 +7,8 @@ Windsurf's 6,000-char global-rules file with the user's own rules — the
 
 import re
 
-from daimon_briefing import cli, skill_content
+from daimon_briefing import cli
+from daimon_briefing.hosts import skill_content
 import pytest
 
 pytestmark = pytest.mark.usefixtures("attended")

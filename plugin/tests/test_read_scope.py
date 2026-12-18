@@ -15,7 +15,8 @@ import typing
 
 import pytest
 
-from daimon_briefing import config, hooks, recall, store, view
+from daimon_briefing import config, recall, store, view
+from daimon_briefing.hosts import hooks
 from daimon_briefing.cli import audit
 from daimon_briefing.surfaces import Writer
 

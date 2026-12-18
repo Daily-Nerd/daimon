@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import cli, codex_hooks
+from daimon_briefing import cli
+from daimon_briefing.hosts import codex_hooks
 
 REPO_HOOK_DIR = Path(__file__).parents[2] / "hook"
 PKG_HOOKS_DIR = Path(__file__).parents[1] / "daimon_briefing" / "_hooks"

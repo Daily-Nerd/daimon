@@ -6,8 +6,9 @@ import time
 
 import pytest
 
-from daimon_briefing import (briefing, cli, hooks, mcp_tools,
-                             normalize, refutations, requests, store, trust)
+from daimon_briefing import (briefing, cli, mcp_tools, normalize, refutations, requests,
+                             store, trust)
+from daimon_briefing.hosts import hooks
 from tests._prepared import render_brief
 from daimon_briefing.surfaces import Writer
 

@@ -393,7 +393,7 @@ def test_mcp_recall_telemetry_commits_after_the_rows_are_built(
 def test_hermes_pre_llm_call_records_no_usage(tmp_checkpoint_dir,
                                               sample_checkpoint, monkeypatch,
                                               tmp_path):
-    from daimon_briefing import hooks
+    from daimon_briefing.hosts import hooks
     project = (tmp_path / "hermes-proj").resolve()
     project.mkdir()
     monkeypatch.setenv("DAIMON_PROJECT_DIR", str(project))
@@ -448,7 +448,7 @@ def test_every_host_entry_point_goes_through_effects_commit():
         assert [ast.unparse(d) for d in fn.decorator_list] == [
             f"_tool('{tool}')"], name
     assert any(_calls(mcp, "commit"))
-    for rel, fn_name in (("hooks.py", "pre_llm_call"),):
+    for rel, fn_name in (("hosts/hooks.py", "pre_llm_call"),):
         fn = next(n for n in ast.walk(tree(rel))
                   if isinstance(n, ast.FunctionDef) and n.name == fn_name)
         tries = [n for n in ast.walk(fn) if isinstance(n, ast.Try)

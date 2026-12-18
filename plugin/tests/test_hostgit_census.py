@@ -76,7 +76,7 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
         "reports whether the `claude` CLI is on PATH",
     ("daimon_briefing/heal.py", "launch", "subprocess.Popen"):
         "starts the detached `daimon heal` child",
-    ("daimon_briefing/host_detect.py", "detect", "shutil.which"):
+    ("daimon_briefing/hosts/host_detect.py", "detect", "shutil.which"):
         "detects which host CLIs are installed (a table of host binaries)",
     ("daimon_briefing/llm.py", "_exe_of", "shutil.which"):
         "resolves the preset executable the no-session probe is keyed by",

@@ -596,7 +596,7 @@ def test_the_plugin_flags_mcp_tool_availability_on_the_prompt_recall_hook():
 
 
 @pytest.mark.parametrize("rel", ["hook/codex-hooks.py",
-                                 "plugin/daimon_briefing/codex_hooks.py"])
+                                 "plugin/daimon_briefing/hosts/codex_hooks.py"])
 def test_both_codex_manifests_register_the_shim_with_its_host_argument(rel):
     hooks = _manifest(rel, f"_cx_{abs(hash(rel))}").HOOKS
     pre = [h for h in hooks if h["script"] == "daimon-codex-pre-action.py"]
@@ -620,7 +620,8 @@ def test_the_shim_is_in_the_sync_manifest():
 
 
 def test_the_codex_install_writes_the_shim(tmp_path, monkeypatch):
-    from daimon_briefing import cli as cli_mod, codex_hooks
+    from daimon_briefing import cli as cli_mod
+    from daimon_briefing.hosts import codex_hooks
 
     assert SCRIPT in codex_hooks.FILES
     assert SCRIPT in cli_mod._HOOK_HOSTS["codex"]["files"]

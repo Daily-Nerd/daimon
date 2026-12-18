@@ -248,7 +248,7 @@ LEDGER_MODULES = {"refutations", "trust", "amendments", "requests",
                   "relations"}
 
 ABSORBERS = {
-    ("hooks.py", "on_session_end"): (
+    ("hosts/hooks.py", "on_session_end"): (
         "a hook never raises into the host session: the handler logs the "
         "traceback and writes a failure line to serialize.log, which `heal` "
         "retries, so the operation fails visibly and is repaired, not "

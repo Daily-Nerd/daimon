@@ -60,7 +60,7 @@ ISATTY_NOT_A_TIER = {
     # the Rich renderer's "is stdout a terminal" gate
     "render.py",
     # which host the process runs under (stdin AND stdout)
-    "host_detect.py",
+    "hosts/host_detect.py",
     # the configure wizard's "may I prompt" gate: it writes settings, not rows
     "cli/configure_cmd.py",
     # the bucket verbs' "is stdout a terminal" gate: other projects' names are

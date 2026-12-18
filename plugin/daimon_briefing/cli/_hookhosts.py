@@ -134,11 +134,11 @@ def _host_install_dir(spec, home: Path) -> Path:
     if spec.get("register") == "codex":
         return home / ".codex" / "hooks"
     if spec.get("register") == "kimi":
-        from .. import kimi_hooks
+        from ..hosts import kimi_hooks
 
         return kimi_hooks.hooks_dir(home)
     if spec.get("register") == "antigravity":
-        from .. import antigravity_hooks
+        from ..hosts import antigravity_hooks
 
         return antigravity_hooks.hooks_dir(home)
     return config.hooks_dir()
@@ -164,7 +164,7 @@ def _codex_registration_status(home: Path) -> str:
     """REGISTERED / PARTIAL / UNREGISTERED for the ~/.codex/hooks.json entries.
     Reuses codex_hooks' own loader and ownership check so this verdict can never
     drift from what `hooks install codex` writes."""
-    from .. import codex_hooks
+    from ..hosts import codex_hooks
 
     settings = codex_hooks._load(home / ".codex" / "hooks.json")
     cfg = settings.get("hooks", {})
@@ -190,11 +190,11 @@ def _registration_status(spec, home: Path) -> str | None:
     if kind == "codex":
         return _codex_registration_status(home)
     if kind == "kimi":
-        from .. import kimi_hooks
+        from ..hosts import kimi_hooks
 
         return kimi_hooks.registration_status(home)
     if kind == "antigravity":
-        from .. import antigravity_hooks
+        from ..hosts import antigravity_hooks
 
         return antigravity_hooks.registration_status(home)
     return None
@@ -321,7 +321,8 @@ def _skill_drift_present() -> bool:
     all. Project-scope rows resolve against the repo root the same way
     `skill install --project` writes."""
     try:
-        from .. import config, skill_install
+        from .. import config
+        from ..hosts import skill_install
 
         cwd = Path(config.resolve_project_root(str(Path.cwd())))
         return any(r["drift"] for r in skill_install.audit(home=Path.home(),

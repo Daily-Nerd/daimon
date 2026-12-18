@@ -125,7 +125,7 @@ TTY_MODULES = {
     # Every CLI verb asks it; no other module may.
     "cli/_observe.py",
     # Not tier decisions: an interactive wizard and the renderer/host gates.
-    "cli/configure_cmd.py", "host_detect.py", "render.py",
+    "cli/configure_cmd.py", "hosts/host_detect.py", "render.py",
     # the bucket verbs' stdout gate: names print to a terminal, counts elsewhere
     "cli/projects.py",
 }
@@ -946,7 +946,7 @@ CONVERTED = {
     # the MCP handler delegates to briefing.machine_brief, which owns the call
     "mcp:daimon_brief": ("briefing.py", PREPARE),
     "mcp:daimon_projects": ("cli/projects.py", PEEK),
-    "hook:pre_llm_call": ("hooks.py", PREPARE),
+    "hook:pre_llm_call": ("hosts/hooks.py", PREPARE),
     # 11a: the exact-id history verbs. `why` composes
     # `inspector.inspect_item` over `view.lineage`; `blame` reads the lineage
     # itself; `diff` judges two pointer generations over one snapshot.

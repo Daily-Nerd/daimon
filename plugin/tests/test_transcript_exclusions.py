@@ -230,7 +230,8 @@ def test_the_cli_door_logs_no_note_for_an_ordinary_file(
 
 def test_the_hook_door_logs_the_summary_first_note(
         _isolate_daimon_home, tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import hooks, transcript
+    from daimon_briefing.hosts import hooks
+    from daimon_briefing import transcript
 
     monkeypatch.setattr(transcript, "from_session", lambda sid: [])
     hooks.on_session_end(session_id="S-hook", completed=True,
@@ -374,7 +375,7 @@ def test_note_lines_change_nothing_status_heal_or_stats_read(
 
 def test_the_hook_door_logs_the_note_when_the_file_is_the_source(
         _isolate_daimon_home, tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import hooks
+    from daimon_briefing.hosts import hooks
 
     file_messages = transcript.from_file_detailed(SUMMARY_FIRST)["messages"]
     monkeypatch.setattr(transcript, "from_session",
@@ -389,7 +390,7 @@ def test_the_hook_door_logs_the_note_when_the_file_is_the_source(
 
 def test_the_hook_door_logs_no_note_when_the_session_db_is_the_source(
         _isolate_daimon_home, tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import hooks
+    from daimon_briefing.hosts import hooks
     from tests.conftest import make_messages
 
     monkeypatch.setattr(transcript, "from_session",

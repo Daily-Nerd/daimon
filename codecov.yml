@@ -61,7 +61,7 @@ component_management:
     - component_id: host-hooks
       name: host-hooks
       paths:
-        - plugin/daimon_briefing/hooks.py
+        - plugin/daimon_briefing/hosts/hooks.py
         - plugin/daimon_briefing/_hooks/**
     - component_id: redaction
       name: redaction
@@ -70,5 +70,6 @@ component_management:
     - component_id: integrations
       name: integrations
       paths:
-        - plugin/daimon_briefing/skill_content.py
-        - plugin/daimon_briefing/skill_install.py
+        - plugin/daimon_briefing/hosts/skill_content.py
+        - plugin/daimon_briefing/hosts/skill_install.py
+        - plugin/daimon_briefing/hosts/skill_targets.py

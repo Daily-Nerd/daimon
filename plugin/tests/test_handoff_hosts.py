@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (api, briefing, cli, hooks, marks, mcp_tools,
-                             serializer, store)
+from daimon_briefing import api, briefing, cli, marks, mcp_tools, serializer, store
+from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/handoff-hosts"

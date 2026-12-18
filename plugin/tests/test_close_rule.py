@@ -7,7 +7,8 @@ moment a copy drifts from the constant."""
 import argparse
 from pathlib import Path
 
-from daimon_briefing import briefing, cli, requests, skill_content
+from daimon_briefing import briefing, cli, requests
+from daimon_briefing.hosts import skill_content
 
 from tests.test_cli_brief_owed import _owed_ask
 import pytest

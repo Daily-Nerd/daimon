@@ -35,9 +35,9 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (briefing, capture, cli, hooks,
-                             mcp_tools, normalize, recall, render, scoring,
-                             serializer, store, transcript)
+from daimon_briefing import (briefing, capture, cli, mcp_tools, normalize, recall,
+                             render, scoring, serializer, store, transcript)
+from daimon_briefing.hosts import hooks
 from tests._prepared import render_brief
 
 from ._prepared import shown, synthetic

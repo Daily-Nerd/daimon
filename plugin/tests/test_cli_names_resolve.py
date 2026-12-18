@@ -197,7 +197,7 @@ def _scan():
         found |= set(_attrs(path, {"cli"}))
     for path in (PKG / "cli").glob("*.py"):
         found |= set(_attrs(path, {"_cli"}))
-    for name in ("mcp_tools.py", "host_detect.py"):
+    for name in ("mcp_tools.py", "hosts/host_detect.py"):
         found |= set(_attrs(PKG / name, {"cli", "_cli"}))
     return found
 

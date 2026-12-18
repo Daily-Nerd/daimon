@@ -219,14 +219,14 @@ Not shipped / not planned as a runtime dependency: any external memory server or
 
 ## Appendix A — Secondary integration: hermes-agent plugin (optional)
 
-hermes-agent is **one optional host**, not a requirement. When Daimon runs under hermes, the same serialize→brief loop is wired through hermes's in-process plugin-hook system instead of standalone host scripts. This path still exists in code (`plugin/daimon_briefing/__init__.py`, `plugin/daimon_briefing/hooks.py`) and is guarded so a missing hermes never breaks the standalone CLI.
+hermes-agent is **one optional host**, not a requirement. When Daimon runs under hermes, the same serialize→brief loop is wired through hermes's in-process plugin-hook system instead of standalone host scripts. This path still exists in code (`plugin/daimon_briefing/__init__.py`, `plugin/daimon_briefing/hosts/hooks.py`) and is guarded so a missing hermes never breaks the standalone CLI.
 
 **Registration — VERIFIED `plugin/daimon_briefing/__init__.py`.** A `register(ctx)` entrypoint wires two hooks and bundles the skill:
 - `ctx.register_hook("on_session_end", hooks.on_session_end)`
 - `ctx.register_hook("pre_llm_call", hooks.pre_llm_call)`
 - `ctx.register_skill(name, skill_md_path)` for each bundled skill dir.
 
-**Two constraints specific to the hermes path (VERIFIED — `plugin/daimon_briefing/hooks.py`, hermes hook docs):**
+**Two constraints specific to the hermes path (VERIFIED — `plugin/daimon_briefing/hosts/hooks.py`, hermes hook docs):**
 1. **Session-lifecycle hooks do not receive the transcript.** `on_session_end` gets only session metadata, so the serializer reads the transcript from hermes session storage by `session_id` (`transcript.from_session`) — unlike the native path, which is handed `transcript_path` directly.
 2. **The session-start hook cannot inject context** (its return value is ignored). The briefing is therefore injected at the **first `pre_llm_call`** of the next session, gated on the `is_first_turn` flag, and appended to the user message (not the system prompt, to preserve prompt caching).
 

@@ -213,7 +213,7 @@ def test_the_global_fallback_body_of_a_live_capture_carries_no_note(
 
 def test_the_hook_injects_no_note_for_a_fresh_project(
         tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import hooks
+    from daimon_briefing.hosts import hooks
     _import_three(project=OTHER)
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
     out = hooks.pre_llm_call(session_id="S-b", user_message="hi",
@@ -224,7 +224,7 @@ def test_the_hook_injects_no_note_for_a_fresh_project(
 
 def test_the_hook_fallback_body_carries_the_note_about_that_project(
         tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import hooks
+    from daimon_briefing.hosts import hooks
     _import_three(project=OTHER)
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
     monkeypatch.setenv("DAIMON_BRIEF_GLOBAL_FALLBACK", "full")
@@ -294,7 +294,7 @@ def _empty_import(sid="S-imp-empty"):
 
 def test_an_empty_imported_body_gets_no_note_on_any_surface(
         tmp_checkpoint_dir, capsys, monkeypatch):
-    from daimon_briefing import hooks
+    from daimon_briefing.hosts import hooks
     _write(_empty_import())
     got = _brief()
     assert got.state == "empty"

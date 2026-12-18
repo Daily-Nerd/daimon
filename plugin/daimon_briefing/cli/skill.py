@@ -21,21 +21,21 @@ def _resolve_project_cwd() -> Path:
     return Path(config.resolve_project_root(str(Path.cwd())))
 
 def _cmd_skill_list(args) -> int:
-    from .. import skill_install
+    from ..hosts import skill_targets
     rows = []
-    for host in sorted(skill_install.HOSTS):
-        rows.append((host, list(skill_install.HOSTS[host])))
+    for host in sorted(skill_targets.HOSTS):
+        rows.append((host, list(skill_targets.HOSTS[host])))
     render.render_skill_list(rows)
     return 0
 
 def _cmd_skill_show(args) -> int:
-    from .. import skill_content
+    from ..hosts import skill_content
     print(skill_content.render_compact() if args.compact
           else skill_content.render_full(), end="")
     return 0
 
 def _install_one(host: str, *, project: bool, cwd: Path) -> int:
-    from .. import skill_install
+    from ..hosts import skill_install
     try:
         lines = skill_install.install(
             host, project=project, home=Path.home(), cwd=cwd)
@@ -52,7 +52,7 @@ def _install_one(host: str, *, project: bool, cwd: Path) -> int:
 
 
 def _uninstall_one(host: str, *, project: bool, cwd: Path) -> int:
-    from .. import skill_install
+    from ..hosts import skill_install
     try:
         lines = skill_install.uninstall(
             host, project=project, home=Path.home(), cwd=cwd)
@@ -111,7 +111,7 @@ def _cmd_skill_status(args) -> int:
     Non-zero exit on drift, so CI and a provisioning script can gate on it."""
     import json
 
-    from .. import skill_install
+    from ..hosts import skill_install
 
     report = skill_install.audit(home=Path.home(), cwd=_resolve_project_cwd())
     if getattr(args, "json", False):

@@ -409,7 +409,8 @@ def test_every_host_carries_the_stale_mark_and_calls_prepare(
     """The CLI brief, `daimon loops`, the MCP tool and the Hermes hook all
     go through `prepare_view` (`prepare` adds the briefing furniture on top of
     it), so the stale mark cannot differ by host."""
-    from daimon_briefing import cli, hooks, mcp_tools
+    from daimon_briefing import cli, mcp_tools
+    from daimon_briefing.hosts import hooks
     cp = _stale_checkpoint(_days_ago(12, time.time()))
     cp["working_context"]["open_questions"][0]["text"] = (
         "stale carried claim")

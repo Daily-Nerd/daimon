@@ -12,7 +12,8 @@ own block touched.
 import json
 from importlib import resources
 
-from daimon_briefing import cli, codex_hooks
+from daimon_briefing import cli
+from daimon_briefing.hosts import codex_hooks
 
 PKG = resources.files("daimon_briefing._hooks")
 

@@ -15,8 +15,9 @@ from typing import NamedTuple
 import pytest
 
 import daimon_briefing
-from daimon_briefing import (api, briefing, cli, hooks, identity, ledger,
-                             marks, mcp_tools, store, testing, trust)
+from daimon_briefing import (api, briefing, cli, identity, ledger, marks, mcp_tools,
+                             store, testing, trust)
+from daimon_briefing.hosts import hooks
 
 KEPT = "an unrelated decision that stays visible"
 Q = "SENTINEL-quarantined ship the migration on Friday"
