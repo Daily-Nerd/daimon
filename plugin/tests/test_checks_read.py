@@ -206,6 +206,23 @@ def test_a_layer_that_cannot_be_read_raises_never_skips(tmp_path, monkeypatch):
         api.ruling_checks(str(tmp_path))
 
 
+def test_a_layer_ledger_that_cannot_be_vouched_for_raises(tmp_path, monkeypatch):
+    # The layer resolves, but its ledger scan cannot vouch for the file. The
+    # lenient read would list nothing from it; this read must refuse.
+    _arm(tmp_path)
+    layer = tmp_path / "layer"
+    own_read = refutations.read_events
+    monkeypatch.setattr(refutations.config, "layer_scopes",
+                        lambda _p: [str(layer)])
+    monkeypatch.setattr(
+        refutations, "read_events",
+        lambda p, *a, **kw: (refutations.Events([], "undecodable byte")
+                             if str(p) == str(layer) else own_read(p, *a, **kw)))
+    with pytest.raises(api.RulingChecksUnreadable):
+        api.ruling_checks(str(tmp_path))
+    assert refutations.inherited_active(str(tmp_path)) == []
+
+
 def _inherited(ruling_id, *, layer="/layer", check=None):
     return {"refutation_id": ruling_id, "polarity": "ruling",
             "state": "active", "check_lifecycle": "armed",
