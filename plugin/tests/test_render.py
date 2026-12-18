@@ -790,7 +790,7 @@ def test_render_status_outstanding_cause_is_truncated(capsys):
     out = capsys.readouterr().out
     cause = [ln for ln in out.splitlines() if ln.strip().startswith("cause:")]
     assert len(cause) == 1
-    assert len(cause[0]) <= render._CAUSE_MAX_CHARS + 16
+    assert len(cause[0]) <= render.status._CAUSE_MAX_CHARS + 16
 
 
 def test_render_status_outstanding_cause_is_single_line(capsys):
@@ -1181,7 +1181,7 @@ def test_rich_status_shows_identity_and_verdict(capsys):
     pytest.importorskip("rich")
     from daimon_briefing import render
     ident = {"cwd": "/a/b", "git_root": "/a", "slug": "-a"}
-    render._rich_status(_identity_status_data(ident, {"ok": True, "verdict": "✓ fresh", "warnings": []}))
+    render.status._rich_status(_identity_status_data(ident, {"ok": True, "verdict": "✓ fresh", "warnings": []}))
     out = capsys.readouterr().out
     assert "/a/b" in out and "git-root /a" in out and "-a" in out
     assert "fresh" in out
@@ -1194,7 +1194,7 @@ def test_rich_status_shows_split_warning(capsys):
     ident = {"cwd": "/a/b", "git_root": "/a", "slug": "-a"}
     health = {"ok": False, "verdict": "⚠ split: related bucket '-a-sub' has newer work",
               "warnings": ["split: related bucket '-a-sub' has newer work"]}
-    render._rich_status(_identity_status_data(ident, health))
+    render.status._rich_status(_identity_status_data(ident, health))
     out = capsys.readouterr().out
     assert "-a-sub" in out
 

@@ -286,10 +286,10 @@ def test_the_transport_verb_is_declared_not_agent_facing():
 
 def test_the_status_peers_lines_are_the_line_then_the_note_and_silent_when_clean():
     from daimon_briefing import render
-    assert render._peers_lines({}) == []
-    assert render._peers_lines(
+    assert render.status._peers_lines({}) == []
+    assert render.status._peers_lines(
         {"peers": {"taken": 0, "held": 0, "note": None}}) == []
-    assert render._peers_lines({"peers": {
+    assert render.status._peers_lines({"peers": {
         "taken": 0, "held": 2, "note": "⚠ peers-inbound is degraded"}}) == [
         LINE.format(taken=0, held=2), "⚠ peers-inbound is degraded"]
 

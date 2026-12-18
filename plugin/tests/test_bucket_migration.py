@@ -1999,9 +1999,9 @@ def test_the_migrated_line_is_silent_when_nothing_migrated():
     provenance line for a bucket that came from nowhere is furniture."""
     from daimon_briefing import render
 
-    assert render._migrated_lines({}) == []
-    assert render._migrated_lines({"migrated": []}) == []
-    assert render._migrated_lines({"migrated": None}) == []
+    assert render.status._migrated_lines({}) == []
+    assert render.status._migrated_lines({"migrated": []}) == []
+    assert render.status._migrated_lines({"migrated": None}) == []
 
 
 def test_status_json_carries_the_legacy_slug_and_the_aliases(
@@ -2037,7 +2037,7 @@ def test_the_rich_status_render_carries_both_lines(linked,
     monkeypatch.delenv("DAIMON_PLAIN", raising=False)
     _plant(tmp_checkpoint_dir / (buckets.legacy_slug(link) or ""),
            {"events.jsonl": _row("e1")})
-    render._rich_status(cli._status_world(link))
+    render.status._rich_status(cli._status_world(link))
     # rich hard-wraps a long path mid-token, so compare without the breaks.
     flat = capsys.readouterr().out.replace("\n", "")
     assert "legacy: bucket" in flat
@@ -2045,7 +2045,7 @@ def test_the_rich_status_render_carries_both_lines(linked,
     assert "daimon bucket migrate" in flat
 
     buckets.migrate(link)
-    render._rich_status(cli._status_world(link))
+    render.status._rich_status(cli._status_world(link))
     flat = capsys.readouterr().out.replace("\n", "")
     assert "migrated: from" in flat
     assert (buckets.legacy_slug(link) or "") in flat

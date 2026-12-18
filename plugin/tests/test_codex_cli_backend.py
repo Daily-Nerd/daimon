@@ -487,7 +487,7 @@ def test_the_in_process_capture_writes_the_same_token(tmp_path, monkeypatch):
 
 def test_status_shows_the_cause_in_the_failure_text():
     line = "error: [cause=auth] LLM call failed on x (transcript: /t) after 3s"
-    assert render._failure_cause(line).startswith("[cause=auth] LLM call failed")
+    assert render.status._failure_cause(line).startswith("[cause=auth] LLM call failed")
 
 
 # ---- one table: every site agrees --------------------------------------------

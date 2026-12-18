@@ -92,12 +92,12 @@ def _legacy_cause(text):
 @pytest.mark.parametrize("body", ["boom", "e" * 160, "e" * 161,
                                   "word " * 80])
 def test_failure_cause_single_line_bytes_unchanged(body):
-    out = render._failure_cause("error: " + body)
+    out = render.status._failure_cause("error: " + body)
     assert out == _legacy_cause(" ".join(body.split()))
 
 
 def test_failure_cause_multiline_stays_one_line():
-    out = render._failure_cause("error: a\nb\n" + "c" * 300)
+    out = render.status._failure_cause("error: a\nb\n" + "c" * 300)
     assert "\n" not in out
 
 

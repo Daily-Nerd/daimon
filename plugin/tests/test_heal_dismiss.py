@@ -148,6 +148,6 @@ def test_the_entries_heal_cannot_fix_name_the_command(tmp_path):
     _write(_hung())
     out = ledger._compute_outstanding(_log(), time.time())
     assert "daimon heal --dismiss S-hung" in "\n".join(
-        render._outstanding_lines(out))
+        render.status._outstanding_lines(out))
     for cls in ("unrecoverable", "hung", "retry-exhausted"):
         assert "--dismiss" in ledger._HEAL_SKIP_REASON[cls]

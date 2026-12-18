@@ -484,7 +484,7 @@ def test_register_identity_swallows_a_store_that_refuses_the_claim(
 
 def test_a_status_without_a_store_fact_renders_no_store_line():
     from daimon_briefing import render
-    assert render._store_line({}) == ""
+    assert render.status._store_line({}) == ""
 
 
 def test_a_tombstone_status_is_skipped_not_written(tmp_checkpoint_dir):

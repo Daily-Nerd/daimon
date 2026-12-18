@@ -362,9 +362,9 @@ def test_an_unreadable_log_reads_as_no_activity_for_status_and_heal(
 
 def test_the_status_window_lines_name_lost_and_the_cut():
     from daimon_briefing import render
-    assert render._ledger_window_lines(
+    assert render.status._ledger_window_lines(
         {"lost": 2, "serialize_log_cut": True}) == [
         "lost: 2 (never captured, transcript gone)",
         "serialize.log is longer than the window that is read; "
         "older lines are not read"]
-    assert render._ledger_window_lines({}) == []
+    assert render.status._ledger_window_lines({}) == []
