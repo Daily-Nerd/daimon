@@ -47,7 +47,7 @@ unreadable instead of as no firings.
 
 ### Documentation
 
-* **api:** state which module paths are import-stable ([2aafbc4](https://github.com/Daily-Nerd/daimon/commit/2aafbc44596813e2150cae6b67920b3175f03f30)), closes [#1587](https://github.com/Daily-Nerd/daimon/issues/1587)
+* **api:** state which module paths are import-stable ([2aafbc4](https://github.com/Daily-Nerd/daimon/commit/2aafbc44596813e2150cae6b67920b3175f03f30)), refs [#1587](https://github.com/Daily-Nerd/daimon/issues/1587)
 
 
 ### Code Refactoring
@@ -56,6 +56,7 @@ unreadable instead of as no firings.
 * **hosts:** move the host config writers into a hosts package ([3419be9](https://github.com/Daily-Nerd/daimon/commit/3419be90fb0bb343f8989a4bcde3ab7b99f1e453))
 * **mcp:** move the MCP server and tool handlers into an mcp package ([ca23d7d](https://github.com/Daily-Nerd/daimon/commit/ca23d7d754581e33a344e48fcafd2dfc0471df00))
 * **render:** move render and render_stats into a render package ([328e8c5](https://github.com/Daily-Nerd/daimon/commit/328e8c5c9bc013090c472d903752bb8a29702e7e))
+* **transcript:** move the shell command classifier to shell_classify ([3dd60e5](https://github.com/Daily-Nerd/daimon/commit/3dd60e566ba31d082f01b5dd2b3d760385d2b8df))
 
 ## [0.95.0](https://github.com/Daily-Nerd/daimon/compare/v0.94.0...v0.95.0) (2026-12-17)
 
