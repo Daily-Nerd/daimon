@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from . import skill_targets
+
 
 @dataclass
 class Host:
@@ -84,10 +86,8 @@ def _wirable(name: str, kind: str, project: bool) -> tuple[bool, str | None]:
     told instead. A host that vanishes from the table under one verb reads as
     "not installed here" rather than "this verb cannot serve it"."""
     if kind == "skill":
-        from . import skill_install
-
         scope = "project" if project else "global"
-        if skill_install.HOSTS.get(name, {}).get(scope) is not None:
+        if skill_targets.HOSTS.get(name, {}).get(scope) is not None:
             return True, None
         return False, f"daimon ships no skill for {name}"
     hosts = _hook_hosts()
@@ -160,13 +160,11 @@ def plugin_serves_claude(home: Path) -> bool:
 
 
 def _skill_installed(name: str, *, home: Path, cwd: Path, project: bool) -> bool:
-    from . import skill_install
-
-    entry = skill_install.HOSTS.get(name, {}).get("project" if project else "global")
+    entry = skill_targets.HOSTS.get(name, {}).get("project" if project else "global")
     if entry is None:
         return False
     try:
-        return (skill_install.installed_marker(
+        return (skill_targets.installed_marker(
             entry, cwd if project else home)).exists()
     except OSError:
         return False

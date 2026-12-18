@@ -21,10 +21,10 @@ def _resolve_project_cwd() -> Path:
     return Path(config.resolve_project_root(str(Path.cwd())))
 
 def _cmd_skill_list(args) -> int:
-    from .. import skill_install
+    from .. import skill_targets
     rows = []
-    for host in sorted(skill_install.HOSTS):
-        rows.append((host, list(skill_install.HOSTS[host])))
+    for host in sorted(skill_targets.HOSTS):
+        rows.append((host, list(skill_targets.HOSTS[host])))
     render.render_skill_list(rows)
     return 0
 

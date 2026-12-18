@@ -600,9 +600,9 @@ def test_kimi_is_a_known_skill_host(tmp_path):
     `.kimi-code/skills/`, with a LISTING injected at session start and the
     body loaded only on invocation. So it takes the `owned`/`full` shape, not
     the always-injected compact block the rules-file hosts need."""
-    from daimon_briefing import skill_install
+    from daimon_briefing import skill_targets
 
-    spec = skill_install.HOSTS.get("kimi")
+    spec = skill_targets.HOSTS.get("kimi")
     assert spec is not None
     for scope in ("global", "project"):
         row = spec[scope]

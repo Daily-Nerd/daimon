@@ -72,3 +72,4 @@ component_management:
       paths:
         - plugin/daimon_briefing/skill_content.py
         - plugin/daimon_briefing/skill_install.py
+        - plugin/daimon_briefing/skill_targets.py

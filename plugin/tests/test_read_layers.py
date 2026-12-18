@@ -135,6 +135,7 @@ LAYER: dict[str, str] = {
     "serializer": "write",  # LLM extraction and checkpoint validation
     "skill_content": "write",  # skill text shipped to hosts
     "skill_install": "write",  # installs skills into a host
+    "skill_targets": "write",  # where each host takes its skill and the installed marker; a leaf shared by host_detect and skill_install (#1587)
     "store": "write",  # owns the checkpoint store; its read primitives are the readers the layers above must stop calling
     "testing": "write",  # supported test helpers for hosts (deterministic clock)
     "tool_context": "write",  # tool-call context capture for extraction
@@ -726,7 +727,7 @@ _STRATUM_GROUPS = {
         worldcheck loops_read loops""".split()),
     "surface": set("""effects_commit render render_stats mcp_server mcp_tools
         codex_hooks kimi_hooks antigravity_hooks host_detect host_mcp_caps
-        skill_install skill_content hooks""".split()),
+        skill_install skill_content skill_targets hooks""".split()),
 }
 # The facades re-export or glue everything: they import any stratum and no
 # stratum rule applies to what imports them.
@@ -812,7 +813,7 @@ TOP_LEVEL_CYCLE_MODULES = {"field_table", "ledger", "serializer", "store"}
 # how many modules are in it and how many lazy edges sit inside it. Both
 # numbers only go down.
 LAZY_CYCLE_MODULES = 85
-LAZY_CYCLE_EDGES = 48
+LAZY_CYCLE_EDGES = 47
 
 # Entry modules live in these packages and in the listed top-level files.
 ENTRY_PACKAGES = ("cli", "mcp")

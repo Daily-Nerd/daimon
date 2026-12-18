@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from daimon_briefing import __version__, skill_install
+from daimon_briefing import __version__, skill_install, skill_targets
 
 
 def _home(tmp_path):
@@ -157,7 +157,7 @@ def test_new_skill_hosts_report_missing_stale_and_current(tmp_path, host, scope)
     repo.mkdir()
     project = scope == "project"
     skill_install.install(host, project=project, home=home, cwd=repo)
-    spec = skill_install.HOSTS[host][scope]
+    spec = skill_targets.HOSTS[host][scope]
     dest = (repo if project else home) / spec.skills_root / "daimon-end" / "SKILL.md"
 
     def state():
@@ -266,7 +266,7 @@ def test_an_unreadable_destination_is_reported_not_raised(tmp_path, monkeypatch)
 def test_both_scopes_are_reported_for_every_host_that_has_them(tmp_path):
     report = skill_install.audit(home=_home(tmp_path), cwd=tmp_path)
     seen = {(r["host"], r["scope"]) for r in report}
-    for host, spec in skill_install.HOSTS.items():
+    for host, spec in skill_targets.HOSTS.items():
         for scope in ("global", "project"):
             assert ((host, scope) in seen) == (spec.get(scope) is not None), (
                 f"{host}/{scope}")
