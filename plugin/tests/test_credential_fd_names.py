@@ -9,8 +9,8 @@ import os
 
 import pytest
 
-from daimon_briefing import api, config, llm
-from daimon_briefing.credential_fd import InheritedCredential
+from daimon_briefing import api, config, credential_fd, llm
+from daimon_briefing.credential_fd import COMMAND_CHANNELS, InheritedCredential
 
 
 @pytest.fixture(autouse=True)
@@ -28,10 +28,15 @@ def _credential(monkeypatch, name, value="synthetic-names-canary"):
     return credential
 
 
-@pytest.mark.parametrize("preset", llm.PRESETS, ids=lambda p: p.name)
-def test_command_preset_names_match_its_channels(monkeypatch, preset):
-    monkeypatch.setenv("DAIMON_LLM_BACKEND", preset.name)
-    assert api.credential_fd_names() == tuple(n for n, _ in preset.credential_channels)
+def test_the_table_has_one_row_per_command_preset():
+    assert [(r.preset, r.program) for r in COMMAND_CHANNELS] == [
+        (p.name, p.program) for p in llm.PRESETS]
+
+
+@pytest.mark.parametrize("row", COMMAND_CHANNELS, ids=lambda r: r.preset)
+def test_command_preset_names_match_its_channels(monkeypatch, row):
+    monkeypatch.setenv("DAIMON_LLM_BACKEND", row.preset)
+    assert api.credential_fd_names() == tuple(n for n, _ in row.channels)
 
 
 @pytest.mark.parametrize("preset", llm.PRESETS, ids=lambda p: p.name)
@@ -44,7 +49,7 @@ def test_serialize_accepts_exactly_the_published_names(monkeypatch, preset):
 
 
 def test_claude_cli_lists_the_oauth_token_and_the_api_key():
-    assert llm.CLAUDE_CLI.credential_channels == (
+    assert config.fd_channels("claude-cli", None) == (
         ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"),
         ("ANTHROPIC_API_KEY", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"),
     )
@@ -76,7 +81,7 @@ def test_a_backend_without_a_channel_publishes_nothing(monkeypatch):
 
 def test_unsupported_platform_publishes_nothing(monkeypatch):
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "claude-cli")
-    monkeypatch.setattr(llm.os, "name", "nt")
+    monkeypatch.setattr(credential_fd, "fd_supported", lambda: False)
     assert api.credential_fd_names() == ()
 
 

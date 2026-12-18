@@ -12,7 +12,7 @@ import urllib.request
 
 import pytest
 
-from daimon_briefing import config, llm
+from daimon_briefing import config, credential_fd, llm
 
 
 @pytest.fixture
@@ -2595,14 +2595,8 @@ def test_fd_incompatible_rescue_preserves_http_error(monkeypatch, llm_env):
 
 
 def test_fd_command_rejects_unsupported_platform_before_exec(monkeypatch, fd_credential):
-    class WindowsOS:
-        name = "nt"
-
-        def __getattr__(self, name):
-            return getattr(os, name)
-
     if os.name != "nt":  # use the native runtime in the Windows CI job
-        monkeypatch.setattr(llm, "os", WindowsOS())
+        monkeypatch.setattr(credential_fd, "fd_supported", lambda: False)
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "claude -p")
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setattr(llm, "_missing_binary", lambda command: None)

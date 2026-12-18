@@ -63,7 +63,8 @@ and the heal calls stay fail-open.
 backend accepts by descriptor (the values `DAIMON_CREDENTIAL_NAME` may take), in
 preference order, empty when it takes none. A host reads it instead of keeping
 its own list. It is what serialize checks, so a name outside it is refused with
-`credential-fd-unusable`. It judges the primary backend only, never a rescue.
+`credential-fd-unusable`. It is read from `config`, never from the serializer, so the read
+surface imports no writer. It judges the primary backend only, never a rescue.
 
 `project_slug` is `store.location_slug`: the pure character transform that
 seeds a bucket name from a location. Resolving WHICH directory a value means is `config.resolve_project_dir`
@@ -316,8 +317,7 @@ from .store import location_slug as project_slug
 from .store import read_meta
 from .surfaces import Writer
 from .transcript import EXCLUDED_ROWS, Admitted, admitted_messages
-from .config import ProjectRefused, checkout_refusal
-from .llm import credential_fd_names
+from .config import ProjectRefused, checkout_refusal, credential_fd_names
 from .view import ledger_health, lookup, masked, match, receipt_state
 
 __all__ = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",

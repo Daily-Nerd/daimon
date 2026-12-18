@@ -16,6 +16,7 @@ import inspect
 import hashlib
 import logging
 import os
+import shlex
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -26,7 +27,8 @@ from pathlib import Path
 from typing import overload
 from urllib.parse import urlsplit
 
-from . import daimon_home, hostgit, jsonl, scope
+from . import credential_fd, daimon_home, hostgit, jsonl, scope
+from .credential_fd import COMMAND_CHANNELS
 from .credential_fd import inherited_credential as inherited_credential
 
 log = logging.getLogger(__name__)
@@ -1604,6 +1606,53 @@ def accepted_key_names() -> tuple[str, ...]:
     if preset is None:
         return ("DAIMON_LLM_API_KEY", "LITELLM_API_KEY")
     return preset.accepted_key_vars(llm_base_url())
+
+
+def backend_cascade(command_resolves) -> tuple[str, str]:
+    """(backend, source) for a call: the one cascade `llm.resolve_backend` and
+    `credential_fd_names` both run, source as `llm.resolve_backend` documents
+    it. `command_resolves()` answers the one question the cascade cannot: under
+    `auto` with no key, does a command resolve."""
+    backend = llm_backend()
+    if backend != "auto":
+        return backend, "explicit"
+    if llm_api_key():
+        return "litellm", "auto-key"
+    if command_resolves():
+        return "command", "auto-command"
+    return "litellm", "auto-none"
+
+
+def fd_channels(backend: str | None, command: str | None) -> tuple[tuple[str, str], ...]:
+    """The (credential name, fd variable) pairs the program takes by
+    descriptor on this host; empty when it takes none or the host cannot
+    deliver one. `command` is the command string being run, or None to name
+    the program by the preset `backend` alone."""
+    if not credential_fd.fd_supported():
+        return ()
+    if command is None:
+        row = next((r for r in COMMAND_CHANNELS if r.preset == backend), None)
+    else:
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            return ()
+        program = os.path.basename(argv[0]) if argv else None
+        row = next((r for r in COMMAND_CHANNELS if r.program == program), None)
+    return row.channels if row else ()
+
+
+def credential_fd_names() -> tuple[str, ...]:
+    """The credential names the configured backend accepts by descriptor, in
+    the order it prefers them (the values `DAIMON_CREDENTIAL_NAME` may take);
+    empty when it takes none or this host cannot pass one. serialize checks the
+    same tables, so a name outside this list is refused with
+    `credential-fd-unusable`. Judges the primary backend, never a rescue."""
+    backend, _ = backend_cascade(lambda: bool(llm_command()))
+    if backend == "command" or any(r.preset == backend for r in COMMAND_CHANNELS):
+        # An explicit command wins over a preset's own, as in llm._resolve_command.
+        return tuple(n for n, _ in fd_channels(backend, llm_command()))
+    return accepted_key_names()  # litellm and the HTTP presets
 
 
 def llm_api_key() -> str | None:
