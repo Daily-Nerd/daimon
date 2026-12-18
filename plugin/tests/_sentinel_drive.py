@@ -188,7 +188,7 @@ def run_cli(argv, *, stdin="", stdin_tty=False, stdout_tty=False, env=()):
 
 
 def run_mcp(name, arguments, *, env=()):
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
     result = Result()
     # The sentinel measures the widest read the model surface can make, so the
     # host grant is on (#1223): without it `all_projects` is refused and the

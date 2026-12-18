@@ -424,7 +424,7 @@ def _suggest_line(r: dict, terms, now: float, own_slug=None, *,
                     else _DEFAULT_MCP_TOOL_NAME)
         more_hint = f'call the {tool_name} tool with query "{more}"'
         # #1053 fix B: the SAME validator the tool argument goes through
-        # (mcp_tools._recall) — a session the hint renders is always one
+        # (mcp.tools._recall) — a session the hint renders is always one
         # the tool will accept back, and a hostile id (a newline or a
         # quote, either of which would break this one-line hint, #512)
         # never reaches the rendered text at all.

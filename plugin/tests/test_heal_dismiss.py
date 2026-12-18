@@ -7,7 +7,8 @@ import time
 
 import pytest
 
-from daimon_briefing import api, cli, config, heal, ledger, mcp_tools
+from daimon_briefing import api, cli, config, heal, ledger
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.cli import _observe
 
 NOW = time.time()

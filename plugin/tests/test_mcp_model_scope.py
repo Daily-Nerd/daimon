@@ -12,8 +12,8 @@ import json
 
 import pytest
 
-from daimon_briefing import (briefing, config, mcp_server, mcp_tools,
-                             recall, requests, store, view)
+from daimon_briefing import briefing, config, recall, requests, store, view
+from daimon_briefing.mcp import server as mcp_server, tools as mcp_tools
 from tests._prepared import own_read
 from daimon_briefing.surfaces import Writer
 

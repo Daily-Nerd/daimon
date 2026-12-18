@@ -882,7 +882,7 @@ def _cmd_status(args, fx) -> int:
 def _cmd_mcp_serve(args) -> int:
     """#261: blocking stdio MCP server. No usage note here — each tool call
     notes `mcp:<tool>` itself; serving is not reading."""
-    from .. import mcp_server
+    from ..mcp import server as mcp_server
     return mcp_server.serve()
 
 

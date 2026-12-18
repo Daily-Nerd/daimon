@@ -7,8 +7,9 @@ import json
 
 import pytest
 
-from daimon_briefing import (briefing, cli, effects_commit, mcp_tools,
-                             recall_telemetry, requests, store, view, worldcheck)
+from daimon_briefing import (briefing, cli, effects_commit, recall_telemetry, requests,
+                             store, view, worldcheck)
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.effects import (Effects, Surfaced, Telemetry,
                                      Verification)
 from daimon_briefing.surfaces import Writer
@@ -439,7 +440,7 @@ def test_every_host_entry_point_goes_through_effects_commit():
     decorated("cli/lifecycle.py", ["_cmd_loops"], "effects_commit.committing")
     decorated("cli/status.py", ["_cmd_status"], "effects_commit.committing")
     decorated("cli/projects.py", ["_cmd_projects"], "effects_commit.committing")
-    mcp = tree("mcp_tools.py")
+    mcp = tree("mcp/tools.py")
     for name, tool in (("_recall", "recall"), ("_brief", "brief"),
                        ("_projects", "projects"), ("_status", "status"),
                        ("_requests_inbox", "requests_inbox")):

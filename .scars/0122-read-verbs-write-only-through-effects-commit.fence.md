@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/effects_commit.py
-  - path: plugin/daimon_briefing/mcp_tools.py
+  - path: plugin/daimon_briefing/mcp/tools.py
 evidence:
   - note: tests/test_effects_commit.py pins the order per host family (CLI brief, loops, status, projects, every MCP handler)
 expires:

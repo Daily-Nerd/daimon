@@ -11,7 +11,8 @@ import json
 import pytest
 
 import daimon_briefing as plugin  # noqa: F401 - package import side effects
-from daimon_briefing import api, cli, config, mcp_server, store, worldcheck
+from daimon_briefing import api, cli, config, store, worldcheck
+from daimon_briefing.mcp import server as mcp_server
 from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 

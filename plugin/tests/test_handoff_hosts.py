@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import api, briefing, cli, marks, mcp_tools, serializer, store
+from daimon_briefing import api, briefing, cli, marks, serializer, store
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 

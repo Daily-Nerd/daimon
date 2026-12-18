@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from daimon_briefing import mcp_server
+from daimon_briefing.mcp import server as mcp_server
 from daimon_briefing.surfaces import Writer
 
 
@@ -300,7 +300,8 @@ def test_recall_tool_survives_a_telemetry_recorder_that_raises(
     def _boom(*a, **kw):
         raise RuntimeError("telemetry sink is on fire")
 
-    from daimon_briefing import mcp_tools, recall_telemetry
+    from daimon_briefing.mcp import tools as mcp_tools
+    from daimon_briefing import recall_telemetry
     monkeypatch.setattr(recall_telemetry, "record", _boom)
     monkeypatch.setattr(mcp_tools, "recall_telemetry", recall_telemetry)
     _, out = rpc(_init(), _call("daimon_recall", {"query": "merge"}))
@@ -760,7 +761,7 @@ def test_requests_inbox_tool_empty_is_an_empty_list(tmp_checkpoint_dir,
 def test_mcp_tools_expose_no_request_write_verb():
     # #694 PR 2: the tool tier is read-only by design — open/revise/accept/
     # reject/needs-info/suppress/done stay CLI-only.
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
     assert "requests_inbox" in mcp_tools.HANDLERS
     for verb in ("open", "revise", "accept", "reject", "needs_info",
                 "suppress", "done"):

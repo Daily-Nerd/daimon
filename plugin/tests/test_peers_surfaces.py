@@ -10,8 +10,9 @@ import json
 
 import pytest
 
-from daimon_briefing import (api, briefing, cli, marks,
-                             mcp_tools, peer_reports, store, transport_ledger)
+from daimon_briefing import (api, briefing, cli, marks, peer_reports, store,
+                             transport_ledger)
+from daimon_briefing.mcp import tools as mcp_tools
 from tests import _furniture_seed as seed
 from tests.test_peer_messages import OPENED, canon
 from tests.test_request_furniture_hosts import (HOSTS, IDS, _cli, _env, _serve,

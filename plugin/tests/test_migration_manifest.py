@@ -72,7 +72,7 @@ WRAPPER_SITES = {
     ("store.py", "read_own_stream_latest", "read_latest_body"),
 }
 
-OWN_ONLY_MODULES = ["capture.py", "cli/lifecycle.py", "cli/amend.py", "mcp_tools.py",
+OWN_ONLY_MODULES = ["capture.py", "cli/lifecycle.py", "cli/amend.py", "mcp/tools.py",
                     "view.py"]
 
 

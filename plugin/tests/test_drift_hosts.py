@@ -18,7 +18,8 @@ import subprocess
 
 import pytest
 
-from daimon_briefing import anchor, api, briefing, cli, marks, mcp_server, store
+from daimon_briefing import anchor, api, briefing, cli, marks, store
+from daimon_briefing.mcp import server as mcp_server
 from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
 

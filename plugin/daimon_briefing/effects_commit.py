@@ -17,7 +17,7 @@ the success path alone for the briefing hosts.
 Every briefing host commits its `surfaced` stamps at the last point daimon
 controls before the text leaves: the CLI after the stdout flush, the MCP
 server after the JSON-RPC response is written (`Pending.on_delivery`, then
-`mcp_server.serve`), `api.render_briefing` at its return, the Hermes hook at
+`mcp.server.serve`), `api.render_briefing` at its return, the Hermes hook at
 the hook's return. A preview, a parse or a direct `machine_brief` call writes
 nothing. The recall verbs (`recall`,
 `recall-inject`, `action-recall`) record their `usage`, `telemetry` and `seen`

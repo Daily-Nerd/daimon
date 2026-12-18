@@ -393,7 +393,7 @@ def test_compact_teaches_agent_resolve_with_evidence():
 
 def test_full_maps_mcp_tools_to_cli_commands():
     # An MCP-registered host without shell access exposes exactly four
-    # read-only tools (mcp_server.py); the skill must map them to the CLI
+    # read-only tools (mcp/server.py); the skill must map them to the CLI
     # commands or its contract never reaches the tool surface.
     full = skill_content.render_full()
     mcp = full.split("## MCP")[1].split("\n## ")[0]

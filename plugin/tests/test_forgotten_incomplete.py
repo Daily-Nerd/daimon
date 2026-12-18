@@ -13,8 +13,8 @@ import sqlite3
 
 import pytest
 
-from daimon_briefing import (cli, config, jsonl, mcp_tools, normalize, recall,
-                             store, view)
+from daimon_briefing import cli, config, jsonl, normalize, recall, store, view
+from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.jsonl import Health
 from daimon_briefing.surfaces import Writer
 

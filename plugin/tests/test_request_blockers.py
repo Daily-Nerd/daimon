@@ -174,7 +174,7 @@ def test_an_unblocked_request_row_gains_no_key(world):
 
 
 def test_the_mcp_inbox_carries_blocked_by(world, monkeypatch):
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
     a, b = _owed("ask a"), _owed("ask b")
     _block(a, [b])
@@ -363,7 +363,7 @@ def test_the_owed_panel_marks_a_waiting_request_and_not_a_released_one(world):
 
 
 def test_the_mcp_brief_shows_the_waiting_mark(world, monkeypatch):
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
     a, b = _owed("ask a"), _owed("ask b")
     _block(a, [b])

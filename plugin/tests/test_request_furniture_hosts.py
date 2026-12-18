@@ -17,8 +17,8 @@ import json
 
 import pytest
 
-from daimon_briefing import (api, briefing, cli, clock, marks, mcp_server, mcp_tools,
-                             requests, store)
+from daimon_briefing import api, briefing, cli, clock, marks, requests, store
+from daimon_briefing.mcp import server as mcp_server, tools as mcp_tools
 from daimon_briefing.hosts import hooks, host_mcp_caps
 from tests import _furniture_seed as seed
 from tests._prepared import own_read
@@ -300,7 +300,7 @@ def test_the_composer_and_the_stamps_have_the_call_sites_the_design_names():
             "surfaced_effects": {("effects_commit.py", "rendered_effects"),
                                  ("brief.py", "_render_briefing_body"),
                                  ("brief.py", "_cmd_brief"),
-                                 ("mcp_tools.py", "_brief"),
+                                 ("tools.py", "_brief"),
                                  ("hooks.py", "pre_llm_call")}}
     got: dict = {k: set() for k in want}
     for path in pkg.rglob("*.py"):

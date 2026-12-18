@@ -24,7 +24,7 @@ WINDOW_DAYS = 7
 _PLACEHOLDER_SURFACES = ("recall-search", "recall-inject", "action-recall")
 
 # #1053: the ONE session-id validator both the MCP tool argument
-# (mcp_tools._recall) and the recall hint's session clause (cli._suggest_line)
+# (mcp.tools._recall) and the recall hint's session clause (cli._suggest_line)
 # go through — a session the hint ever renders must be exactly one the tool
 # will accept back, and a hostile id (a newline or a quote, either of which
 # would break the hint's one-line echo-strip contract, #512) must be rejected

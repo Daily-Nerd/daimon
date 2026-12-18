@@ -10,7 +10,7 @@ anchors:
   - path: plugin/daimon_briefing/capture.py
   - path: plugin/daimon_briefing/cli/lifecycle.py
   - path: plugin/daimon_briefing/cli/amend.py
-  - path: plugin/daimon_briefing/mcp_tools.py
+  - path: plugin/daimon_briefing/mcp/tools.py
   - pattern: "Route\.OWN_ELSE_GLOBAL"
 evidence:
   - note: #784 tenant leak; #795 stage 2 migration — every read in these four modules is Route.OWN by decision (persist paths and project-scoped surfaces)

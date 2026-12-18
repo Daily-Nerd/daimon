@@ -9,7 +9,8 @@ import hashlib
 
 import pytest
 
-from daimon_briefing import api, briefing, config, marks, mcp_tools, render, store, testing
+from daimon_briefing import api, briefing, config, marks, render, store, testing
+from daimon_briefing.mcp import tools as mcp_tools
 
 KEPT = "a decision the briefing must surface"
 RULING = "never ship a Friday deploy"

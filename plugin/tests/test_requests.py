@@ -3355,7 +3355,7 @@ def test_the_mcp_inbox_rows_carry_the_claim_level_of_the_standing_verdict(
     """#1480: a host reads the level in the rows `requests_inbox` returns,
     for the human accept (unproven: no checker runs in production) and
     for an agent one (agent), with no renderer of its own."""
-    from daimon_briefing import mcp_tools
+    from daimon_briefing.mcp import tools as mcp_tools
     human_id = _covered_info_ask(project, "/p/claim-mcp-sender-a")
     requests.accept(human_id, channel="cli-tty", project_dir=project)
     agent_id = _covered_info_ask(project, "/p/claim-mcp-sender-b")
