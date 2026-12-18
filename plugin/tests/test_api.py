@@ -4,12 +4,12 @@
 import ast
 from pathlib import Path
 
-from daimon_briefing import (api, briefing, display, handoff, heal, heal_host, hostgit, inspector,
+from daimon_briefing import (api, briefing, config, display, handoff, heal, heal_host, hostgit, inspector,
                              ids, loops, loops_read, marks,
                              pending, peer_messages, peer_reports, requests, serialize_liveness, store, surfaces,
                              transcript, view)
 
-REEXPORTS = ("lookup", "match", "why", "why_lines", "read_meta", "withheld_marker",
+REEXPORTS = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read_meta", "withheld_marker",
              "withheld_json", "queue", "listing", "inbox_listing", "inbox",
              "join", "admission_epoch", "peer_counts",
              "received_requests", "PeerRequestRef", "ReceivedRequestsError",
@@ -42,6 +42,7 @@ def test_all_is_exactly_the_declared_surface():
 
 
 def test_every_name_is_the_source_object():
+    assert api.credential_fd_names is config.credential_fd_names
     assert api.lookup is view.lookup
     assert api.match is view.match
     assert api.why is inspector.inspect_item

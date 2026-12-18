@@ -13,6 +13,35 @@ class InheritedCredential:
     value: str | None = field(repr=False)
 
 
+@dataclass(frozen=True)
+class CommandChannels:
+    """One command preset's credential channels: which credential names the
+    program takes by descriptor and the variable each is delivered as."""
+    preset: str      # the DAIMON_LLM_BACKEND value
+    program: str     # the executable's basename, how an explicit command is matched
+    channels: tuple[tuple[str, str], ...]  # (credential name, fd variable), preferred first
+
+
+# The one table. Every command preset has a row (llm.PRESETS is checked
+# against it), so a backend name that is a command preset is known here even
+# when it takes no credential by descriptor. serialize (llm) and the published
+# `api.credential_fd_names` both read it, so they cannot drift.
+COMMAND_CHANNELS = (
+    CommandChannels("claude-cli", "claude", (
+        ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"),
+        ("ANTHROPIC_API_KEY", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"),
+    )),
+    CommandChannels("codex-cli", "codex", ()),
+)
+
+
+def fd_supported() -> bool:
+    """Whether this host can deliver a credential by descriptor: nonblocking
+    pipes and subprocess `pass_fds` are both required. The one seam for that
+    decision; a test patches this, never `os.name`."""
+    return os.name == "posix" and callable(getattr(os, "set_blocking", None))
+
+
 _MAX_BYTES = 16 * 1024
 _lock = Lock()
 _credential: InheritedCredential | None = None

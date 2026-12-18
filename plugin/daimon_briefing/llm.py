@@ -635,14 +635,8 @@ def resolve_backend() -> dict:
       this apart from a real litellm install, and is the whole reason
       `source` exists. Do not collapse it.
     """
-    backend = config.llm_backend()
-    if backend != "auto":
-        return {"backend": backend, "source": "explicit"}
-    if config.llm_api_key():
-        return {"backend": "litellm", "source": "auto-key"}
-    if _resolve_command() is not None:
-        return {"backend": "command", "source": "auto-command"}
-    return {"backend": "litellm", "source": "auto-none"}
+    backend, source = config.backend_cascade(lambda: _resolve_command() is not None)
+    return {"backend": backend, "source": source}
 
 
 def rescue_posture() -> str:
@@ -731,18 +725,16 @@ class Readiness(NamedTuple):
 _FD_UNUSABLE = "credential-fd-unusable"
 
 
-def _fd_channel(command, backend=None):
-    """Return the program's fd channel when this host can deliver it."""
-    if os.name != "posix" or not callable(getattr(os, "set_blocking", None)):
-        return None  # nonblocking pipes and subprocess pass_fds are both required
-    if command is None:
-        preset = preset_named(backend)
-    else:
-        try:
-            preset = _preset_of(shlex.split(command[0]))
-        except ValueError:
-            return None
-    return preset.credential_channel if preset else None
+def _fd_channels(command, backend=None):
+    """The (credential name, fd variable) pairs the program takes by descriptor
+    on this host, read from the pure table in `config.fd_channels`."""
+    return config.fd_channels(backend, None if command is None else command[0])
+
+
+def _fd_channel(command, backend, name):
+    """The fd variable the program reads credential `name` from, or None."""
+    return next((variable for n, variable in _fd_channels(command, backend)
+                 if n == name), None)
 
 
 def _credential_usable(backend, command=None):
@@ -753,8 +745,7 @@ def _credential_usable(backend, command=None):
         return False
     if is_http_backend(backend):
         return bool(config.llm_api_key())
-    channel = _fd_channel(command, backend)
-    return bool(channel and channel[0] == credential.name)
+    return _fd_channel(command, backend, credential.name) is not None
 
 
 def _primary_credential_usable(backend):
@@ -1055,7 +1046,6 @@ class CommandPreset:
     model_flags: tuple = ("--model",)
     # Options whose value is a `key=value` override (codex `-c model="x"`).
     config_flags: tuple = ()
-    credential_channel: tuple[str, str] | None = None  # (credential name, fd variable)
 
 
 # #1077: the child still loads the user's plugins under DAIMON_DISABLE=1,
@@ -1081,7 +1071,6 @@ CLAUDE_CLI = CommandPreset(
     help_args=("--help",),
     help_text=lambda exe: _claude_help_text(exe),
     flag_cache=_claude_flag_cache,
-    credential_channel=("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"),
 )
 
 # #1440: the Codex CLI on its own runtime and credential. The call:
@@ -1796,7 +1785,7 @@ def _chat_command(messages, deadline, resolved=None):
             if credential is None:
                 rc, out, err = _run_command(argv, stdin_text, timeout, env, cwd)
             else:
-                _, fd_variable = _fd_channel(resolved)
+                fd_variable = _fd_channel(resolved, None, credential.name)
                 with _credential_pipe(credential.value) as fd:
                     env[fd_variable] = str(fd)
                     rc, out, err = _run_command(
