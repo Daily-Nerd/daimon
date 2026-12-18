@@ -30,6 +30,34 @@ zero counts. `daimon ruling checks --json` is a view of the same rows, and
 `status`, `stats` and `ruling show` now show an unreadable ruling ledger as
 unreadable instead of as no firings.
 
+## [0.96.0](https://github.com/Daily-Nerd/daimon/compare/v0.95.0...v0.96.0) (2026-12-18)
+
+
+### Features
+
+* **api:** publish ruling check outcomes per ruling and host ([0a4422f](https://github.com/Daily-Nerd/daimon/commit/0a4422f1ac4824d15aa9eb49e38130b8b54f5b44))
+* **serialize:** accept an Anthropic API key by descriptor on claude-cli ([1b2c58d](https://github.com/Daily-Nerd/daimon/commit/1b2c58d789a16eed63f8b68e7db7b6761818280e))
+
+
+### Bug Fixes
+
+* **checks:** report an unreadable ruling ledger instead of counting nothing ([965d097](https://github.com/Daily-Nerd/daimon/commit/965d0971aaff46fbcbc2b687bb931ef2efa5353d))
+* **serialize:** read credential channels from a pure module ([580ac16](https://github.com/Daily-Nerd/daimon/commit/580ac169f1a80eb55aade5b483b82616bbe30262))
+
+
+### Documentation
+
+* **api:** state which module paths are import-stable ([2aafbc4](https://github.com/Daily-Nerd/daimon/commit/2aafbc44596813e2150cae6b67920b3175f03f30)), refs [#1587](https://github.com/Daily-Nerd/daimon/issues/1587)
+
+
+### Code Refactoring
+
+* **hosts:** give skill targets their own module so detection stops importing install ([071e8c9](https://github.com/Daily-Nerd/daimon/commit/071e8c939ec549aa8a04768c637dce6430bd25cc))
+* **hosts:** move the host config writers into a hosts package ([3419be9](https://github.com/Daily-Nerd/daimon/commit/3419be90fb0bb343f8989a4bcde3ab7b99f1e453))
+* **mcp:** move the MCP server and tool handlers into an mcp package ([ca23d7d](https://github.com/Daily-Nerd/daimon/commit/ca23d7d754581e33a344e48fcafd2dfc0471df00))
+* **render:** move render and render_stats into a render package ([328e8c5](https://github.com/Daily-Nerd/daimon/commit/328e8c5c9bc013090c472d903752bb8a29702e7e))
+* **transcript:** move the shell command classifier to shell_classify ([3dd60e5](https://github.com/Daily-Nerd/daimon/commit/3dd60e566ba31d082f01b5dd2b3d760385d2b8df))
+
 ## [0.95.0](https://github.com/Daily-Nerd/daimon/compare/v0.94.0...v0.95.0) (2026-12-17)
 
 
