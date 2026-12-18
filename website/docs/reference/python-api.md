@@ -32,6 +32,10 @@ The row fields a host reads are the record id, its state, subject, scope, anchor
 
 Deliberately not covered: the order rows come back in, the wording of diagnostics and log lines, the message text of a raised error (match on the exception type instead), and anything not named on this page. Importable is not the same as documented.
 
+### Which module paths are import-stable
+
+A module path is import-stable when `import daimon_briefing.<name>` keeps working across releases. These modules are: `amendments`, `api`, `briefing`, `bucket_tools`, `channels`, `checks`, `checks_host`, `checks_runtime`, `cli`, `config`, `forget`, `hostgit`, `identity`, `ids`, `ledger`, `marks`, `normalize`, `peer_messages`, `peer_reports`, `pending`, `recall`, `recall_telemetry`, `refutations`, `requests`, `serializer`, `store`, `surfaces`, `testing`, `transcript`, `trust` and `view`. A module in this list that grows too large becomes a package of the same name and keeps defining every name it defines today, so `requests.recipient_join` stays a function defined in `requests`, which matters to a host that patches it in its tests. A stable path never turns into an alias of another module. Every other module under `daimon_briefing` may move or change its name in any minor release, without an alias, and the release notes list the old and the new path. The names inside a stable module are covered only by the rules above: a name not described on this page can change in a minor release, and the change is announced as a breaking commit only when this page describes it.
+
 ## Owed loops
 
 `api.open_loop(project, text, parent=None, blocked_by=None, session=None)` opens one loop mid-session at the agent tier and returns `Opened(loop_id, already_open)`. A loop opened this way is owed work: the carry never drops it for age, never counts it against `DAIMON_CARRY_MAX` and never folds it into a look-alike, until a closing row exists. The bound is at the door instead: `LoopCapReached` is raised when the project already owes `DAIMON_CARRY_MAX` loops.
