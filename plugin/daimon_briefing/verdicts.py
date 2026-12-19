@@ -112,7 +112,7 @@ def row_effect(record: dict | None, event_id: str) -> dict | None:
 def guard(read: Callable[[object], dict | None], *, record_id: str, noun: str,
           error: type[Exception], expected_version: int | None,
           accepts: Callable[[dict], bool],
-          closed_text: Callable[[str], str],
+          closed_text: Callable[[dict], str],
           closed: type[VerdictClosed], moved: type[VerdictMoved],
           verb: str) -> Callable[..., None]:
     """The check a human verdict must pass, as a callable the ledger's
@@ -139,6 +139,6 @@ def guard(read: Callable[[object], dict | None], *, record_id: str, noun: str,
                 current_version=current["history_count"],
                 current_state=current["state"])
         if not accepts(current):
-            raise closed(closed_text(current["state"]),
+            raise closed(closed_text(current),
                          record_id=record_id, current_state=current["state"])
     return check

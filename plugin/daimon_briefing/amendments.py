@@ -546,8 +546,8 @@ def _verdict_guard(amendment_id: str, verb: str, expected_version: int | None,
         record_id=amendment_id, noun="amendment", error=AmendmentError,
         expected_version=expected_version, verb=verb,
         accepts=lambda current: current["state"] in HUMAN_TRANSITIONS[event],
-        closed_text=lambda state: (
-            f"{amendment_id} is {state}; only a candidate or verified "
+        closed_text=lambda current: (
+            f"{amendment_id} is {current['state']}; only a candidate or verified "
             f"amendment can be {_PARTICIPLE[verb]}"),
         closed=AmendmentClosed, moved=AmendmentMoved)
 

@@ -273,8 +273,8 @@ def _verdict_guard(event: str, relation_id: str,
         record_id=relation_id, noun="relation", error=RelationError,
         expected_version=expected_version, verb=_VERB[event],
         accepts=lambda current: current["state"] in HUMAN_TRANSITIONS[event],
-        closed_text=lambda state: (
-            f"{relation_id} is {state}; it needs a fresh proposal before "
+        closed_text=lambda current: (
+            f"{relation_id} is {current['state']}; it needs a fresh proposal before "
             "any new verdict"),
         closed=RelationClosed, moved=RelationMoved)
 

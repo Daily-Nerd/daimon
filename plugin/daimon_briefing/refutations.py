@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from typing import NamedTuple
 
 from . import (channels, clock, config, identity, jsonl, normalize, policy,
-               redact, scope, storage, store, surfaces)
+               redact, scope, storage, store, surfaces, verdicts)
 from .authority import channels as known_channels
 from .authority import of_channel, of_row, signable_problem
 from .authority import table as authority_table
@@ -50,6 +50,14 @@ EVENTS = frozenset({
     "ruled", "revision-proposed",
 })
 STATES = frozenset({"candidate", "active", "overturned"})
+# The human transitions, by the row that records them: the states each may be
+# given in. A ratify of an ACTIVE ruling is further held to a pending revision
+# to accept (`_ratify_open`). The fold and the verbs' checks both read this one
+# table.
+HUMAN_TRANSITIONS = {
+    "ratified": frozenset({"candidate", "active"}),
+    "overturned": frozenset({"candidate", "active"}),
+}
 # #943: the lifecycle of a record's check, DERIVED from its state in `fold`
 # and never stored. `proposed` is not a mode: a candidate's check never
 # reaches a host. A state this table does not know reads as `proposed`.
@@ -219,6 +227,21 @@ _LEDGER = "refutations.jsonl"
 
 class RefutationError(ValueError):
     """A requested ledger transition is invalid or cannot be persisted."""
+
+
+class RefutationClosed(verdicts.VerdictClosed, RefutationError):
+    """A verdict found the record in a state that does not take it (an
+    overturned record, or an active ruling with nothing to accept). Nothing
+    was written. Carries `record_id` and `current_state`."""
+
+
+class RefutationMoved(verdicts.VerdictMoved, RefutationError):
+    """A verdict pinned to `expected_version` found the record at another
+    version. Nothing was written. Carries `record_id`, `expected_version`,
+    `current_version` and `current_state`."""
+
+
+row_effect = verdicts.row_effect
 
 
 class RefutationTooLong(RefutationError):
@@ -714,8 +737,11 @@ def _scrub_list(values: list[str]) -> list[str]:
     return out
 
 
-def append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
-    """Append one admitted lifecycle row.  Never mutates another ledger."""
+def append(row: dict, project_dir=None, *, writer: Writer,
+           precondition=None) -> storage.Outcome:
+    """Append one admitted lifecycle row.  Never mutates another ledger. A
+    `precondition(project_dir)` runs under the ledger lock right before the
+    write; an exception it raises refuses the row and propagates."""
     if config.is_disabled():
         return storage.DISABLED
     project_dir = identity.claim(project_dir) or project_dir
@@ -740,7 +766,10 @@ def append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
     )
     try:
         store.ensure_bucket(project_dir)  # #1337: dir + root
-        return storage.landed(jsonl.append_as(path, admitted, writer))
+        gate = ((lambda: precondition(project_dir))
+                if precondition is not None else None)
+        return storage.landed(jsonl.append_as(
+            path, admitted, writer, precondition=gate))
     except jsonl.Refused:
         raise  # only when the run surfaces refusals (jsonl.append_as)
     except OSError as exc:
@@ -1140,6 +1169,17 @@ def _fold_row(out: dict, row: dict) -> None:
                 and not str(row.get("policy_sha256") or "")
                 and isinstance(current.get("request_policy"), dict)):
             return
+    # The fold, not the writer, decides which human verdict counts (see
+    # `verdicts`): a row that lost a race, or that another writer appended
+    # directly, is kept and ignored. Judged after the content bindings above
+    # (a bound row that no longer matches is inert, as before) and before the
+    # bump, so an ignored row moves nothing, `history_count` included.
+    if (event in HUMAN_TRANSITIONS
+            and of_row("refutations", row) == "human"
+            and not verdicts.settle(
+                current, row, version_before=current["history_count"],
+                allowed=_accepts(event, current))):
+        return
     current["history_count"] += 1
     # #693: an agent proposal must not move a ruling's rendered age or
     # its list/search order. Ruling polarity only — changing the shipped
@@ -1301,6 +1341,40 @@ def _fold_row(out: dict, row: dict) -> None:
             current["overturn_reason"] = (
                 reason if reason in OVERTURN_REASONS else None)
             current.pop("overturn_proposed", None)
+
+
+def _ratify_open(current: dict) -> bool:
+    """Whether a ratify has anything to do on `current`: a candidate, an
+    active refutation, or an active ruling with a revision waiting to be
+    accepted. A ruling that is active with no pending revision has nothing
+    for a ratify to do."""
+    return not (current.get("polarity") == "ruling"
+                and current["state"] == "active"
+                and current.get("revision_proposed") is None)
+
+
+def _accepts(event: str, current: dict) -> bool:
+    """The one question the fold and the verbs ask: does the transition table
+    allow this human `event` on `current`?"""
+    return (current["state"] in HUMAN_TRANSITIONS[event]
+            and (event != "ratified" or _ratify_open(current)))
+
+
+def _verdict_guard(event: str, refutation_id: str,
+                   expected_version: int | None, project_dir, closed_text):
+    """The check a human verdict must pass (`verdicts.guard`), run by the
+    verbs up front and by `append` under the ledger lock. `closed_text`
+    words the refusal for the verb (ratify, overturn, retire)."""
+    return verdicts.guard(
+        lambda claimed: get(
+            refutation_id,
+            project_dir=claimed if claimed is not None else project_dir),
+        record_id=refutation_id, noun="refutation", error=RefutationError,
+        expected_version=expected_version,
+        verb={"ratified": "ratify", "overturned": "overturn"}[event],
+        accepts=lambda current: _accepts(event, current),
+        closed_text=closed_text, closed=RefutationClosed,
+        moved=RefutationMoved)
 
 
 def _row_order(row: dict) -> int:
@@ -2034,7 +2108,7 @@ def _close_reason(current: dict) -> str:
 
 
 def retire(ruling_id: str, *, channel: str, evidence=(), note: str = "",
-           project_dir=None) -> str:
+           project_dir=None, expected_version: int | None = None) -> str:
     """#693: end a ruling. A candidate ends as `rejected` (it never earned
     ratification); an active ruling ends as `retired` (it applied for a
     while and stopped). The row records which (#1238). Human channels
@@ -2049,8 +2123,11 @@ def retire(ruling_id: str, *, channel: str, evidence=(), note: str = "",
     if current.get("polarity") != "ruling":
         raise RefutationError(
             f"{ruling_id} is a refutation; use `daimon refute overturn`")
-    if current["state"] == "overturned":
-        raise RefutationError(f"{ruling_id} is already retired")
+    pin = verdicts.pin(expected_version, RefutationError)
+    guard = _verdict_guard(
+        "overturned", ruling_id, pin, project_dir,
+        lambda record: f"{ruling_id} is already retired")
+    guard()
     event = ("overturned" if of_channel("refutations", channel) == "human"
              else "overturn-proposed")
     if event == "overturn-proposed":
@@ -2059,8 +2136,10 @@ def retire(ruling_id: str, *, channel: str, evidence=(), note: str = "",
     row["reason"] = _close_reason(current)
     row["evidence"] = _evidence(evidence, required=False)
     row["note"] = _text("note", note, required=False)
-    append(row, project_dir=project_dir,
-        writer=Writer.HUMAN).raise_for(
+    if pin is not None and event == "overturned":
+        row["expected_version"] = pin
+    append(row, project_dir=project_dir, writer=Writer.HUMAN,
+           precondition=guard).raise_for(
         RefutationError, "retirement")
     _sync_checks(project_dir, record=current, writer=Writer.HUMAN)
     return event
@@ -2068,7 +2147,13 @@ def retire(ruling_id: str, *, channel: str, evidence=(), note: str = "",
 
 def ratify(refutation_id: str, *, channel: str, note: str = "",
            verdict_key: str = "", check_sha256: str = "",
-           policy_sha256: str = "", project_dir=None) -> None:
+           policy_sha256: str = "", project_dir=None,
+           expected_version: int | None = None) -> None:
+    """Ratify a candidate, or accept a ruling's pending revision.
+    `expected_version` (optional) is the `history_count` the caller read on
+    the record: `RefutationMoved` when it has moved, `RefutationClosed` when
+    the record is overturned or has nothing to accept; both checked under the
+    ledger lock, nothing written on a refusal."""
     # Ratification is the transition that makes a record load-bearing, so it
     # is the one that must not be self-declarable.  The caller names the
     # channel it OBSERVED; authority is derived from that, so an agent cannot
@@ -2081,20 +2166,22 @@ def ratify(refutation_id: str, *, channel: str, note: str = "",
     if current is None:
         _guard_layer_only_id(refutation_id, project_dir)  # #1094
         raise RefutationError(f"unknown refutation: {refutation_id}")
-    if current["state"] == "overturned":
-        raise RefutationError(
-            "an overturned refutation cannot be ratified; revise it with new evidence first")
     # #1090: a ruling that never stopped being active, with no pending agent
-    # revision, has nothing for a ratify to do — refuse BEFORE appending
-    # anything, rather than write a `ratified` row the fold would otherwise
-    # treat as a no-op re-stamp of activation (moving `activated_at` on a
-    # record that never left "active"). Refutations are unchanged: this
-    # ledger's `revision_proposed` mechanism is ruling-only (#693).
-    if (current.get("polarity") == "ruling" and current["state"] == "active"
-            and current.get("revision_proposed") is None):
-        raise RefutationError(
-            f"ruling {refutation_id} is already active and has no pending "
-            "revision to accept")
+    # revision, has nothing for a ratify to do: refused BEFORE appending
+    # anything, rather than write a `ratified` row the fold ignores.
+    # Refutations are unchanged: `revision_proposed` is ruling-only (#693).
+    pin = verdicts.pin(expected_version, RefutationError)
+
+    def _closed_text(record: dict) -> str:
+        if record["state"] == "overturned":
+            return ("an overturned refutation cannot be ratified; revise it "
+                    "with new evidence first")
+        return (f"ruling {refutation_id} is already active and has no "
+                "pending revision to accept")
+
+    guard = _verdict_guard("ratified", refutation_id, pin, project_dir,
+                           _closed_text)
+    guard()
     if (current.get("polarity") == "ruling"
             and current["state"] != "active"):
         # #1094: activating this CANDIDATE must not take over an id a layer
@@ -2118,8 +2205,10 @@ def ratify(refutation_id: str, *, channel: str, note: str = "",
     # SAW, the same reasoning check_sha256 carries just above.
     if policy_sha256:
         row["policy_sha256"] = str(policy_sha256)
-    append(row, project_dir=project_dir,
-        writer=Writer.HUMAN).raise_for(
+    if pin is not None:
+        row["expected_version"] = pin
+    append(row, project_dir=project_dir, writer=Writer.HUMAN,
+           precondition=guard).raise_for(
         RefutationError, "ratification")
     # #1090: `current` was fetched BEFORE this row landed, so a proposal
     # that is ADDING a check for the first time is not yet on `current`
@@ -2271,7 +2360,7 @@ def revise(refutation_id: str, *, channel: str, evidence,
 
 
 def overturn(refutation_id: str, *, channel: str, evidence=(), note: str = "",
-             project_dir=None) -> str:
+             project_dir=None, expected_version: int | None = None) -> str:
     """End a refutation. A candidate ends as `rejected` (it never earned
     ratification) and needs no evidence: there is nothing to cite against a
     verdict that was never in force, and requiring a source would
@@ -2289,16 +2378,21 @@ def overturn(refutation_id: str, *, channel: str, evidence=(), note: str = "",
         # ruling guards (polarity, proposal bound, optional evidence).
         raise RefutationError(
             f"{refutation_id} is a ruling; use retire()")
-    if current["state"] == "overturned":
-        raise RefutationError(f"{refutation_id} is already overturned")
+    pin = verdicts.pin(expected_version, RefutationError)
+    guard = _verdict_guard(
+        "overturned", refutation_id, pin, project_dir,
+        lambda record: f"{refutation_id} is already overturned")
+    guard()
     event = ("overturned" if of_channel("refutations", channel) == "human"
              else "overturn-proposed")
     row = _stamp(event, refutation_id, channel)
     row["reason"] = _close_reason(current)
     row["evidence"] = _evidence(evidence, required=row["reason"] == "retired")
     row["note"] = _text("note", note, required=False)
-    append(row, project_dir=project_dir,
-        writer=Writer.HUMAN).raise_for(
+    if pin is not None and event == "overturned":
+        row["expected_version"] = pin
+    append(row, project_dir=project_dir, writer=Writer.HUMAN,
+           precondition=guard).raise_for(
         RefutationError, "overturn event")
     # Inert by construction today: this function refuses rulings outright,
     # and only a ruling carries a check. Wired so the seam is one set of

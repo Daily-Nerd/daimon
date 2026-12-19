@@ -511,8 +511,8 @@ def _verdict_guard(event: str, quarantine_id: str,
         record_id=quarantine_id, noun="quarantine", error=TrustError,
         expected_version=expected_version, verb=_VERB[event],
         accepts=lambda current: current["state"] in HUMAN_TRANSITIONS[event],
-        closed_text=lambda state: (
-            f"{quarantine_id} is {state}; {_CLOSED_TEXT[event]}"),
+        closed_text=lambda current: (
+            f"{quarantine_id} is {current['state']}; {_CLOSED_TEXT[event]}"),
         closed=TrustClosed, moved=TrustMoved)
 
 
