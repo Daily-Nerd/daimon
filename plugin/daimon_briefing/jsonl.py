@@ -433,7 +433,8 @@ def ensure_dir_durable(path: Path) -> None:
 
 def append_lines(path: Path, lines: Iterable[str], *,
                  posture: "PostureArg", lock: bool = True,
-                 durable: bool = False) -> int:
+                 durable: bool = False,
+                 precondition: Callable[[], None] | None = None) -> int:
     """Append `lines` (each already serialised, no terminator) to a ledger.
     Returns how many were written.
 
@@ -461,6 +462,14 @@ def append_lines(path: Path, lines: Iterable[str], *,
     `lock=False` skips the `.pointer.lock` sidecar, for a directory that is
     not a bucket: `logs/` declares no lock-file surface.
 
+    `precondition` is called under the ledger lock, after the posture said
+    the write may go ahead and before a byte is written. It raises to refuse
+    the append, and then nothing is written: a verb that decides from the
+    ledger's current state (a verdict on a record, pinned to the version the
+    caller saw) judges that state HERE, so the state it judged is the state
+    the row lands on, never a read made before another writer got in. It
+    reads the ledger without taking the lock again (the lock does not nest).
+
     `durable` (the ledger's registry row, `Surface.durable`) puts the row on
     stable storage before the call returns: the file is synced after the
     write, and the directory when the append created the file. A sync that
@@ -474,6 +483,8 @@ def append_lines(path: Path, lines: Iterable[str], *,
         write, judged = _judge(posture, path)
         if not _apply(write, judged, path):
             return 0
+        if precondition is not None:
+            precondition()
         if _unterminated(path):
             data = b"\n" + data
         created = not os.path.lexists(path)
@@ -827,14 +838,16 @@ def surface_refusals() -> Iterator[None]:
 
 
 def append_rows_as(path: Path, rows: list, writer: Writer, *,
-                   lock: bool = True) -> bool:
+                   lock: bool = True,
+                   precondition: Callable[[], None] | None = None) -> bool:
     """`append_as` for several rows in ONE append: the posture is judged once,
     under the lock, and the bytes are written in one call, so a crash leaves at
     most one torn tail (the last line) and the rows before it intact."""
     try:
         return append_lines(
             path, [json.dumps(row, ensure_ascii=False) for row in rows],
-            posture=lazy_posture(path, writer), lock=lock) > 0
+            posture=lazy_posture(path, writer), lock=lock,
+            precondition=precondition) > 0
     except Refused:
         if _SURFACE_REFUSALS.get():
             raise
@@ -842,13 +855,16 @@ def append_rows_as(path: Path, rows: list, writer: Writer, *,
 
 
 def append_as(path: Path, row: dict, writer: Writer, *,
-              lock: bool = True) -> bool:
+              lock: bool = True,
+              precondition: Callable[[], None] | None = None) -> bool:
     """The module appenders' write exit: judge the ledger under the lock for
     `writer`, append, and answer whether the row landed. OSError is the
     caller's "not written" (False); a REFUSE is that same False unless the run
     surfaces refusals (`surface_refusals`); a SKIP is False too, and leaves
-    its usage line."""
-    return append_rows_as(path, [row], writer, lock=lock)
+    its usage line. `precondition` is `append_lines`': it runs under the
+    lock and an exception it raises propagates, nothing written."""
+    return append_rows_as(path, [row], writer, lock=lock,
+                          precondition=precondition)
 
 
 def require_writable(path: Path, writer: Writer, *,

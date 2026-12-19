@@ -113,6 +113,32 @@ effect = record["row_effects"][event_id]   # {"effect": "landed"|"ignored"|..., 
 
 `requests.effect_line(request_id, effect)` words it for a person. A build older than this change ignores the field, so on a synced home shared with an older build the check at write time is the only protection on that machine. A host that passes `expected_version` to an older daimon gets a `TypeError` for the unknown keyword.
 
+## Amendment decisions from a host
+
+A host that shows an amendment to a person and records the answer can say "only if it is still as I showed it". `daimon_briefing.amendments.ratify` and `reject` take an optional keyword-only `expected_version`: the `history_count` the host read on the record (from `amendments.get`, `records`, or `daimon amend list --json`). It is a positive integer and it grows by one with every row recorded on the amendment, a mechanical verification included.
+
+```python
+from daimon_briefing import amendments
+
+try:
+    amendments.reject(
+        amendment_id, channel="ui", note="not what happened",
+        project_dir=project, expected_version=record["history_count"])
+except amendments.AmendmentMoved as moved:
+    # nothing was written: show moved.current_state and ask again
+    ...
+except amendments.AmendmentClosed as closed:
+    # already ratified or rejected: nothing to do
+    ...
+```
+
+- Both checks run before the row is written (once up front and once under the ledger lock, on a fresh read), so a caller that loses a race gets the typed error and nothing is written. The ledger itself holds the same rule: the pin is stored on the decision row as `expected_version`, and when daimon folds the ledger it applies a ratify or reject only if the amendment is still a candidate or verified one and, for a pinned row, still at that version. A row that lost a race, or that another writer appended directly, is kept and ignored, so a late decision never reopens a closed amendment.
+- `AmendmentMoved` carries `amendment_id`, `expected_version`, `current_version` and `current_state`. `AmendmentClosed` carries `amendment_id` and `current_state`. Both are subclasses of `AmendmentError`, so an existing `except AmendmentError` still catches them. Branch on the class and these fields, never on the message.
+- `reject` refuses an amendment that is not a candidate or verified one, as `ratify` always did: a ratified or already rejected amendment is refused with `AmendmentClosed`. Before this, a reject on a ratified amendment moved it to rejected.
+- A pin that is not a positive integer is a plain `AmendmentError`. Calling without a pin applies the state check only.
+- A call that returns has written a row. `amendments.row_effect(record, event_id)` says whether it counted: `{"effect": "landed"}` or `{"effect": "ignored", "reason": "expectation_moved" | "record_closed"}`, read from the `row_effects` of a freshly read record. The event id of a decision is on its ledger row (`daimon amend list --json`).
+- `ratify_many` and `reject_many` (what `daimon amend ratify|reject` call) validate every id first and check each row under the lock too. They take no pin.
+
 ## Reading a briefing
 
 `api.render_briefing(project_dir, now=None, loops_pointer=False)` returns the text `daimon_brief` returns over MCP: the baton, a format-version warning, the standing rulings, the decision count, the four request panels, the body and the withheld trailer, from the same composer `daimon brief` uses. It returns a `RenderedBriefing(text, state, notes, ..., printed)` and never raises; a failure is the `unavailable` state. The panels belong to the project the process runs in (`DAIMON_PROJECT_DIR`, else the working directory): a path of any other project shows none and marks nothing as seen, and the `(N elsewhere)` part of the decision count appears only when `DAIMON_MODEL_CROSS_PROJECT` is set. The render is always the deterministic one, whatever `DAIMON_LLM_BRIEFING` says.
