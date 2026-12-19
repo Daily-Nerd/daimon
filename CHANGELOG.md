@@ -5,6 +5,28 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.2](https://github.com/Daily-Nerd/daimon/compare/v0.96.1...v0.96.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **refutations:** decide ratify, overturn and retire in the fold, and let a caller pin them to the version it saw ([9f959c5](https://github.com/Daily-Nerd/daimon/commit/9f959c5ad98f45d0addcdf3f727d5a33c4434183))
+* **refutations:** let a human revision that activates be pinned to the version it saw ([f6c4ef5](https://github.com/Daily-Nerd/daimon/commit/f6c4ef5e3eb392d314d4c44821b7cb4ec198c4f7))
+* **relations:** decide a human verdict in the fold, and let a caller pin it to the version it saw ([dac7ea0](https://github.com/Daily-Nerd/daimon/commit/dac7ea0d4a8796c64d4bd1254f7fa8de1c57a119))
+* **trust:** decide a human verdict in the fold, and let a caller pin it to the version it saw ([e0e8919](https://github.com/Daily-Nerd/daimon/commit/e0e89196341ad472776ae928df8203eb122ff674))
+* **trust:** let a human reopening of a dismissed or released quarantine be pinned ([5134767](https://github.com/Daily-Nerd/daimon/commit/5134767dccdc758f172819cf6b8a29b07e99ad5b))
+
+
+### Documentation
+
+* **python-api:** the version pin and typed errors on relations, trust and refutations ([b8959b8](https://github.com/Daily-Nerd/daimon/commit/b8959b8aa0f58890e38509cc637fac77783b0027))
+* **python-api:** the version pin on revise and on reopening a quarantine ([ac70286](https://github.com/Daily-Nerd/daimon/commit/ac70286d65cf0ab27caea3c15563cf3c1c4a52e3))
+
+
+### Code Refactoring
+
+* **verdicts:** lift the verdict pin, row_effects and typed errors out of amendments ([f9d3d48](https://github.com/Daily-Nerd/daimon/commit/f9d3d48d566d1918d4abdd03d1ae917bedffc2be))
+
 ## [0.96.1](https://github.com/Daily-Nerd/daimon/compare/v0.96.0...v0.96.1) (2026-12-19)
 
 
