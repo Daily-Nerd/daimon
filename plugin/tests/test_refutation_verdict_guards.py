@@ -251,3 +251,171 @@ def test_matching_pin_lets_retire_through_and_is_stored(tmp_checkpoint_dir):
                        expected_version=seen)
     assert _get(rid)["state"] == "overturned"
     assert _rows()[-1]["expected_version"] == seen
+
+
+# --- a human revision that activates takes a pin (#1613) ---------------------
+
+
+def _revise_human(rid, *, expected_version=None, scope="receipt tiers v3"):
+    refutations.revise(rid, channel="ui", evidence=["issue:21"], scope=scope,
+                       ratified=True, project_dir=PROJECT,
+                       expected_version=expected_version)
+
+
+def test_matching_pin_lets_an_activating_revise_through(tmp_checkpoint_dir):
+    rid = _refutation()
+    seen = _get(rid)["history_count"]
+    _revise_human(rid, expected_version=seen)
+    record = _get(rid)
+    assert record["state"] == "active"
+    assert _rows()[-1]["expected_version"] == seen
+    assert refutations.row_effect(
+        record, _rows()[-1]["event_id"]) == {"effect": "landed",
+                                              "reason": None}
+
+
+def test_a_human_revise_of_an_active_ruling_takes_a_pin(tmp_checkpoint_dir):
+    rid = _ruling(ratified=True)
+    seen = _get(rid)["history_count"]
+    refutations.revise(rid, channel="ui", evidence=["issue:22"],
+                       scope="all repos and forks", project_dir=PROJECT,
+                       expected_version=seen)
+    assert _rows()[-1]["expected_version"] == seen
+    with pytest.raises(refutations.RefutationMoved):
+        refutations.revise(rid, channel="ui", evidence=["issue:23"],
+                           scope="every repo", project_dir=PROJECT,
+                           expected_version=seen)
+
+
+def test_stale_pin_refuses_an_activating_revise_and_writes_nothing(
+        tmp_checkpoint_dir):
+    rid = _refutation()
+    seen = _get(rid)["history_count"]
+    refutations.revise(rid, channel="cli-tty", evidence=["issue:9"],
+                       scope="receipt tiers v2", project_dir=PROJECT)
+    before = len(_rows())
+    with pytest.raises(refutations.RefutationMoved) as err:
+        _revise_human(rid, expected_version=seen)
+    assert err.value.expected_version == seen
+    assert err.value.current_version == seen + 1
+    assert len(_rows()) == before
+    assert _get(rid)["state"] == "candidate"
+
+
+@pytest.mark.parametrize("bad", [0, -1, "2", 1.0, True])
+def test_malformed_pin_refused_on_revise(tmp_checkpoint_dir, bad):
+    rid = _refutation()
+    before = len(_rows())
+    with pytest.raises(refutations.RefutationError):
+        _revise_human(rid, expected_version=bad)
+    assert len(_rows()) == before
+
+
+def test_race_between_the_early_check_and_the_lock_is_caught_on_revise(
+        tmp_checkpoint_dir, monkeypatch):
+    rid = _refutation()
+    seen = _get(rid)["history_count"]
+    real_admit = policy.admit_row
+    fired = []
+
+    def admit_then_race(row, **kw):
+        if not fired:
+            fired.append(True)
+            monkeypatch.setattr(policy, "admit_row", real_admit)
+            refutations.revise(rid, channel="cli-tty", evidence=["issue:9"],
+                               scope="receipt tiers v2", project_dir=PROJECT)
+        return real_admit(row, **kw)
+
+    monkeypatch.setattr(policy, "admit_row", admit_then_race)
+    with pytest.raises(refutations.RefutationMoved):
+        _revise_human(rid, expected_version=seen)
+    assert fired
+    assert _get(rid)["state"] == "candidate"
+    assert _get(rid)["scope"] == "receipt tiers v2"
+
+
+def test_a_ruling_retired_under_the_lock_is_moved_not_revived(
+        tmp_checkpoint_dir, monkeypatch):
+    rid = _ruling(ratified=True)
+    seen = _get(rid)["history_count"]
+    real_admit = policy.admit_row
+    fired = []
+
+    def admit_then_retire(row, **kw):
+        if not fired:
+            fired.append(True)
+            monkeypatch.setattr(policy, "admit_row", real_admit)
+            refutations.retire(rid, channel="cli-tty", project_dir=PROJECT)
+        return real_admit(row, **kw)
+
+    monkeypatch.setattr(policy, "admit_row", admit_then_retire)
+    with pytest.raises(refutations.RefutationMoved):
+        refutations.revise(rid, channel="ui", evidence=["issue:24"],
+                           scope="x", project_dir=PROJECT,
+                           expected_version=seen)
+    assert _get(rid)["state"] == "overturned"
+
+
+def test_fold_ignores_a_pinned_revise_over_a_moved_record(
+        tmp_checkpoint_dir):
+    rid = _refutation()
+    seen = _get(rid)["history_count"]
+    refutations.revise(rid, channel="cli-tty", evidence=["issue:9"],
+                       scope="receipt tiers v2", project_dir=PROJECT)
+    count = _get(rid)["history_count"]
+    eid = _raw(rid, "revised", ratified=True, expected_version=seen,
+               scope="receipt tiers v9", evidence=["issue:30"])
+    record = _get(rid)
+    assert record["state"] == "candidate"
+    assert record["scope"] == "receipt tiers v2"
+    assert record["history_count"] == count
+    assert refutations.row_effect(record, eid)["reason"] == "expectation_moved"
+
+
+def test_fold_lands_a_pinned_revise_at_its_version(tmp_checkpoint_dir):
+    rid = _refutation()
+    seen = _get(rid)["history_count"]
+    eid = _raw(rid, "revised", ratified=True, expected_version=seen,
+               scope="receipt tiers v9", evidence=["issue:30"])
+    record = _get(rid)
+    assert record["state"] == "active"
+    assert record["scope"] == "receipt tiers v9"
+    assert refutations.row_effect(record, eid)["effect"] == "landed"
+
+
+def test_fold_does_not_judge_a_revise_that_does_not_activate(
+        tmp_checkpoint_dir):
+    rid = _refutation()
+    eid = _raw(rid, "revised", expected_version=99, scope="receipt tiers v9",
+               evidence=["issue:30"])
+    record = _get(rid)
+    assert record["scope"] == "receipt tiers v9"
+    assert refutations.row_effect(record, eid) is None
+
+
+def test_non_activating_revise_is_unchanged_and_refuses_a_pin(
+        tmp_checkpoint_dir):
+    rid = _refutation()
+    seen = _get(rid)["history_count"]
+    refutations.revise(rid, channel="cli-agent", evidence=["issue:9"],
+                       scope="receipt tiers v2", project_dir=PROJECT)
+    assert "expected_version" not in _rows()[-1]
+    refutations.revise(rid, channel="ui", evidence=["issue:9"],
+                       scope="receipt tiers v3", project_dir=PROJECT)
+    assert "expected_version" not in _rows()[-1]
+    assert _get(rid)["state"] == "candidate"
+    before = len(_rows())
+    for channel, ratified in (("cli-agent", False), ("ui", False)):
+        with pytest.raises(refutations.RefutationError,
+                           match="does not activate|does not"):
+            refutations.revise(rid, channel=channel, evidence=["issue:9"],
+                               scope="receipt tiers v4", ratified=ratified,
+                               project_dir=PROJECT, expected_version=seen)
+    assert len(_rows()) == before
+
+
+def test_revise_without_a_pin_is_unchanged(tmp_checkpoint_dir):
+    rid = _refutation()
+    _revise_human(rid)
+    assert _get(rid)["state"] == "active"
+    assert "expected_version" not in _rows()[-1]
