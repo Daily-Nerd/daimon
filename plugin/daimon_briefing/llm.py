@@ -1046,6 +1046,14 @@ class CommandPreset:
     model_flags: tuple = ("--model",)
     # Options whose value is a `key=value` override (codex `-c model="x"`).
     config_flags: tuple = ()
+    # Isolation (#1606): options that give the call an empty value, so the
+    # child reads text and writes JSON with nothing else in reach. Each is added
+    # as `--flag=` only when the same help probe that answers the no-save flag
+    # lists it. Applied to the preset's own command only (see _isolate_argv).
+    isolation_flags: tuple = ()
+    # The env variable this program reads its own temp dir from, when it
+    # ignores TMPDIR. _call_env points it at the call's own directory.
+    tmpdir_env: str | None = None
 
 
 # #1077: the child still loads the user's plugins under DAIMON_DISABLE=1,
@@ -1063,6 +1071,14 @@ class CommandPreset:
 # implementation detail, not a user session, so the row asks the host not to
 # persist it. A Claude Code older than the flag exits on an unknown option, so
 # the flag is added only when `claude --help` lists it.
+#
+# #1606: the call reads a whole transcript, which is untrusted text, to turn it
+# into JSON. It needs no tool and no user setting, so the row also asks for
+# `--tools=` (no built-in tool: nothing to steer into reading a local file) and
+# `--setting-sources=` (no user, project or local settings: no hooks, no
+# CLAUDE.md). Each is added only when `claude --help` lists it. The CLI keeps
+# its own temp files under CLAUDE_CODE_TMPDIR (default /tmp, TMPDIR ignored,
+# measured on 2.1.332), so that variable is pointed at the call's own dir.
 CLAUDE_CLI = CommandPreset(
     name="claude-cli", program="claude",
     command="claude -p --model haiku --output-format json --strict-mcp-config",
@@ -1071,6 +1087,8 @@ CLAUDE_CLI = CommandPreset(
     help_args=("--help",),
     help_text=lambda exe: _claude_help_text(exe),
     flag_cache=_claude_flag_cache,
+    isolation_flags=("--tools", "--setting-sources"),
+    tmpdir_env="CLAUDE_CODE_TMPDIR",
 )
 
 # #1440: the Codex CLI on its own runtime and credential. The call:
@@ -1122,6 +1140,11 @@ CODEX_CLI = CommandPreset(
              "--skip-git-repo-check -s read-only -c project_doc_max_bytes=0 -"),
     output="text", input="stdin", host="Codex",
     no_save_flag="--ephemeral", no_save_after="exec",
+    # #1606: no isolation_flags and no tmpdir_env, on purpose. The row already
+    # ships the equivalents (-s read-only = no tool reaches a file,
+    # --ignore-user-config, --ignore-rules, project_doc_max_bytes=0), and
+    # codex has no option naming its temp dir: it uses the process TMPDIR, which
+    # the call already inherits from the host.
     help_args=("exec", "--help"),
     help_text=lambda exe: _codex_help_text(exe),
     flag_cache=_codex_flag_cache,
@@ -1231,15 +1254,32 @@ def _session_flag(preset, exe):
     no-save flag. An unverified probe (exec failure, timeout, bad exit) leaves
     the flag off, so the call still runs as before; the state stays visible for
     the doctor instead of being swallowed."""
+    return _probe(preset, exe)[0]
+
+
+def _lists_flag(text, flag):
+    """True when the help `text` lists option `flag` as a whole word, so
+    `--tools` does not match `--tools-foo`."""
+    return re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", text) is not None
+
+
+def _probe(preset, exe):
+    """((state, detail), listed) for the program at `exe`: the no-save flag's
+    state and the set of isolation flags its help lists. THE one help probe,
+    run once per binary per process; an unverified probe lists nothing, so
+    nothing is added and the call runs as before."""
     cache = preset.flag_cache
     if exe not in cache:
         try:
             text = preset.help_text(exe)
         except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
-            cache[exe] = ("unverified", f"{type(exc).__name__}: {exc}")
+            cache[exe] = (("unverified", f"{type(exc).__name__}: {exc}"),
+                          frozenset())
         else:
-            cache[exe] = (("supported", "") if preset.no_save_flag in text
-                          else ("unsupported", ""))
+            state = (("supported", "") if preset.no_save_flag in text
+                     else ("unsupported", ""))
+            cache[exe] = (state, frozenset(
+                f for f in preset.isolation_flags if _lists_flag(text, f)))
     return cache[exe]
 
 
@@ -1280,6 +1320,35 @@ def _preset_argv(argv):
     if _session_flag(preset, _exe_of(argv))[0] == "supported":
         return [*argv[:at], preset.no_save_flag, *argv[at:]]
     return argv
+
+
+def _isolate_argv(argv, command):
+    """#1606: THE owner of the preset child's isolation. Only the preset's own
+    command string is isolated: an operator-written DAIMON_LLM_COMMAND keeps
+    the tools and settings its author chose. Each flag is added right after the
+    program word as one `--flag=` token (an empty value, and no variadic option
+    can swallow the prompt that follows), only when the probe listed it and the
+    argv does not already carry the option."""
+    preset = _preset_of(argv)
+    if preset is None or not preset.isolation_flags or command != preset.command:
+        return argv
+    listed = _probe(preset, _exe_of(argv))[1]
+    add = [f"{f}=" for f in preset.isolation_flags if f in listed
+           and not any(a == f or a.startswith(f"{f}=") for a in argv)]
+    return [argv[0], *add, *argv[1:]] if add else argv
+
+
+def _call_env(argv, env, call_dir, command):
+    """#1606: `env` for a call whose own directory is `call_dir`. The preset's
+    program keeps temp files under its own variable (CLAUDE_CODE_TMPDIR), so it
+    is pointed at a subdirectory of `call_dir`: under the host's TMPDIR, and
+    removed with the call. Set only for the preset's own command."""
+    preset = _preset_of(argv)
+    if preset is None or preset.tmpdir_env is None or command != preset.command:
+        return env
+    tmp = os.path.join(call_dir, "tmp")
+    os.makedirs(tmp, exist_ok=True)
+    return {**env, preset.tmpdir_env: tmp}
 
 
 def _split_command(command_str):
@@ -1328,7 +1397,7 @@ def effective_command(command_str) -> str:
     argv = _split_command(command_str)
     if argv is None:
         return command_str
-    out = _preset_argv(argv)
+    out = _isolate_argv(_preset_argv(argv), command_str)
     return command_str if out is argv else shlex.join(out)
 
 
@@ -1769,7 +1838,7 @@ def _chat_command(messages, deadline, resolved=None):
     credential = config.inherited_credential()
     if not _credential_usable("command", resolved):
         raise ChatAuthError(_FD_UNUSABLE)
-    argv = _preset_argv(shlex.split(command))
+    argv = _isolate_argv(_preset_argv(shlex.split(command)), command)
     prompt_text = _flatten_messages(messages)
     timeout = config.timeout_seconds()
     if deadline is not None:
@@ -1781,6 +1850,7 @@ def _chat_command(messages, deadline, resolved=None):
     try:
         argv, stdin_text = _apply_input_spec(
             argv, prompt_text, input_spec, cwd, _setting_of(resolved))
+        env = _call_env(argv, env, cwd, command)
         try:
             if credential is None:
                 rc, out, err = _run_command(argv, stdin_text, timeout, env, cwd)
