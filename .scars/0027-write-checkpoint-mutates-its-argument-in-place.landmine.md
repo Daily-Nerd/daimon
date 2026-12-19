@@ -7,7 +7,7 @@ confidence: 0.9
 created: 2026-07-29
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - path: plugin/daimon_briefing/policy.py
 evidence:
   - issue: 407

@@ -7,7 +7,7 @@ confidence: 0.8
 created: 2026-12-12
 authors: ["claude-code"]
 anchors:
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - path: plugin/daimon_briefing/view.py
   - path: hook/_daimon_hook_lib.py
 evidence:

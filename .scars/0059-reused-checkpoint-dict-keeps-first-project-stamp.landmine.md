@@ -7,7 +7,7 @@ confidence: 0.95
 created: 2026-08-28
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - path: plugin/daimon_briefing/receipts.py
   - pattern: "setdefault.*project_slug"
 evidence:

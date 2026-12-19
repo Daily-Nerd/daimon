@@ -9,7 +9,7 @@ authors: ["claude-code"]
 promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - path: plugin/daimon_briefing/recall.py
   - pattern: "INDEX_CONTENT_LEDGERS"
 evidence:

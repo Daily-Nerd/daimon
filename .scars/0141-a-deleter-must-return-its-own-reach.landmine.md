@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/forget.py
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
 evidence:
   - commit: 45c9217
 expires:

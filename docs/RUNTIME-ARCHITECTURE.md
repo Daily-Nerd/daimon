@@ -343,7 +343,7 @@ project's own memory.
 | Integration | Host lifecycle translation, CLI entry, skills, MCP | `hook/`, `hooks.py`, `cli/`, `mcp/server.py`, `mcp/tools.py` |
 | Application | Capture, briefing, recall, lifecycle, knowledge, audit, and host use cases | `capture.py`, `briefing.py`, `recall.py`, `inspector.py`, `pending.py`, CLI command modules |
 | Cognitive integrity | Transcript parsing, extraction, verification, provenance, carry, admission, scoring, and external checks | `transcript.py`, `serializer.py`, `provenance.py`, `carry.py`, `policy.py`, `scoring.py`, `worldcheck.py`, `schema.py`, `normalize.py` |
-| Persistence and trust | Checkpoints, events, domain ledgers, receipts, declared surfaces | `store.py`, `ledger.py`, `refutations.py`, `amendments.py`, `requests.py`, `relations.py`, `receipts.py`, `surfaces.py` |
+| Persistence and trust | Checkpoints, events, domain ledgers, receipts, declared surfaces | `store/__init__.py`, `ledger.py`, `refutations.py`, `amendments.py`, `requests.py`, `relations.py`, `receipts.py`, `surfaces.py` |
 | Read and presentation | Deterministic terminal output, read models, inspection, and API responses | `render/__init__.py`, `briefing.py`, `inspector.py`, `mcp/tools.py`, `view.py` |
 
 ## Architectural invariants

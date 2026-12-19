@@ -19,7 +19,7 @@ PROJECT = "/p/handoff-hosts"
 BATON = "pick up the migration"
 HUMAN_TITLE = "HANDOFF (left deliberately by previous session, "
 AGENT_TITLE = "HANDOFF (written by an agent, unverified, "
-PACKAGE = Path(store.__file__).parent
+PACKAGE = Path(store.__file__).parent.parent
 
 
 def _cp():

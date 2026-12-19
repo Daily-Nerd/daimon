@@ -8,7 +8,7 @@ created: 2026-08-07
 authors: ["claude-code", "Kibukx"]
 anchors:
   - path: plugin/tests/test_team_tombstone_propagation.py
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - pattern: "project_surfaces\("
 evidence:
   - note: test_opt_in_scrubs_local_copies asserted no residue by iterating store.project_surfaces(PROJECT) — the exact set scrub_content_key walks. apply_foreign_tombstones reaches only that set, so the chunk cache, crash log, adapter transcripts, events.jsonl and own team-mirror copies all kept the plaintext while the test passed and the CLI printed success. Found in the #600 slice B design review, 2026-08-07; filed as #620.

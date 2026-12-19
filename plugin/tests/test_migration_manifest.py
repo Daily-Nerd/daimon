@@ -51,7 +51,7 @@ MANIFEST = {
      "store.Route.OWN", "store.Admit.ANY"),
     ("receipts.py", "status_line", "read_latest_body",
      "store.Route.OWN_ELSE_GLOBAL", "store.Admit.OWN_OR_UNROUTED"),
-    ("store.py", "write_checkpoint", "read_own_stream_latest", None, None),
+    ("store/__init__.py", "write_checkpoint", "read_own_stream_latest", None, None),
     # #1132 PR 6a: the read view reads the project's own latest only.
     # #1132 PR 7a: `open` takes the route as a parameter (default OWN) and
     # reads through read_latest_result so the fell_back fact rides with it;
@@ -62,14 +62,14 @@ MANIFEST = {
      "store.Route.OWN", "store.Admit.ANY"),
     # #1132 PR 11b: `anchor --attach` patches the raw own body, so the read
     # moved from the CLI into the write layer.
-    ("store.py", "attach_anchor", "read_latest_body",
+    ("store/__init__.py", "attach_anchor", "read_latest_body",
      "Route.OWN", "Admit.ANY"),
 }
 
 # Wrapper-internal calls in store.py that are not migration sites. The two
 # legacy wrappers were deleted at stage 4; only the persist-path reader remains.
 WRAPPER_SITES = {
-    ("store.py", "read_own_stream_latest", "read_latest_body"),
+    ("store/__init__.py", "read_own_stream_latest", "read_latest_body"),
 }
 
 OWN_ONLY_MODULES = ["capture.py", "cli/lifecycle.py", "cli/amend.py", "mcp/tools.py",

@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: git-config-interactive
 promoted_from: candidates/a-json-file-in-a-bucket-is-read-as-a-checkpoint.md
 anchors:
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - path: plugin/daimon_briefing/recall.py
   - path: plugin/daimon_briefing/privacy.py
   - path: plugin/daimon_briefing/bucket_tools.py

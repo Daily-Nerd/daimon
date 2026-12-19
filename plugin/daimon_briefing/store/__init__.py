@@ -39,9 +39,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from . import (authority, clock, config, hostgit, identity, jsonl, normalize,
+from .. import (authority, clock, config, hostgit, identity, jsonl, normalize,
                policy, receipts, schema, scope, serializer, storage, surfaces)
-from .surfaces import Writer
+from ..surfaces import Writer
 
 log = logging.getLogger("daimon_briefing")
 
@@ -118,7 +118,7 @@ def stamp_slugs(slug) -> frozenset:
     not `==`. With no alias rows it is `{slug}`, so such a reader answers
     exactly as `==` did. A falsy slug has no aliases and keeps its own value,
     which preserves the "unknown project" comparisons readers already make."""
-    from . import buckets  # local: buckets imports this module
+    from .. import buckets  # local: buckets imports this module
     return frozenset({slug}) | buckets.aliases_for(slug)
 
 
@@ -390,7 +390,7 @@ def _record_ledger_census(slug: str, *, force: bool = False) -> None:
     if config.is_disabled():
         return
     try:
-        from . import ledger_census  # local: census imports this module
+        from .. import ledger_census  # local: census imports this module
         ledger_census.record_marker(slug, force=force)
     except Exception:
         log.debug("ledger census marker failed", exc_info=True)
@@ -1427,7 +1427,7 @@ def _drop_ruling_echoes(checkpoint: dict, project_dir=None) -> list:
         # checks), so the reverse edge must be deferred to call time —
         # config._layer_scopes already establishes this exact pattern for
         # the identical reason.
-        from . import briefing, refutations
+        from .. import briefing, refutations
         rows = briefing.active_rulings(project_dir)
         keys = set()
         for row in rows:

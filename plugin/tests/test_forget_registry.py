@@ -35,13 +35,15 @@ def _steps():
 
 def _public_deleter_names():
     found = set()
-    for path in sorted(PKG.glob("*.py")):
+    # `store` is a package since #1587 stage 4a: its module is `store/__init__.py`
+    for path in sorted([*PKG.glob("*.py"), PKG / "store" / "__init__.py"]):
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        name = path.parent.name if path.stem == "__init__" else path.stem
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) \
                     and not node.name.startswith("_") \
                     and node.name.startswith(_PREFIXES):
-                found.add(f"{path.stem}.{node.name}")
+                found.add(f"{name}.{node.name}")
     return found
 
 

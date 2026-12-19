@@ -237,7 +237,7 @@ def modules():
     """{path key: path} for every module the table must cover.
 
     The key is the path relative to the plugin directory
-    (`daimon_briefing/store.py`). The census tests that scan source files use
+    (`daimon_briefing/store/__init__.py`). The census tests that scan source files use
     it as a file name; the layer table itself is keyed by `dotted_name`."""
     found = {}
     pkg = Path(daimon_briefing.__file__).parent
@@ -775,11 +775,11 @@ STRATUM_ALLOWLIST: dict[tuple[str, str], str] = {
         "lazy: a ruling regenerates the armed checks; one reasoned row or "
         "inverted, before forget/ (PR 12)",
     ("store", "briefing"):
-        "lazy (store.py:1430): the store must not know the briefing; the "
+        "lazy (store/__init__.py:1430): the store must not know the briefing; the "
         "function moves to the layer that owns its dependencies, before "
         "store/ is peeled (PR 11d)",
     ("store", "ledger_census"):
-        "lazy (store.py:393): invert so the census caller passes what it "
+        "lazy (store/__init__.py:393): invert so the census caller passes what it "
         "needs, before forget/ (PR 12)",
     ("store", "receipts"):
         "top level: receipts is split into mint (below store) and verify "

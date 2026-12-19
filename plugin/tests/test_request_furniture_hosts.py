@@ -293,7 +293,7 @@ def test_a_panel_the_budget_collapsed_stamps_nothing(
 def test_the_composer_and_the_stamps_have_the_call_sites_the_design_names():
     import ast
     from pathlib import Path
-    pkg = Path(store.__file__).parent
+    pkg = Path(store.__file__).parent.parent
     want = {"version_note": {("briefing.py", "prepare")},
             "withheld_trailer": {("briefing.py", "compose"),
                                  ("brief.py", "_render_briefing_body")},

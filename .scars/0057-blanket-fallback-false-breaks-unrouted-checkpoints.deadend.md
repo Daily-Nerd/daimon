@@ -8,7 +8,7 @@ created: 2026-08-28
 authors: ["claude-code", "Kibukx"]
 anchors:
   - path: plugin/daimon_briefing/receipts.py
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
 evidence:
   - note: #791 — tried, broke test_cli_verify_receipt_default_uses_latest, replaced
 expires:

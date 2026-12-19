@@ -107,7 +107,7 @@ jobs:
 
       # #795: a ReadResult reaching a body-only call site is a SILENT wrong
       # answer (a frozen dataclass is truthy, not None and not a dict): any
-      # mypy finding that mentions ReadResult outside store.py fails the
+      # mypy finding that mentions ReadResult outside store/__init__.py fails the
       # build. Scoped by symbol, not path. NOTE (#823): the ratchet's
       # ignore_errors silences findings INSIDE listed debt modules, so this
       # guard covers a debt module only once it leaves the list; the
@@ -115,7 +115,7 @@ jobs:
       - name: mypy ReadResult containment
         run: |
           uv run --extra dev mypy daimon_briefing > mypy-out.txt || true
-          ! grep "ReadResult" mypy-out.txt | grep -v "^daimon_briefing/store.py"
+          ! grep "ReadResult" mypy-out.txt | grep -v "^daimon_briefing/store/__init__.py"
 
   lock-windows:
     # #1428: also the check runner's process-tree kill (job object).

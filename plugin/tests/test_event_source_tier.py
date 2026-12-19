@@ -25,7 +25,7 @@ def _own_project(monkeypatch):
     """The host names the project the CLI runs for, so `--project` naming it
     is the own bucket and a shell without a terminal answers it (#1223)."""
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
-PACKAGE = Path(store.__file__).parent
+PACKAGE = Path(store.__file__).parent.parent
 
 
 def _tty(monkeypatch, value):
