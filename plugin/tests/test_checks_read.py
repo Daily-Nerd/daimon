@@ -234,7 +234,7 @@ def _inherited(ruling_id, *, layer="/layer", check=None):
 def test_an_inherited_ruling_is_listed_with_its_layer_and_layer_wide_counts(
         tmp_path, monkeypatch):
     own = _arm(tmp_path)
-    monkeypatch.setattr(refutations, "inherited_active_strict",
+    monkeypatch.setattr(refutations, "inherited_checked_strict",
                         lambda _p: [_inherited("r-bbbbbbbbbbbb")])
     _write_log(_row(ruling_id="r-bbbbbbbbbbbb", outcome="violation"))
     result = api.ruling_checks(str(tmp_path))
@@ -246,7 +246,7 @@ def test_an_inherited_ruling_is_listed_with_its_layer_and_layer_wide_counts(
 
 def test_an_own_active_copy_wins_over_the_inherited_one(tmp_path, monkeypatch):
     own = _arm(tmp_path)
-    monkeypatch.setattr(refutations, "inherited_active_strict",
+    monkeypatch.setattr(refutations, "inherited_checked_strict",
                         lambda _p: [_inherited(own)])
     rows = [row for row in api.ruling_checks(str(tmp_path)).rows
             if row.ruling_id == own and row.host == CC]
@@ -257,7 +257,7 @@ def test_a_retired_own_copy_does_not_hide_the_active_inherited_one(
         tmp_path, monkeypatch):
     own = _arm(tmp_path)
     refutations.retire(own, channel="cli-tty", project_dir=str(tmp_path))
-    monkeypatch.setattr(refutations, "inherited_active_strict",
+    monkeypatch.setattr(refutations, "inherited_checked_strict",
                         lambda _p: [_inherited(own)])
     lifecycles = {row.lifecycle: row.inherited_from
                   for row in api.ruling_checks(str(tmp_path)).rows
@@ -266,7 +266,7 @@ def test_a_retired_own_copy_does_not_hide_the_active_inherited_one(
 
 
 def test_an_inherited_ruling_without_a_check_has_no_rows(tmp_path, monkeypatch):
-    monkeypatch.setattr(refutations, "inherited_active_strict",
+    monkeypatch.setattr(refutations, "inherited_checked_strict",
                         lambda _p: [{**_inherited("r-cccccccccccc"),
                                      "check": None}])
     assert api.ruling_checks(str(tmp_path)).rows == ()

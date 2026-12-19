@@ -61,7 +61,7 @@ Cada `Blocker(id, kind, state, tier)` tiene un `kind` de `request`, `loop` o `de
 
 `RulingCheckRow(ruling_id, host, lifecycle, intent, mode, fired, clean, violation, unresolved, other, denied, last_fired, inherited_from)`
 
-Las filas cubren cada regla del proyecto que lleva una verificación, en cualquier ciclo de vida, por cada host para el que daimon tiene un perfil (un host que no puede entregar la verificación es una fila `unsupported` explícita), más las reglas activas que tiene una capa por encima del proyecto. Si el proyecto tiene una copia activa de la misma regla, gana su fila. Un host que el registro nombra para una regla pero que no tiene perfil recibe una fila extra con el modo `unknown`, de modo que sus cuentas se muestran y no se descartan.
+Las filas cubren cada regla del proyecto que lleva una verificación, en cualquier ciclo de vida, por cada host para el que daimon tiene un perfil (un host que no puede entregar la verificación es una fila `unsupported` explícita), más las reglas con verificación que tiene una capa por encima del proyecto, en cualquier ciclo de vida: una regla de capa que se retiró conserva su fila, marcada `disarmed` con su `inherited_from` y los disparos que registró. Si el proyecto tiene una copia activa de la misma regla, gana su fila. Un host que el registro nombra para una regla pero que no tiene perfil recibe una fila extra con el modo `unknown`, de modo que sus cuentas se muestran y no se descartan.
 
 | Campo | Valores |
 |---|---|

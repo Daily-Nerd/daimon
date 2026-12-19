@@ -14,8 +14,8 @@ for raises `RulingChecksUnreadable`. An ABSENT log is a state of its own
 an armed check that never fired is what a reader most needs to see.
 
 Scope is by ledger membership (scar 0055): the log is global and its rows
-carry no project, so an id that is not in this project's ledger (or in an
-active layer ruling's) is never returned; such a row contributes only its
+carry no project, so an id that is not in this project's ledger (or in a
+layer ruling's that carries a check) is never returned; such a row contributes only its
 stamp to the window. No ruling text is read or returned, ids only.
 """
 
@@ -122,7 +122,8 @@ def _row(record: dict, host: str, mode: str, fold, inherited_from: str):
 def _targets(scope: checks.Scope) -> list:
     """`(record, inherited_from)` for every ruling that carries a check: this
     project's own in every lifecycle, in `ruling list` order, then a layer's
-    active ones. A layer's copy yields to an ACTIVE own copy of the same id
+    in every lifecycle (a retired one keeps its firings, shown `disarmed`,
+    as an own retired ruling does). A layer's copy yields to an ACTIVE own copy of the same id
     (#1102): a retired or proposed own copy must not hide the layer's armed
     one, and its own row still lists."""
     own = [record for record in refutations.ordered(scope.own.values())

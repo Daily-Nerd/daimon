@@ -61,7 +61,7 @@ Each `Blocker(id, kind, state, tier)` has a `kind` of `request`, `loop` or `deci
 
 `RulingCheckRow(ruling_id, host, lifecycle, intent, mode, fired, clean, violation, unresolved, other, denied, last_fired, inherited_from)`
 
-The rows cover every ruling of the project that carries a check, in any lifecycle, times every host daimon has a profile for (a host that cannot deliver the check is an explicit `unsupported` row), plus the active rulings a layer above the project holds. If the project has an active copy of the same ruling, its own row wins. A host the log names for a ruling but that has no profile gets one extra row with the mode `unknown`, so its counts are shown rather than dropped.
+The rows cover every ruling of the project that carries a check, in any lifecycle, times every host daimon has a profile for (a host that cannot deliver the check is an explicit `unsupported` row), plus the rulings a layer above the project holds that carry a check, in any lifecycle: a layer ruling that was retired keeps its row, marked `disarmed` with its `inherited_from` and the firings it logged. If the project has an active copy of the same ruling, its own row wins. A host the log names for a ruling but that has no profile gets one extra row with the mode `unknown`, so its counts are shown rather than dropped.
 
 | Field | Values |
 |---|---|

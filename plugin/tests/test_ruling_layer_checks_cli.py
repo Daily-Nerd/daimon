@@ -510,3 +510,74 @@ def test_own_wins_agreement_between_briefing_and_check_surfaces(
     assert cli.main(["stats", "--json"]) == 0
     stats_payload = json.loads(capsys.readouterr().out)
     assert stats_payload["checks"]["armed"] == 1
+
+
+def _retired_layer_ruling_that_fired(work, subject):
+    from tests.test_checks_surfaces import _row, _write_log
+
+    ruling_id = _enforce_at(work, subject)
+    _write_log(_row(ruling_id=ruling_id, outcome="violation"),
+               _row(ruling_id=ruling_id, outcome="clean"))
+    refutations.retire(ruling_id, channel="cli-tty", evidence=["issue:1616"],
+                       project_dir=str(work))
+    return ruling_id
+
+
+def test_a_retired_layer_ruling_keeps_its_row_and_firings_below(
+        tmp_path, monkeypatch):
+    from daimon_briefing import api
+
+    tmp_home, work, repo = _home_work_repo(tmp_path, monkeypatch)
+    ruling_id = _retired_layer_ruling_that_fired(work, "retired in the layer")
+
+    rows = [row for row in api.ruling_checks(str(repo)).rows
+            if row.ruling_id == ruling_id and row.host == "claude-code"]
+    assert len(rows) == 1
+    assert rows[0].lifecycle == "disarmed"
+    assert rows[0].inherited_from == str(work)
+    assert (rows[0].fired, rows[0].violation, rows[0].clean) == (2, 1, 1)
+
+
+def test_a_retired_layer_ruling_still_counts_in_the_firing_summary(
+        tmp_path, monkeypatch):
+    from daimon_briefing import checks
+
+    tmp_home, work, repo = _home_work_repo(tmp_path, monkeypatch)
+    ruling_id = _retired_layer_ruling_that_fired(work, "retired and summed")
+
+    summary = checks.firing_summary(str(repo))
+    assert summary.rulings[(ruling_id, "claude-code")]["fired"] == 2
+
+
+def test_an_active_own_copy_still_wins_over_a_retired_layer_copy(
+        tmp_path, monkeypatch):
+    from daimon_briefing import api
+
+    tmp_home, work, repo = _home_work_repo(tmp_path, monkeypatch)
+    ruling_id = _retired_layer_ruling_that_fired(work, "shared id")
+    assert _enforce_at(repo, "shared id") == ruling_id
+
+    rows = [row for row in api.ruling_checks(str(repo)).rows
+            if row.ruling_id == ruling_id and row.host == "claude-code"]
+    assert [(row.lifecycle, row.inherited_from) for row in rows] == [
+        ("armed", "")]
+
+
+def test_an_active_layer_copy_beats_a_retired_one_nearer_the_project(
+        tmp_path, monkeypatch):
+    from daimon_briefing import api
+
+    tmp_home, work, repo = _home_work_repo(tmp_path, monkeypatch)
+    middle = work / "mid"
+    (middle / "repo2").mkdir(parents=True)
+    _init_git_repo(middle / "repo2")
+    # Same id in two layers: the nearer one retired, the farther one active.
+    ruling_id = _enforce_at(middle, "two layers one id")
+    refutations.retire(ruling_id, channel="cli-tty", evidence=["issue:1616"],
+                       project_dir=str(middle))
+    assert _enforce_at(work, "two layers one id") == ruling_id
+
+    rows = [row for row in api.ruling_checks(str(middle / "repo2")).rows
+            if row.ruling_id == ruling_id and row.host == "claude-code"]
+    assert [(row.lifecycle, row.inherited_from) for row in rows] == [
+        ("armed", str(work))]
