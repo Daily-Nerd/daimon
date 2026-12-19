@@ -41,7 +41,7 @@ import re
 from datetime import datetime, timezone
 
 from . import (channels, clock, config, identity, jsonl, normalize, policy,
-               redact, schema, storage, store, surfaces)
+               redact, schema, storage, store, surfaces, verdicts)
 from .authority import channels as known_channels
 from .authority import of_channel, of_row
 from .authority import table as authority_table
@@ -50,6 +50,13 @@ from .surfaces import Writer
 VERSION = 1
 EVENTS = frozenset({"quarantined", "confirmed", "dismissed", "released"})
 STATES = frozenset({"candidate", "active", "dismissed", "released"})
+# The human transitions, by the row that records them: the states each may be
+# given in. The fold and the verbs' checks both read this one table.
+HUMAN_TRANSITIONS = {
+    "confirmed": frozenset({"candidate"}),
+    "dismissed": frozenset({"candidate"}),
+    "released": frozenset({"active"}),
+}
 
 # Only the shared four channels: an agent proposes, a human decides. No
 # `mechanical` tier (there is no automatic quarantine signal, by design —
@@ -108,6 +115,20 @@ _LEDGER = "trust.jsonl"
 
 class TrustError(ValueError):
     """A requested ledger transition is invalid or cannot be persisted."""
+
+
+class TrustClosed(verdicts.VerdictClosed, TrustError):
+    """A verdict found the quarantine in a state that does not take it.
+    Nothing was written. Carries `record_id` and `current_state`."""
+
+
+class TrustMoved(verdicts.VerdictMoved, TrustError):
+    """A verdict pinned to `expected_version` found the quarantine at another
+    version. Nothing was written. Carries `record_id`, `expected_version`,
+    `current_version` and `current_state`."""
+
+
+row_effect = verdicts.row_effect
 
 
 class TrustTooLong(TrustError):
@@ -223,8 +244,11 @@ def _stamp(event: str, quarantine_id: str, channel: str,
     }
 
 
-def append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
-    """Append one admitted lifecycle row. Never mutates another ledger."""
+def append(row: dict, project_dir=None, *, writer: Writer,
+           precondition=None) -> storage.Outcome:
+    """Append one admitted lifecycle row. Never mutates another ledger. A
+    `precondition(project_dir)` runs under the ledger lock right before the
+    write; an exception it raises refuses the row and propagates."""
     if config.is_disabled():
         return storage.DISABLED
     project_dir = identity.claim(project_dir) or project_dir
@@ -234,7 +258,10 @@ def append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
     admitted = policy.admit_row(row, redact_fields=("reason", "author"))
     try:
         store.ensure_bucket(project_dir)  # #1337: dir + root
-        return storage.landed(jsonl.append_as(path, admitted, writer))
+        gate = ((lambda: precondition(project_dir))
+                if precondition is not None else None)
+        return storage.landed(jsonl.append_as(
+            path, admitted, writer, precondition=gate))
     except jsonl.Refused:
         raise  # only when the run surfaces refusals (jsonl.append_as)
     except OSError as exc:
@@ -367,16 +394,23 @@ def fold(rows: list[dict]) -> dict[str, dict]:
         authority = of_row("trust", row)
         if authority != "human":
             continue  # no agent channel moves state, whatever the event says
-        if event == "confirmed" and current["state"] == "candidate":
+        # The fold, not the writer, decides which verdict counts (see
+        # `verdicts`): a row that lost a race, or that another writer
+        # appended directly, is kept and ignored.
+        if not verdicts.settle(
+                current, row, version_before=current["history_count"] - 1,
+                allowed=current["state"] in HUMAN_TRANSITIONS[event]):
+            continue
+        if event == "confirmed":
             current["state"] = "active"
             current["activation"] = CHANNEL_LABEL.get(
                 str(row.get("channel") or ""))
             current["activation_channel"] = row.get("channel")
             current["activation_author"] = row.get("author")
             current["activated_at"] = row.get("ts")
-        elif event == "dismissed" and current["state"] == "candidate":
+        elif event == "dismissed":
             current["state"] = "dismissed"
-        elif event == "released" and current["state"] == "active":
+        elif event == "released":
             current["state"] = "released"
     return out
 
@@ -456,8 +490,35 @@ def propose(*, text, kind: str, reason, evidence, channel: str,
     return tid
 
 
+_VERB = {"confirmed": "confirm", "dismissed": "dismiss",
+         "released": "release"}
+_CLOSED_TEXT = {
+    "confirmed": "only a candidate quarantine can be confirmed",
+    "dismissed": ("only a candidate quarantine can be dismissed "
+                  "\u2014 an active one is lifted with release"),
+    "released": "only an active quarantine can be released",
+}
+
+
+def _verdict_guard(event: str, quarantine_id: str,
+                   expected_version: int | None, project_dir):
+    """The check a human verdict must pass (`verdicts.guard`), run by the
+    verbs up front and by `append` under the ledger lock."""
+    return verdicts.guard(
+        lambda claimed: get(
+            quarantine_id,
+            project_dir=claimed if claimed is not None else project_dir),
+        record_id=quarantine_id, noun="quarantine", error=TrustError,
+        expected_version=expected_version, verb=_VERB[event],
+        accepts=lambda current: current["state"] in HUMAN_TRANSITIONS[event],
+        closed_text=lambda state: (
+            f"{quarantine_id} is {state}; {_CLOSED_TEXT[event]}"),
+        closed=TrustClosed, moved=TrustMoved)
+
+
 def _human_transition(event: str, quarantine_id: str, channel: str,
-                      project_dir, now_ns: int | None) -> None:
+                      project_dir, now_ns: int | None,
+                      expected_version: int | None = None) -> None:
     """Every state-moving verb funnels through here, so the human-channel
     gate lives in exactly one place — mirrors `relations._human_transition`
     and `refutations.ratify`'s own fold-level check."""
@@ -465,45 +526,42 @@ def _human_transition(event: str, quarantine_id: str, channel: str,
         raise TrustError(
             f"{event} requires a human channel; this call arrived through "
             f"{channel!r}")
+    pin = verdicts.pin(expected_version, TrustError)
     _require_writable(project_dir)
-    current = get(quarantine_id, project_dir=project_dir)
-    if current is None:
-        raise TrustError(f"unknown quarantine: {quarantine_id}")
-    if event == "confirmed" and current["state"] != "candidate":
-        raise TrustError(
-            f"{quarantine_id} is {current['state']}; only a candidate "
-            "quarantine can be confirmed")
-    if event == "dismissed" and current["state"] != "candidate":
-        raise TrustError(
-            f"{quarantine_id} is {current['state']}; only a candidate "
-            "quarantine can be dismissed — an active one is lifted with "
-            "release")
-    if event == "released" and current["state"] != "active":
-        raise TrustError(
-            f"{quarantine_id} is {current['state']}; only an active "
-            "quarantine can be released")
+    guard = _verdict_guard(event, quarantine_id, pin, project_dir)
+    guard()
     row = _stamp(event, quarantine_id, channel, now_ns=now_ns)
-    append(row, project_dir=project_dir,
-        writer=Writer.HUMAN).raise_for(
-        TrustError, event)
+    if pin is not None:
+        row["expected_version"] = pin
+    append(row, project_dir=project_dir, writer=Writer.HUMAN,
+           precondition=guard).raise_for(TrustError, event)
 
 
 def confirm(quarantine_id: str, *, channel: str, project_dir=None,
-            now_ns: int | None = None) -> None:
-    """Activate a candidate."""
-    _human_transition("confirmed", quarantine_id, channel, project_dir, now_ns)
+            now_ns: int | None = None,
+            expected_version: int | None = None) -> None:
+    """Activate a candidate. `expected_version` (optional) is the
+    `history_count` the caller read on it: `TrustMoved` when it has moved,
+    `TrustClosed` when the state does not take the verdict; both checked
+    under the ledger lock, nothing written on a refusal."""
+    _human_transition("confirmed", quarantine_id, channel, project_dir, now_ns,
+                      expected_version)
 
 
 def dismiss(quarantine_id: str, *, channel: str, project_dir=None,
-            now_ns: int | None = None) -> None:
-    """Reject a candidate."""
-    _human_transition("dismissed", quarantine_id, channel, project_dir, now_ns)
+            now_ns: int | None = None,
+            expected_version: int | None = None) -> None:
+    """Reject a candidate; the `confirm` guards apply."""
+    _human_transition("dismissed", quarantine_id, channel, project_dir, now_ns,
+                      expected_version)
 
 
 def release(quarantine_id: str, *, channel: str, project_dir=None,
-            now_ns: int | None = None) -> None:
-    """Lift an active quarantine."""
-    _human_transition("released", quarantine_id, channel, project_dir, now_ns)
+            now_ns: int | None = None,
+            expected_version: int | None = None) -> None:
+    """Lift an active quarantine; the `confirm` guards apply."""
+    _human_transition("released", quarantine_id, channel, project_dir, now_ns,
+                      expected_version)
 
 
 def plaintext_values(row: dict) -> list[str]:
