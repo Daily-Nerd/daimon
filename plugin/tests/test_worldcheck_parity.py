@@ -34,7 +34,7 @@ def project(tmp_path, monkeypatch):
     """A real project directory with one carried claim, as the session's own
     project (resolved: the paths below are compared for equality)."""
     root = (tmp_path / "proj").resolve()
-    root.mkdir()
+    (root / "src").mkdir(parents=True)
     store.write_checkpoint("S-now", _checkpoint(), project_dir=str(root),
                            writer=Writer.HUMAN)
     monkeypatch.setenv("DAIMON_PROJECT_DIR", str(root))

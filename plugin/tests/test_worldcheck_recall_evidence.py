@@ -16,8 +16,8 @@ from daimon_briefing.surfaces import Writer
 def test_file_evidence_lifecycle(tmp_path, monkeypatch):
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")
     project = tmp_path / "project"
-    project.mkdir()
-    text = "file `axolotl.py` exists"
+    (project / "src").mkdir(parents=True)
+    text = "file `src/axolotl.py` exists"
     cp = _carried_cp([text])
     item = cp["working_context"]["open_questions"][0]
     store.write_checkpoint("S-1", _cp("S-1", questions=[item]),
@@ -33,7 +33,7 @@ def test_file_evidence_lifecycle(tmp_path, monkeypatch):
     assert hits[0]["invalidated_by"].startswith("file-exists:")
     assert hits[0]["cured_by"] is None
 
-    (project / "axolotl.py").touch()
+    (project / "src" / "axolotl.py").touch()
     stats = worldcheck.check(_carried_cp([text]), project)
     cli._write_worldcheck_ledger(stats[worldcheck.LEDGER_KEY], project)
     hits = recall.search("axolotl", project_dir=project)
@@ -43,7 +43,7 @@ def test_file_evidence_lifecycle(tmp_path, monkeypatch):
     cli._write_worldcheck_ledger(stats[worldcheck.LEDGER_KEY], project)
     assert store.verification_rows(project) == before  # sparse confirmations
     assert store.verification_counts(project) == {"file-exists": 1}
-    (project / "axolotl.py").unlink()
+    (project / "src" / "axolotl.py").unlink()
     stats = worldcheck.check(_carried_cp([text]), project)
     cli._write_worldcheck_ledger(stats[worldcheck.LEDGER_KEY], project)
     assert recall.search("axolotl", project_dir=project)[0]["invalidated_by"]
@@ -96,8 +96,9 @@ def test_world_cure_cannot_clear_receipt_contradiction(tmp_checkpoint_dir, monke
 
 
 def test_claim_identity_and_unknown_probe_neutrality(tmp_path):
-    first = worldcheck.check(_carried_cp(["file `axolotl.py` exists"]), tmp_path)
-    second = worldcheck.check(_carried_cp(["file `capybara.py` exists"]), tmp_path)
+    (tmp_path / "src").mkdir()
+    first = worldcheck.check(_carried_cp(["file `src/axolotl.py` exists"]), tmp_path)
+    second = worldcheck.check(_carried_cp(["file `src/capybara.py` exists"]), tmp_path)
     a = first[worldcheck.LEDGER_KEY][0]
     b = second[worldcheck.LEDGER_KEY][0]
     assert a[3] != b[3]

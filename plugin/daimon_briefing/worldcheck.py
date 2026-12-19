@@ -327,19 +327,68 @@ def _direction(text, state_re, present_words, absent_words):
     return bool(present)
 
 
+# The assertion must be ABOUT the target, not merely in the same note. A word
+# like "added" or "missing" elsewhere in a long note ("added a guard in
+# hosts.py", "env FLAG missing") says nothing about the file or branch named
+# in another clause, and reading it as if it did flagged live files as gone.
+# So a target is claimed only when the state word sits right against it: only
+# a short run of filler words (and quoting punctuation) may stand between.
+# Both windows are fixed-size, so a long input costs a constant per target.
+_BIND_WINDOW = 48
+_FILLER = r"(?:(?:the|a|an|new|file|module|script|now|still|also|is|was|are|were|has|have|been|got|in|at|as)\s+)*"
+_OPEN = r"[\s`'\"*(\[]*"
+_CLOSE = r"[\s`'\")\]*]*"
+
+
+# A negator right before the target ("No src/x.py exists", "never created
+# src/x.py") turns the state word around. Reading it needs grammar this module
+# does not have, so a negated target is not a claim at all.
+_NEGATED_RE = re.compile(r"(?i)\b(?:no|not|never|nor|neither|without|isn't|wasn't)\s+(?:\S+\s+){0,2}$")
+
+
+def _negated(text, start) -> bool:
+    return _NEGATED_RE.search(text[max(0, start - _BIND_WINDOW):start]) is not None
+
+
+def _bound_words(text, start, end, state_re, trailing=r"") -> set:
+    """The lowercased state words bound to the target at text[start:end]: the
+    one just BEFORE it ("added src/x.py", "lives in `src/x.py`") and the one
+    just AFTER it ("src/x.py was deleted", "src/x.py (gone)"). `trailing`
+    extends what may separate an after-word from the target (a branch's
+    descriptor follows a comma; a file's next clause must not bind)."""
+    before = text[max(0, start - _BIND_WINDOW):start]
+    after = text[end:end + _BIND_WINDOW]
+    found = set()
+    for m in state_re.finditer(before):
+        if re.fullmatch(r"\s*" + _FILLER + _OPEN, before[m.end():], re.IGNORECASE):
+            found.add(m.group(1).lower())
+    gap = re.match(_CLOSE + trailing + r"\s*" + _FILLER, after, re.IGNORECASE)
+    m = state_re.match(after, gap.end()) if gap else None
+    if m:
+        found.add(m.group(1).lower())
+    return found
+
+
 def path_claim_of(text):
     """The file-exists claim in `text`, or None. Requires assertion
-    vocabulary AND a repo-relative source path — a bare path MENTION is not a
-    claim, the same bar slice 1 sets for a bare "#N"."""
+    vocabulary AND a repo-relative source path BOUND to it — a bare path
+    MENTION is not a claim, the same bar slice 1 sets for a bare "#N", and
+    neither is a path in one clause with a state word in another."""
     text = str(text or "")
     present = _direction(text, _PATH_STATE_RE, _PATH_PRESENT, _PATH_ABSENT)
     if present is None:
         return None
-    ref = _PATH_RE.search(text)
-    if ref is None:
-        return None
-    return PathClaim(path=ref.group("path"),
-                     expected=frozenset({"EXISTS"} if present else {"MISSING"}))
+    want = _PATH_PRESENT if present else _PATH_ABSENT
+    for ref in _PATH_RE.finditer(text):
+        if _negated(text, ref.start("path")):
+            continue
+        bound = _bound_words(text, ref.start("path"), ref.end("path"),
+                             _PATH_STATE_RE)
+        if bound & want and not bound - want:
+            return PathClaim(
+                path=ref.group("path"),
+                expected=frozenset({"EXISTS"} if present else {"MISSING"}))
+    return None
 
 
 def branch_claim_of(text):
@@ -351,14 +400,21 @@ def branch_claim_of(text):
     present = _direction(text, _BRANCH_STATE_RE, _BRANCH_PRESENT, _BRANCH_ABSENT)
     if present is None:
         return None
-    ref = _BRANCH_RE.search(text)
-    if ref is None:
-        return None
-    name = ref.group("name").rstrip("./-")
-    if ".." in name:
-        return None  # would resolve outside refs/heads — never probe it
-    return BranchClaim(name=name,
-                       expected=frozenset({"EXISTS"} if present else {"MISSING"}))
+    want = _BRANCH_PRESENT if present else _BRANCH_ABSENT
+    for ref in _BRANCH_RE.finditer(text):
+        name = ref.group("name").rstrip("./-")
+        if ".." in name:
+            continue  # would resolve outside refs/heads — never probe it
+        # The word may sit before the keyword ("the unmerged branch x",
+        # "deleted branch x") or after the name ("branch x is gone",
+        # "branch x, unmerged"); anywhere else it is about something else.
+        bound = _bound_words(text, ref.start(), ref.start("name") + len(name),
+                             _BRANCH_STATE_RE, trailing=r",?")
+        if bound & want and not bound - want:
+            return BranchClaim(
+                name=name,
+                expected=frozenset({"EXISTS"} if present else {"MISSING"}))
+    return None
 
 
 def dep_claim_of(text):
@@ -488,14 +544,25 @@ def _github_repo(project) -> bool:
 
 def _probe_path(project, relpath):
     """EXISTS / MISSING for a repo-relative path, or None when the resolved
-    target escapes the project root. A symlink pointing out of the tree
+    target escapes the project root or is not anchored there (below). A symlink pointing out of the tree
     answers about ANOTHER checkout — refuse rather than mis-flag, the same
     stance as slice 1's cross-repo refusal. Pure stdlib, no subprocess."""
     root = Path(project).resolve()
     target = (root / relpath).resolve()
     if target != root and root not in target.parents:
         return None
-    return "EXISTS" if target.exists() else "MISSING"
+    if target.exists():
+        return "EXISTS"
+    # A path is resolved against the project root only. A miss answers
+    # "MISSING" only when the path is anchored there: its first directory
+    # exists at the root. A bare name ("filter.ts") or a subtree path
+    # ("shell/office.ts") that is not at the root may live deeper, and the
+    # note never said where, so the root cannot say it is gone. Searching the
+    # tree instead would spend the briefing's budget on a guess.
+    head, sep, _rest = str(relpath).partition("/")
+    if sep and (root / head).is_dir():
+        return "MISSING"
+    return None
 
 
 def _probe_branch(project, name):

@@ -41,6 +41,7 @@ import functools
 import json
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
@@ -517,7 +518,7 @@ def test_check_file_exists_confirmed(monkeypatch, tmp_path):
 
 def test_check_file_exists_contradicted_stamps_item(monkeypatch, tmp_path):
     project = tmp_path / "repo"
-    project.mkdir()
+    (project / "src").mkdir(parents=True)
     monkeypatch.setattr(worldcheck, "_gh_path", lambda: None)
     cp = _cp(["the fix lives in src/fix.py"])
     stats = worldcheck.check(cp, str(project))
@@ -544,7 +545,7 @@ def test_check_file_absent_claim_contradicted_when_file_returned(monkeypatch, tm
 def test_check_file_exists_never_spawns_a_subprocess(monkeypatch, tmp_path):
     # Contract: file-exists is a pure Path.exists() probe (issue #397).
     project = tmp_path / "repo"
-    project.mkdir()
+    (project / "src").mkdir(parents=True)
 
     def _boom(*a, **k):
         raise AssertionError("file-exists must never spawn a process")
@@ -568,6 +569,126 @@ def test_check_file_exists_symlink_escape_is_skipped(monkeypatch, tmp_path):
     stats = worldcheck.check(_cp(["the fix lives in link/secret.py"]), str(project))
     assert stats == {"confirmed": 0, "contradicted": 0, "skipped": 1,
                      "file-exists:skipped": 1}
+
+
+# ---- file-exists / branch-state: the assertion must be ABOUT the target -----
+#
+# Root cause of a run of false "contradicted" outcomes: the claim readers paired
+# a vocabulary word found ANYWHERE in the note with a path (or branch name)
+# found ANYWHERE in it, so "added a guard in hosts.py" read as "the file
+# hosts.py was added", and the probe then answered about the project root only.
+# All fixtures below are synthetic shapes of the traced notes.
+
+
+@pytest.mark.parametrize("text", [
+    # an edit INSIDE a file is not the file's existence
+    "added normalize_script() in narrate_voice.py applying a regex",
+    "Fixed it in filter.ts:68 and added a new spec for the router",
+    # the word is about something else in the sentence
+    "added with_state to the rule, so check-retention.sh check 4 would not fail",
+    "Boot read corpus/app/config.yaml before the clone landed; env FLAG missing",
+    "Killed the draft (corpus/posts/a.yaml) and committed the missing record",
+    "presence was missing from pyscript/config.yaml's apps: map",
+    # a hedged mention
+    "whether a smoke build exists elsewhere (tools/ci/build.sh, release jobs)",
+])
+def test_path_claim_requires_the_assertion_to_be_about_the_path(text):
+    assert worldcheck.path_claim_of(text) is None
+
+
+@pytest.mark.parametrize("text, path, expected", [
+    ("the fix lives in src/a.py", "src/a.py", "EXISTS"),
+    ("added src/a.py with the new probe", "src/a.py", "EXISTS"),
+    ("created the file `src/a.py`", "src/a.py", "EXISTS"),
+    ("src/a.py was deleted in the cleanup", "src/a.py", "MISSING"),
+    ("`src/a.py` is gone", "src/a.py", "MISSING"),
+    ("removed `legacy/x.py`", "legacy/x.py", "MISSING"),
+    ("the loader (src/a.py) exists", "src/a.py", "EXISTS"),
+    # the FIRST path is mentioned, the asserted one is the second
+    ("see docs/a.md for context; added src/b.py", "src/b.py", "EXISTS"),
+])
+def test_path_claim_adjacent_assertion_still_reads(text, path, expected):
+    claim = worldcheck.path_claim_of(text)
+    assert claim is not None and claim.path == path
+    assert claim.expected == frozenset({expected})
+
+
+@pytest.mark.parametrize("text", [
+    "Branch stays local and unpushed.",
+    "affects a resolve-discarded nested branch inside an unresolved fork; active",
+    "A feature branch must be created before any commit; current work is on main",
+    "Remote branch bootstrap can be deleted by the owner",
+])
+def test_branch_claim_requires_the_assertion_to_be_about_the_branch(text):
+    assert worldcheck.branch_claim_of(text) is None
+
+
+@pytest.mark.parametrize("text, name, expected", [
+    ("branch `feat/x` is gone", "feat/x", "MISSING"),
+    ("deleted branch feat/y", "feat/y", "MISSING"),
+    ("the unmerged branch feat/z", "feat/z", "EXISTS"),
+    ("work continues on branch feat/q, active", "feat/q", "EXISTS"),
+])
+def test_branch_claim_adjacent_assertion_still_reads(text, name, expected):
+    claim = worldcheck.branch_claim_of(text)
+    assert claim is not None and claim.name == name
+    assert claim.expected == frozenset({expected})
+
+
+def test_binding_long_input_completes():
+    # Scar 22: completion IS the signal. Many candidate targets, each with a
+    # fixed-size binding window, must stay linear.
+    assert worldcheck.path_claim_of("lives in " + "a/b.py " * 6000 + "x") is not None
+    assert worldcheck.path_claim_of("gone " + "a/b.py, " * 6000) is not None
+    assert worldcheck.branch_claim_of("unmerged " + "branch a/b " * 6000) is not None
+
+
+@pytest.mark.parametrize("text", [
+    "No handsal-report.json exists",
+    "no src/gen.py exists yet, so the signer is blocked",
+    "src/gen.py was not deleted",
+    "never created src/gen.py",
+])
+def test_path_claim_negated_is_not_a_claim(text):
+    # "No X exists" asserts the file is ABSENT; reading the word alone as a
+    # present-claim flagged the very note the probe agreed with.
+    assert worldcheck.path_claim_of(text) is None
+
+
+def _no_net(monkeypatch):
+    monkeypatch.setattr(worldcheck, "_gh_path", lambda: None)
+    monkeypatch.setattr(worldcheck, "_remote_state", lambda project: "no-remote")
+
+
+def test_probe_path_unanchored_miss_is_unanswerable(tmp_path):
+    # `shell/office.ts` and a bare `filter.ts` live deeper in the tree; the
+    # root says nothing about them, so a miss is not an answer.
+    (tmp_path / "ui" / "app" / "shell").mkdir(parents=True)
+    (tmp_path / "ui" / "app" / "shell" / "office.ts").write_text("x\n")
+    assert worldcheck._probe_path(tmp_path, "shell/office.ts") is None
+    assert worldcheck._probe_path(tmp_path, "filter.ts") is None
+
+
+def test_probe_path_anchored_miss_and_any_hit_still_answer(tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "top.py").write_text("x\n")
+    assert worldcheck._probe_path(tmp_path, "src/gone.py") == "MISSING"
+    assert worldcheck._probe_path(tmp_path, "top.py") == "EXISTS"
+
+
+def test_check_unanchored_path_is_skipped_not_contradicted(monkeypatch, tmp_path):
+    _no_net(monkeypatch)
+    (tmp_path / "ui" / "app" / "shell").mkdir(parents=True)
+    (tmp_path / "ui" / "app" / "shell" / "office.ts").write_text("x\n")
+    cp = _cp(["added the per-id map to readLast (shell/office.ts:138) for reads",
+              "added shell/office.ts for the shell"])
+    reasons: list = []
+    stats = worldcheck.check(cp, str(tmp_path), skip_reasons=reasons)
+    assert worldcheck.LEDGER_KEY not in stats
+    assert stats == {"confirmed": 0, "contradicted": 0, "skipped": 1,
+                     "file-exists:skipped": 1}
+    assert reasons == ["file-exists:skipped-unanswerable"]
+    assert "_worldcheck" not in cp["working_context"]["open_questions"][1]
 
 
 # ---- #397 slice 2: branch-state claims --------------------------------------
@@ -887,7 +1008,7 @@ def test_shared_probe_cap_is_allocated_in_item_order(monkeypatch, tmp_path):
     # MAX_PROBES is aggregate across ALL classes (#397). Allocation follows
     # checkpoint order so no class is privileged; the 6th claim skips.
     project = tmp_path / "repo"
-    project.mkdir()
+    (project / "src").mkdir(parents=True)
     monkeypatch.setattr(worldcheck, "_gh_path", lambda: None)
     texts = [f"the fix lives in src/f{n}.py" for n in range(worldcheck.MAX_PROBES + 1)]
     stats = worldcheck.check(_cp(texts), str(project))
@@ -911,7 +1032,7 @@ def test_local_probes_survive_a_hanging_gh(monkeypatch, fake_gh, tmp_path):
     # Execution order protects the deterministic classes: a `gh` probe that
     # eats the whole budget must not starve a disk probe that costs nothing.
     project = tmp_path / "repo"
-    project.mkdir()
+    (project / "src").mkdir(parents=True)
     gh, _log = fake_gh("sleep 5\necho '{\"state\":\"OPEN\"}'")
     _enable_probes(monkeypatch, gh)
     monkeypatch.setattr(worldcheck, "BUDGET_SECONDS", 0.2)
@@ -1093,7 +1214,7 @@ def test_cli_brief_emits_per_class_counters_for_slice_2(
     monkeypatch, tmp_path, capsys
 ):
     project = tmp_path / "repo"
-    project.mkdir()
+    (project / "src").mkdir(parents=True)
     cp = _cp(["the fix lives in src/fix.py"])
     store.write_checkpoint("S-now", cp, project_dir=str(project), writer=Writer.HUMAN)
     monkeypatch.setattr(worldcheck, "_gh_path", lambda: None)
@@ -1111,7 +1232,7 @@ def test_cli_brief_class_tokens_name_the_project(monkeypatch, tmp_path, capsys):
     """#1184: the per-class lines end in the slug of the project's bucket; the
     aggregates stay machine-wide; every line keeps two whitespace fields."""
     project = tmp_path / "repo"
-    project.mkdir()
+    (project / "src").mkdir(parents=True)
     cp = _cp(["the fix lives in src/fix.py"])
     store.write_checkpoint("S-now", cp, project_dir=str(project), writer=Writer.HUMAN)
     monkeypatch.setattr(worldcheck, "_gh_path", lambda: None)
@@ -1983,6 +2104,7 @@ def test_skip_reasons_closed_vocabulary():
 def test_check_return_unchanged_with_skip_reasons(monkeypatch, fake_gh, proj):
     gh, _log = fake_gh("exit 1")
     _enable_probes(monkeypatch, gh)
+    (Path(proj) / "src").mkdir()
     texts = ["PR #60 awaiting review", "the fix lives in src/fix.py"]
     plain = worldcheck.check(_cp(texts), proj)
     stats, reasons = _skips(_cp(texts), proj)
@@ -2268,7 +2390,7 @@ def test_skip_reason_unknown_is_the_sentinel_for_an_unexplained_skip(
 
 def test_skip_reasons_mixed_classes_in_one_check(monkeypatch, fake_gh, tmp_path):
     project = tmp_path / "repo"
-    project.mkdir()
+    (project / "src").mkdir(parents=True)
     gh, _log = fake_gh("exit 1")
     _enable_probes(monkeypatch, gh)
     cp = _cp(["PR #60 awaiting review", "the fix lives in src/fix.py",
