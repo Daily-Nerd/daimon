@@ -281,13 +281,6 @@ def recency(record: dict) -> tuple[int, str]:
     return (int(record.get("updated_order") or 0), record["amendment_id"])
 
 
-def version_holds(record: dict, expected) -> bool:
-    """Whether `expected` is the version the amendment was at just BEFORE the
-    row being folded: its `history_count` less that row (the fold counted it
-    already). The rule itself is `verdicts.pin_holds`."""
-    return verdicts.pin_holds(record["history_count"] - 1, expected)
-
-
 row_effect = verdicts.row_effect
 
 
@@ -358,7 +351,19 @@ def fold(rows: list[dict]) -> dict[str, dict]:
             continue
         if current is None:
             continue  # orphan lifecycle event: visible in raw audit, inert here
-        current["history_count"] += 1
+        human_verdict = (event in ("ratified", "rejected")
+                         and of_row("amendments", row) == "human")
+        if human_verdict:
+            # The fold, not the writer, decides which verdict counts (see
+            # `verdicts`): a row that lost a race is kept and ignored,
+            # deterministically in fold order, and an ignored row touches
+            # nothing on the record but its `row_effects` entry.
+            if not verdicts.settle(
+                    current, row,
+                    allowed=current["state"] in HUMAN_TRANSITIONS[event]):
+                continue
+        else:
+            current["history_count"] += 1
         current["updated_at"] = row.get("ts") or current["updated_at"]
         current["updated_order"] = _row_order(row)
         if event == "verified":
@@ -372,15 +377,7 @@ def fold(rows: list[dict]) -> dict[str, dict]:
                     row.get("evidence_role") or "")[:_ROLE_MAX]
                 current["verdict_label"] = "quote-verified"
         elif event in ("ratified", "rejected"):
-            if of_row("amendments", row) != "human":
-                continue
-            # The fold, not the writer, decides which verdict counts (see
-            # `verdicts`): a row that lost a race is kept and ignored,
-            # deterministically in fold order.
-            if verdicts.settle(
-                    current, row,
-                    version_before=current["history_count"] - 1,
-                    allowed=current["state"] in HUMAN_TRANSITIONS[event]):
+            if human_verdict:
                 if event == "ratified":
                     current["state"] = "ratified"
                     current["verdict_label"] = CHANNEL_LABEL.get(

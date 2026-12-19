@@ -197,3 +197,16 @@ def test_cli_valid_verdicts_unchanged(bucket, capsys, monkeypatch):
     assert cli.main(["relations", "confirm", rel, "--project", bucket]) == 0
     assert capsys.readouterr().out.replace("confirmed", "x") == \
         out_reject.replace("rejected", "x")
+
+
+def test_an_ignored_verdict_row_does_not_move_history_count(bucket):
+    rel = _propose(bucket)
+    relations.retract(rel, channel="cli-tty", project_dir=bucket)
+    before = _get(bucket, rel)
+    count = before["history_count"]
+    eid = _raw(bucket, rel, "confirmed",
+               ts="2099-01-01T00:00:00Z")
+    record = _get(bucket, rel)
+    assert record["history_count"] == count
+    assert record["updated_at"] == before["updated_at"]
+    assert relations.row_effect(record, eid)["effect"] == "ignored"

@@ -184,7 +184,8 @@ Ruling checks (`ruling_checks`). `ruling_checks(project_dir=None)` is what
 each ruling's check did: a `RulingChecks(log_state, window_since, rows,
 machine_hooks)` whose `rows` are one `RulingCheckRow` per (ruling, host), for
 every own ruling that carries a check in any lifecycle times every host that
-has a profile, plus the active rulings a layer above holds (an own active copy
+has a profile, plus the rulings a layer above holds that carry a check, in any
+lifecycle (a retired one shows `disarmed` with its firings; an own active copy
 wins) and one extra row for each host the log names for a ruling that has no
 profile. A row is `(ruling_id, host, lifecycle, intent, mode, fired, clean,
 violation, unresolved, other, denied, last_fired, inherited_from)`. The codes

@@ -413,17 +413,19 @@ def fold(rows: list[dict]) -> dict[str, dict]:
             continue
         if current is None:
             continue  # orphan lifecycle event: visible in raw audit, inert
-        current["history_count"] += 1
-        current["updated_at"] = row.get("ts") or current["updated_at"]
         if authority != "human":
+            current["history_count"] += 1
+            current["updated_at"] = row.get("ts") or current["updated_at"]
             continue  # no agent channel moves state, whatever the event says
         # The fold, not the writer, decides which verdict counts (see
         # `verdicts`): a row that lost a race, or that another writer
-        # appended directly, is kept and ignored.
+        # appended directly, is kept and ignored, and touches nothing on the
+        # record but its `row_effects` entry.
         if not verdicts.settle(
-                current, row, version_before=current["history_count"] - 1,
+                current, row,
                 allowed=current["state"] in HUMAN_TRANSITIONS[event]):
             continue
+        current["updated_at"] = row.get("ts") or current["updated_at"]
         if event == "confirmed":
             current["state"] = "confirmed"
             current["confirmed_channel"] = row.get("channel")

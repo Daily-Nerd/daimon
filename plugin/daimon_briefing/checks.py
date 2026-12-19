@@ -139,16 +139,18 @@ class Scope(NamedTuple):
     """The rulings a firing may be attributed to, from this project's ledger.
 
     `own` is every ruling of the project's own ledger, in every state, by id;
-    `inherited` is the active rulings a layer above holds (`inherited_from`
-    set), own-wins not applied. Both come from raising reads."""
+    `inherited` is every ruling with a check that a layer above holds, in any
+    state (`inherited_from` set, `check_lifecycle` says armed, disarmed or
+    proposed), own-wins not applied. Both come from raising reads."""
 
     own: dict
     inherited: list
 
     def ids(self) -> set:
         """The ids whose firings fold into this project: all its own, plus a
-        layer's active ruling that carries a check (#1095: it arms here too,
-        so a firing it logs has to count here)."""
+        layer's ruling that carries a check, in any state (#1095: an active
+        one arms here too, so a firing it logs has to count here, and a
+        retired one keeps the firings it logged before it was retired)."""
         return (set(self.own)
                 | {str(record.get("refutation_id") or "")
                    for record in self.inherited
@@ -167,7 +169,7 @@ def ruling_scope(project_dir) -> Scope:
     own = {str(record.get("refutation_id") or ""): record
            for record in refutations.fold(got.rows).values()
            if record.get("polarity") == "ruling"}
-    return Scope(own, refutations.inherited_active_strict(project_dir))
+    return Scope(own, refutations.inherited_checked_strict(project_dir))
 
 
 class LogFold(NamedTuple):

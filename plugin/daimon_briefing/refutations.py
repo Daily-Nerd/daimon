@@ -1172,24 +1172,27 @@ def _fold_row(out: dict, row: dict) -> None:
     # The fold, not the writer, decides which human verdict counts (see
     # `verdicts`): a row that lost a race, or that another writer appended
     # directly, is kept and ignored. Judged after the content bindings above
-    # (a bound row that no longer matches is inert, as before) and before the
-    # bump, so an ignored row moves nothing, `history_count` included.
+    # (a bound row that no longer matches is inert, as before). `settle`
+    # counts a verdict that lands, and an ignored row moves nothing,
+    # `history_count` included.
+    judged = False
     if (event in HUMAN_TRANSITIONS
-            and of_row("refutations", row) == "human"
-            and not verdicts.settle(
-                current, row, version_before=current["history_count"],
-                allowed=_accepts(event, current))):
-        return
+            and of_row("refutations", row) == "human"):
+        if not verdicts.settle(
+                current, row, allowed=_accepts(event, current)):
+            return
+        judged = True
     # A human revision that activates is a verdict on the version its author
     # read, so it is judged like the ones above: pinned to a version the
     # record has moved past, it is ignored and moves nothing. Unpinned, it
     # lands as it always did. A revision that does not activate carries no
     # pin and is not judged.
-    if _activating_revise(row) and not verdicts.settle(
-            current, row, version_before=current["history_count"],
-            allowed=True):
-        return
-    current["history_count"] += 1
+    if _activating_revise(row):
+        if not verdicts.settle(current, row, allowed=True):
+            return
+        judged = True
+    if not judged:
+        current["history_count"] += 1
     # #693: an agent proposal must not move a ruling's rendered age or
     # its list/search order. Ruling polarity only — changing the shipped
     # refutation ordering is its own decision.
@@ -1716,17 +1719,23 @@ def inherited_active(project_dir) -> list[dict]:
         return []
 
 
-def inherited_active_strict(project_dir) -> list[dict]:
-    """`inherited_active` for a reader that must tell "no layer holds a
-    ruling" from "a layer could not be read": the same rows, but a layer
-    ledger that cannot be vouched for (and any failure resolving the layers)
-    raises instead of reading as empty."""
-    return _inherited_active(project_dir, strict=True)
+def inherited_checked_strict(project_dir) -> list[dict]:
+    """Every ruling a layer above `project_dir` holds that carries a check,
+    in ANY state (`check_lifecycle` says armed, disarmed or proposed),
+    tagged with `inherited_from`. Raises like `inherited_active_strict`.
+
+    For the check-liveness readers (`checks.ruling_scope`): retiring a ruling
+    disarms its check, it does not un-fire what already ran, so a layer's
+    retired ruling keeps its firings visible below it, as an own retired
+    ruling does. Nothing is armed from this read; what a host arms is read
+    elsewhere. A record that is active in any layer wins over a non-active
+    copy of the same id; otherwise the nearest layer wins."""
+    return _inherited_active(project_dir, strict=True, any_state=True)
 
 
-def _inherited_active(project_dir, *, strict: bool) -> list[dict]:
-    seen: set = set()
-    out: list[dict] = []
+def _inherited_active(project_dir, *, strict: bool,
+                      any_state: bool = False) -> list[dict]:
+    chosen: dict = {}
     for layer in config.layer_scopes(project_dir):
         if strict:
             got = read_events(layer)
@@ -1739,18 +1748,23 @@ def _inherited_active(project_dir, *, strict: bool) -> list[dict]:
         for record in layer_records.values():
             if record.get("polarity") != "ruling":
                 continue
-            if record.get("state") != "active":
+            if any_state:
+                if not isinstance(record.get("check"), dict):
+                    continue
+            elif record.get("state") != "active":
                 continue
             if isinstance(record.get("request_policy"), dict):
                 continue
             ref_id = record.get("refutation_id")
-            if not ref_id or ref_id in seen:
+            held = chosen.get(ref_id)
+            if not ref_id or (held is not None
+                              and (held["state"] == "active"
+                                   or record.get("state") != "active")):
                 continue
-            seen.add(ref_id)
             tagged = dict(record)
             tagged["inherited_from"] = layer
-            out.append(tagged)
-    return out
+            chosen[ref_id] = tagged
+    return list(chosen.values())
 
 
 def own_active_ruling_ids(project_dir=None) -> set:
