@@ -240,7 +240,11 @@ def test_the_amendment_cap_cuts_the_oldest_one(tmp_checkpoint_dir,
 def test_an_amendment_record_carries_the_order_of_its_first_row(
         tmp_checkpoint_dir, use_clock):
     use_clock(NanoClock())
-    (a_id,) = _propose_all(1)
+    # An agent candidate: a tty proposal lands ratified, which a reject no
+    # longer reopens.
+    a_id = amendments.propose(item_id=ITEM, change="progressed",
+                              evidence=_claims(1)[0], channel="cli-agent",
+                              project_dir=SENDER)
     amendments.reject(a_id, channel="cli-tty", project_dir=SENDER)
     amendments.propose(item_id=ITEM, change="progressed",
                        evidence=_claims(1)[0], channel="cli-tty",

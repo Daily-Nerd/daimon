@@ -113,6 +113,32 @@ effect = record["row_effects"][event_id]   # {"effect": "landed"|"ignored"|..., 
 
 `requests.effect_line(request_id, effect)` lo redacta para una persona. Una versión anterior a este cambio ignora el campo, así que en un home sincronizado con una versión vieja el chequeo al escribir es la única protección en esa máquina. Un host que pasa `expected_version` a un daimon más viejo recibe un `TypeError` por el argumento desconocido.
 
+## Decisiones de enmiendas desde un host
+
+Un host que le muestra una enmienda a una persona y registra la respuesta puede decir "solo si sigue como la mostré". `daimon_briefing.amendments.ratify` y `reject` aceptan un argumento opcional `expected_version`, solo por nombre: el `history_count` que el host leyó en el registro (de `amendments.get`, `records`, o `daimon amend list --json`). Es un entero positivo y crece de a uno con cada fila registrada sobre la enmienda, una verificación mecánica incluida.
+
+```python
+from daimon_briefing import amendments
+
+try:
+    amendments.reject(
+        amendment_id, channel="ui", note="not what happened",
+        project_dir=project, expected_version=record["history_count"])
+except amendments.AmendmentMoved as moved:
+    # no se escribió nada: mostrá moved.current_state y preguntá de nuevo
+    ...
+except amendments.AmendmentClosed as closed:
+    # ya está ratificada o rechazada: no hay nada que hacer
+    ...
+```
+
+- Los dos chequeos corren antes de escribir la fila (una vez al principio y otra bajo el candado del registro, sobre una lectura nueva), así que quien pierde una carrera recibe el error tipado y no se escribe nada. El registro mismo sostiene la misma regla: el pin se guarda en la fila del decisión como `expected_version`, y cuando daimon pliega el registro aplica un ratify o reject solo si la enmienda sigue candidata o verificada y, en una fila con pin, sigue en esa versión. Una fila que perdió una carrera, o que otro escritor agregó directo, se conserva y se ignora, así que un decisión tardío nunca reabre una enmienda cerrada.
+- `AmendmentMoved` trae `amendment_id`, `expected_version`, `current_version` y `current_state`. `AmendmentClosed` trae `amendment_id` y `current_state`. Las dos son subclases de `AmendmentError`, así que un `except AmendmentError` existente también las atrapa. Ramificá por la clase y estos campos, nunca por el mensaje.
+- `reject` rechaza una enmienda que no sea candidata ni verificada, como `ratify` siempre hizo: una enmienda ya ratificada o ya rechazada se rechaza con `AmendmentClosed`. Antes, un reject sobre una enmienda ratificada la pasaba a rechazada.
+- Un pin que no es un entero positivo es un `AmendmentError` común. Llamar sin pin aplica solo el chequeo de estado.
+- Una llamada que vuelve escribió una fila. `amendments.row_effect(record, event_id)` dice si contó: `{"effect": "landed"}` o `{"effect": "ignored", "reason": "expectation_moved" | "record_closed"}`, leído de `row_effects` de un registro recién leído. El id de evento de un decisión está en su fila del registro (`daimon amend list --json`).
+- `ratify_many` y `reject_many` (lo que llaman `daimon amend ratify|reject`) validan todos los ids primero y además revisan cada fila bajo el candado. No aceptan pin.
+
 ## Leer un briefing
 
 `api.render_briefing(project_dir, now=None, loops_pointer=False)` devuelve el texto que `daimon_brief` devuelve por MCP: el batón, una advertencia de formato de versión, las reglas vigentes, el conteo de decisiones, los cuatro paneles de pedidos, el cuerpo y el pie de lo retenido, con el mismo compositor que usa `daimon brief`. Devuelve un `RenderedBriefing(text, state, notes, ..., printed)` y nunca lanza; un fallo es el estado `unavailable`. Los paneles pertenecen al proyecto en el que corre el proceso (`DAIMON_PROJECT_DIR`, o el directorio de trabajo): la ruta de cualquier otro proyecto no muestra ninguno y no marca nada como visto, y la parte `(N elsewhere)` del conteo de decisiones solo aparece con `DAIMON_MODEL_CROSS_PROJECT`. El render es siempre el determinista, diga lo que diga `DAIMON_LLM_BRIEFING`.
