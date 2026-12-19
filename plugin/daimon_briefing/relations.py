@@ -28,7 +28,7 @@ import re
 from datetime import datetime, timezone
 
 from . import (clock, config, identity, jsonl, policy, provenance, schema,
-               storage, store)
+               storage, store, verdicts)
 from .authority import channels as known_channels
 from .authority import of_channel, of_row
 from .authority import table as authority_table
@@ -38,6 +38,16 @@ from .surfaces import Writer
 VERSION = 1
 EVENTS = frozenset({"proposed", "confirmed", "rejected", "retracted"})
 STATES = frozenset({"candidate", "confirmed", "rejected", "retracted"})
+# The human transitions, by the row that records them: the states each may be
+# given in. A person may reverse a verdict (confirm after reject, reject after
+# confirm), so those two are open from every live state; a retracted relation
+# takes no verdict until a fresh proposal revives it. Retraction stands from
+# any state. The fold and the verbs' checks both read this one table.
+HUMAN_TRANSITIONS = {
+    "confirmed": frozenset({"candidate", "confirmed", "rejected"}),
+    "rejected": frozenset({"candidate", "confirmed", "rejected"}),
+    "retracted": STATES,
+}
 TYPES = frozenset({
     "revision-of", "answers", "supersedes", "reclassified-from",
     "quoted-from", "same-arc",
@@ -94,6 +104,21 @@ _MAX_ROW_BYTES = 2048
 
 class RelationError(ValueError):
     """A requested ledger row or transition is invalid."""
+
+
+class RelationClosed(verdicts.VerdictClosed, RelationError):
+    """A verdict found the relation in a state that takes none (retracted:
+    it needs a fresh proposal). Nothing was written. Carries `record_id` and
+    `current_state`."""
+
+
+class RelationMoved(verdicts.VerdictMoved, RelationError):
+    """A verdict pinned to `expected_version` found the relation at another
+    version. Nothing was written. Carries `record_id`, `expected_version`,
+    `current_version` and `current_state`."""
+
+
+row_effect = verdicts.row_effect
 
 
 def _path(project_dir=None):
@@ -160,8 +185,11 @@ def _stamp(event: str, relation_id: str, channel: str,
     }
 
 
-def _append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
-    """Append one admitted row.  Never raises; never mutates another ledger."""
+def _append(row: dict, project_dir=None, *, writer: Writer,
+            precondition=None) -> storage.Outcome:
+    """Append one admitted row.  Never mutates another ledger. A
+    `precondition(project_dir)` runs under the ledger lock right before the
+    write; an exception it raises refuses the row and propagates."""
     if config.is_disabled():
         return storage.DISABLED
     project_dir = identity.claim(project_dir) or project_dir
@@ -171,21 +199,23 @@ def _append(row: dict, project_dir=None, *, writer: Writer) -> storage.Outcome:
     admitted = policy.admit_row(row, redact_fields=("author",))
     try:
         store.ensure_bucket(project_dir)  # #1337: dir + root
-        return storage.landed(jsonl.append_as(path, admitted, writer))
+        gate = ((lambda: precondition(project_dir))
+                if precondition is not None else None)
+        return storage.landed(jsonl.append_as(
+            path, admitted, writer, precondition=gate))
     except jsonl.Refused:
         raise  # only when the run surfaces refusals (jsonl.append_as)
     except OSError as exc:
         return storage.failed(exc, path)
 
 
-def _write(row: dict, project_dir=None) -> None:
+def _write(row: dict, project_dir=None, *, precondition=None) -> None:
     blob = json.dumps(row, ensure_ascii=False)
     if len(blob.encode("utf-8")) > _MAX_ROW_BYTES:
         raise RelationError(
             f"relation row too large ({len(blob)} > {_MAX_ROW_BYTES} bytes)")
-    _append(row, project_dir=project_dir,
-        writer=Writer.HUMAN).raise_for(
-        RelationError, "relation")
+    _append(row, project_dir=project_dir, writer=Writer.HUMAN,
+            precondition=precondition).raise_for(RelationError, "relation")
 
 
 def propose(*, type_: str, from_endpoint, to_endpoint, matched_by,
@@ -228,36 +258,67 @@ def propose(*, type_: str, from_endpoint, to_endpoint, matched_by,
     return rel_id
 
 
+_VERB = {"confirmed": "confirm", "rejected": "reject",
+         "retracted": "retract"}
+
+
+def _verdict_guard(event: str, relation_id: str,
+                   expected_version: int | None, project_dir):
+    """The check a human verdict must pass (`verdicts.guard`), run by the
+    verbs up front and by `_append` under the ledger lock."""
+    return verdicts.guard(
+        lambda claimed: get(
+            relation_id,
+            project_dir=claimed if claimed is not None else project_dir),
+        record_id=relation_id, noun="relation", error=RelationError,
+        expected_version=expected_version, verb=_VERB[event],
+        accepts=lambda current: current["state"] in HUMAN_TRANSITIONS[event],
+        closed_text=lambda current: (
+            f"{relation_id} is {current['state']}; it needs a fresh proposal before "
+            "any new verdict"),
+        closed=RelationClosed, moved=RelationMoved)
+
+
 def _human_transition(event: str, relation_id: str, channel: str,
-                      project_dir, now_ns) -> None:
+                      project_dir, now_ns, expected_version=None) -> None:
     if of_channel("relations", channel) != "human":
         raise RelationError(
             f"{event} requires a human channel; this call arrived "
             f"through {channel!r}")
-    current = get(relation_id, project_dir=project_dir)
-    if current is None:
-        raise RelationError(f"unknown relation: {relation_id}")
-    if event in ("confirmed", "rejected") and current["state"] == "retracted":
-        raise RelationError(
-            f"{relation_id} is retracted; it needs a fresh proposal before "
-            "any new verdict")
+    pin = verdicts.pin(expected_version, RelationError)
+    guard = _verdict_guard(event, relation_id, pin, project_dir)
+    guard()
     row = _stamp(event, relation_id, channel, now_ns=now_ns)
-    _write(row, project_dir=project_dir)
+    if pin is not None:
+        row["expected_version"] = pin
+    _write(row, project_dir=project_dir, precondition=guard)
 
 
 def confirm(relation_id: str, *, channel: str, project_dir=None,
-            now_ns: int | None = None) -> None:
-    _human_transition("confirmed", relation_id, channel, project_dir, now_ns)
+            now_ns: int | None = None,
+            expected_version: int | None = None) -> None:
+    """Confirm a relation. `expected_version` (optional) is the
+    `history_count` the caller read on it: `RelationMoved` when it has moved,
+    `RelationClosed` when it is retracted; both checked under the ledger
+    lock, nothing written on a refusal."""
+    _human_transition("confirmed", relation_id, channel, project_dir, now_ns,
+                      expected_version)
 
 
 def reject(relation_id: str, *, channel: str, project_dir=None,
-           now_ns: int | None = None) -> None:
-    _human_transition("rejected", relation_id, channel, project_dir, now_ns)
+           now_ns: int | None = None,
+           expected_version: int | None = None) -> None:
+    """Reject a relation; the `confirm` guards apply. A person may reverse a
+    confirmation this way."""
+    _human_transition("rejected", relation_id, channel, project_dir, now_ns,
+                      expected_version)
 
 
 def retract(relation_id: str, *, channel: str, project_dir=None,
-            now_ns: int | None = None) -> None:
-    _human_transition("retracted", relation_id, channel, project_dir, now_ns)
+            now_ns: int | None = None,
+            expected_version: int | None = None) -> None:
+    _human_transition("retracted", relation_id, channel, project_dir, now_ns,
+                      expected_version)
 
 
 def events(project_dir=None) -> list[dict]:
@@ -356,11 +417,18 @@ def fold(rows: list[dict]) -> dict[str, dict]:
         current["updated_at"] = row.get("ts") or current["updated_at"]
         if authority != "human":
             continue  # no agent channel moves state, whatever the event says
-        if event == "confirmed" and current["state"] != "retracted":
+        # The fold, not the writer, decides which verdict counts (see
+        # `verdicts`): a row that lost a race, or that another writer
+        # appended directly, is kept and ignored.
+        if not verdicts.settle(
+                current, row, version_before=current["history_count"] - 1,
+                allowed=current["state"] in HUMAN_TRANSITIONS[event]):
+            continue
+        if event == "confirmed":
             current["state"] = "confirmed"
             current["confirmed_channel"] = row.get("channel")
             current["confirmed_author"] = row.get("author")
-        elif event == "rejected" and current["state"] != "retracted":
+        elif event == "rejected":
             current["state"] = "rejected"
             current["confirmed_channel"] = None
             current["confirmed_author"] = None

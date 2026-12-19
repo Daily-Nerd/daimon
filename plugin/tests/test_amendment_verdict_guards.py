@@ -207,3 +207,20 @@ def test_landed_verdict_is_reported_landed(project):
     record = amendments.get(a_id, project_dir=project)
     (eid,) = record["row_effects"]
     assert amendments.row_effect(record, eid)["effect"] == "landed"
+
+
+def test_moved_error_names_the_amendment(project):
+    a_id = _propose(project)
+    seen = amendments.get(a_id, project_dir=project)["history_count"]
+    amendments.verify(a_id, role="user", project_dir=project)
+    with pytest.raises(amendments.AmendmentMoved) as err:
+        amendments.ratify(a_id, channel="ui", project_dir=project,
+                          expected_version=seen)
+    assert err.value.amendment_id == a_id
+
+
+def test_version_holds_reads_the_version_before_the_folded_row():
+    # The fold has already counted the row being judged, so a pin names the
+    # history_count one below the record's current one.
+    assert amendments.version_holds({"history_count": 3}, 2)
+    assert not amendments.version_holds({"history_count": 3}, 3)

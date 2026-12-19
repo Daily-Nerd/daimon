@@ -40,6 +40,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 
 from . import (clock, config, identity, jsonl, normalize, policy, redact,
+               verdicts,
                storage, store, surfaces)
 # One channel doctrine for every ledger: authority is a property of the WRITE
 # PATH, never a caller's claim about itself (see the refutations table for the
@@ -126,38 +127,36 @@ class AmendmentTooLong(AmendmentError):
         self.limit = limit
 
 
-class AmendmentClosed(AmendmentError):
+class AmendmentClosed(verdicts.VerdictClosed, AmendmentError):
     """A verdict found the amendment in a state that no longer accepts it
     (already ratified, or rejected). Nothing was written. Carries
     `amendment_id` and `current_state` so a host branches on the class and
     the fields, never on the message."""
 
-    def __init__(self, message: str, *, amendment_id: str,
-                 current_state: str):
-        super().__init__(message)
-        self.amendment_id = amendment_id
-        self.current_state = current_state
+    @property
+    def amendment_id(self) -> str:
+        return self.record_id
 
 
-class AmendmentMoved(AmendmentError):
+class AmendmentMoved(verdicts.VerdictMoved, AmendmentError):
     """A verdict pinned to `expected_version` found the amendment at another
     version: something was recorded on it after the caller read it. Nothing
     was written. `expected_version` is the pin passed, `current_version` the
     amendment's `history_count` now."""
 
-    def __init__(self, message: str, *, amendment_id: str,
-                 expected_version: int, current_version: int,
-                 current_state: str):
-        super().__init__(message)
-        self.amendment_id = amendment_id
-        self.expected_version = expected_version
-        self.current_version = current_version
-        self.current_state = current_state
+    @property
+    def amendment_id(self) -> str:
+        return self.record_id
 
 
 # The states a human verdict (ratify or reject) can still be given in. The
 # fold applies a ratify only to these, and a reject is held to the same set.
 _OPEN_STATES = ("candidate", "verified")
+# The human transitions, by the row that records them: the states each may be
+# given in. The fold and the verbs' checks both read this one table.
+HUMAN_TRANSITIONS = {"ratified": frozenset(_OPEN_STATES),
+                     "rejected": frozenset(_OPEN_STATES)}
+_EVENT = {"ratify": "ratified", "reject": "rejected"}
 _PARTICIPLE = {"ratify": "ratified", "reject": "rejected"}
 
 
@@ -284,21 +283,12 @@ def recency(record: dict) -> tuple[int, str]:
 
 def version_holds(record: dict, expected) -> bool:
     """Whether `expected` is the version the amendment was at just BEFORE the
-    row being folded: its `history_count` less that row. Called by the fold
-    after it counted the row, and by nothing else, so the pin a writer
-    checked and the pin the fold judges are one rule. A pin that is not a
-    positive integer holds nothing."""
-    return (isinstance(expected, int) and not isinstance(expected, bool)
-            and expected >= 1 and record["history_count"] - 1 == expected)
+    row being folded: its `history_count` less that row (the fold counted it
+    already). The rule itself is `verdicts.pin_holds`."""
+    return verdicts.pin_holds(record["history_count"] - 1, expected)
 
 
-def row_effect(record: dict | None, event_id: str) -> dict | None:
-    """What the fold did with the verdict row `event_id`: `{"effect":
-    "landed"|"ignored", "reason": None|"expectation_moved"|"record_closed"}`,
-    or None for a row that is not a human verdict on this record. A call to
-    `ratify`/`reject` that returned has written a row; this says whether it
-    counted."""
-    return ((record or {}).get("row_effects") or {}).get(event_id)
+row_effect = verdicts.row_effect
 
 
 def fold(rows: list[dict]) -> dict[str, dict]:
@@ -384,23 +374,13 @@ def fold(rows: list[dict]) -> dict[str, dict]:
         elif event in ("ratified", "rejected"):
             if of_row("amendments", row) != "human":
                 continue
-            # The fold, not the writer, decides which verdict counts: the
-            # ledger is append-only, so a row that lost a race (written after
-            # the amendment was already closed, or over a version the caller
-            # no longer had) is kept and ignored, deterministically in fold
-            # order. The same stance `requests.fold` takes for a pinned row.
-            effects = current.setdefault("row_effects", {})
-            event_id = str(row.get("event_id") or "")
-            pin = row.get("expected_version")
-            if (pin is not None
-                    and not version_holds(current, pin)):
-                effects[event_id] = {"effect": "ignored",
-                                     "reason": "expectation_moved"}
-            elif current["state"] not in _OPEN_STATES:
-                effects[event_id] = {"effect": "ignored",
-                                     "reason": "record_closed"}
-            else:
-                effects[event_id] = {"effect": "landed", "reason": None}
+            # The fold, not the writer, decides which verdict counts (see
+            # `verdicts`): a row that lost a race is kept and ignored,
+            # deterministically in fold order.
+            if verdicts.settle(
+                    current, row,
+                    version_before=current["history_count"] - 1,
+                    allowed=current["state"] in HUMAN_TRANSITIONS[event]):
                 if event == "ratified":
                     current["state"] = "ratified"
                     current["verdict_label"] = CHANNEL_LABEL.get(
@@ -553,51 +533,23 @@ def verify(amendment_id: str, *, role: str, project_dir=None) -> None:
         AmendmentError, "verification")
 
 
-def _pin(expected_version) -> int | None:
-    """The version a caller pins a verdict to: the `history_count` it read on
-    the record. None is no pin. Anything else that is not a positive integer
-    is refused before the ledger is touched."""
-    if expected_version is None:
-        return None
-    if (isinstance(expected_version, bool)
-            or not isinstance(expected_version, int)
-            or expected_version < 1):
-        raise AmendmentError(
-            "expected_version must be the amendment's history_count (a "
-            f"positive integer), not {expected_version!r}; nothing written")
-    return expected_version
-
-
 def _verdict_guard(amendment_id: str, verb: str, expected_version: int | None,
                    project_dir) -> Callable[..., None]:
-    """The check a human verdict must pass, as a callable `append` runs under
-    the ledger lock: the record exists, is still at the version the caller
-    saw (when it pinned one), and is still in a state that accepts the
-    verdict. Judged on a fresh fold at the moment of the write, so a verdict
-    that landed after the caller read the record is seen, never overwritten.
-    The verbs also run it once up front, for the early named refusal."""
-    def check(claimed=None) -> None:
-        current = get(amendment_id,
-                      project_dir=claimed if claimed is not None
-                      else project_dir)
-        if current is None:
-            raise AmendmentError(f"unknown amendment: {amendment_id}")
-        if (expected_version is not None
-                and current["history_count"] != expected_version):
-            raise AmendmentMoved(
-                f"{amendment_id} moved since the version this {verb} was "
-                f"given over ({expected_version}); it is now "
-                f"{current['state']} at version {current['history_count']}. "
-                "Nothing was written: read it again and decide again",
-                amendment_id=amendment_id, expected_version=expected_version,
-                current_version=current["history_count"],
-                current_state=current["state"])
-        if current["state"] not in _OPEN_STATES:
-            raise AmendmentClosed(
-                f"{amendment_id} is {current['state']}; only a candidate or "
-                f"verified amendment can be {_PARTICIPLE[verb]}",
-                amendment_id=amendment_id, current_state=current["state"])
-    return check
+    """The check a human verdict must pass (`verdicts.guard`): `append` runs
+    it under the ledger lock, and the verbs once up front for the early
+    named refusal."""
+    event = _EVENT[verb]
+    return verdicts.guard(
+        lambda claimed: get(
+            amendment_id,
+            project_dir=claimed if claimed is not None else project_dir),
+        record_id=amendment_id, noun="amendment", error=AmendmentError,
+        expected_version=expected_version, verb=verb,
+        accepts=lambda current: current["state"] in HUMAN_TRANSITIONS[event],
+        closed_text=lambda current: (
+            f"{amendment_id} is {current['state']}; only a candidate or verified "
+            f"amendment can be {_PARTICIPLE[verb]}"),
+        closed=AmendmentClosed, moved=AmendmentMoved)
 
 
 def ratify(amendment_id: str, *, channel: str, project_dir=None,
@@ -611,7 +563,7 @@ def ratify(amendment_id: str, *, channel: str, project_dir=None,
         raise AmendmentError(
             "ratification requires a human channel; this call arrived "
             f"through {channel!r}")
-    pin = _pin(expected_version)
+    pin = verdicts.pin(expected_version, AmendmentError)
     guard = _verdict_guard(amendment_id, "ratify", pin, project_dir)
     guard()
     row = _stamp("ratified", amendment_id, channel)
@@ -630,7 +582,7 @@ def reject(amendment_id: str, *, channel: str, note: str = "",
         raise AmendmentError(
             "rejection requires a human channel; this call arrived "
             f"through {channel!r}")
-    pin = _pin(expected_version)
+    pin = verdicts.pin(expected_version, AmendmentError)
     guard = _verdict_guard(amendment_id, "reject", pin, project_dir)
     guard()
     row = _stamp("rejected", amendment_id, channel)
@@ -662,7 +614,7 @@ def _validate_batch(amendment_ids: list[str], current_records: dict[str, dict],
         record = current_records.get(aid)
         if record is None:
             bad.append(f"{aid} (unknown)")
-        elif record["state"] not in _OPEN_STATES:
+        elif record["state"] not in HUMAN_TRANSITIONS[_EVENT[verb]]:
             bad.append(f"{aid} ({record['state']})")
     if bad:
         raise AmendmentError(

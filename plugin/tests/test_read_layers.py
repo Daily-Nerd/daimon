@@ -55,6 +55,7 @@ LAYER: dict[str, str] = {
     "checks": "ledger",  # folds logs/checks.jsonl, the firing log of armed checks
     "heal": "ledger",  # plans serialize repairs from the capture ledger and holds the heal lock
     "jsonl": "ledger",  # the JSONL substrate: append, read health, rewrite
+    "verdicts": "ledger",  # the pin, row_effects and typed errors every human decision shares
     "ledger": "ledger",  # owns logs/serialize.log, the capture ledger heal parses
     "ledger_census": "ledger",  # per-ledger health census of a bucket
     "peer_reports": "read",  # folds and renders what other people's machines sent, from transport_ledger.read; no raw read (D1, #1350)
@@ -722,7 +723,7 @@ _STRATUM_GROUPS = {
     "store": {"store", "buckets", "identity"},
     "ledger": set("""effects provenance requests refutations relations trust
         amendments checks ledger recall_telemetry transport_ledger bucket_tools
-        peer_messages checks_host checks_runtime""".split()),
+        peer_messages checks_host checks_runtime verdicts""".split()),
     "pipeline": set("""serializer configure capture carry scoring field_table
         llm tool_context harvest importer heal heal_host serialize_liveness
         forget privacy ledger_repair ledger_census""".split()),

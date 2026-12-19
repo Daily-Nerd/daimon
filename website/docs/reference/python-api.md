@@ -139,6 +139,15 @@ except amendments.AmendmentClosed as closed:
 - A call that returns has written a row. `amendments.row_effect(record, event_id)` says whether it counted: `{"effect": "landed"}` or `{"effect": "ignored", "reason": "expectation_moved" | "record_closed"}`, read from the `row_effects` of a freshly read record. The event id of a decision is on its ledger row (`daimon amend list --json`).
 - `ratify_many` and `reject_many` (what `daimon amend ratify|reject` call) validate every id first and check each row under the lock too. They take no pin.
 
+### The same pin on relations, trust and refutations
+
+`relations.confirm`, `reject` and `retract`, `trust.confirm`, `dismiss` and `release`, and `refutations.ratify`, `overturn` and `retire` take the same optional keyword-only `expected_version`: the `history_count` the host read on the record. The rules are the ones above, with each ledger's own states:
+
+- Each ledger writes its allowed human transitions as one table next to its states (`HUMAN_TRANSITIONS` in `relations`, `trust`, `refutations` and `amendments`). The fold and the early check both read that table, and a decision row that a table does not allow, or that is pinned to another version, is kept and ignored. `row_effect(record, event_id)` reports it the same way.
+- A person may still reverse a relation decision (confirm after reject, reject after confirm); what a relation refuses is any decision on a retracted relation, until a fresh proposal revives it. Trust takes confirm and dismiss on a candidate and release on an active quarantine. Refutations take ratify and overturn on a candidate or an active record, and an active ruling needs a pending revision for a ratify to do anything.
+- The errors are `RelationMoved` and `RelationClosed`, `TrustMoved` and `TrustClosed`, `RefutationMoved` and `RefutationClosed`, each a subclass of its module's error (`RelationError`, `TrustError`, `RefutationError`). `Moved` carries `record_id`, `expected_version`, `current_version` and `current_state`; `Closed` carries `record_id` and `current_state`. Branch on the class and the fields, never on the message.
+- An ignored row on a refutation or ruling moves nothing on the record, `history_count` included, so a stale decision never changes the version a later reader pins to.
+
 ## Reading a briefing
 
 `api.render_briefing(project_dir, now=None, loops_pointer=False)` returns the text `daimon_brief` returns over MCP: the baton, a format-version warning, the standing rulings, the decision count, the four request panels, the body and the withheld trailer, from the same composer `daimon brief` uses. It returns a `RenderedBriefing(text, state, notes, ..., printed)` and never raises; a failure is the `unavailable` state. The panels belong to the project the process runs in (`DAIMON_PROJECT_DIR`, else the working directory): a path of any other project shows none and marks nothing as seen, and the `(N elsewhere)` part of the decision count appears only when `DAIMON_MODEL_CROSS_PROJECT` is set. The render is always the deterministic one, whatever `DAIMON_LLM_BRIEFING` says.
