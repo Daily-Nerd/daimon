@@ -246,7 +246,7 @@ def scan_source(source, filename, root=ROOT):
 
 
 _LIVE_CACHE: dict = {}
-_DOTTED = re.compile(r"^[A-Za-z_]\w*\.[A-Za-z_]\w*$")
+_DOTTED = re.compile(r"^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$")
 
 
 def _live_reads(root=ROOT):
@@ -287,8 +287,11 @@ def _live_reads(root=ROOT):
                     node.value, str) and _DOTTED.match(node.value):
                 # a registry that resolves "module.name" strings at call time
                 # (surfaces.py steps) reads through that module too.
-                mod_part, _, attr = node.value.partition(".")
-                hinted.add((mod_part.lstrip("_"), attr))
+                # The module is the segment before the function, so a step
+                # inside a subpackage (`store.chunk_cache.purge_x`) hints
+                # `chunk_cache`, the last segment of the patched module.
+                mod_path, _, attr = node.value.rpartition(".")
+                hinted.add((mod_path.rpartition(".")[2].lstrip("_"), attr))
             elif isinstance(node, ast.Attribute) and isinstance(
                     node.ctx, ast.Load):
                 mod = _resolve_module(node.value, scopes)
@@ -425,6 +428,17 @@ def test_row3_reexport_never_read_through_the_module_fails(fake_pkg):
 def test_row4_defined_here_but_only_read_elsewhere_fails(fake_pkg):
     msg = _check(fake_pkg, "defs", "orphan")
     assert msg and "t.py:4" in msg and "zz_home.consumer" in msg
+
+
+def test_a_registry_string_into_a_subpackage_makes_the_patch_bite(fake_pkg):
+    """A step named `zz_home.sub.run` is looked up at call time in
+    `zz_home.sub`, however deep the module sits."""
+    pkg = Path(importlib.import_module(fake_pkg).__file__).parent
+    (pkg / "sub.py").write_text("def run():\n    return 1\n")
+    (pkg / "sub_orphan.py").write_text("def run():\n    return 1\n")
+    (pkg / "registry.py").write_text('STEPS = ("zz_home.sub.run",)\n')
+    assert _check(fake_pkg, "sub", "run") is None
+    assert _check(fake_pkg, "sub_orphan", "run")  # no string names it
 
 
 def test_every_patch_form_is_recognised(fake_pkg):

@@ -26,6 +26,10 @@ NON_DELETERS = {
 
 _PREFIXES = ("forget_", "scrub_", "purge_", "redact_")
 
+# Entry packages hold the verbs a person types, which call the steps; they are
+# never a step themselves (read_layers ENTRY_PACKAGES).
+_ENTRY_PACKAGES = ("cli", "mcp")
+
 
 def _steps():
     for row in surfaces.SURFACES:
@@ -33,18 +37,44 @@ def _steps():
             yield row, step
 
 
-def _public_deleter_names():
+def _dotted(path, pkg=PKG):
+    """`store/__init__.py` -> `store`, `store/chunk_cache.py` ->
+    `store.chunk_cache`, `serializer.py` -> `serializer` (the name a registry
+    step uses)."""
+    parts = list(path.relative_to(pkg).with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _public_deleter_names(pkg=PKG):
     found = set()
-    # `store` is a package since #1587 stage 4a: its module is `store/__init__.py`
-    for path in sorted([*PKG.glob("*.py"), PKG / "store" / "__init__.py"]):
+    for path in sorted(pkg.rglob("*.py")):
+        rel = path.relative_to(pkg).parts
+        if "_hooks" in rel or "__pycache__" in rel or rel[0] in _ENTRY_PACKAGES:
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        name = path.parent.name if path.stem == "__init__" else path.stem
+        name = _dotted(path, pkg)
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) \
                     and not node.name.startswith("_") \
                     and node.name.startswith(_PREFIXES):
                 found.add(f"{name}.{node.name}")
     return found
+
+
+def test_the_deleter_scan_sees_inside_a_subpackage(tmp_path):
+    """Anti-vacuity: a deleter in `pkg/sub.py` is named `pkg.sub.fn`, one in
+    `pkg/__init__.py` is `pkg.fn`, and a private or unprefixed function is
+    not a deleter."""
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "__init__.py").write_text("def purge_a():\n    pass\n")
+    (tmp_path / "pkg" / "sub.py").write_text(
+        "def purge_b():\n    pass\n\ndef _purge_c():\n    pass\n"
+        "\ndef keep():\n    pass\n")
+    (tmp_path / "top.py").write_text("def forget_d():\n    pass\n")
+    assert _public_deleter_names(tmp_path) == {
+        "pkg.purge_a", "pkg.sub.purge_b", "top.forget_d"}
 
 
 def test_every_step_names_a_known_phase_call_and_scope():

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import config, serializer
+from daimon_briefing.store import chunk_cache
 from tests.conftest import fenced_parts, make_messages
 from daimon_briefing.surfaces import Writer
 
@@ -2112,7 +2113,7 @@ def test_purge_chunk_cache_reports_unscannable_dir_without_raising(monkeypatch):
         def glob(self, pattern):
             raise OSError("scan denied")
 
-    monkeypatch.setattr(serializer, "_chunk_cache_dir", lambda: _EvilDir())
+    monkeypatch.setattr(chunk_cache, "_chunk_cache_dir", lambda: _EvilDir())
     assert serializer.purge_chunk_cache() == (0, "scan denied")
 
 

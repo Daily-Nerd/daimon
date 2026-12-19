@@ -170,7 +170,7 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("receipts.py", "_ensure_pubkey"): "the receipt key directory",
     ("receipts.py", "_ensure_seed"): "the receipt key directory",
     ("serialize.py", "_attach_serialize_log_handler"): _LOGS,
-    ("serializer.py", "_save_chunk_cache"): "the chunk cache directory",
+    ("chunk_cache.py", "write_entry"): "the chunk cache directory",
     ("skill_install.py", "_install_bundled"): _HOST,
     ("skill_install.py", "install"): _HOST,
     ("testing.py", "sandbox"): "a throwaway test sandbox",

@@ -8,6 +8,7 @@ import json
 import pytest
 
 from daimon_briefing import field_table, llm, serializer
+from daimon_briefing.store import chunk_cache
 from tests.conftest import make_messages
 
 
@@ -64,7 +65,7 @@ def _chunked(monkeypatch):
 
 def _cached_partials():
     return [json.loads(f.read_text())["partial"]
-            for f in serializer._chunk_cache_dir().glob("*.json")]
+            for f in chunk_cache._chunk_cache_dir().glob("*.json")]
 
 
 def test_1a_flat_partial_on_disk_is_a_cache_miss():
@@ -149,7 +150,7 @@ def test_every_perspective_flat_still_raises(monkeypatch):
 def test_1c_rescue_output_is_never_cached_scar_0040():
     llm.note_fallback_used()
     serializer._save_chunk_cache(serializer._chunk_cache_key("x"), good())
-    assert not list(serializer._chunk_cache_dir().glob("*.json"))
+    assert not list(chunk_cache._chunk_cache_dir().glob("*.json"))
 
 
 def test_1d_flat_merge_output_names_the_merge_group(monkeypatch):

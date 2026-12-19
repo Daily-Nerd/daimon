@@ -100,10 +100,10 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
     ("daimon_briefing/serializer.py", "_call_and_parse", "uuid.uuid4"):
         "per-run nonce that defeats a pinned-garbage cache replay, must "
         "differ every run",
-    ("daimon_briefing/serializer.py", "_save_chunk_cache", "time.time"):
+    ("daimon_briefing/store/chunk_cache.py", "write_entry", "time.time"):
         "real-machine age or mtime arithmetic (cooldown, reap, retention, "
         "heartbeat), not a row stamp",
-    ("daimon_briefing/serializer.py", "_save_chunk_cache", "uuid.uuid4"):
+    ("daimon_briefing/store/chunk_cache.py", "write_entry", "uuid.uuid4"):
         "temp file name for an atomic write",
     ("daimon_briefing/serializer.py", "verify_quotes", "datetime.now"):
         "fallback stamp when the caller threads no `now` (scar 0016: a now- "
