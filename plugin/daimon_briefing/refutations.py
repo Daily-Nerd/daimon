@@ -1180,6 +1180,15 @@ def _fold_row(out: dict, row: dict) -> None:
                 current, row, version_before=current["history_count"],
                 allowed=_accepts(event, current))):
         return
+    # A human revision that activates is a verdict on the version its author
+    # read, so it is judged like the ones above: pinned to a version the
+    # record has moved past, it is ignored and moves nothing. Unpinned, it
+    # lands as it always did. A revision that does not activate carries no
+    # pin and is not judged.
+    if _activating_revise(row) and not verdicts.settle(
+            current, row, version_before=current["history_count"],
+            allowed=True):
+        return
     current["history_count"] += 1
     # #693: an agent proposal must not move a ruling's rendered age or
     # its list/search order. Ruling polarity only — changing the shipped
@@ -1351,6 +1360,14 @@ def _ratify_open(current: dict) -> bool:
     return not (current.get("polarity") == "ruling"
                 and current["state"] == "active"
                 and current.get("revision_proposed") is None)
+
+
+def _activating_revise(row: dict) -> bool:
+    """Whether `row` is a revision a human activated in the same call: the
+    only `revised` row that is a verdict, and so the only one that may
+    carry `expected_version`."""
+    return (row.get("event") == "revised" and row.get("ratified") is True
+            and of_row("refutations", row) == "human")
 
 
 def _accepts(event: str, current: dict) -> bool:
@@ -2226,8 +2243,15 @@ def revise(refutation_id: str, *, channel: str, evidence,
            subject=None, verdict=None, scope=None, anchors=None,
            revisit_when=None, ratified: bool = False, check=None,
            request_policy=None, clear_request_policy: bool = False,
-           project_dir=None) -> None:
+           project_dir=None, expected_version: int | None = None) -> None:
     """Replace fields on an existing record; absent kwargs are untouched.
+
+    `expected_version` (optional) is the `history_count` the caller read on
+    the record, for the revision that ACTIVATES (a human channel with
+    `ratified=True`, or a human revising an active ruling): `RefutationMoved`
+    when the record has moved, checked under the ledger lock with nothing
+    written on a refusal. A revision that does not activate is not a
+    verdict and takes no pin: passing one there is a `RefutationError`.
 
     `check` (#943) is the raw dict `_check` validates — `{match, body,
     intent}` — or None, and only a ruling may carry one. Where it lands
@@ -2252,6 +2276,7 @@ def revise(refutation_id: str, *, channel: str, evidence,
     if request_policy is not None and clear_request_policy:
         raise RefutationError(
             "revise cannot both set and clear request_policy in the same call")
+    pin = verdicts.pin(expected_version, RefutationError)
     current = get(refutation_id, project_dir=project_dir)
     if current is None:
         _guard_layer_only_id(refutation_id, project_dir)  # #1094
@@ -2292,6 +2317,27 @@ def revise(refutation_id: str, *, channel: str, evidence,
             raise RefutationError(
                 f"a candidate ruling activates only through ratify(); "
                 f"revise {refutation_id} first, then ratify it")
+    guard = None
+    if pin is not None:
+        if not (ratified and of_channel("refutations", channel) == "human"):
+            raise RefutationError(
+                "expected_version pins a revision that activates; this one "
+                "does not (it needs a human channel and ratified=True), so "
+                "there is no verdict to hold to a version. Nothing written")
+        guard = verdicts.guard(
+            lambda claimed: get(
+                refutation_id,
+                project_dir=claimed if claimed is not None else project_dir),
+            record_id=refutation_id, noun="refutation",
+            error=RefutationError, expected_version=pin, verb="revise",
+            # Every change to a record bumps its version, so a pinned
+            # revise that finds the record changed is always `moved`; the
+            # state the early checks above judge can never differ at the
+            # version the caller saw.
+            accepts=lambda record: True,
+            closed_text=lambda record: "", closed=RefutationClosed,
+            moved=RefutationMoved)
+        guard()
     row = _stamp(event, refutation_id, channel)
     row["evidence"] = _evidence(evidence)
     if subject is not None:
@@ -2350,8 +2396,10 @@ def revise(refutation_id: str, *, channel: str, evidence,
                 new_id, project_dir)
     if ratified:
         row["ratified"] = True
-    append(row, project_dir=project_dir,
-        writer=Writer.HUMAN).raise_for(
+        if pin is not None:
+            row["expected_version"] = pin
+    append(row, project_dir=project_dir, writer=Writer.HUMAN,
+           precondition=guard).raise_for(
         RefutationError, "revision")
     # Either side can carry it: the record may already be armed, and this
     # row may be what arms it.
