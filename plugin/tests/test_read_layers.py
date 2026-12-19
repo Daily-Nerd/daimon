@@ -143,6 +143,7 @@ LAYER: dict[str, str] = {
     "hosts.skill_install": "write",  # installs skills into a host
     "hosts.skill_targets": "write",  # where each host takes its skill and the installed marker; a leaf shared by host_detect and skill_install (#1587)
     "store": "write",  # owns the checkpoint store; its read primitives are the readers the layers above must stop calling
+    "store.chunk_cache": "write",  # where the pre-redaction chunk cache lives on disk: read, write and purge an entry; imports only config and scope (#1587 stage 4b)
     "testing": "write",  # supported test helpers for hosts (deterministic clock)
     "tool_context": "write",  # tool-call context capture for extraction
     "transcript": "write",  # host transcript loaders
@@ -720,7 +721,7 @@ STRATA = ("kernel", "store", "ledger", "pipeline", "view", "briefing",
           "surface", "cli")
 _STRATUM_GROUPS = {
     "kernel": KERNEL,
-    "store": {"store", "buckets", "identity"},
+    "store": {"store", "buckets", "identity", "store.chunk_cache"},
     "ledger": set("""effects provenance requests refutations relations trust
         amendments checks ledger recall_telemetry transport_ledger bucket_tools
         peer_messages checks_host checks_runtime verdicts""".split()),
@@ -1259,3 +1260,38 @@ def test_a_new_top_level_module_joining_the_cycle_raises_the_family_count(
              "c": "write"}
     (members,) = import_cycles(table, tmp_path, lazy=True)
     assert len(cycle_families(members)) == 3
+
+
+# ---- the forget path does not depend on the LLM pipeline (#1587 stage 4b) ----
+
+def _step_modules():
+    from daimon_briefing import surfaces
+    return {step.fn.rpartition(".")[0]
+            for surface in surfaces.SURFACES for step in surface.steps}
+
+
+PIPELINE_MODULES = {"llm", "configure", "field_table", "serializer", "cli"}
+
+
+def test_no_forget_step_names_the_serializer():
+    """Forget deletes the chunk cache; it must not reach for that cache through
+    the module that runs the LLM pipeline."""
+    assert "serializer" not in _step_modules()
+    assert "store.chunk_cache" in _step_modules()
+
+
+def test_the_chunk_cache_storage_imports_no_pipeline_module():
+    """`store.chunk_cache` is what the forget step runs. It only knows where
+    the cache lives; the key, the receipt check and the shape check stay in the
+    serializer. Top level or lazy, it imports none of the pipeline."""
+    targets = {e.target for e in import_edges(PLUGIN, "store.chunk_cache", LAYER)}
+    assert targets.isdisjoint(PIPELINE_MODULES), sorted(targets)
+    assert STRATUM["store.chunk_cache"] == "store"
+
+
+def test_the_forget_step_resolves_to_the_function_serializer_re_exports():
+    from daimon_briefing import forget, serializer
+    from daimon_briefing.store import chunk_cache
+    resolved = forget._resolve("store.chunk_cache.purge_chunk_cache")
+    assert resolved is chunk_cache.purge_chunk_cache
+    assert serializer.purge_chunk_cache is chunk_cache.purge_chunk_cache

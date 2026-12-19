@@ -25,7 +25,12 @@ from functools import wraps
 from typing import Callable, Iterable, Iterator, ParamSpec, TypeVar
 
 from . import (config, configure, fence, field_table, ledger, llm, marks, normalize,
-               provenance, schema, scope, tool_context, transcript)
+               provenance, schema, tool_context, transcript)
+from .store import chunk_cache
+# Re-exported: `serializer.purge_chunk_cache` is the public name (#422); the
+# directory and its purge live in `store.chunk_cache`, which imports none of
+# the pipeline.
+from .store.chunk_cache import purge_chunk_cache as purge_chunk_cache
 
 # No handlers/basicConfig here — the library stays silent unless the caller
 # configures logging. Multi-hour serialize runs need this heartbeat to be killable.
@@ -2234,10 +2239,6 @@ def _plan_waves(n_chunks: int, workers: int, k: int) -> int:
 # are a counted miss and re-warm once.
 
 
-def _chunk_cache_dir():
-    return config.checkpoint_dir() / scope.CHUNK_CACHE
-
-
 def _chunk_cache_key(chunk_text: str, lane: str = "default") -> str:
     # `lane` (#360, re-keyed by #367): escalation's perspective passes send
     # DIFFERENT prompts over the same chunks — the perspective NAME labels
@@ -2270,11 +2271,7 @@ def _load_chunk_cache(key: str):
     # only; writing a fresh result is still fine).
     if not config.chunk_cache_enabled() or config.llm_no_cache():
         return None
-    try:
-        obj = json.loads(
-            (_chunk_cache_dir() / f"{key}.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    obj = chunk_cache.read_entry(key)
     if not isinstance(obj, dict):
         return None
     if "partial" not in obj:
@@ -2342,59 +2339,12 @@ def _save_chunk_cache(key: str, partial: dict) -> None:
         # alias key is exactly how caches get poisoned (scar 0015). The write
         # gate stays THE gate.
         return
-    d = _chunk_cache_dir()
-    try:
-        d.mkdir(parents=True, exist_ok=True)
-        max_age = config.chunk_cache_days() * 24 * 3600
-        now = time.time()
-        for stale in d.glob("*.json"):  # reap by age on every write
-            try:
-                if now - stale.stat().st_mtime > max_age:
-                    stale.unlink()
-            except OSError:
-                continue
-        # #465 envelope: the producer rides alongside the payload. Exactly one
-        # receipt names it; none is honest absence (null), never a default to
-        # the configured alias (scar 0032).
-        entry = {"served_model": served[0] if served else None,
-                 "partial": partial}
-        tmp = d / f".{key}.{uuid.uuid4().hex[:8]}.tmp"
-        tmp.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
-        tmp.chmod(0o600)
-        tmp.replace(d / f"{key}.json")
-    except OSError:
-        pass
-
-
-def purge_chunk_cache():
-    """#422: wholesale removal of every cached chunk extraction. `daimon
-    forget` calls this after a successful tombstone+rewrite: cached output is
-    PRE-redaction (see the block comment above _chunk_cache_dir) and keyed by
-    chunk TEXT plus config dimensions — a forgotten value cannot be located
-    selectively, so the whole cache goes. Accepted cost: re-paying extraction
-    for chunks younger than chunk_cache_days (default 3), the same window the
-    age reaper already bounds. The directory itself is kept — the next
-    serialize re-populates in place. Orphaned `.*.tmp` writer droppings carry
-    the same pre-redaction bytes, so they go too.
-
-    Returns (purged_count, error_or_None) and NEVER raises: the caller's
-    deletion of belief state is the primary contract; a failed purge is
-    reported, not fatal."""
-    d = _chunk_cache_dir()
-    if not d.is_dir():
-        return 0, None  # nothing cached — vacuously purged
-    purged, error = 0, None
-    try:
-        targets = sorted(set(d.glob("*.json")) | set(d.glob(".*.tmp")))
-    except OSError as e:
-        return 0, str(e)
-    for entry in targets:
-        try:
-            entry.unlink()
-            purged += 1
-        except OSError as e:
-            error = str(e)
-    return purged, error
+    # #465 envelope: the producer rides alongside the payload. Exactly one
+    # receipt names it; none is honest absence (null), never a default to the
+    # configured alias (scar 0032).
+    chunk_cache.write_entry(
+        key, {"served_model": served[0] if served else None,
+              "partial": partial})
 
 
 def _merge_messages(session_id: str, group: list, attempt_note: str) -> list:

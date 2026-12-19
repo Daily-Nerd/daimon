@@ -64,6 +64,7 @@ from daimon_briefing import (
     serializer,
     store,
 )
+from daimon_briefing.store import chunk_cache
 from daimon_briefing.surfaces import Writer
 
 # Fixed clock (scar 0016): the checkpoints below carry a simulated calendar, so
@@ -258,7 +259,7 @@ def test_deletion_durability_protocol(tmp_checkpoint_dir, monkeypatch,
     # forgotten value's bytes land here verbatim. This transcript is too
     # small to trigger chunking, so the sink is seeded explicitly.
     llm.reset_fallback()  # _save_chunk_cache refuses after a fallback fired
-    cache_dir = serializer._chunk_cache_dir()
+    cache_dir = chunk_cache._chunk_cache_dir()
     seed_key = serializer._chunk_cache_key(
         serializer._render_transcript(_transcript()))
     serializer._save_chunk_cache(seed_key, json.loads(_extraction_json("S1")))

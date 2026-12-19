@@ -139,7 +139,7 @@ JOIN_SITES = {
     ("store/__init__.py", "read_own_stream_latest"): _FLAT + " (the global pointer)",
     ("testing.py", "_require"): _FLAT + " (the test marker file)",
     ("privacy.py", "audit_project"): "the chunk cache directory, not a bucket",
-    ("serializer.py", "_chunk_cache_dir"): "the chunk cache directory, not a bucket",
+    ("store/chunk_cache.py", "_chunk_cache_dir"): "the chunk cache directory, not a bucket",
     ("buckets.py", "migrations_path"): _FLAT,
     ("buckets.py", "legacy_bucket"): "the legacy rule by design (pre-0.42.0 name)",
     ("buckets.py", "legacy_leftovers"): _ENUM,

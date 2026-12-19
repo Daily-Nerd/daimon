@@ -624,7 +624,7 @@ SURFACES: tuple[Surface, ...] = (
     #    only be purged wholesale (#422); age reaper bounds survivors. --
     Surface("checkpoints/.chunk-cache/*", "serializer._save_chunk_cache",
             True, "wholesale-purge", "forget",
-            steps=(Step("serializer.purge_chunk_cache", "wholesale", "chunk cache",
+            steps=(Step("store.chunk_cache.purge_chunk_cache", "wholesale", "chunk cache",
                    "store", "bare",
                    done="purged {n} cached chunk extraction(s) "
                         "(pre-redaction serializer cache)"),)),
