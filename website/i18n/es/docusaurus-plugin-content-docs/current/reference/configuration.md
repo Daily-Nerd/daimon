@@ -163,12 +163,13 @@ La evidencia la registra la ruta de briefing que corrió el chequeo (la CLI, la
 herramienta MCP, la API de host o el hook de Hermes), por un commit compartido;
 el renderizador en sí no escribe nada.
 
-Un chequeo de archivo o de rama solo se dispara con una nota que dice algo
-sobre ese archivo o esa rama: la palabra de estado ("added", "deleted",
+Un chequeo de PR, de archivo o de rama solo se dispara con una nota que dice
+algo sobre ese PR, archivo o rama: la palabra de estado ("added", "deleted",
 "gone", "unmerged" y similares) tiene que estar pegada a la ruta o al nombre
 de la rama. Una ruta en una cláusula y una palabra de estado en otra ("added
 a guard in `hosts.py`", "env FLAG missing") no es una afirmación, ni tampoco
-una negada ("No `x.json` exists"). Las rutas de archivo se resuelven solo
+una negada ("No `x.json` exists") o una planificada ("then the branch is
+deleted", "and open PR #7"). Las rutas de archivo se resuelven solo
 desde la raíz del proyecto: una ruta cuyo primer directorio no está ahí (un
 nombre de archivo suelto, una ruta bajo una subcarpeta, un archivo de otro
 repo) no se distingue de una que vive en otro lado, así que cuenta como
