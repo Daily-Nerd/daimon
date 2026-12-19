@@ -16,7 +16,7 @@ from tests import _furniture_seed as seed
 
 pytestmark = pytest.mark.usefixtures("attended")
 
-PACKAGE = Path(store.__file__).parent
+PACKAGE = Path(store.__file__).parent.parent
 BUILDERS = {"ruling_lines", "decision_count_line", "request_panel",
             "verdict_panel", "owed_panel", "overdue_panel"}
 # `*_panel_lines` are the line-only views of the builders, kept for callers

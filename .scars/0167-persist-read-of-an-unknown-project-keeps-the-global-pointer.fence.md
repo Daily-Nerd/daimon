@@ -9,7 +9,7 @@ authors: ["Kibukx"]
 promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - pattern: "def read_own_stream_latest"
 evidence:
   - note: tests/test_cli_scope_owner.py::test_the_persist_read_of_an_unknown_project_keeps_the_global_pointer and test_an_identity_less_display_read_reads_nothing pin the split

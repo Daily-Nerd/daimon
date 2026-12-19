@@ -52,7 +52,7 @@ component_management:
     - component_id: storage-ledger
       name: storage-ledger
       paths:
-        - plugin/daimon_briefing/store.py
+        - plugin/daimon_briefing/store/__init__.py
         - plugin/daimon_briefing/ledger.py
     - component_id: cli
       name: cli

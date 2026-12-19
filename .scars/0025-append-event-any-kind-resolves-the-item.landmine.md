@@ -7,7 +7,7 @@ confidence: 1.0
 created: 2026-07-28
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - path: plugin/daimon_briefing/capture.py
   - path: plugin/daimon_briefing/cli/
   - path: plugin/daimon_briefing/recall.py

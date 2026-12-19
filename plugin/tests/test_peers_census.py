@@ -20,7 +20,7 @@ ALLOWED = {
     "cli/request.py", "cli/status.py", "cli/transport_cmd.py",
     "surfaces.py", "privacy.py",
 }
-FOLD_INPUTS = ("requests.py", "pending.py", "view.py", "store.py",
+FOLD_INPUTS = ("requests.py", "pending.py", "view.py", "store/__init__.py",
                "refutations.py", "trust.py", "amendments.py", "relations.py",
                "buckets.py", "forget.py", "recall.py",
                "capture.py", "serializer.py", "ledger.py")

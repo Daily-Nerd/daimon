@@ -11,7 +11,7 @@ promoted_by_source: git-config-interactive
 promoted_from: candidates/claim-never-raises-oserror-and-mismatch-is-not-one.md
 anchors:
   - path: plugin/daimon_briefing/identity.py
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - pattern: "identity\.claim\("
 evidence:
   - commit: 17b44b9

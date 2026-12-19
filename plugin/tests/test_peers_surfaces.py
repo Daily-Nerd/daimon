@@ -137,7 +137,7 @@ def test_the_peers_line_is_not_in_live_inject():
     peers fold belongs to no such path (R7)."""
     import ast
     from pathlib import Path
-    pkg = Path(store.__file__).parent
+    pkg = Path(store.__file__).parent.parent
     for name in ("inject.py", "action_recall.py"):
         for path in pkg.rglob(name):
             tree = ast.parse(path.read_text(encoding="utf-8"))

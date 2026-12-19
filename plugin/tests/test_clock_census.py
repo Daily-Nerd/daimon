@@ -108,32 +108,32 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
     ("daimon_briefing/serializer.py", "verify_quotes", "datetime.now"):
         "fallback stamp when the caller threads no `now` (scar 0016: a now- "
         "consumer takes the clock)",
-    ("daimon_briefing/store.py", "_reap_stale_tmps", "time.time"):
+    ("daimon_briefing/store/__init__.py", "_reap_stale_tmps", "time.time"):
         "real-machine age or mtime arithmetic (cooldown, reap, retention, "
         "heartbeat), not a row stamp",
-    ("daimon_briefing/store.py", "_reap_stale_births", "time.time"):
+    ("daimon_briefing/store/__init__.py", "_reap_stale_births", "time.time"):
         "real-machine age or mtime arithmetic (the reap age gate), not a row "
         "stamp",
-    ("daimon_briefing/store.py", "_event_row", "datetime.now"):
+    ("daimon_briefing/store/__init__.py", "_event_row", "datetime.now"):
         "checkpoint or store-event ts, second resolution, no order or "
         "event_id; the next candidate to move onto the clock if a host "
         "needs byte-identical checkpoints",
-    ("daimon_briefing/store.py", "append_verification", "datetime.now"):
+    ("daimon_briefing/store/__init__.py", "append_verification", "datetime.now"):
         "checkpoint or store-event ts, second resolution, no order or "
         "event_id; the next candidate to move onto the clock if a host "
         "needs byte-identical checkpoints",
-    ("daimon_briefing/store.py", "append_world_outcomes", "datetime.now"):
+    ("daimon_briefing/store/__init__.py", "append_world_outcomes", "datetime.now"):
         "checkpoint or store-event ts, second resolution, no order or "
         "event_id; the next candidate to move onto the clock if a host "
         "needs byte-identical checkpoints",
-    ("daimon_briefing/store.py", "reap_windsurf_state", "time.time"):
+    ("daimon_briefing/store/__init__.py", "reap_windsurf_state", "time.time"):
         "real-machine age or mtime arithmetic (cooldown, reap, retention, "
         "heartbeat), not a row stamp",
-    ("daimon_briefing/store.py", "record_forget_hits", "datetime.now"):
+    ("daimon_briefing/store/__init__.py", "record_forget_hits", "datetime.now"):
         "checkpoint or store-event ts, second resolution, no order or "
         "event_id; the next candidate to move onto the clock if a host "
         "needs byte-identical checkpoints",
-    ("daimon_briefing/store.py", "write_checkpoint", "datetime.now"):
+    ("daimon_briefing/store/__init__.py", "write_checkpoint", "datetime.now"):
         "checkpoint or store-event ts, second resolution, no order or "
         "event_id; the next candidate to move onto the clock if a host "
         "needs byte-identical checkpoints",

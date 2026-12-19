@@ -197,7 +197,7 @@ def mkdir_sites(source: str, name: str) -> set[tuple[str, str]]:
 def _scan() -> set[tuple[str, str]]:
     found = set()
     for path in sorted(PKG.rglob("*.py")):
-        if "_hooks" in path.parts or path.name == "store.py":
+        if "_hooks" in path.parts or path.relative_to(PKG).as_posix() == "store/__init__.py":
             continue
         found |= mkdir_sites(path.read_text(encoding="utf-8"), path.name)
     return found

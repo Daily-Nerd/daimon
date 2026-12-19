@@ -74,7 +74,7 @@ def test_the_census_sees_a_project_slug_call_outside_the_owner():
 
 def test_no_site_derives_a_bucket_name_from_a_location_but_the_owner():
     found = _calls_named("project_slug", list(_modules()))
-    assert found == {("store.py", "bucket_of")}, (
+    assert found == {("store/__init__.py", "bucket_of")}, (
         "a bucket name must come from store.bucket_of / project_bucket / "
         "bucket_dir (or a claimed ref), never from project_slug on a "
         f"location: {sorted(found - {('store.py', 'bucket_of')})}")
@@ -83,7 +83,7 @@ def test_no_site_derives_a_bucket_name_from_a_location_but_the_owner():
 # ---- 2: location_slug --------------------------------------------------------
 
 SEED_SITES = {
-    ("store.py", "project_slug"): "the pure transform itself",
+    ("store/__init__.py", "project_slug"): "the pure transform itself",
     ("buckets.py", "legacy_slug"): "the pre-0.42.0 rule, by design a pure seed",
     ("buckets.py", "target_slug"): (
         "the migration's own target rule, kept pure; 4b guards `migrate` "
@@ -116,7 +116,7 @@ def test_a_seed_is_only_asked_for_by_the_sites_that_need_a_seed():
 
 def test_the_seed_allowlist_holds_no_stale_entry():
     found = _calls_named("location_slug", list(_modules()))
-    stale = {k for k in set(SEED_SITES) - found if k != ("store.py", "project_slug")}
+    stale = {k for k in set(SEED_SITES) - found if k != ("store/__init__.py", "project_slug")}
     assert not stale, sorted(stale)
 
 
@@ -132,11 +132,11 @@ _MERGE = ("merge and migrate work on two NAMED buckets inside one checkpoint "
           "arguments, and 4b guards `migrate` against the bound bucket")
 
 JOIN_SITES = {
-    ("store.py", "bucket_dir"): _OWNER,
-    ("store.py", "ensure_bucket"): _OWNER + " (the ref's verified directory)",
-    ("store.py", "global_latest_path"): _FLAT,
-    ("store.py", "_scoped_read"): _FLAT + " (the global pointer)",
-    ("store.py", "read_own_stream_latest"): _FLAT + " (the global pointer)",
+    ("store/__init__.py", "bucket_dir"): _OWNER,
+    ("store/__init__.py", "ensure_bucket"): _OWNER + " (the ref's verified directory)",
+    ("store/__init__.py", "global_latest_path"): _FLAT,
+    ("store/__init__.py", "_scoped_read"): _FLAT + " (the global pointer)",
+    ("store/__init__.py", "read_own_stream_latest"): _FLAT + " (the global pointer)",
     ("testing.py", "_require"): _FLAT + " (the test marker file)",
     ("privacy.py", "audit_project"): "the chunk cache directory, not a bucket",
     ("serializer.py", "_chunk_cache_dir"): "the chunk cache directory, not a bucket",
@@ -154,7 +154,7 @@ JOIN_SITES = {
     ("bucket_tools.py", "adopt"): (
         "joins the folder's own SEED name to find its legacy bucket, to refuse "
         "orphaning it; reads, never names where a write goes"),
-    ("store.py", "make_bucket"): (
+    ("store/__init__.py", "make_bucket"): (
         "creates the bucket a verb NAMES (migrate folding into the rule's "
         "name); must not ask the resolver, which may answer another bucket"),
     ("identity.py", "_claim_once"): _OWNER + " (the claim's own directory)",

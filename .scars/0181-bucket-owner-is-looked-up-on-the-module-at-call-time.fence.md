@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: git-config-interactive
 promoted_from: candidates/bucket-owner-is-looked-up-on-the-module-at-call-time.md
 anchors:
-  - path: plugin/daimon_briefing/store.py
+  - path: plugin/daimon_briefing/store/__init__.py
   - path: plugin/tests/test_bucket_owner_lock_in.py
 evidence:
   - commit: 17b44b9
