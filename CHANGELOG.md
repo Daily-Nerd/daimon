@@ -5,6 +5,26 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.1](https://github.com/Daily-Nerd/daimon/compare/v0.96.0...v0.96.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **amendments:** refuse a stale or closed amendment decision, in the fold and before the write ([448e303](https://github.com/Daily-Nerd/daimon/commit/448e303be1806da836bc7e2832c88b1a15c7fd2f))
+* **serialize:** run the model CLI with no tools, no user settings and its own temp dir ([0198b7e](https://github.com/Daily-Nerd/daimon/commit/0198b7e84055bcf8579338038aff50cd05dffda6))
+
+
+### Documentation
+
+* **changelog:** drop the hand-written Unreleased block ([5c9269e](https://github.com/Daily-Nerd/daimon/commit/5c9269e8dc0afd625767e06ee748e5f9ca65729f))
+
+
+### Code Refactoring
+
+* **render:** move the status renderers into render.status ([bda7eaa](https://github.com/Daily-Nerd/daimon/commit/bda7eaa88f19ec615d667681ac4cc3f1b6b6bd48))
+* **render:** move the verb renderers into render.verbs ([afa3d0a](https://github.com/Daily-Nerd/daimon/commit/afa3d0a04693b4ed05324c497ea58d5099ce6a94))
+* **store:** make store a package with the same import path ([81a60af](https://github.com/Daily-Nerd/daimon/commit/81a60affcbc15e525a9dc6f792f2d4fba471b260))
+
 ## [0.96.0](https://github.com/Daily-Nerd/daimon/compare/v0.95.0...v0.96.0) (2026-12-18)
 
 
