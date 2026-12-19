@@ -5,6 +5,13 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.4](https://github.com/Daily-Nerd/daimon/compare/v0.96.3...v0.96.4) (2026-12-19)
+
+
+### Code Refactoring
+
+* keep only the chunk cache storage in the store package ([66e6295](https://github.com/Daily-Nerd/daimon/commit/66e62959e7eb17b4cc7e2a0a5ecbab4a6d00a33d)), closes [#1587](https://github.com/Daily-Nerd/daimon/issues/1587)
+
 ## [0.96.3](https://github.com/Daily-Nerd/daimon/compare/v0.96.2...v0.96.3) (2026-12-19)
 
 
