@@ -5,6 +5,15 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.3](https://github.com/Daily-Nerd/daimon/compare/v0.96.2...v0.96.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **checks:** keep a retired inherited ruling and its firings in the check readers ([986a93a](https://github.com/Daily-Nerd/daimon/commit/986a93ab9caac9b1429570773ddbeffc36f3cee6))
+* **verdicts:** an ignored verdict row leaves the record's update time and order alone ([237fd3e](https://github.com/Daily-Nerd/daimon/commit/237fd3ee958ea8d20c496797e1390f9729ecfecf))
+* **verdicts:** count a human verdict row once, and only when it lands ([772a009](https://github.com/Daily-Nerd/daimon/commit/772a0094143cf718d7d379effbda4845787b67f8))
+
 ## [0.96.2](https://github.com/Daily-Nerd/daimon/compare/v0.96.1...v0.96.2) (2026-12-19)
 
 
