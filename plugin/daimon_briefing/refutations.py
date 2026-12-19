@@ -1172,24 +1172,27 @@ def _fold_row(out: dict, row: dict) -> None:
     # The fold, not the writer, decides which human verdict counts (see
     # `verdicts`): a row that lost a race, or that another writer appended
     # directly, is kept and ignored. Judged after the content bindings above
-    # (a bound row that no longer matches is inert, as before) and before the
-    # bump, so an ignored row moves nothing, `history_count` included.
+    # (a bound row that no longer matches is inert, as before). `settle`
+    # counts a verdict that lands, and an ignored row moves nothing,
+    # `history_count` included.
+    judged = False
     if (event in HUMAN_TRANSITIONS
-            and of_row("refutations", row) == "human"
-            and not verdicts.settle(
-                current, row, version_before=current["history_count"],
-                allowed=_accepts(event, current))):
-        return
+            and of_row("refutations", row) == "human"):
+        if not verdicts.settle(
+                current, row, allowed=_accepts(event, current)):
+            return
+        judged = True
     # A human revision that activates is a verdict on the version its author
     # read, so it is judged like the ones above: pinned to a version the
     # record has moved past, it is ignored and moves nothing. Unpinned, it
     # lands as it always did. A revision that does not activate carries no
     # pin and is not judged.
-    if _activating_revise(row) and not verdicts.settle(
-            current, row, version_before=current["history_count"],
-            allowed=True):
-        return
-    current["history_count"] += 1
+    if _activating_revise(row):
+        if not verdicts.settle(current, row, allowed=True):
+            return
+        judged = True
+    if not judged:
+        current["history_count"] += 1
     # #693: an agent proposal must not move a ruling's rendered age or
     # its list/search order. Ruling polarity only — changing the shipped
     # refutation ordering is its own decision.

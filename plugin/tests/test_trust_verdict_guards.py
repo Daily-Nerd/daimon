@@ -312,7 +312,7 @@ def test_fold_ignores_a_pinned_reopen_over_a_moved_record(project):
     after = _get(project, tid)
     assert after["state"] == "dismissed"
     assert after["reason"] == record["reason"]
-    assert after["history_count"] == count + 1
+    assert after["history_count"] == count
     assert trust.row_effect(after, row["event_id"])["reason"] == (
         "expectation_moved")
 
@@ -334,3 +334,13 @@ def test_unpinned_reopen_and_agent_reopen_are_unchanged(project):
     _reopen(project)
     assert _get(project, tid)["state"] == "active"
     assert "expected_version" not in _rows(project)[-1]
+
+
+def test_an_ignored_verdict_row_does_not_move_history_count(project):
+    tid = _propose(project)
+    trust.confirm(tid, channel="cli-tty", project_dir=project)
+    count = _get(project, tid)["history_count"]
+    eid = _raw(project, tid, "dismissed")
+    record = _get(project, tid)
+    assert record["history_count"] == count
+    assert trust.row_effect(record, eid)["effect"] == "ignored"

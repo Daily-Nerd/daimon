@@ -219,8 +219,15 @@ def test_moved_error_names_the_amendment(project):
     assert err.value.amendment_id == a_id
 
 
-def test_version_holds_reads_the_version_before_the_folded_row():
-    # The fold has already counted the row being judged, so a pin names the
-    # history_count one below the record's current one.
-    assert amendments.version_holds({"history_count": 3}, 2)
-    assert not amendments.version_holds({"history_count": 3}, 3)
+def test_an_ignored_verdict_row_does_not_move_history_count(project):
+    """One rule across the ledgers (`verdicts`): a row the fold ignores is
+    kept and explained in `row_effects`, and moves no version a caller pins."""
+    a_id = _propose(project)
+    amendments.ratify(a_id, channel="cli-tty", project_dir=project)
+    count = amendments.get(a_id, project_dir=project)["history_count"]
+    closed = _raw_verdict(project, a_id, "rejected", note="late")
+    stale = _raw_verdict(project, a_id, "ratified", expected_version=1)
+    record = amendments.get(a_id, project_dir=project)
+    assert record["history_count"] == count
+    assert amendments.row_effect(record, closed)["effect"] == "ignored"
+    assert amendments.row_effect(record, stale)["effect"] == "ignored"

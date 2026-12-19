@@ -11,6 +11,8 @@ dismiss, release, overturn). The same three things must hold for all of them:
   * A row may carry `expected_version`: the `history_count` the caller read
     on the record. The fold applies it only while the record is still at
     that version.
+  * A verdict that counts raises `history_count` by one and a row the fold
+    ignores leaves it where it was (`settle` is the one place that counts).
   * The verbs refuse early with a typed error, once up front and once under
     the ledger lock (`jsonl.append_*(precondition=...)`), so a caller that
     loses a race gets the error and nothing is written.
@@ -82,22 +84,32 @@ def pin_holds(version_before: int, expected) -> bool:
             and expected >= 1 and version_before == expected)
 
 
-def settle(record: dict, row: dict, *, version_before: int,
-           allowed: bool) -> bool:
-    """Judge one human verdict row against `record` and record the outcome in
-    `record["row_effects"][event_id]`. True when the verdict counts and the
-    caller should apply it. A stale pin is judged before the state, the order
-    the writers' check uses, so both name the same reason."""
+def settle(record: dict, row: dict, *, allowed: bool) -> bool:
+    """Judge one human verdict row against `record`, record the outcome in
+    `record["row_effects"][event_id]` and count the row. True when the
+    verdict counts and the caller should apply it.
+
+    THE ONE COUNTING RULE. A verdict that counts raises the record's
+    `history_count` by one, here and nowhere else. A row the fold ignores
+    leaves it where it was: a row that changed nothing must not move the
+    version a person pins against. So the caller does NOT count a human
+    verdict row itself, and calls this before any other change to the record.
+
+    `record["history_count"]` is the version just BEFORE this row, which is
+    what a pin is judged against. A stale pin is judged before the state, the
+    order the writers' check uses, so both name the same reason."""
     effects = record.setdefault("row_effects", {})
     event_id = str(row.get("event_id") or "")
     expected = row.get("expected_version")
-    if expected is not None and not pin_holds(version_before, expected):
+    if expected is not None and not pin_holds(record["history_count"],
+                                              expected):
         effects[event_id] = {"effect": "ignored", "reason": MOVED}
         return False
     if not allowed:
         effects[event_id] = {"effect": "ignored", "reason": CLOSED}
         return False
     effects[event_id] = {"effect": "landed", "reason": None}
+    record["history_count"] += 1
     return True
 
 
