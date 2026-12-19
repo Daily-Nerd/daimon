@@ -242,3 +242,12 @@ def test_agent_channel_row_records_no_effect(tmp_checkpoint_dir):
     record = _get(rid)
     assert record["state"] == "candidate"
     assert refutations.row_effect(record, row["event_id"]) is None
+
+
+def test_matching_pin_lets_retire_through_and_is_stored(tmp_checkpoint_dir):
+    rid = _ruling(ratified=True)
+    seen = _get(rid)["history_count"]
+    refutations.retire(rid, channel="ui", project_dir=PROJECT,
+                       expected_version=seen)
+    assert _get(rid)["state"] == "overturned"
+    assert _rows()[-1]["expected_version"] == seen
