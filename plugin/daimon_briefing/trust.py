@@ -354,6 +354,20 @@ def fold(rows: list[dict]) -> dict[str, dict]:
                 continue
             human = (of_row("trust", row)
                      == "human")
+            # A human reopening a dismissed or released record as active is
+            # a verdict on the version its author read (see `verdicts`):
+            # pinned to a version the record has moved past, it is kept and
+            # ignored, and moves the record only as an ignored verdict does.
+            if (current is not None and human
+                    and row.get("ratified") is True
+                    and not verdicts.settle(
+                        current, row,
+                        version_before=current["history_count"],
+                        allowed=True)):
+                current["history_count"] += 1
+                current["updated_at"] = row.get("ts") or current["updated_at"]
+                current["updated_order"] = _row_order(row)
+                continue
             state = "active" if (row.get("ratified") is True and human) \
                 else "candidate"
             out[tid] = {
@@ -385,6 +399,8 @@ def fold(rows: list[dict]) -> dict[str, dict]:
                 "history_count": (current["history_count"] + 1
                                   if current is not None else 1),
             }
+            if current is not None and current.get("row_effects"):
+                out[tid]["row_effects"] = current["row_effects"]
             continue
         if current is None:
             continue  # orphan lifecycle event: visible in raw audit, inert
@@ -447,11 +463,20 @@ def _require_writable(project_dir) -> None:
 
 def propose(*, text, kind: str, reason, evidence, channel: str,
             item_id: str = "", project_dir=None,
-            now_ns: int | None = None) -> str:
+            now_ns: int | None = None,
+            expected_version: int | None = None) -> str:
     """Open a quarantine. Any channel may propose; a human channel lands it
     active immediately (mirrors `amendments.propose`'s direct-ratify
     posture, and `refutations`'s `ruled` immediate activation). Returns the
-    quarantine id."""
+    quarantine id.
+
+    `expected_version` (optional) is the `history_count` the caller read on a
+    dismissed or released record it is reopening: `TrustMoved` when it has
+    moved, checked under the ledger lock with nothing written on a refusal.
+    Only a human reopening is a verdict, so a pin on a first-time quarantine
+    (no record to hold to a version) or on an agent proposal is a
+    `TrustError`."""
+    pin = verdicts.pin(expected_version, TrustError)
     if kind not in KINDS:
         raise TrustError(f"kind must be one of: {', '.join(sorted(KINDS))}")
     if item_id and not _ITEM_ID_RE.fullmatch(str(item_id)):
@@ -473,6 +498,29 @@ def propose(*, text, kind: str, reason, evidence, channel: str,
             f"({existing['state']}); `daimon trust confirm {tid}`, "
             f"`daimon trust dismiss {tid}`, or `daimon trust release {tid}`")
     human = of_channel("trust", channel) == "human"
+    guard = None
+    if pin is not None:
+        if existing is None or not human:
+            raise TrustError(
+                "expected_version pins a human reopening of a dismissed or "
+                "released quarantine; this call "
+                + ("opens a new one, which has no version to hold to"
+                   if existing is None else
+                   "is an agent proposal, which is not a verdict")
+                + ". Nothing written")
+        guard = verdicts.guard(
+            lambda claimed: get(
+                tid, project_dir=claimed if claimed is not None
+                else project_dir),
+            record_id=tid, noun="quarantine", error=TrustError,
+            expected_version=pin, verb="reopen",
+            # Every change to a record bumps its version, so a pin that
+            # holds means the record is still the dismissed or released one
+            # the caller read: the state needs no second check.
+            accepts=lambda current: True,
+            closed_text=lambda current: "", closed=TrustClosed,
+            moved=TrustMoved)
+        guard()
     row = _stamp("quarantined", tid, channel, now_ns=now_ns)
     row.update({
         "value_key": key,
@@ -484,8 +532,10 @@ def propose(*, text, kind: str, reason, evidence, channel: str,
     })
     if human:
         row["ratified"] = True
-    append(row, project_dir=project_dir,
-        writer=Writer.HUMAN).raise_for(
+        if pin is not None:
+            row["expected_version"] = pin
+    append(row, project_dir=project_dir, writer=Writer.HUMAN,
+           precondition=guard).raise_for(
         TrustError, "quarantine")
     return tid
 

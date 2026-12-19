@@ -176,3 +176,161 @@ def test_cli_valid_verdicts_unchanged(project, capsys, monkeypatch):
     assert tid in first
     assert cli.main(["trust", "release", tid, "--project", project]) == 0
     assert tid in capsys.readouterr().out
+
+
+# --- reopening a dismissed or released record takes a pin (#1613) ------------
+
+
+def _reopen(project, *, expected_version=None, text=VALUE):
+    return trust.propose(text=text, kind="decision", reason="again",
+                         evidence=["issue:1110"], channel="ui",
+                         item_id=ITEM, project_dir=project,
+                         expected_version=expected_version)
+
+
+def _dismissed(project):
+    tid = _propose(project)
+    trust.dismiss(tid, channel="cli-tty", project_dir=project)
+    return tid
+
+
+def test_matching_pin_lets_a_reopen_through(project):
+    tid = _dismissed(project)
+    seen = _get(project, tid)["history_count"]
+    assert _reopen(project, expected_version=seen) == tid
+    record = _get(project, tid)
+    assert record["state"] == "active"
+    assert _rows(project)[-1]["expected_version"] == seen
+    assert trust.row_effect(
+        record, _rows(project)[-1]["event_id"])["effect"] == "landed"
+
+
+def test_stale_pin_refuses_a_reopen_and_writes_nothing(project):
+    tid = _dismissed(project)
+    seen = _get(project, tid)["history_count"]
+    _reopen(project)  # another call reopens it
+    trust.release(tid, channel="cli-tty", project_dir=project)
+    before = len(_rows(project))
+    with pytest.raises(trust.TrustMoved) as err:
+        _reopen(project, expected_version=seen)
+    assert err.value.expected_version == seen
+    assert err.value.current_version == seen + 2
+    assert len(_rows(project)) == before
+    assert _get(project, tid)["state"] == "released"
+
+
+@pytest.mark.parametrize("bad", [0, -1, "2", 1.0, True])
+def test_malformed_pin_refused_on_reopen(project, bad):
+    _dismissed(project)
+    before = len(_rows(project))
+    with pytest.raises(trust.TrustError):
+        _reopen(project, expected_version=bad)
+    assert len(_rows(project)) == before
+
+
+def test_first_time_quarantine_refuses_a_pin(project):
+    with pytest.raises(trust.TrustError, match="no version to hold to"):
+        _reopen(project, expected_version=1)
+    assert _rows(project) == []
+
+
+def test_agent_reopen_refuses_a_pin(project):
+    tid = _dismissed(project)
+    seen = _get(project, tid)["history_count"]
+    before = len(_rows(project))
+    with pytest.raises(trust.TrustError, match="agent proposal"):
+        trust.propose(text=VALUE, kind="decision", reason="again",
+                      evidence=["issue:1110"], channel="cli-agent",
+                      project_dir=project, expected_version=seen)
+    assert len(_rows(project)) == before
+
+
+def test_pinned_reopen_of_a_live_record_refuses_like_today(project):
+    tid = _propose(project)
+    with pytest.raises(trust.TrustError, match="already exists"):
+        _reopen(project, expected_version=_get(project, tid)["history_count"])
+
+
+def test_pinned_race_on_reopen_is_moved(project, monkeypatch):
+    tid = _dismissed(project)
+    seen = _get(project, tid)["history_count"]
+    real_admit = policy.admit_row
+    fired = []
+
+    def admit_then_race(row, **kw):
+        if not fired:
+            fired.append(True)
+            monkeypatch.setattr(policy, "admit_row", real_admit)
+            _reopen(project)
+        return real_admit(row, **kw)
+
+    monkeypatch.setattr(policy, "admit_row", admit_then_race)
+    with pytest.raises(trust.TrustMoved):
+        _reopen(project, expected_version=seen)
+    assert fired
+    assert _get(project, tid)["state"] == "active"
+
+
+def test_pinned_race_changing_the_state_is_moved(project, monkeypatch):
+    tid = _dismissed(project)
+    seen = _get(project, tid)["history_count"]
+    real_admit = policy.admit_row
+    fired = []
+
+    def admit_then_candidate(row, **kw):
+        if not fired:
+            fired.append(True)
+            monkeypatch.setattr(policy, "admit_row", real_admit)
+            trust.propose(text=VALUE, kind="decision", reason="x",
+                          evidence=["issue:1"], channel="cli-agent",
+                          project_dir=project)
+        return real_admit(row, **kw)
+
+    monkeypatch.setattr(policy, "admit_row", admit_then_candidate)
+    with pytest.raises(trust.TrustMoved):
+        _reopen(project, expected_version=seen)
+    assert fired
+    assert _get(project, tid)["state"] == "candidate"
+
+
+def test_fold_ignores_a_pinned_reopen_over_a_moved_record(project):
+    tid = _dismissed(project)
+    seen = _get(project, tid)["history_count"]
+    trust.propose(text=VALUE, kind="decision", reason="again",
+                  evidence=["issue:1"], channel="cli-agent",
+                  project_dir=project)  # reopens as candidate
+    record = _get(project, tid)
+    assert record["state"] == "candidate"
+    trust.dismiss(tid, channel="cli-tty", project_dir=project)
+    count = _get(project, tid)["history_count"]
+    row = trust._stamp("quarantined", tid, "cli-tty")
+    row.update({"value_key": record["value_key"], "item_id": ITEM,
+                "kind": "decision", "scope_slug": record["scope_slug"],
+                "reason": "late", "evidence": ["issue:2"], "ratified": True,
+                "expected_version": seen})
+    assert trust.append(row, project_dir=project, writer=Writer.HUMAN)
+    after = _get(project, tid)
+    assert after["state"] == "dismissed"
+    assert after["reason"] == record["reason"]
+    assert after["history_count"] == count + 1
+    assert trust.row_effect(after, row["event_id"])["reason"] == (
+        "expectation_moved")
+
+
+def test_fold_lands_a_pinned_reopen_and_keeps_earlier_effects(project):
+    tid = _propose(project)
+    eid = _raw(project, tid, "released", expected_version=1)  # ignored: not active
+    seen = _get(project, tid)["history_count"] + 0
+    trust.dismiss(tid, channel="cli-tty", project_dir=project)
+    seen = _get(project, tid)["history_count"]
+    _reopen(project, expected_version=seen)
+    record = _get(project, tid)
+    assert record["state"] == "active"
+    assert trust.row_effect(record, eid)["effect"] == "ignored"
+
+
+def test_unpinned_reopen_and_agent_reopen_are_unchanged(project):
+    tid = _dismissed(project)
+    _reopen(project)
+    assert _get(project, tid)["state"] == "active"
+    assert "expected_version" not in _rows(project)[-1]
