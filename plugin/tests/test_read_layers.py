@@ -816,14 +816,13 @@ STRATUM_ALLOWLIST: dict[tuple[str, str], str] = {
 TOP_LEVEL_CYCLE_MODULES = {"field_table", "ledger", "serializer", "store"}
 
 # The one strongly connected component over every import, lazy ones included:
-# how many modules are in it and how many lazy edges sit inside it. Both
-# numbers only go down. `checks_read` joined it (86) with no new edge: the
-# `ruling checks` CLI imports it and it reads through `refutations`, which
-# are both members, so any reader between them sits in the component.
-# `render.status` joined it (87) with no new edge: render already imported
-# display, marks and redact and was a member; the peel gives those same three
-# edges their own node.
-LAZY_CYCLE_MODULES = 87
+# how many module families are in it and how many lazy edges sit inside it. A
+# family is the first part of the dotted name (`render`, `render.status` and
+# `render.verbs` are one family, `hosts.*` is one). Splitting a member into a
+# package leaves the family count unchanged; a new top-level module joining
+# the component raises it and fails the test. Both numbers only go down.
+# The edge count still sees every new lazy import into the component.
+LAZY_CYCLE_FAMILIES = 54
 LAZY_CYCLE_EDGES = 47
 
 # Entry modules live in these packages and in the listed top-level files.
@@ -924,6 +923,12 @@ def import_cycles(table, root, lazy=False) -> list:
     """The import cycles of the package: strongly connected components over
     top-level imports, or over every import with `lazy=True`."""
     return _components(_graph(table, root, lazy))
+
+
+def cycle_families(members) -> set:
+    """The families of a set of module keys: the first dotted segment, so a
+    module split into a package stays one family."""
+    return {key.split(".")[0] for key in members}
 
 
 def package_cycles(table, root) -> dict:
@@ -1209,8 +1214,8 @@ def test_the_top_level_import_cycles_are_exactly_the_listed_set():
 
 
 def test_the_lazy_import_cycles_do_not_grow():
-    """Imports inside functions hide most of the cycles. The size of the one
-    strongly connected component over every import, and the number of lazy
+    """Imports inside functions hide most of the cycles. The number of families in the
+    one strongly connected component over every import, and the number of lazy
     edges inside it, may only go down; lower the numbers when you cut one."""
     components = import_cycles(LAYER, PLUGIN, lazy=True)
     assert len(components) == 1
@@ -1218,4 +1223,38 @@ def test_the_lazy_import_cycles_do_not_grow():
     inside = sum(1 for key in LAYER
                  for e in import_edges(PLUGIN, key, LAYER)
                  if e.lazy and key in members and e.target in members)
-    assert (len(members), inside) == (LAZY_CYCLE_MODULES, LAZY_CYCLE_EDGES)
+    assert (len(cycle_families(members)), inside) == (LAZY_CYCLE_FAMILIES,
+                                                      LAZY_CYCLE_EDGES)
+
+
+_RING = {"__init__.py": "", "a.py": "from . import b\n", "b.py": "from . import a\n"}
+
+
+def test_splitting_a_cycle_member_into_a_package_keeps_the_family_count(
+        tmp_path):
+    flat = tmp_path / "flat"
+    _tree(flat, _RING)
+    table = {"daimon_briefing": "entry", "a": "write", "b": "write"}
+    before = import_cycles(table, flat, lazy=True)
+    assert before == [{"a", "b"}]
+
+    split = tmp_path / "split"
+    _tree(split, {"__init__.py": "", "a/__init__.py": "",
+                  "a/one.py": "from .. import b\n",
+                  "a/two.py": "from .. import b\n",
+                  "b.py": "from .a import one, two\n"})
+    table = {"daimon_briefing": "entry", "a": "write", "a.one": "write",
+             "a.two": "write", "b": "write"}
+    after = import_cycles(table, split, lazy=True)
+    assert len(after) == 1 and len(after[0]) > len(before[0])
+    assert cycle_families(after[0]) == cycle_families(before[0]) == {"a", "b"}
+
+
+def test_a_new_top_level_module_joining_the_cycle_raises_the_family_count(
+        tmp_path):
+    _tree(tmp_path, {"__init__.py": "", "a.py": "from . import b, c\n",
+                     "b.py": "from . import a\n", "c.py": "from . import a\n"})
+    table = {"daimon_briefing": "entry", "a": "write", "b": "write",
+             "c": "write"}
+    (members,) = import_cycles(table, tmp_path, lazy=True)
+    assert len(cycle_families(members)) == 3
