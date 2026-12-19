@@ -635,6 +635,20 @@ def test_branch_claim_adjacent_assertion_still_reads(text, name, expected):
     assert claim.expected == frozenset({expected})
 
 
+@pytest.mark.parametrize("text", [
+    "then the remote branch feat/x is deleted",
+    "the user owns the merge, then branch feat/x is gone",
+    "branch feat/x will be deleted after the merge",
+])
+def test_a_plan_marker_before_the_target_is_not_a_claim(text):
+    assert worldcheck.branch_claim_of(text) is None
+
+
+def test_a_plan_marker_applies_to_paths_too():
+    assert worldcheck.path_claim_of("then src/a.py is deleted") is None
+    assert worldcheck.path_claim_of("will be removed src/a.py") is None
+
+
 def test_binding_long_input_completes():
     # Scar 22: completion IS the signal. Many candidate targets, each with a
     # fixed-size binding window, must stay linear.

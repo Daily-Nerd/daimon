@@ -251,6 +251,11 @@ _DONEISH = frozenset({"merged", "closed"})
 _KNOWN_STATES = frozenset({"OPEN", "CLOSED", "MERGED"})
 
 
+# What may sit between a PR/issue ref and its state word: the title or branch
+# in parentheses ("PR #74 (fix/x) open") or in backticks, then a comma.
+_REF_TRAIL = r"(?:\s*\([^)]{0,48}\))?(?:\s*`[^`]{0,80}`)?,?"
+
+
 def claim_of(text):
     """The PR/issue-state claim in `text`, or None when there is nothing
     checkable. Conservative by design: requires a repo-local "#N" ref AND
@@ -350,6 +355,20 @@ def _negated(text, start) -> bool:
     return _NEGATED_RE.search(text[max(0, start - _BIND_WINDOW):start]) is not None
 
 
+# A plan marker earlier in the same clause ("then the remote branch X is
+# deleted", "X will be removed") makes the sentence a plan, not a state; the
+# verb "open" right after "and"/"to" ("and open PR #7") is an instruction.
+# Both are read as "not a claim": a plan that already happened is not a
+# contradiction of anything the note asserted.
+_PLANNED_RE = re.compile(
+    r"(?i)\b(?:then|will|would|should|to be|going to|needs? to|must|until|once)\b[^.;]*$"
+    r"|\b(?:and|to|please|then|will|should|must)\s+open\s+$")
+
+
+def _planned(text, start) -> bool:
+    return _PLANNED_RE.search(text[max(0, start - _BIND_WINDOW):start]) is not None
+
+
 def _bound_words(text, start, end, state_re, trailing=r"") -> set:
     """The lowercased state words bound to the target at text[start:end]: the
     one just BEFORE it ("added src/x.py", "lives in `src/x.py`") and the one
@@ -380,7 +399,7 @@ def path_claim_of(text):
         return None
     want = _PATH_PRESENT if present else _PATH_ABSENT
     for ref in _PATH_RE.finditer(text):
-        if _negated(text, ref.start("path")):
+        if _negated(text, ref.start("path")) or _planned(text, ref.start("path")):
             continue
         bound = _bound_words(text, ref.start("path"), ref.end("path"),
                              _PATH_STATE_RE)
@@ -408,6 +427,8 @@ def branch_claim_of(text):
         # The word may sit before the keyword ("the unmerged branch x",
         # "deleted branch x") or after the name ("branch x is gone",
         # "branch x, unmerged"); anywhere else it is about something else.
+        if _negated(text, ref.start()) or _planned(text, ref.start()):
+            continue
         bound = _bound_words(text, ref.start(), ref.start("name") + len(name),
                              _BRANCH_STATE_RE, trailing=r",?")
         if bound & want and not bound - want:
