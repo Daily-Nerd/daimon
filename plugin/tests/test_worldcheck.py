@@ -636,6 +636,42 @@ def test_branch_claim_adjacent_assertion_still_reads(text, name, expected):
 
 
 @pytest.mark.parametrize("text", [
+    # the state word belongs to something else in the note
+    "Open product question posed on #340: whether the export is audited",
+    "Los hallazgos de #413 y #415 vienen de agentes de review",
+    "scar lint: partial rot on scar #4 and firing-review on scars #9, #3",
+    "Re-review de #430 por el agente rev-430-b: APROBADO",
+    "Fix membresia PR #206 (src/x.py): the round is excused; review pending",
+    # an instruction or a plan, not a state
+    "Push the branch and open PR #57 on the main repo",
+    "Create and open PR #7 (feat/x) after the cleanup",
+    "PR #54 stays held; it should be merged only after the re-measure",
+    "El usuario pidio no mergear #622 porque va a pedir review",
+    # negated
+    "PR #69 is not merged. Merge is deferred until the run",
+    "did not merge #191 with the bypass; branch protection required a review",
+])
+def test_pr_claim_requires_the_state_word_to_be_about_the_ref(text):
+    assert worldcheck.claim_of(text) is None
+
+
+@pytest.mark.parametrize("text, num, kind, expected", [
+    ("Release PR #1326 (0.67.1) is open and carries the three fixes",
+     "1326", "pr", {"OPEN"}),
+    ("PR #74 (fix/display-test-race) open: owner to merge", "74", "pr", {"OPEN"}),
+    ("Opened issue #81 and merged PR #82 (02b5d3c) with four vectors",
+     "82", "pr", {"MERGED"}),
+    ("Issue #83 opened with a label; PR #84 merged by the owner",
+     "84", "pr", {"MERGED"}),
+    ("the open PR #12 needs a rebase", "12", "pr", {"OPEN"}),
+])
+def test_pr_claim_binds_to_the_ref_the_word_is_about(text, num, kind, expected):
+    claim = worldcheck.claim_of(text)
+    assert claim is not None
+    assert (claim.num, claim.kind, claim.expected) == (num, kind, frozenset(expected))
+
+
+@pytest.mark.parametrize("text", [
     "then the remote branch feat/x is deleted",
     "the user owns the merge, then branch feat/x is gone",
     "branch feat/x will be deleted after the merge",
@@ -644,9 +680,11 @@ def test_a_plan_marker_before_the_target_is_not_a_claim(text):
     assert worldcheck.branch_claim_of(text) is None
 
 
-def test_a_plan_marker_applies_to_paths_too():
+def test_a_plan_marker_applies_to_paths_and_refs_too():
     assert worldcheck.path_claim_of("then src/a.py is deleted") is None
     assert worldcheck.path_claim_of("will be removed src/a.py") is None
+    assert worldcheck.claim_of("then PR #5 is merged") is None
+    assert worldcheck.claim_of("PR #5 is merged") is not None
 
 
 def test_binding_long_input_completes():

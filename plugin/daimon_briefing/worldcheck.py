@@ -259,32 +259,41 @@ _REF_TRAIL = r"(?:\s*\([^)]{0,48}\))?(?:\s*`[^`]{0,80}`)?,?"
 def claim_of(text):
     """The PR/issue-state claim in `text`, or None when there is nothing
     checkable. Conservative by design: requires a repo-local "#N" ref AND
-    unambiguous state vocabulary; the FIRST ref wins when several appear
-    (one claim per item keeps the probe budget honest)."""
-    ref = _REF_RE.search(str(text or ""))
-    if not ref:
-        return None
-    words = {w.lower() for w in _STATE_RE.findall(str(text))}
-    open_words, done_words = words & _OPENISH, words & _DONEISH
-    if not words or (open_words and done_words):
-        return None  # no state claim, or an ambiguous one — nothing to check
-    if open_words:
-        expected = frozenset({"OPEN"})
-    elif "merged" in done_words and "closed" not in done_words:
-        expected = frozenset({"MERGED"})
-    else:
-        # "closed" (possibly alongside "merged"): for a PR either terminal
-        # state satisfies the claim; an issue can only ever answer CLOSED.
-        expected = frozenset({"CLOSED", "MERGED"})
-    kind = (ref.group("kind") or "").lower()
-    if kind in ("pr", "pull request"):
-        kind = "pr"
-    elif kind != "issue":
-        # Bare ref: merge/review vocabulary is PR-shaped; plain open/closed
-        # reads as an issue (a wrong guess fails closed — the probe errors
-        # and the item is silently skipped, never mis-flagged).
-        kind = "pr" if (words & {"merged", "review", "awaiting"}) else "issue"
-    return Claim(num=ref.group("num"), kind=kind, expected=expected)
+    unambiguous state vocabulary BOUND to that ref (the word sits against it,
+    see `_bound_words`); a state word about something else in the note, a
+    negated or planned ref, and an instruction ("and open PR #7") are not
+    claims. The FIRST ref that carries a bound claim wins (one claim per item
+    keeps the probe budget honest)."""
+    text = str(text or "")
+    anywhere = {w.lower() for w in _STATE_RE.findall(text)}
+    if anywhere & _OPENISH and anywhere & _DONEISH:
+        return None  # "was open, now merged": ambiguous anywhere, skip
+    for ref in _REF_RE.finditer(text):
+        if _negated(text, ref.start()) or _planned(text, ref.start()):
+            continue
+        words = _bound_words(text, ref.start(), ref.end(), _STATE_RE,
+                             trailing=_REF_TRAIL)
+        open_words, done_words = words & _OPENISH, words & _DONEISH
+        if not words or (open_words and done_words):
+            continue  # nothing bound, or an ambiguous claim: nothing to check
+        if open_words:
+            expected = frozenset({"OPEN"})
+        elif "merged" in done_words and "closed" not in done_words:
+            expected = frozenset({"MERGED"})
+        else:
+            # "closed" (possibly alongside "merged"): for a PR either terminal
+            # state satisfies the claim; an issue can only ever answer CLOSED.
+            expected = frozenset({"CLOSED", "MERGED"})
+        kind = (ref.group("kind") or "").lower()
+        if kind in ("pr", "pull request"):
+            kind = "pr"
+        elif kind != "issue":
+            # Bare ref: merge/review vocabulary is PR-shaped; plain open/closed
+            # reads as an issue (a wrong guess fails closed: the probe errors
+            # and the item is silently skipped, never mis-flagged).
+            kind = "pr" if (words & {"merged", "review", "awaiting"}) else "issue"
+        return Claim(num=ref.group("num"), kind=kind, expected=expected)
+    return None
 
 
 _PATH_RE = focus.PATH_RE
