@@ -303,6 +303,7 @@ def test_fold_ignores_a_pinned_reopen_over_a_moved_record(project):
     assert record["state"] == "candidate"
     trust.dismiss(tid, channel="cli-tty", project_dir=project)
     count = _get(project, tid)["history_count"]
+    record_before = _get(project, tid)
     row = trust._stamp("quarantined", tid, "cli-tty")
     row.update({"value_key": record["value_key"], "item_id": ITEM,
                 "kind": "decision", "scope_slug": record["scope_slug"],
@@ -313,6 +314,8 @@ def test_fold_ignores_a_pinned_reopen_over_a_moved_record(project):
     assert after["state"] == "dismissed"
     assert after["reason"] == record["reason"]
     assert after["history_count"] == count
+    assert (after["updated_at"], after["updated_order"]) == (
+        record_before["updated_at"], record_before["updated_order"])
     assert trust.row_effect(after, row["event_id"])["reason"] == (
         "expectation_moved")
 
@@ -339,8 +342,11 @@ def test_unpinned_reopen_and_agent_reopen_are_unchanged(project):
 def test_an_ignored_verdict_row_does_not_move_history_count(project):
     tid = _propose(project)
     trust.confirm(tid, channel="cli-tty", project_dir=project)
-    count = _get(project, tid)["history_count"]
+    before = _get(project, tid)
+    count = before["history_count"]
     eid = _raw(project, tid, "dismissed")
     record = _get(project, tid)
     assert record["history_count"] == count
+    assert (record["updated_at"], record["updated_order"]) == (
+        before["updated_at"], before["updated_order"])
     assert trust.row_effect(record, eid)["effect"] == "ignored"

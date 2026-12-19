@@ -224,10 +224,13 @@ def test_an_ignored_verdict_row_does_not_move_history_count(project):
     kept and explained in `row_effects`, and moves no version a caller pins."""
     a_id = _propose(project)
     amendments.ratify(a_id, channel="cli-tty", project_dir=project)
-    count = amendments.get(a_id, project_dir=project)["history_count"]
+    before = amendments.get(a_id, project_dir=project)
+    count = before["history_count"]
     closed = _raw_verdict(project, a_id, "rejected", note="late")
     stale = _raw_verdict(project, a_id, "ratified", expected_version=1)
     record = amendments.get(a_id, project_dir=project)
     assert record["history_count"] == count
+    assert (record["updated_at"], record["updated_order"]) == (
+        before["updated_at"], before["updated_order"])
     assert amendments.row_effect(record, closed)["effect"] == "ignored"
     assert amendments.row_effect(record, stale)["effect"] == "ignored"

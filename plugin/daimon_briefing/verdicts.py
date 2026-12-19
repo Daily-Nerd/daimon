@@ -11,8 +11,11 @@ dismiss, release, overturn). The same three things must hold for all of them:
   * A row may carry `expected_version`: the `history_count` the caller read
     on the record. The fold applies it only while the record is still at
     that version.
-  * A verdict that counts raises `history_count` by one and a row the fold
-    ignores leaves it where it was (`settle` is the one place that counts).
+  * A verdict that counts raises `history_count` by one (`settle` is the one
+    place that counts). A row the fold ignores touches NOTHING on the record
+    but its `row_effects` entry: not `history_count`, not `updated_at`, not
+    `updated_order`. So a fold calls `settle` before it moves any of those,
+    and stops at an ignored row.
   * The verbs refuse early with a typed error, once up front and once under
     the ledger lock (`jsonl.append_*(precondition=...)`), so a caller that
     loses a race gets the error and nothing is written.
@@ -92,8 +95,9 @@ def settle(record: dict, row: dict, *, allowed: bool) -> bool:
     THE ONE COUNTING RULE. A verdict that counts raises the record's
     `history_count` by one, here and nowhere else. A row the fold ignores
     leaves it where it was: a row that changed nothing must not move the
-    version a person pins against. So the caller does NOT count a human
-    verdict row itself, and calls this before any other change to the record.
+    version a person pins against, and it must not reorder the record either.
+    So the caller does NOT count a human verdict row itself, and calls this
+    before any other change to the record (`updated_*` included).
 
     `record["history_count"]` is the version just BEFORE this row, which is
     what a pin is judged against. A stale pin is judged before the state, the

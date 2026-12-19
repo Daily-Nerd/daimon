@@ -353,7 +353,16 @@ def fold(rows: list[dict]) -> dict[str, dict]:
             continue  # orphan lifecycle event: visible in raw audit, inert here
         human_verdict = (event in ("ratified", "rejected")
                          and of_row("amendments", row) == "human")
-        if not human_verdict:
+        if human_verdict:
+            # The fold, not the writer, decides which verdict counts (see
+            # `verdicts`): a row that lost a race is kept and ignored,
+            # deterministically in fold order, and an ignored row touches
+            # nothing on the record but its `row_effects` entry.
+            if not verdicts.settle(
+                    current, row,
+                    allowed=current["state"] in HUMAN_TRANSITIONS[event]):
+                continue
+        else:
             current["history_count"] += 1
         current["updated_at"] = row.get("ts") or current["updated_at"]
         current["updated_order"] = _row_order(row)
@@ -368,15 +377,7 @@ def fold(rows: list[dict]) -> dict[str, dict]:
                     row.get("evidence_role") or "")[:_ROLE_MAX]
                 current["verdict_label"] = "quote-verified"
         elif event in ("ratified", "rejected"):
-            if not human_verdict:
-                continue
-            # The fold, not the writer, decides which verdict counts (see
-            # `verdicts`): a row that lost a race is kept and ignored,
-            # deterministically in fold order, and only a counted one moves
-            # `history_count`.
-            if verdicts.settle(
-                    current, row,
-                    allowed=current["state"] in HUMAN_TRANSITIONS[event]):
+            if human_verdict:
                 if event == "ratified":
                     current["state"] = "ratified"
                     current["verdict_label"] = CHANNEL_LABEL.get(

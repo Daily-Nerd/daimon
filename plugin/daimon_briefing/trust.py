@@ -362,10 +362,7 @@ def fold(rows: list[dict]) -> dict[str, dict]:
             if (current is not None and human
                     and row.get("ratified") is True):
                 if not verdicts.settle(current, row, allowed=True):
-                    current["updated_at"] = (row.get("ts")
-                                             or current["updated_at"])
-                    current["updated_order"] = _row_order(row)
-                    continue
+                    continue  # ignored: nothing on the record moves
                 counted = True  # settle already counted the landed reopen
             state = "active" if (row.get("ratified") is True and human) \
                 else "candidate"
@@ -404,19 +401,22 @@ def fold(rows: list[dict]) -> dict[str, dict]:
             continue
         if current is None:
             continue  # orphan lifecycle event: visible in raw audit, inert
-        current["updated_at"] = row.get("ts") or current["updated_at"]
-        current["updated_order"] = _row_order(row)
         authority = of_row("trust", row)
         if authority != "human":
             current["history_count"] += 1
+            current["updated_at"] = row.get("ts") or current["updated_at"]
+            current["updated_order"] = _row_order(row)
             continue  # no agent channel moves state, whatever the event says
         # The fold, not the writer, decides which verdict counts (see
         # `verdicts`): a row that lost a race, or that another writer
-        # appended directly, is kept and ignored, and moves no version.
+        # appended directly, is kept and ignored, and touches nothing on the
+        # record but its `row_effects` entry.
         if not verdicts.settle(
                 current, row,
                 allowed=current["state"] in HUMAN_TRANSITIONS[event]):
             continue
+        current["updated_at"] = row.get("ts") or current["updated_at"]
+        current["updated_order"] = _row_order(row)
         if event == "confirmed":
             current["state"] = "active"
             current["activation"] = CHANNEL_LABEL.get(
