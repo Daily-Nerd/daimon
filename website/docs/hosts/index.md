@@ -17,6 +17,7 @@ hook events each host actually exposes.
 | [Windsurf (Cascade)](./windsurf.md) | `daimon hooks install windsurf` | Throttled serialize on `pre_user_prompt` / `post_cascade_response(_with_transcript)` | None: Cascade has no session-start-equivalent event; the skill instructs the agent to run `daimon brief` in the terminal at session start | path-given (records no project, pass `--transcript`) | live-validated |
 | [Kimi Code](./kimi.md) | `daimon hooks install kimi` | `SessionEnd` hook serializes on interactive exit; throttled `Stop` hook is the only path in print mode | `UserPromptSubmit` hook injects with your first prompt (no session-start channel) | path-given (records no project, pass `--transcript`) | measured on one live session (2026-09-09) |
 | [Antigravity](./antigravity.md) | `daimon hooks install antigravity` | Throttled `Stop` hook spawns `daimon serialize` detached (skipping subagent logs); `SessionStart` catch-up sweep covers throttled tail turns | `SessionStart` hook injects via `injectSteps` (`systemMessage`) | path-given (records no project, pass `--transcript`) | live-validated on Antigravity CLI 1.5.27 (2026-12-09) |
+| Cursor | `daimon skill install cursor` (skill only; no hook adapter) | None: no hook adapter | None: no hook adapter, so nothing injects a briefing | unsupported (no registered root) | skill target only; no capture or injection |
 
 The Import column is what `daimon import` does with a host's past sessions,
 the bounded first fill in

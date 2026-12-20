@@ -196,6 +196,22 @@ def test_the_table_is_never_imported_by_a_hook_shipped_file():
             assert not any("host_caps" in n for n in names), path
 
 
+def test_the_import_column_is_unsupported_for_exactly_the_rootless_hosts():
+    """`provenance.NO_ROOT_REASONS` owns which hosts `daimon import` cannot
+    reach and why; the table reads it, with no host named here."""
+    table = host_caps.table()
+    for host in host_caps.HOST_IDS:
+        cell = table[host]["import"]
+        if host in provenance.NO_ROOT_REASONS:
+            assert cell == host_caps.Cell(
+                "unsupported", host_caps.KIND_NO_ADAPTER,
+                provenance.NO_ROOT_REASONS[host]), host
+        elif host in ("cursor", "host-relay"):
+            assert cell.state == "unsupported", host
+        else:
+            assert cell.state == "supported", host
+
+
 def test_a_host_in_neither_check_registry_raises_instead_of_answering():
     with pytest.raises(KeyError):
         host_caps.checks_cell("fakehost", "enforce")

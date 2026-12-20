@@ -208,15 +208,18 @@ def _skills(host: str, scope: str) -> Cell:
 
 
 def _import(host: str) -> Cell:
+    """Read from `importer.CAPABILITIES`, which already owns the per-host
+    answer (rootless hosts and their reasons come from
+    `provenance.NO_ROOT_REASONS`); a row there is never special-cased here."""
     if host == "host-relay":
         return _lacks(_RELAY)
-    if host == "hermes":
-        return _none("no transcript file: `daimon import` reaches no hermes "
-                     "session, by discovery or by path")
-    if host in provenance._LISTINGS:
-        if host in provenance.HOSTS_RECORDING_NO_PROJECT:
-            return _ok("path-given: records no project")
-        return _ok("automatic")
+    from .. import importer
+    for row in importer.CAPABILITIES:
+        if row.host == host:
+            if row.mode == "unsupported":
+                return _none(row.reason)
+            return _ok(row.mode if not row.reason
+                       else f"{row.mode}: {row.reason}")
     return _none(f"daimon registers no transcript root for {host}")
 
 
