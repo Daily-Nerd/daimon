@@ -5,6 +5,26 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.4](https://github.com/Daily-Nerd/daimon/compare/v0.96.3...v0.96.4) (2026-12-20)
+
+
+### Bug Fixes
+
+* do not read a planned file or branch change as a state claim ([e909ac9](https://github.com/Daily-Nerd/daimon/commit/e909ac9673603c2d76fb276fa341d296620abd15))
+* read a file or branch claim only when its state word is about it ([18f376b](https://github.com/Daily-Nerd/daimon/commit/18f376bc13fa09361328d6e9124c356e0dce4e95))
+* read a PR or issue state claim only when its state word is about the ref ([60cb8ca](https://github.com/Daily-Nerd/daimon/commit/60cb8caccb3214b7315dcd8593253086fbbb74bd))
+
+
+### Documentation
+
+* say what counts as a file or branch claim in worldcheck ([5d64368](https://github.com/Daily-Nerd/daimon/commit/5d6436842b52706cf983e2de1019071bd0219796))
+* worldcheck PR claims follow the same binding rule ([93004ba](https://github.com/Daily-Nerd/daimon/commit/93004ba197017fe7c411805d6e3a7f52f54a0e13))
+
+
+### Code Refactoring
+
+* keep only the chunk cache storage in the store package ([66e6295](https://github.com/Daily-Nerd/daimon/commit/66e62959e7eb17b4cc7e2a0a5ecbab4a6d00a33d)), closes [#1587](https://github.com/Daily-Nerd/daimon/issues/1587)
+
 ## [0.96.3](https://github.com/Daily-Nerd/daimon/compare/v0.96.2...v0.96.3) (2026-12-19)
 
 
