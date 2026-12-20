@@ -245,6 +245,25 @@ jobs:
             if (failed) process.exit(1);
           '
 
+      # Each branch commit reaches main as itself. A commit that names an
+      # issue (`Refs #N`, `Closes #N`, `(#N)`) lets GitHub close it on the
+      # push to main, and release-please renders a footer reference as
+      # `closes [#N](...)` in the release PR, so merging the release closes an
+      # issue that may have work left. The release-side job
+      # (release-closes-open-issue) stays as the second line of defense for
+      # commits that predate this gate. The reference goes in the PR body.
+      # Dependabot owns its commit text (upstream release notes full of
+      # `(#N)`) and cannot be asked to reword it, so its branches are skipped,
+      # the same way the title and branch-name gates skip them.
+      - name: Check Branch Commits Name No Issue
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD_REF" == dependabot/* ]]; then
+            exit 0
+          fi
+          python3 scripts/commit_issue_refs_check.py "$RUNNER_TEMP/commits"
+
       - name: Check Branch Name
         env:
           HEAD_REF: ${{ github.head_ref }}
