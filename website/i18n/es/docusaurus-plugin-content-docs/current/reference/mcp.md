@@ -105,6 +105,8 @@ directamente.
 | Codex | soportado | soportado |
 | Windsurf | soportado | no soportado (sin hook de recall por prompt) |
 | Gemini CLI | soportado | no soportado (sin hook de recall por prompt) |
+| Antigravity | soportado | no soportado (sin hook de recall por prompt) |
+| Cursor | no soportado (daimon no registra nada en Cursor) | no soportado (sin adaptador de hooks) |
 
 - **Claude Code (plugin):** la [instalación como plugin](../hosts/claude-code)
   declara este servidor en `mcpServers` dentro de

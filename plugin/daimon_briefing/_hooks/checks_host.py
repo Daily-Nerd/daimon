@@ -123,7 +123,14 @@ class Profile(NamedTuple):
     documents no warn channel caps warn at record-only rather than emitting
     something the operator never sees.
 
-    `matcher` and `install_timeout` are what the registration writes."""
+    `matcher` and `install_timeout` are what the registration writes.
+
+    `measured` is the set of intents whose delivery to the operator was
+    observed on a live host, as opposed to documented (scar 0072). It is DATA
+    for the package-side host capability table (`hosts/host_caps.py`) and is
+    read by nothing at hook time, so a stale hook copy that lacks the field
+    behaves identically. `mode_caps` still decides what is delivered; this
+    only says how much of it anyone has watched land."""
 
     host: str
     event: str
@@ -136,6 +143,7 @@ class Profile(NamedTuple):
     install_timeout: int
     project_key: str = ""
     hook_script: bool = True
+    measured: frozenset = frozenset()
 
 
 PROFILES = {
@@ -152,6 +160,8 @@ PROFILES = {
                    "record-only": "record-only"},
         matcher="Bash",
         install_timeout=10,
+        # "the deny is measured"; the warn channel is documented only.
+        measured=frozenset({"enforce"}),
     ),
     "codex": Profile(
         host="codex",
@@ -173,6 +183,9 @@ PROFILES = {
                    "record-only": "record-only"},
         matcher="Bash|shell",
         install_timeout=10,
+        # The JSON deny is the delivery daimon has watched; warn is the
+        # unmeasured systemMessage the comment above caps.
+        measured=frozenset({"enforce"}),
     ),
     "windsurf": Profile(
         host="windsurf",
@@ -223,6 +236,8 @@ PROFILES = {
         install_timeout=10,
         project_key="project_dir",
         hook_script=False,
+        # The live relay runs above measured all three delivery paths.
+        measured=frozenset({"enforce", "warn", "record-only"}),
     ),
     # #988: there is deliberately NO `kimi` row here yet, and the Kimi adapter
     # ships its briefing and capture hooks without one.
@@ -251,6 +266,20 @@ PROFILES = {
     # is byte-identical to a clean allow (scar 0072). The windsurf row above
     # is the precedent, and it caps the whole column at `unsupported` for
     # exactly this reason.
+}
+
+# Hosts that run a hook and have NO `PROFILES` row, with the reason, as data
+# instead of the prose above. `hosts/host_caps.py` reads this so that absence
+# of a profile is a stated "no pre-action adapter" and never silence. A host
+# gets a row in PROFILES or an entry here, never both (a test pins it).
+NO_PROFILE = {
+    "kimi": ("PreToolUse fires and cwd is on the payload, but the deny "
+             "channel was never measured (runbook Part 4)"),
+    "gemini": "daimon ships no pre-action adapter for gemini",
+    "antigravity": "daimon ships no pre-action adapter for antigravity",
+    "cursor": "daimon ships no hooks for cursor, so no pre-action adapter",
+    "hermes": ("hermes runs daimon in-process, with no shell-action "
+               "pre-hook adapter"),
 }
 
 

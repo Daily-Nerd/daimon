@@ -1,6 +1,6 @@
 """The host config writers live in `daimon_briefing.hosts` (#1587 stage 1).
 
-All eight modules are internal (tier T2): nobody outside this repo imports
+All nine modules are internal (tier T2): nobody outside this repo imports
 them, so the old top-level paths are gone and leave no alias behind. A stale
 `from daimon_briefing import skill_install` must fail loudly at import.
 """
@@ -10,7 +10,7 @@ import importlib
 import pytest
 
 HOSTS = ("codex_hooks", "kimi_hooks", "antigravity_hooks", "host_detect",
-         "host_mcp_caps", "skill_install", "skill_content", "skill_targets", "hooks")
+         "host_mcp_caps", "host_caps", "skill_install", "skill_content", "skill_targets", "hooks")
 
 
 @pytest.mark.parametrize("name", HOSTS)
