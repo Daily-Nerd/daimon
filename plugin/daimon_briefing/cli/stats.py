@@ -767,7 +767,11 @@ def _cmd_stats(args) -> int:
             # #1184: same rule, same tail.
             "worldcheck": _stats_worldcheck(project),
             # #1237: same rule, same tail.
-            "roles": _stats_roles(project)}
+            "roles": _stats_roles(project),
+            # The recall log is age-bounded by its writer, so its lifetime
+            # figures start here. Outside `recall` on purpose: that subtree's
+            # bytes and key order are pinned.
+            "recall_log_since": recall_telemetry.log_since()}
     if args.json:
         print(json.dumps(data, indent=2))
         return 0

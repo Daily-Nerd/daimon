@@ -13,9 +13,24 @@ import statistics
 from datetime import datetime, timedelta, timezone
 
 from . import config, jsonl
-from .surfaces import Writer
+from .surfaces import Writer, WritePosture
 
 WINDOW_DAYS = 7
+
+# The log is age-bounded by its only writer (`record`). `RETENTION_DAYS` is
+# the number a reader imports to say how far back the log reaches (the future
+# `api.recall_by_session` reports it next to `earliest_ts`); it must never be
+# shorter than the window `stats` reads. A trim runs only once the oldest
+# judgeable row is older than RETENTION_DAYS + RETENTION_SLACK_DAYS, so the
+# whole file is rewritten about once per slack period, and a file under
+# TRIM_FLOOR_BYTES is never touched. There is deliberately no env knob.
+RETENTION_DAYS = 90
+RETENTION_SLACK_DAYS = 14
+TRIM_FLOOR_BYTES = 1 << 20
+_HEAD_BYTES = 4096
+# A trim that would drop more than this share of the stamped rows is skipped
+# unless the file is stale by its own account (see `_trim`).
+_MAX_DROP_SHARE = 0.5
 
 # #1073: the surfaces that get an honest-empty placeholder row when a call
 # delivers nothing. Started as `recall-search` alone (#1057, a PULL); widened
@@ -231,6 +246,11 @@ def record(rows, *, query_terms, surface, hint_form=None, injected_into=None,
         jsonl.append_lines(
             path, entries, lock=False,
             posture=jsonl.lazy_posture(path, Writer.EMITTER))
+        # The stamp just written is the clock this call trusts, so the trim
+        # reads the same moment rather than asking the clock a second time.
+        moment = _parse_stamp(stamp)
+        if moment is not None:
+            _trim(path, moment)
     except OSError:
         pass
 
@@ -241,6 +261,88 @@ def _parse_stamp(value):
             tzinfo=timezone.utc)
     except (TypeError, ValueError):
         return None
+
+
+def _head_stamp(path):
+    """The first row in the first 4 KiB that parses with a valid `at`, or
+    None. Only complete lines count: the last chunk line may be cut."""
+    with path.open("rb") as handle:
+        chunk = handle.read(_HEAD_BYTES)
+    for line in chunk.decode("utf-8", "surrogateescape").split("\n")[:-1]:
+        try:
+            row = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(row, dict):
+            stamp = _parse_stamp(row.get("at"))
+            if stamp is not None:
+                return stamp
+    return None
+
+
+def _trim(path, moment) -> None:
+    """Drop rows older than RETENTION_DAYS before `moment`, once the file is
+    over TRIM_FLOOR_BYTES and its oldest judgeable row is older than
+    RETENTION_DAYS + RETENTION_SLACK_DAYS. A small or fresh log costs one
+    stat (and, over the floor, one 4 KiB head read).
+
+    Rows are kept byte-identical and in order; a row with no parseable `at`
+    is never dropped, and `jsonl.rewrite` writes unparseable lines back
+    verbatim. The swap is `jsonl.rewrite`'s stage-and-replace, so the log is
+    the old file or the new one. It runs without the ledger lock, because
+    `logs/` declares no lock sidecar: a row another process appends during
+    one rewrite (about 0.1 s) is lost. Trimming never happens on a posture
+    other than PROCEED, so an unhealthy log is not rewritten automatically.
+
+    Bounded-loss guard: a trim that would drop more than half of the stamped
+    rows is skipped, unless the file is stale by its own account, meaning the
+    newest stamp among rows written BEFORE this call is itself older than the
+    cutoff (the machine was idle past retention). A clock moved forward by
+    less than RETENTION_DAYS therefore costs at most half the log per
+    trim. A jump of RETENTION_DAYS or more looks exactly like an idle
+    machine and can empty the file; the log is reported, not proven."""
+    if path.stat().st_size < TRIM_FLOOR_BYTES:
+        return
+    cutoff = moment - timedelta(days=RETENTION_DAYS)
+    head = _head_stamp(path)
+    if head is None or head >= moment - timedelta(
+            days=RETENTION_DAYS + RETENTION_SLACK_DAYS):
+        return
+    if jsonl.lazy_posture(path, Writer.EMITTER)().write \
+            is not WritePosture.PROCEED:
+        return
+    stamped = dropped = 0
+    newest_before = None
+    for row in jsonl.read(path).rows:
+        stamp = _parse_stamp(row.get("at"))
+        if stamp is None:
+            continue
+        stamped += 1
+        dropped += stamp < cutoff
+        if stamp < moment and (newest_before is None or stamp > newest_before):
+            newest_before = stamp
+    stale = newest_before is None or newest_before < cutoff
+    if dropped > stamped * _MAX_DROP_SHARE and not stale:
+        return
+
+    def transform(line, row):
+        stamp = _parse_stamp(row.get("at")) if isinstance(row, dict) else None
+        return None if stamp is not None and stamp < cutoff else line
+
+    jsonl.rewrite(path, transform, lock=False)
+
+
+def log_since() -> str:
+    """The oldest valid stamp still in the delivery log, `""` when none. The
+    log is age-bounded (`RETENTION_DAYS`), so this MOVES FORWARD between
+    calls: it says where recorded history starts, never cache it."""
+    oldest = None
+    for row in jsonl.read(config.recall_delivery_log()).rows:
+        stamp = row.get("at")
+        parsed = _parse_stamp(stamp)
+        if parsed is not None and (oldest is None or parsed < oldest[0]):
+            oldest = (parsed, stamp)
+    return oldest[1] if oldest else ""
 
 
 def _is_empty_pull(row: dict) -> bool:

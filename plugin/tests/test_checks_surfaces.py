@@ -995,8 +995,9 @@ def test_stats_json_carries_checks_at_the_tail(tmp_path, monkeypatch, capsys):
     # still the tail as of #943, so pin the pair rather than weakening this
     # to a membership check.
     # #1184 appended `worldcheck` behind both under the same rule, and
-    # #1237 appended `roles` behind that.
-    assert list(payload)[-4:] == ["checks", "stitching", "worldcheck", "roles"]
+    # #1237 appended `roles` behind that, and `recall_log_since` behind it.
+    assert list(payload)[-5:] == ["checks", "stitching", "worldcheck", "roles",
+                                  "recall_log_since"]
     assert payload["checks"] == {"armed": 1, "proposed": 0, "fired": 0,
                                  "clean": 0, "violation": 0, "unresolved": 0,
                                  "denied": 0, "log_state": "absent",

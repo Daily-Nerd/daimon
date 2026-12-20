@@ -408,7 +408,9 @@ def _plain_stats(data: dict) -> None:
         # with no key at all, same posture the reader already gives every
         # older field.
         rank = window.get("rank_score", {"min": None, "median": None, "max": None})
-        print(f"recall delivery (last {recall_data['window_days']}d):")
+        since = str(data.get("recall_log_since") or "")[:10]
+        print(f"recall delivery (last {recall_data['window_days']}d"
+              + (f", log since {since}" if since else "") + "):")
         print(f"  items: {window['deliveries']}  scored: {window['scored']}  "
               f"match score min {score['min']}  median {score['median']}  "
               f"max {score['max']}")
