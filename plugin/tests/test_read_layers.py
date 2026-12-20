@@ -789,8 +789,6 @@ STRATUM_ALLOWLIST: dict[tuple[str, str], str] = {
     ("store", "refutations"):
         "lazy: the store reads a ruling; passed in or moved up, before "
         "store/ is peeled (PR 11d)",
-    ("store", "serializer"):
-        "top level: iter_items and PROMPT_VERSION move to schema (PR 5)",
     ("transport_ledger", "ledger_repair"):
         "top level: the repair is passed in, before forget/ (PR 12)",
     ("view", "briefing"):
@@ -813,9 +811,10 @@ STRATUM_ALLOWLIST: dict[tuple[str, str], str] = {
         "below cli before serialize/ (PR 9)",
 }
 
-# Every module that can sit in a top-level import cycle today. Cutting the
-# edges is PR 5 of the plan; the set only shrinks.
-TOP_LEVEL_CYCLE_MODULES = {"field_table", "ledger", "serializer", "store"}
+# Every module that can sit in a top-level import cycle today. PR 5 cut the
+# last one (store and field_table no longer import serializer); the set is
+# empty and a new top-level cycle is never added.
+TOP_LEVEL_CYCLE_MODULES: set[str] = set()
 
 # The one strongly connected component over every import, lazy ones included:
 # how many module families are in it and how many lazy edges sit inside it. A
@@ -824,7 +823,7 @@ TOP_LEVEL_CYCLE_MODULES = {"field_table", "ledger", "serializer", "store"}
 # package leaves the family count unchanged; a new top-level module joining
 # the component raises it and fails the test. Both numbers only go down.
 # The edge count still sees every new lazy import into the component.
-LAZY_CYCLE_FAMILIES = 54
+LAZY_CYCLE_FAMILIES = 53
 LAZY_CYCLE_EDGES = 47
 
 # Entry modules live in these packages and in the listed top-level files.

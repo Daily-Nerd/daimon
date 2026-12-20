@@ -3626,8 +3626,8 @@ def test_status_health_older_checkpoint_suggests_reserialize():
 def test_status_health_newer_checkpoint_flags_impossible_stamp(monkeypatch):
     # #294: checkpoint NEWER than the running code cannot happen by construction —
     # PROMPT_VERSION is a source constant. Distinct wording, and NOT "re-serialize".
-    from daimon_briefing import serializer
-    monkeypatch.setattr(serializer, "PROMPT_VERSION", "D-013")
+    from daimon_briefing import schema
+    monkeypatch.setattr(schema, "CHECKPOINT_FORMAT", "D-013")
     proj = {"exists": True, "session_id": "P", "age_seconds": 100, "age": "1m",
             "format_version": "D-014"}
     h = cli._status_health(proj, {"exists": True}, [], [], now=1000.0)
@@ -3650,8 +3650,8 @@ def test_status_health_version_ordering_uses_integers_not_strings(monkeypatch):
     # #294: naive string comparison gets "D-10" vs "D-9" backwards ('1' < '9'
     # lexically). Checkpoint D-10 against current D-9 is numerically NEWER
     # (impossible) — a string-compare bug would misreport it as older/routine.
-    from daimon_briefing import serializer
-    monkeypatch.setattr(serializer, "PROMPT_VERSION", "D-9")
+    from daimon_briefing import schema
+    monkeypatch.setattr(schema, "CHECKPOINT_FORMAT", "D-9")
     proj = {"exists": True, "session_id": "P", "age_seconds": 100, "age": "1m",
             "format_version": "D-10"}
     h = cli._status_health(proj, {"exists": True}, [], [], now=1000.0)

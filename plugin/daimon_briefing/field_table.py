@@ -29,7 +29,7 @@ this module for the generated validator/normalizers, so this module sits below
 the whole chain and imports nothing from the package. `format_version` is
 therefore a PARAMETER of the document builders — the one caller-owned value —
 and the `python -m daimon_briefing.field_table` entry point resolves it from
-serializer lazily, outside the import graph.
+schema lazily (the checkpoint format stamp lives there), outside the import graph.
 
 Column semantics:
   * type       — the JSON type the producer writes when it writes the field.
@@ -341,7 +341,7 @@ ENVELOPE_RULES: tuple[FieldRule, ...] = (
     FieldRule(
         "envelope", "format_version", "string", True, False, "code", "strip",
         _c(pattern=r"^D-[0-9]+$", stripped_at_serialize=True),
-        "Envelope schema version (serializer.PROMPT_VERSION); this document "
+        "Envelope schema version (schema.CHECKPOINT_FORMAT); this document "
         "versions with it. Stamped at write when absent; pre-#93 legacy "
         "checkpoints may lack it."),
     FieldRule(
@@ -782,7 +782,7 @@ def _row_document(r: FieldRule) -> dict:
 def schema_document(format_version: str) -> dict:
     """The published machine-readable schema document, as a dict. Versioned
     with the envelope's `format_version` (the caller passes
-    serializer.PROMPT_VERSION); deterministic by construction — fixed key
+    schema.CHECKPOINT_FORMAT); deterministic by construction — fixed key
     order, no clocks, no environment."""
     return {
         "document": "daimon-checkpoint-field-table",
@@ -873,7 +873,7 @@ def render_document(format_version: str) -> str:
 
 
 if __name__ == "__main__":  # pragma: no cover — the regeneration entry point
-    # Lazy: keeps the module import-free (serializer imports it).
-    from daimon_briefing import serializer as _serializer
+    # Lazy: keeps the module import-free (the schema.py discipline).
+    from daimon_briefing import schema as _schema
 
-    print(render_document(_serializer.PROMPT_VERSION), end="")
+    print(render_document(_schema.CHECKPOINT_FORMAT), end="")

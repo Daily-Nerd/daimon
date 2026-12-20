@@ -29,7 +29,7 @@ from typing import Any, NamedTuple
 from . import (anchor, capture, carry, checks_host, checks_runtime, clock, config, display, fence, focus,
                hostgit, identity, ledger,
                llm, loops_read, marks, pending, peer_reports, receipts, refutations, requests, schema,
-               scoring, serializer, store)
+               scoring, store)
 # Imported as constants, not as the module.
 from .amendments import CHANGES as _AMEND_CHANGES
 from .amendments import RENDER_STATES as _AMEND_RENDER_STATES
@@ -1359,18 +1359,18 @@ def version_note(checkpoint) -> str:
     # `is not None`, not truthy: an absent key (legacy checkpoint, #93) stays
     # silent, but an explicitly stamped "" is a garbage value that still
     # deserves the fail-soft fallback wording below (#294).
-    if fv is None or fv == serializer.PROMPT_VERSION:
+    if fv is None or fv == schema.CHECKPOINT_FORMAT:
         return ""
-    order = schema.compare_format_versions(fv, serializer.PROMPT_VERSION)
+    order = schema.compare_format_versions(fv, schema.CHECKPOINT_FORMAT)
     shown = display.shorten(display.printable(str(fv)), 40)
     if order is not None and order > 0:
         return (f"⚠ checkpoint format {shown} claims a version newer than "
-                f"this daimon's {serializer.PROMPT_VERSION} — a checkpoint "
+                f"this daimon's {schema.CHECKPOINT_FORMAT} — a checkpoint "
                 f"cannot be newer than the code that wrote it, so the stamp "
                 f"is unreliable (check for a second daimon install writing "
                 f"to this checkpoint dir, or a downgraded install).")
     return (f"⚠ checkpoint format {shown} != current "
-            f"{serializer.PROMPT_VERSION} — schema changed; some sections "
+            f"{schema.CHECKPOINT_FORMAT} — schema changed; some sections "
             f"may render partially.")
 
 

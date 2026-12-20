@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .. import (authority, clock, config, hostgit, identity, jsonl, normalize,
-               policy, receipts, schema, scope, serializer, storage, surfaces)
+               policy, receipts, schema, scope, storage, surfaces)
 from ..surfaces import Writer
 
 log = logging.getLogger("daimon_briefing")
@@ -632,13 +632,13 @@ def _stamp_first_seen(checkpoint: dict, prev: dict | None) -> None:
     born = {}
     if isinstance(prev, dict):
         prev_created = prev.get("created")
-        for item in serializer.iter_items(prev):
+        for _field, item in schema.iter_items(prev):
             text = item.get("text")
             if isinstance(text, str) and text:
                 born[text] = item.get("first_seen") or prev_created
     created = checkpoint.get("created")
     created_epoch = _created_epoch(created)
-    for item in serializer.iter_items(checkpoint):
+    for _field, item in schema.iter_items(checkpoint):
         if item.get("first_seen"):
             continue
         stamp = born.get(item.get("text"))
@@ -1325,7 +1325,7 @@ def _max_importance(path: Path) -> int:
     except (OSError, json.JSONDecodeError):
         return 0
     best = 0
-    for item in serializer.iter_items(cp):
+    for _field, item in schema.iter_items(cp):
         imp = item.get("importance")
         if isinstance(imp, int) and not isinstance(imp, bool) and imp > best:
             best = imp
@@ -1607,7 +1607,7 @@ def write_checkpoint(session_id: str, checkpoint: dict, project_dir=None,
     # raw write-checkpoint), keeps re-writes/rotation idempotent (a checkpoint
     # carrying its own stamp is never re-stamped), and lets readers prefer
     # `created` over file mtime, which pointer rotation rewrites (#93).
-    checkpoint.setdefault("format_version", serializer.PROMPT_VERSION)
+    checkpoint.setdefault("format_version", schema.CHECKPOINT_FORMAT)
     checkpoint.setdefault("created", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     # Stamp the author (#111) the same idempotent way — resolved in config so
     # store stays free of the git/subprocess dependency (scar 0). Present on every
@@ -1902,7 +1902,7 @@ def transcript_unchanged(session_id: str, transcript_hash: str | None) -> bool:
     #293: identical bytes alone are not enough — the guard's own rationale is
     "identical bytes AND identical prompt ⇒ identical output ⇒ skip", and it
     never checked the second half. A checkpoint stamped under an older
-    `serializer.PROMPT_VERSION` cannot be reproduced by the current prompt, so
+    `schema.CHECKPOINT_FORMAT` cannot be reproduced by the current prompt, so
     it is stale, not a duplicate-SessionEnd case, and must not be skipped — this
     is what makes the format-drift warning's "re-serialize to refresh" remedy
     actually work. A legacy checkpoint with no `format_version` at all (pre-#93)
@@ -1916,7 +1916,7 @@ def transcript_unchanged(session_id: str, transcript_hash: str | None) -> bool:
     stored = existing.get("transcript_hash")
     if not isinstance(stored, str) or not stored:
         return False
-    if existing.get("format_version") != serializer.PROMPT_VERSION:
+    if existing.get("format_version") != schema.CHECKPOINT_FORMAT:
         return False
     return stored == transcript_hash
 

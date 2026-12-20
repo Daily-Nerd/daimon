@@ -174,7 +174,7 @@
         "pattern": "^D-[0-9]+$",
         "stripped_at_serialize": true
       },
-      "notes": "Envelope schema version (serializer.PROMPT_VERSION); this document versions with it. Stamped at write when absent; pre-#93 legacy checkpoints may lack it."
+      "notes": "Envelope schema version (schema.CHECKPOINT_FORMAT); this document versions with it. Stamped at write when absent; pre-#93 legacy checkpoints may lack it."
     },
     {
       "field": "created",
