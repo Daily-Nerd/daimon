@@ -5,6 +5,26 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.98.0](https://github.com/Daily-Nerd/daimon/compare/v0.97.0...v0.98.0) (2026-12-20)
+
+
+### Features
+
+* **hosts:** one capability table for every host ([56fe2ab](https://github.com/Daily-Nerd/daimon/commit/56fe2abe571dbe2682b9a908e753ca4d926bef14))
+* **recall:** age-bound the recall delivery log in its writer ([6540fe1](https://github.com/Daily-Nerd/daimon/commit/6540fe1cdb87ef587cd3f9b45bd10d0e213bdda6))
+
+
+### Documentation
+
+* **stats:** say where the recall delivery log starts ([fc86e9d](https://github.com/Daily-Nerd/daimon/commit/fc86e9d7b005e930e8d9323af53ebf15d72a622b))
+
+
+### Code Refactoring
+
+* **briefing:** make briefing a package with the same import path ([48e210e](https://github.com/Daily-Nerd/daimon/commit/48e210e7808139fd55fa530d06d7970b2312cbea))
+* **briefing:** move the rulings read into briefing/rulings.py ([91b128a](https://github.com/Daily-Nerd/daimon/commit/91b128ad60efe1d98534ba1fa196e40fabfdcfeb))
+* **checks:** record which check intents were measured per host ([efbd7da](https://github.com/Daily-Nerd/daimon/commit/efbd7dad3f5d7979b320f7132fcefc8adadc4d3e))
+
 ## [0.97.0](https://github.com/Daily-Nerd/daimon/compare/v0.96.4...v0.97.0) (2026-12-20)
 
 
