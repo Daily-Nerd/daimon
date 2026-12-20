@@ -17,6 +17,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from daimon_briefing.briefing import rulings
 from daimon_briefing import (briefing, checks_sync, clock, config, refutations,
                              store)
 from daimon_briefing.surfaces import Writer
@@ -163,7 +164,7 @@ def test_layer_ruling_renders_even_when_own_bucket_is_completely_empty(
 
     lines = briefing.ruling_lines(str(repo))
     joined = "\n".join(lines)
-    assert briefing._RULING_HEADER in joined
+    assert rulings._RULING_HEADER in joined
     assert "§ layer-only rule reaches the child" in joined
     tag = config.home_relative(str(work))
     assert f"[from {tag}]" in joined
@@ -516,7 +517,7 @@ def test_tenant_scoped_render_is_own_only_no_extra_line(tmp_path, monkeypatch):
 #
 # These call the private helpers directly with a monkeypatched collaborator,
 # the same technique test_ruling_briefing.py already uses for
-# briefing._slug_label and briefing.config.ruling_cap: the branch under test
+# rulings._slug_label and briefing.config.ruling_cap: the branch under test
 # is a defensive fail-open guard against a collaborator's own failure, not a
 # ledger shape any writer can produce, so there is no real fixture that
 # reaches it.
@@ -527,7 +528,7 @@ def test_layer_rulings_read_fails_open_when_layer_scopes_raises(monkeypatch):
         raise RuntimeError("layer_scopes exploded")
 
     monkeypatch.setattr(briefing.config, "layer_scopes", boom)
-    assert briefing.layer_rulings_read("/some/project").layers == []
+    assert rulings.layer_rulings_read("/some/project").layers == []
 
 
 def test_merged_active_rulings_skips_a_row_with_no_refutation_id(monkeypatch):
@@ -536,14 +537,14 @@ def test_merged_active_rulings_skips_a_row_with_no_refutation_id(monkeypatch):
     # exercised by a collaborator handing back a malformed row.
     fake = briefing.RulingsRead(rows=[{"verdict": "no id here"}],
                                 state="read", path=None)
-    monkeypatch.setattr(briefing, "rulings_read",
+    monkeypatch.setattr(rulings, "rulings_read",
                         lambda project_dir=None: fake)
     assert briefing.active_rulings("/fake/project") == []
 
 
 def test_is_slug_input_is_false_for_falsy_input():
-    assert briefing._is_slug_input(None) is False
-    assert briefing._is_slug_input("") is False
+    assert rulings._is_slug_input(None) is False
+    assert rulings._is_slug_input("") is False
 
 
 class _Unstringable:
@@ -559,7 +560,7 @@ class _Unstringable:
 
 
 def test_is_slug_input_fails_open_to_false_on_a_str_error():
-    assert briefing._is_slug_input(_Unstringable()) is False
+    assert rulings._is_slug_input(_Unstringable()) is False
 
 
 def test_inherited_notes_fails_open_when_layer_rulings_read_raises(
@@ -567,8 +568,8 @@ def test_inherited_notes_fails_open_when_layer_rulings_read_raises(
     def boom(project_dir=None):
         raise RuntimeError("layer read exploded")
 
-    monkeypatch.setattr(briefing, "layer_rulings_read", boom)
-    assert briefing._inherited_notes(str(tmp_path)) == []
+    monkeypatch.setattr(rulings, "layer_rulings_read", boom)
+    assert rulings._inherited_notes(str(tmp_path)) == []
 
 
 def test_manifest_enforce_lines_fails_open_when_load_manifest_raises(
@@ -578,14 +579,14 @@ def test_manifest_enforce_lines_fails_open_when_load_manifest_raises(
     def boom(path=None):
         raise RuntimeError("manifest unreadable")
 
-    monkeypatch.setattr(briefing.checks_runtime, "load_manifest", boom)
-    assert briefing._manifest_enforce_lines(str(tmp_path), set()) == []
+    monkeypatch.setattr(rulings.checks_runtime, "load_manifest", boom)
+    assert rulings._manifest_enforce_lines(str(tmp_path), set()) == []
 
 
 def test_manifest_enforce_lines_skips_bad_entries_and_renders_the_good_one(
         monkeypatch, tmp_path):
     monkeypatch.setenv("DAIMON_CAPTURE_HOST", "claude-code")
-    monkeypatch.setattr(briefing.checks_runtime, "load_manifest",
+    monkeypatch.setattr(rulings.checks_runtime, "load_manifest",
                         lambda path=None: object())
     entries = [
         "not-a-dict",                                              # isinstance
@@ -604,11 +605,11 @@ def test_manifest_enforce_lines_skips_bad_entries_and_renders_the_good_one(
         {"intent": "enforce", "ruling_id": "r-good", "match": "gh pr create",
          "project_dir": str(tmp_path)},                             # renders
     ]
-    monkeypatch.setattr(briefing.checks_runtime, "armed_for",
+    monkeypatch.setattr(rulings.checks_runtime, "armed_for",
                         lambda cwd, manifest: entries)
     rendered_ids = {"r-already"}
 
-    lines = briefing._manifest_enforce_lines(str(tmp_path), rendered_ids)
+    lines = rulings._manifest_enforce_lines(str(tmp_path), rendered_ids)
 
     tag = config.home_relative(str(tmp_path))
     assert lines == [f"§ enforced from {tag}: gh pr create  [r-good]"]
@@ -631,5 +632,5 @@ def test_manifest_enforce_lines_read_the_manifest_of_the_resolved_checks_dir(
     # the process env (conftest) names a different, empty checks dir
     with config.settings_override({"DAIMON_CAPTURE_HOST": "claude-code",
                                    "DAIMON_CHECKS_DIR": str(sandbox_checks)}):
-        lines = briefing._manifest_enforce_lines(str(project), set())
+        lines = rulings._manifest_enforce_lines(str(project), set())
     assert [ln for ln in lines if "r-sandboxed" in ln]

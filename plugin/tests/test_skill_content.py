@@ -525,9 +525,9 @@ def test_full_teaches_the_briefing_rulings_section():
     # header. The skill must teach the section by its rendered literal —
     # a paraphrased header would leave agents unable to recognize the one
     # section whose whole point is to be honored on sight.
-    from daimon_briefing import briefing
+    from daimon_briefing.briefing import rulings
     full = skill_content.render_full()
-    assert briefing._RULING_HEADER in full
+    assert rulings._RULING_HEADER in full
 
 
 def test_full_names_the_verb_that_shows_what_a_ruling_has_armed():
