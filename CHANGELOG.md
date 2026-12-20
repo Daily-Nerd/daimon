@@ -5,6 +5,18 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.97.0](https://github.com/Daily-Nerd/daimon/compare/v0.96.4...v0.97.0) (2026-12-20)
+
+
+### Features
+
+* **recall:** record the live session's project on every recall delivery row ([58eb274](https://github.com/Daily-Nerd/daimon/commit/58eb274a1ffce9a4a14cd8edba1d81ee416b7869)), closes [#1625](https://github.com/Daily-Nerd/daimon/issues/1625)
+
+
+### Code Refactoring
+
+* let schema own the checkpoint format stamp so the store stops importing the serializer ([afd7eab](https://github.com/Daily-Nerd/daimon/commit/afd7eab1b1bd0113287b12e660e1b65be280bd0e)), closes [#1587](https://github.com/Daily-Nerd/daimon/issues/1587)
+
 ## [0.96.4](https://github.com/Daily-Nerd/daimon/compare/v0.96.3...v0.96.4) (2026-12-20)
 
 
