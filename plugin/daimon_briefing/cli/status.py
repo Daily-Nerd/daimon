@@ -34,7 +34,6 @@ from .. import (
     requests,
     schema,
     serialize_log_window,
-    serializer,
     storage,
     store,
     view,
@@ -229,19 +228,19 @@ def _status_health(proj, glob, outstanding, siblings, *, now,
     # `is not None`, not truthy: an absent key (legacy checkpoint, #93) stays
     # silent, but an explicitly stamped "" is a garbage value that still
     # deserves the fail-soft fallback wording below (#294).
-    if fv is not None and fv != serializer.PROMPT_VERSION:
-        order = schema.compare_format_versions(fv, serializer.PROMPT_VERSION)
+    if fv is not None and fv != schema.CHECKPOINT_FORMAT:
+        order = schema.compare_format_versions(fv, schema.CHECKPOINT_FORMAT)
         if order is not None and order > 0:
             warnings.append(
                 f"checkpoint format {fv} claims a version newer than this "
-                f"daimon's {serializer.PROMPT_VERSION} — a checkpoint cannot be "
+                f"daimon's {schema.CHECKPOINT_FORMAT} — a checkpoint cannot be "
                 f"newer than the code that wrote it, so the stamp is unreliable "
                 f"(check for a second daimon install writing to this checkpoint "
                 f"dir, or a downgraded install)"
             )
         else:
             warnings.append(
-                f"checkpoint format {fv} != current {serializer.PROMPT_VERSION} — "
+                f"checkpoint format {fv} != current {schema.CHECKPOINT_FORMAT} — "
                 f"schema changed; briefing may render partially (re-serialize to refresh)"
             )
 

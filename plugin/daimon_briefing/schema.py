@@ -55,6 +55,45 @@ CAPTURE_QUOTES_DOWNGRADED = "capture_quotes_downgraded"
 CAPTURE_DROPPED_PARTIALS = "capture_dropped_partials"
 
 
+# Checkpoint format stamp (the serialize-prompt version; formerly
+# serializer.PROMPT_VERSION, which stays importable as the same value).
+# Bumped D-008 -> D-010 (#101: emotional_valence
+# dropped from the schema; D-009 is taken by the host-adapter decision).
+# D-012 -> D-013 (#208: quote copy-paste discipline rule).
+# D-013 -> D-014 (#287: external-artifact identifier rule — "issue #5"
+# without a repo is half a pointer; capture the most specific identifier
+# the transcript states, never invent one).
+# D-014 -> D-015 (#358: verbatim items bind to source transcript message ids;
+# the bump also rotates the #48 chunk-cache key so pre-#358 cached
+# extractions, which carry no ids, can never satisfy a post-#358 request).
+# D-015 -> D-016 (#359: outcome claims ground in tool-result signals — rule
+# 20 asks for signal citations, and the bump rotates the #48 chunk-cache key
+# so pre-#359 cached extractions, whose chunks rendered no tool rows, can
+# never satisfy a post-#359 request).
+# D-016 -> D-017 (#416: rule 21 asks extraction to PREFER a quote span that
+# preserves a temporal span the transcript states — pure data-gathering for
+# the deferred bi-temporal design (#406), NO new schema field or storage. The
+# EXTRACTION_VERSION bump below rotates the #48 chunk-cache key so pre-#416
+# cached extractions, which never tried to keep a date, can never satisfy a
+# post-#416 request — a later re-measurement of the citable-date rate must
+# reflect the new behavior, not stale accidental survival.)
+# D-018 -> D-019 (#829: verified quote receipts additionally record a
+# stitching span verdict — quote_provenance.stitching {cross_message,
+# cross_role}. A persisted checkpoint-format change, the same class D-014
+# (#290) and D-015 (#358) bumped for: the #827 published schema names its
+# shape per format_version, so two different receipt shapes must never
+# share the name D-018. Recording only; EXTRACTION_VERSION stays at 3 —
+# what a chunk pass extracts is unchanged, only what verification records.)
+# #974 acts on that record: a stitched verdict now DEMOTES the item's trust
+# class to "inferred". No bump — the persisted SHAPE is unchanged, and the
+# trust field has always been one verify_quotes may downgrade. Only the value
+# a stitched item stores moves, which is a behavior change, not a format one.
+# Checkpoints are only comparable across runs sharing this version (scar
+# landmine #4); pre-bump checkpoints firing the #93 format_version mismatch
+# warning is desired, not a bug.
+CHECKPOINT_FORMAT = "D-019"
+
+
 class ItemField(NamedTuple):
     """One item-bearing checkpoint field, with the facts each consumer needs."""
 

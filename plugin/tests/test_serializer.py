@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import config, serializer
+from daimon_briefing import config, schema, serializer
 from daimon_briefing.store import chunk_cache
 from tests.conftest import fenced_parts, make_messages
 from daimon_briefing.surfaces import Writer
@@ -2051,7 +2051,7 @@ def test_chunk_cache_key_survives_prompt_version_bump(monkeypatch):
     # #367: PROMPT_VERSION is the checkpoint format_version, not an
     # extraction-semantics marker — a bump alone must not rotate the cache.
     base = serializer._chunk_cache_key("chunk text")
-    monkeypatch.setattr(serializer, "PROMPT_VERSION", "D-999")
+    monkeypatch.setattr(schema, "CHECKPOINT_FORMAT", "D-999")
     assert serializer._chunk_cache_key("chunk text") == base
 
 

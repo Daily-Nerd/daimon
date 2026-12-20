@@ -479,8 +479,8 @@ def test_render_brief_newer_checkpoint_flags_impossible_stamp(
         sample_checkpoint, capsys, monkeypatch):
     # #294: checkpoint NEWER than the running code cannot happen by construction.
     # Distinct wording — must NOT reuse "schema changed" or suggest re-serialize.
-    from daimon_briefing import serializer
-    monkeypatch.setattr(serializer, "PROMPT_VERSION", "D-013")
+    from daimon_briefing import schema
+    monkeypatch.setattr(schema, "CHECKPOINT_FORMAT", "D-013")
     render_brief({**sample_checkpoint, "format_version": "D-014"})
     out = capsys.readouterr().out
     assert "D-014" in out and "D-013" in out
@@ -499,8 +499,8 @@ def test_render_brief_version_ordering_uses_integers_not_strings(
         sample_checkpoint, capsys, monkeypatch):
     # #294: naive string comparison gets "D-10" vs "D-9" backwards. Checkpoint
     # D-10 against current D-9 is numerically NEWER (impossible).
-    from daimon_briefing import serializer
-    monkeypatch.setattr(serializer, "PROMPT_VERSION", "D-9")
+    from daimon_briefing import schema
+    monkeypatch.setattr(schema, "CHECKPOINT_FORMAT", "D-9")
     render_brief({**sample_checkpoint, "format_version": "D-10"})
     out = capsys.readouterr().out
     assert "schema changed" not in out.lower()
