@@ -373,7 +373,8 @@ def test_the_rich_render_carries_the_same_wording(project, messages, capsys,
 def test_stats_json_carries_roles_at_the_tail(project, capsys):
     """Key order is part of the --json contract, so a new fact is appended."""
     payload = _stats_json(capsys)
-    assert list(payload)[-4:] == ["checks", "stitching", "worldcheck", "roles"]
+    assert list(payload)[-5:] == ["checks", "stitching", "worldcheck", "roles",
+                                  "recall_log_since"]
     assert list(payload["roles"]) == [
         "verified", "measured", "user_only", "assistant_only", "tool",
         "mixed", "other", "unbound", "pre_field", "shares_pct"]

@@ -741,6 +741,15 @@ SURFACES: tuple[Surface, ...] = (
     Surface("logs/recall-delivery.jsonl", "recall_telemetry.record",
             False, "exempt-no-plaintext", "none", write=_W_EMITTER,
             tail_bytes=LOG_TAIL_BYTES),
+    # The writer age-bounds this log (recall_telemetry.RETENTION_DAYS plus
+    # RETENTION_SLACK_DAYS of slack) with jsonl.rewrite, which stages the
+    # kept rows beside it as `<name>.<pid>.tmp` and swaps them in. A guard
+    # skips a trim that would drop over half the stamped rows unless the file
+    # is stale by its own account, and readers report the oldest kept stamp
+    # (`recall_log_since`). Same contents as the log, so same contract; no
+    # reaper reaches `logs/`, a kill-9 orphan stays until its owner removes it.
+    Surface("logs/recall-delivery.jsonl.{pid}.tmp", "recall_telemetry.record",
+            False, "exempt-no-plaintext", "none"),
     # #616 restored the glob's claim instead of widening it: serializer's
     # downgrade lines — the one writer that put item text under this shape —
     # now log a content hash (normalize.content_key, the same key a forget
