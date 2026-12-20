@@ -99,6 +99,8 @@ the host's own agent can call the tool directly.
 | Codex | supported | supported |
 | Windsurf | supported | unsupported (no prompt-time recall hook) |
 | Gemini CLI | supported | unsupported (no prompt-time recall hook) |
+| Antigravity | supported | unsupported (no prompt-time recall hook) |
+| Cursor | unsupported (daimon registers nothing with Cursor) | unsupported (no hook adapter) |
 
 - **Claude Code (plugin):** the [plugin install](../hosts/claude-code)
   declares this server in `.claude-plugin/plugin.json`'s `mcpServers`, so

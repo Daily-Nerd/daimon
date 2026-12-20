@@ -123,7 +123,8 @@ LAYER: dict[str, str] = {
     "forget": "write",  # runs every step of the forget registry in phase order
     "harvest": "write",  # harvests host memory files into checkpoints
     "hosts.host_detect": "write",  # host and plugin detection for installers
-    "hosts.host_mcp_caps": "write",  # host MCP capability table
+    "hosts.host_mcp_caps": "write",  # host MCP capability table; a projection of host_caps (#1618)
+    "hosts.host_caps": "write",  # the one capability table for every host; reads the registries, package only (#1618)
     "hosts.antigravity_hooks": "write",  # edits Antigravity hook and MCP configs
     "hosts.kimi_hooks": "write",  # edits Kimi hook config
     "llm": "write",  # LLM client for extraction
@@ -735,7 +736,7 @@ _STRATUM_GROUPS = {
         worldcheck loops_read loops checks_read""".split()),
     "surface": set("""effects_commit render render.stats render.status render.verbs mcp mcp.server mcp.tools
         hosts hosts.codex_hooks hosts.kimi_hooks hosts.antigravity_hooks
-        hosts.host_detect hosts.host_mcp_caps hosts.skill_install
+        hosts.host_detect hosts.host_mcp_caps hosts.host_caps hosts.skill_install
         hosts.skill_content hosts.skill_targets hosts.hooks""".split()),
 }
 # The facades re-export or glue everything: they import any stratum and no
