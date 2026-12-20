@@ -283,28 +283,183 @@ def test_a_crashing_decide_still_carries_a_decision():
 # ---- the manifest contract ------------------------------------------------
 
 
+# Calls that put bytes on disk, and which of their operands are PATHS (the
+# rest is content). "recv" is the object the method is called on, "args" every
+# positional operand, "first" only the first. `open` counts only with a write
+# mode.
+_WRITE_PATHS = {
+    "write_text": "recv", "write_bytes": "recv", "touch": "recv",
+    "open": "recv+first", "replace": "recv+args", "rename": "recv+args",
+    "move": "args", "copy": "args", "copyfile": "args",
+    "_atomic_write": "first", "atomic_write": "first", "append": "first",
+    "append_lines": "first", "append_as": "first", "rewrite": "first",
+}
+
+# Calls whose result is still a path, so taint flows through them. Anything
+# else (read_text, load_manifest, json.loads) yields content, not the path.
+_PATH_BUILDERS = frozenset({
+    "Path", "with_name", "with_suffix", "joinpath", "resolve", "expanduser"})
+
+
+def _own_nodes(scope):
+    """Nodes of one function (or of module level), not of the functions
+    nested inside it."""
+    stack = list(ast.iter_child_nodes(scope))
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                 ast.Lambda)):
+            stack.extend(ast.iter_child_nodes(node))
+
+
+def _path_parts(node):
+    """Sub-nodes of `node` that can be the path it denotes: calls that turn
+    a path into content are not entered."""
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        yield cur
+        if isinstance(cur, ast.Call):
+            if _call_name(cur) not in _PATH_BUILDERS:
+                continue
+            stack.extend(cur.args)
+            if isinstance(cur.func, ast.Attribute):
+                stack.append(cur.func.value)
+        else:
+            stack.extend(ast.iter_child_nodes(cur))
+
+
+def _is_manifest_ref(sub):
+    if isinstance(sub, ast.Name) and sub.id == "MANIFEST_NAME":
+        return True
+    if isinstance(sub, ast.Attribute) and sub.attr == "MANIFEST_NAME":
+        return True
+    return (isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+            and "manifest.json" in sub.value)
+
+
+def _write_mode(call):
+    mode = None
+    if len(call.args) > 1 and isinstance(call.args[1], ast.Constant):
+        mode = call.args[1].value
+    if (isinstance(call.func, ast.Attribute) and call.args
+            and isinstance(call.args[0], ast.Constant)):
+        mode = call.args[0].value
+    for kw in call.keywords:
+        if kw.arg == "mode" and isinstance(kw.value, ast.Constant):
+            mode = kw.value.value
+    return isinstance(mode, str) and any(c in mode for c in "wax+")
+
+
+def _call_name(call):
+    func = call.func
+    return func.attr if isinstance(func, ast.Attribute) else getattr(
+        func, "id", "")
+
+
+def _is_path_to_manifest(node, tainted):
+    return any(_is_manifest_ref(sub)
+               or (isinstance(sub, ast.Name) and sub.id in tainted)
+               for sub in _path_parts(node))
+
+
+def _tainted_names(scope):
+    """Names, inside one scope, that hold the manifest path: assigned from a
+    path expression naming it, directly or through another such name."""
+    tainted = set()
+    assigns = [n for n in _own_nodes(scope) if isinstance(n, ast.Assign)]
+    changed = True
+    while changed:
+        changed = False
+        for node in assigns:
+            if not _is_path_to_manifest(node.value, tainted):
+                continue
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id not in tainted:
+                    tainted.add(target.id)
+                    changed = True
+    return tainted
+
+
+def _path_operands(call):
+    kind = _WRITE_PATHS.get(_call_name(call))
+    if kind is None:
+        return []
+    if _call_name(call) == "open" and not _write_mode(call):
+        return []
+    operands = []
+    if "recv" in kind and isinstance(call.func, ast.Attribute):
+        operands.append(call.func.value)
+    if "first" in kind and call.args:
+        operands.append(call.args[0])
+    if "args" in kind:
+        operands.extend(call.args)
+    return operands
+
+
+def writes_the_manifest(source):
+    """Whether this module's source calls a disk write whose PATH is the
+    manifest: a name or literal for it, or a variable assigned from one in
+    the same function. Content operands do not count."""
+    tree = ast.parse(source)
+    for scope in ast.walk(tree):
+        if not isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                  ast.Module)):
+            continue
+        tainted = _tainted_names(scope)
+        for call in (n for n in _own_nodes(scope) if isinstance(n, ast.Call)):
+            if any(_is_path_to_manifest(op, tainted)
+                   for op in _path_operands(call)):
+                return True
+    return False
+
+
 def _manifest_write_modules():
-    """Every module of the package that names the manifest AND writes."""
+    """Every module of the package that WRITES the manifest file."""
     found = set()
     for path in sorted(PKG.glob("*.py")) + sorted(PKG.glob("*/*.py")):
         if "_hooks" in path.parts:
             continue
-        text = path.read_text(encoding="utf-8")
-        if "MANIFEST_NAME" not in text and "manifest.json" not in text:
-            continue
-        if any(token in text for token in
-               ("_atomic_write(", ".write_text(", ".write_bytes(",
-                "os.replace(")):
+        if writes_the_manifest(path.read_text(encoding="utf-8")):
             found.add(path.relative_to(PKG).as_posix())
     return found
+
+
+def test_the_manifest_write_scan_catches_a_write_and_spares_a_read():
+    """Anti-vacuity: the scan must see each way a module can write the
+    manifest, and must not blame one that reads it and writes elsewhere."""
+    writes = [
+        "def f(base):\n    p = base / checks_runtime.MANIFEST_NAME\n"
+        "    store._atomic_write(p, 'x')\n",
+        "def f(base):\n    (base / 'manifest.json').write_text('x')\n",
+        "def f(base):\n    p = base / 'manifest.json'\n"
+        "    q = p\n    os.replace(tmp, q)\n",
+        "def f(base):\n    with open(base / MANIFEST_NAME, 'w') as h:\n"
+        "        h.write('x')\n",
+        "def f(base):\n    p = base / MANIFEST_NAME\n"
+        "    p.open('a').write('x')\n",
+    ]
+    for source in writes:
+        assert writes_the_manifest(source), source
+    spared = [
+        "def f(base):\n    p = base / MANIFEST_NAME\n"
+        "    data = p.read_text()\n    (base / 'counter.json').write_text(data)\n",
+        "def f(base):\n    p = base / MANIFEST_NAME\n"
+        "    with open(p) as h:\n        return h.read()\n",
+        "def f(base):\n    p = base / MANIFEST_NAME\n"
+        "    return load(p)\n\ndef g(path):\n    path.write_text('x')\n",
+    ]
+    for source in spared:
+        assert not writes_the_manifest(source), source
 
 
 def test_the_manifest_is_written_by_one_module():
     """If this set grows, the contract test below has a new path to cover."""
     writers = _manifest_write_modules()
-    # `checks_runtime.py` names the manifest to READ it (load_manifest) and
-    # writes the firing-log counter (checks-totals.json), never the manifest.
-    assert writers <= {"checks_sync.py", "checks.py", "checks_runtime.py"}
+    assert writers <= {"checks_sync.py", "checks.py"}
+    # Non-vacuous on the real tree: the scan does find the real writer.
+    assert "checks_sync.py" in writers
     # `checks.py` writes a scratch body for a dry run and never the manifest.
     text = (PKG / "checks.py").read_text(encoding="utf-8")
     assert "MANIFEST_NAME" not in text and "manifest.json" not in text or \
