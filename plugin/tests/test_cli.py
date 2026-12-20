@@ -4656,6 +4656,63 @@ def test_recall_inject_records_the_injecting_session(
     assert rows[0]["session_id"] != rows[0]["injected_into"]
 
 
+def test_recall_inject_records_the_resolved_project_on_the_delivered_row(
+        tmp_checkpoint_dir, tmp_log_dir, capsys, monkeypatch):
+    # The project daimon resolved for the LIVE session, not the item's origin.
+    from daimon_briefing import store as _store
+    _seed_recall_history()
+    rc, out = _inject(monkeypatch, capsys,
+                      "debugging the litellm gateway cache pinning again")
+    assert rc == 0 and out
+    rows = [json.loads(line) for line in
+            (tmp_log_dir / "recall-delivery.jsonl").read_text().splitlines()]
+    assert rows[0]["session_project"] == _store.bucket_of("/repo/x")
+
+
+def test_recall_inject_records_the_resolved_project_on_the_placeholder_row(
+        tmp_checkpoint_dir, tmp_log_dir, capsys, monkeypatch):
+    from daimon_briefing import store as _store
+    _seed_recall_history()
+    rc, out = _inject(monkeypatch, capsys,
+                      "completely unrelated flamingo topiary hobby")
+    assert rc == 0 and out == ""
+    rows = [json.loads(line) for line in
+            (tmp_log_dir / "recall-delivery.jsonl").read_text().splitlines()]
+    assert len(rows) == 1 and rows[0]["item_id"] is None
+    assert rows[0]["session_project"] == _store.bucket_of("/repo/x")
+
+
+def test_recall_inject_foreign_scope_item_does_not_change_session_project(
+        tmp_checkpoint_dir, tmp_log_dir, capsys, monkeypatch):
+    # The item came from /repo/x's bucket; the live session runs in /repo/y.
+    # Whatever scope admits the item, `session_project` names the session's.
+    from daimon_briefing import store as _store
+    _seed_recall_history(project="/repo/x")
+    rc, out = _inject(monkeypatch, capsys,
+                      "debugging the litellm gateway cache pinning again",
+                      project="/repo/y")
+    rows = [json.loads(line) for line in
+            (tmp_log_dir / "recall-delivery.jsonl").read_text().splitlines()]
+    assert rc == 0 and rows
+    assert {r["session_project"] for r in rows} == {_store.bucket_of("/repo/y")}
+
+
+@pytest.mark.parametrize("hostile", [
+    "bad\nid", 'quo"te', "x" * 129, "has space"])
+def test_recall_inject_stores_a_hostile_session_id_as_none(
+        tmp_checkpoint_dir, tmp_log_dir, capsys, monkeypatch, hostile):
+    _seed_recall_history()
+    _inject(monkeypatch, capsys,
+            "debugging the litellm gateway cache pinning again",
+            session=hostile)
+    _inject(monkeypatch, capsys,
+            "completely unrelated flamingo topiary hobby", session=hostile)
+    rows = [json.loads(line) for line in
+            (tmp_log_dir / "recall-delivery.jsonl").read_text().splitlines()]
+    assert len(rows) >= 2
+    assert all(r["injected_into"] is None for r in rows)
+
+
 def test_recall_inject_names_the_mcp_tool_when_the_host_flag_is_set(
         tmp_checkpoint_dir, tmp_log_dir, capsys, monkeypatch):
     # #1036: the flag is explicit and boring (an env var the plugin's own

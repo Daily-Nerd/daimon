@@ -153,6 +153,7 @@ def _cmd_action_recall(args, fx) -> int:
                 "surface": "action-recall",
                 "hint_form": "tool" if mcp_available else "shell",
                 "injected_into": session or None,
+                "session_project": store.bucket_of(project),
                 "now": datetime.fromtimestamp(now, tz=timezone.utc),
                 "best_refused": max(numeric) if numeric else None}),)))
             return 0
@@ -178,6 +179,7 @@ def _cmd_action_recall(args, fx) -> int:
                 # (possibly different) session that captured the matched
                 # belief.
                 "injected_into": session or None,
+                "session_project": store.bucket_of(project),
                 "now": datetime.fromtimestamp(now, tz=timezone.utc)}),)))
         # The ladder's middle rung: the ledger row is written either way, so a
         # record-only soak measures exactly what delivery would have measured.

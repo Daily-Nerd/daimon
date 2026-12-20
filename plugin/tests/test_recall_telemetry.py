@@ -290,6 +290,7 @@ def test_record_writes_one_row_for_an_empty_recall_search_pull_via_mcp(
         "item_id": None,
         "session_id": None,
         "injected_into": "S-live",
+        "session_project": None,
         "project_slug": None,
         "match_score": None,
         "rank_score": None,
@@ -878,3 +879,294 @@ def test_summary_by_surface_calls_skips_rows_with_no_usable_surface(
         "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     out = recall_telemetry.stats(now=datetime(2026, 9, 18, tzinfo=timezone.utc))
     assert out["lifetime"]["by_surface_calls"] == {"recall-inject": 1}
+
+
+# ---- session_project (the live session's resolved project) and the single
+# normalization of the stored session id -------------------------------------
+
+
+def _log_rows(log):
+    return [json.loads(line) for line in
+            (log / "recall-delivery.jsonl").read_text().splitlines()]
+
+
+def test_record_stamps_session_project_on_delivered_and_placeholder_rows(
+        tmp_path, monkeypatch):
+    log = tmp_path / "logs"
+    monkeypatch.setenv("DAIMON_LOG_DIR", str(log))
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    recall_telemetry.record(
+        [{"item_id": "o-1", "project_slug": "-other"}],
+        query_terms=["x"], surface="recall-inject", injected_into="S-1",
+        session_project="-own", now=now)
+    recall_telemetry.record(
+        [], query_terms=["x"], surface="recall-inject", injected_into="S-1",
+        session_project="-own", now=now)
+    delivered, placeholder = _log_rows(log)
+    assert delivered["session_project"] == "-own"
+    # A foreign-scope item does not change what the SESSION's project is.
+    assert delivered["project_slug"] == "-other"
+    assert placeholder["session_project"] == "-own"
+    assert placeholder["item_id"] is None
+
+
+def test_record_without_session_project_writes_null_on_both_row_shapes(
+        tmp_path, monkeypatch):
+    log = tmp_path / "logs"
+    monkeypatch.setenv("DAIMON_LOG_DIR", str(log))
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    recall_telemetry.record(
+        [{"item_id": "o-1"}], query_terms=["x"], surface="recall-search",
+        via="mcp", injected_into="S-1", now=now)
+    recall_telemetry.record(
+        [], query_terms=["x"], surface="recall-inject", now=now)
+    for row in _log_rows(log):
+        assert "session_project" in row and row["session_project"] is None
+
+
+@pytest.mark.parametrize("session_project", ["", None, 7, ["-p"]])
+def test_record_stores_only_a_nonempty_string_as_session_project(
+        tmp_path, monkeypatch, session_project):
+    log = tmp_path / "logs"
+    monkeypatch.setenv("DAIMON_LOG_DIR", str(log))
+    recall_telemetry.record(
+        [{"item_id": "o-1"}], query_terms=["x"], surface="recall-inject",
+        session_project=session_project,
+        now=datetime(2026, 12, 19, tzinfo=timezone.utc))
+    assert _log_rows(log)[0]["session_project"] is None
+
+
+@pytest.mark.parametrize("hostile", [
+    "bad\nid", 'quo"te', "x" * 129, "has space", "a;b", 12, "   ", ""])
+def test_record_stores_an_invalid_session_id_as_none(
+        tmp_path, monkeypatch, hostile):
+    log = tmp_path / "logs"
+    monkeypatch.setenv("DAIMON_LOG_DIR", str(log))
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    recall_telemetry.record(
+        [{"item_id": "o-1"}], query_terms=["x"], surface="recall-inject",
+        injected_into=hostile, now=now)
+    recall_telemetry.record(
+        [], query_terms=["x"], surface="recall-inject",
+        injected_into=hostile, now=now)
+    assert [r["injected_into"] for r in _log_rows(log)] == [None, None]
+
+
+def test_record_stores_a_valid_session_id_in_its_stripped_form(
+        tmp_path, monkeypatch):
+    log = tmp_path / "logs"
+    monkeypatch.setenv("DAIMON_LOG_DIR", str(log))
+    recall_telemetry.record(
+        [{"item_id": "o-1"}], query_terms=["x"], surface="recall-inject",
+        injected_into="  session_ab-12:3.4  ",
+        now=datetime(2026, 12, 19, tzinfo=timezone.utc))
+    assert _log_rows(log)[0]["injected_into"] == "session_ab-12:3.4"
+
+
+# Pinned BEFORE the session_project change and unchanged by it: the recall
+# subtree of `stats()` (and so of `daimon stats --json`, which dumps it with
+# no sort) is a contract in bytes AND key order. The fixture is the shape that
+# once broke a superset fold: an empty inject row for S1 lands BEFORE S2's
+# real row, so S1 must still come second in `follow_through`. A hostile id
+# row is legacy data (written before ids were cleaned) and must read as it did.
+_GOLDEN_NOW = datetime(2026, 12, 19, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def _golden_rows():
+    def row(at, surface, session, *, item="o-1", via=None, hint="tool",
+            empty=False):
+        return {
+            "at": at, "surface": surface,
+            "item_id": None if empty else item,
+            "session_id": None if empty else "S-old",
+            "injected_into": session,
+            "project_slug": None if empty else "-p",
+            "match_score": None if empty else 0.5,
+            "rank_score": None if empty else 0.5,
+            "term_hits": None if empty else 2,
+            "query_term_count": 2,
+            "rendered_chars": 0 if empty else 40,
+            "truncated": False, "hint_form": hint, "via": via}
+    return [
+        row("2026-12-19T10:00:00Z", "recall-inject", "S1", empty=True),
+        row("2026-12-19T10:01:00Z", "recall-inject", "S2"),
+        row("2026-12-19T10:02:00Z", "recall-inject", "S1"),
+        row("2026-12-19T10:03:00Z", "recall-search", "S1", via="mcp"),
+        row("2026-12-19T10:03:00Z", "recall-search", "S1", via="mcp",
+            empty=True),
+        row("2026-12-19T10:04:00Z", "recall-search", "S3", via="mcp"),
+        row("2026-12-19T10:05:00Z", "recall-inject", "bad\nid\"x"),
+    ]
+
+
+_GOLDEN_STATS = r'''{
+  "window_days": 7,
+  "lifetime": {
+    "deliveries": 5,
+    "scored": 5,
+    "match_score": {
+      "min": 0.5,
+      "median": 0.5,
+      "max": 0.5
+    },
+    "rank_score": {
+      "min": 0.5,
+      "median": 0.5,
+      "max": 0.5
+    },
+    "term_hits": {
+      "min": 2,
+      "median": 2,
+      "max": 2
+    },
+    "by_surface": {
+      "recall-inject": 3,
+      "recall-search": 2
+    },
+    "by_surface_calls": {
+      "recall-inject": 4,
+      "recall-search": 2
+    },
+    "by_injected_into": {
+      "S2": {
+        "deliveries": 1,
+        "by_hint_form": {
+          "tool": 1
+        }
+      },
+      "S1": {
+        "deliveries": 2,
+        "by_hint_form": {
+          "tool": 2
+        }
+      },
+      "S3": {
+        "deliveries": 1,
+        "by_hint_form": {
+          "tool": 1
+        }
+      },
+      "bad\nid\"x": {
+        "deliveries": 1,
+        "by_hint_form": {
+          "tool": 1
+        }
+      }
+    },
+    "follow_through": {
+      "S2": {
+        "injections": 1,
+        "injection_rows": 1,
+        "pulls": 0,
+        "pull_rows": 0,
+        "by_via": {}
+      },
+      "S1": {
+        "injections": 1,
+        "injection_rows": 1,
+        "pulls": 1,
+        "pull_rows": 1,
+        "by_via": {
+          "mcp": 1
+        }
+      },
+      "bad\nid\"x": {
+        "injections": 1,
+        "injection_rows": 1,
+        "pulls": 0,
+        "pull_rows": 0,
+        "by_via": {}
+      }
+    }
+  },
+  "window": {
+    "deliveries": 5,
+    "scored": 5,
+    "match_score": {
+      "min": 0.5,
+      "median": 0.5,
+      "max": 0.5
+    },
+    "rank_score": {
+      "min": 0.5,
+      "median": 0.5,
+      "max": 0.5
+    },
+    "term_hits": {
+      "min": 2,
+      "median": 2,
+      "max": 2
+    },
+    "by_surface": {
+      "recall-inject": 3,
+      "recall-search": 2
+    },
+    "by_surface_calls": {
+      "recall-inject": 4,
+      "recall-search": 2
+    },
+    "by_injected_into": {
+      "S2": {
+        "deliveries": 1,
+        "by_hint_form": {
+          "tool": 1
+        }
+      },
+      "S1": {
+        "deliveries": 2,
+        "by_hint_form": {
+          "tool": 2
+        }
+      },
+      "S3": {
+        "deliveries": 1,
+        "by_hint_form": {
+          "tool": 1
+        }
+      },
+      "bad\nid\"x": {
+        "deliveries": 1,
+        "by_hint_form": {
+          "tool": 1
+        }
+      }
+    },
+    "follow_through": {
+      "S2": {
+        "injections": 1,
+        "injection_rows": 1,
+        "pulls": 0,
+        "pull_rows": 0,
+        "by_via": {}
+      },
+      "S1": {
+        "injections": 1,
+        "injection_rows": 1,
+        "pulls": 1,
+        "pull_rows": 1,
+        "by_via": {
+          "mcp": 1
+        }
+      },
+      "bad\nid\"x": {
+        "injections": 1,
+        "injection_rows": 1,
+        "pulls": 0,
+        "pull_rows": 0,
+        "by_via": {}
+      }
+    }
+  }
+}'''
+
+
+def test_stats_recall_subtree_bytes_and_key_order_are_pinned(
+        tmp_path, monkeypatch):
+    log = tmp_path / "logs"
+    log.mkdir()
+    monkeypatch.setenv("DAIMON_LOG_DIR", str(log))
+    (log / "recall-delivery.jsonl").write_text(
+        "".join(json.dumps(r, separators=(",", ":")) + "\n"
+                for r in _golden_rows()), encoding="utf-8")
+    out = recall_telemetry.stats(now=_GOLDEN_NOW)
+    assert json.dumps(out, indent=2) == _GOLDEN_STATS
