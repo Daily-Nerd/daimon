@@ -31,6 +31,11 @@ CI gates on this PR (pr-validation.yml):
   line whose first token is immediately followed by an open paren containing
   another open paren; indent that line two spaces or put a word before it.
   Fences and backticks do not help (scar 0065).
+- no commit on the branch names an issue (`Refs #N`, `Closes #N`, `(#N)`) in
+  its subject or body. Each commit reaches main as itself, and GitHub or
+  release-please would turn that reference into a closing keyword when the
+  change is released, closing an issue that may have work left. Put the
+  issue reference in this PR body only. Dependabot branches are exempt.
 - breaking change? put the `!` in the SUBJECT of the commit that breaks
   (`feat!:` / `fix(scope)!:`) or a `BREAKING CHANGE:` footer in that commit's
   body. A commit that says "breaking change" with neither marker fails

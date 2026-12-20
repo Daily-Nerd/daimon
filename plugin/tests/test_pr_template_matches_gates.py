@@ -209,3 +209,14 @@ def test_contributor_text_states_the_title_rule_and_its_reason(path):
     assert not re.search(r"conventional title", flat, re.IGNORECASE)
     assert "same bar as a PR title" not in flat
     assert "scripts/merge_pr.py <number>`, which merges" not in flat
+
+
+def test_the_template_states_the_commit_issue_reference_rule():
+    # The gate rejects a branch commit that names an issue; the template must
+    # say where the reference goes, or an author follows the old habit.
+    body = WORKFLOW.read_text(encoding="utf-8")
+    assert "Check Branch Commits Name No Issue" in body
+    assert "scripts/commit_issue_refs_check.py" in body
+    flat = " ".join(TEMPLATE.read_text(encoding="utf-8").split())
+    assert "no commit on the branch names an issue" in flat
+    assert "PR body" in flat

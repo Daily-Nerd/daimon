@@ -330,3 +330,66 @@ def test_a_human_branch_with_a_ci_title_still_fails(title_gate, head_ref):
     res = title_gate("ci: bump a thing", head_ref=head_ref)
     assert res.returncode == 1, res.stdout + res.stderr
     assert "::error::" in res.stdout
+
+
+# The commit-message issue-reference gate: a branch commit must not name an
+# issue, because the reference reaches main as part of the commit and can
+# close the issue (via GitHub on the push, or via the release PR body).
+ISSUE_REF_STEP = "Check Branch Commits Name No Issue"
+
+
+@pytest.fixture
+def issue_ref_gate(repo, runner):
+    """Collect the branch commits, then run the gate from the repo checkout.
+
+    The step calls scripts/ at the workspace root, as it does in Actions, so
+    the test runs it with the real checkout as the working directory.
+    """
+
+    def run(head_ref="fix/some-change"):
+        res = runner("Collect branch commits", _main(repo), repo.head())
+        assert res.returncode == 0, res.stdout + res.stderr
+        script = runner.temp / "issue_ref_step.sh"
+        script.write_text(_run_block(ISSUE_REF_STEP), encoding="utf-8")
+        return subprocess.run(
+            ["bash", "-eo", "pipefail", str(script)], cwd=REPO,
+            env={**repo.env, "RUNNER_TEMP": str(runner.temp),
+                 "HEAD_REF": head_ref},
+            capture_output=True, text=True)
+
+    return run
+
+
+def test_a_commit_naming_an_issue_fails_the_branch(repo, issue_ref_gate):
+    repo.branch("i")
+    repo.commit("feat(x): fine")
+    sha = repo.commit("fix(x): half done", "Refs #1587")
+    res = issue_ref_gate()
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"::error::commit {sha[:7]} (fix(x): half done)" in res.stdout
+    assert "PR body" in res.stdout
+
+
+def test_a_subject_naming_an_issue_fails_the_branch(repo, issue_ref_gate):
+    repo.branch("j")
+    repo.commit("fix(x): half done (#1587)")
+    res = issue_ref_gate()
+    assert res.returncode == 1, res.stdout + res.stderr
+
+
+def test_a_branch_without_references_passes(repo, issue_ref_gate):
+    repo.branch("k")
+    repo.commit("feat(x): fine", "Body with a color #fff and a path a/b#L12.")
+    res = issue_ref_gate()
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_a_dependabot_branch_is_exempt_a_human_branch_is_not(repo, issue_ref_gate):
+    # Dependabot copies upstream release notes, full of (#N), into its commit
+    # body and owns that text; it cannot be edited, so a gate can only fail it.
+    repo.branch("l")
+    repo.commit("ci: bump a thing", "Release notes mention (#123).")
+    ok = issue_ref_gate(head_ref=DEPENDABOT_BRANCH)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    res = issue_ref_gate(head_ref="ci/bump-a-thing")
+    assert res.returncode == 1, res.stdout + res.stderr
