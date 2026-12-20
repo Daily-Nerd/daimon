@@ -380,6 +380,34 @@ def test_without_a_session_id_the_surface_stays_silent(
     assert capsys.readouterr().out == ""
 
 
+def test_the_delivered_row_records_the_sessions_resolved_project(
+        tmp_checkpoint_dir, tmp_log_dir, capsys, monkeypatch):
+    _seed()
+    rc, out = _run(monkeypatch, capsys, ACTION)
+    rows = _ledger(tmp_log_dir)
+    assert rc == 0 and out and len(rows) == 1
+    assert rows[0]["session_project"] == store.bucket_of(PROJECT)
+
+
+def test_the_placeholder_row_records_the_sessions_resolved_project(
+        tmp_checkpoint_dir, tmp_log_dir, capsys, monkeypatch):
+    rc, out = _run(monkeypatch, capsys, "kubectl get zzz qqq vvv")
+    rows = _ledger(tmp_log_dir)
+    assert rc == 0 and out == "" and len(rows) == 1
+    assert rows[0]["item_id"] is None
+    assert rows[0]["session_project"] == store.bucket_of(PROJECT)
+
+
+def test_a_hostile_session_id_is_stored_as_none(
+        tmp_checkpoint_dir, tmp_log_dir, capsys, monkeypatch):
+    _seed()
+    _run(monkeypatch, capsys, ACTION, session="bad id\nx")
+    _run(monkeypatch, capsys, "kubectl get zzz qqq vvv", session="x" * 129)
+    rows = _ledger(tmp_log_dir)
+    assert len(rows) == 2
+    assert all(r["injected_into"] is None for r in rows)
+
+
 def test_the_surface_never_fails(tmp_checkpoint_dir, capsys, monkeypatch):
     # No history, no index, unknown project — still rc 0, still silent. This
     # sits in front of every shell action; a suggestion is never worth one.

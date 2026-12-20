@@ -63,7 +63,8 @@ def _stamp(now=None) -> str:
 
 
 def record(rows, *, query_terms, surface, hint_form=None, injected_into=None,
-          via=None, now=None, best_refused=None) -> None:
+          via=None, now=None, best_refused=None,
+          session_project=None) -> None:
     """Append one bounded record for every row actually delivered.
 
     Telemetry is best-effort. A read or prompt path must never fail because a
@@ -78,6 +79,10 @@ def record(rows, *, query_terms, surface, hint_form=None, injected_into=None,
     existed carry no key at all, and a reader uses `.get` rather than assume
     one.
 
+    `session_project` is the bucket slug of the project daimon resolved for
+    the live session that received the delivery (None when the caller has
+    none, as the MCP pull path); `injected_into` is stored as
+    `clean_session` returns it.
     `injected_into` (#1043) is the id of the LIVE session that received this
     delivery, read from the host payload by the caller. It is deliberately
     NOT `row["session_id"]`: that field is the CAPTURING session of the
@@ -132,9 +137,16 @@ def record(rows, *, query_terms, surface, hint_form=None, injected_into=None,
     entries = []
     stamp = _stamp(now)
     term_count = sum(1 for term in query_terms if str(term).strip())
-    injected_into = (str(injected_into)
-                     if isinstance(injected_into, str) and injected_into.strip()
-                     else None)
+    # The ONE place a stored session id is normalized: every reader matches
+    # a cleaned id by equality, so what is written is `clean_session` output
+    # (None when invalid), whichever surface called.
+    injected_into = clean_session(injected_into)
+    # The project daimon resolved for the LIVE session (a bucket slug), on
+    # every row this call writes, placeholder included. Not the item's
+    # origin: `project_slug` says where an item came from.
+    session_project = (session_project
+                       if isinstance(session_project, str) and session_project
+                       else None)
     for row in rows:
         score = row.get("match_score")
         try:
@@ -170,6 +182,7 @@ def record(rows, *, query_terms, surface, hint_form=None, injected_into=None,
             "item_id": row.get("item_id"),
             "session_id": row.get("session_id"),
             "injected_into": injected_into,
+            "session_project": session_project,
             "project_slug": row.get("project_slug"),
             "match_score": score,
             "rank_score": rank,
@@ -197,6 +210,7 @@ def record(rows, *, query_terms, surface, hint_form=None, injected_into=None,
             "item_id": None,
             "session_id": None,
             "injected_into": injected_into,
+            "session_project": session_project,
             "project_slug": None,
             "match_score": None,
             "rank_score": None,

@@ -577,6 +577,7 @@ def _cmd_recall_inject(args, fx) -> int:
                 "surface": "recall-inject",
                 "hint_form": "tool" if mcp_available else "shell",
                 "injected_into": session or None,
+                "session_project": store.bucket_of(project),
                 "now": datetime.fromtimestamp(now, tz=timezone.utc),
                 "best_refused": max(numeric) if numeric else None}),)))
             return 0
@@ -605,6 +606,7 @@ def _cmd_recall_inject(args, fx) -> int:
             # #1043: the live session this suggestion is printing into, not
             # the (possibly different) session that captured each item.
             "injected_into": session or None,
+            "session_project": own_slug,
             "now": datetime.fromtimestamp(now, tz=timezone.utc)}),)))
         if seen_file:
             # #500: count what each origin supplied instead of retiring it

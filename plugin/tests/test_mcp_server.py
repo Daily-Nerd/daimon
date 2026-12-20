@@ -194,6 +194,9 @@ def test_recall_tool_writes_a_recall_search_row_with_via_mcp(
     # #1073: search is unweighted, so the ledger's rank_score is just the
     # same value as match_score, carried through from the returned row.
     assert all(row["rank_score"] == row["match_score"] for row in delivered)
+    # A pull's project is the agent's own scope argument, not the live
+    # session's: the MCP path records no `session_project`.
+    assert all(row["session_project"] is None for row in delivered)
 
 
 def test_recall_tool_writes_the_empty_pull_row_when_nothing_matches(
