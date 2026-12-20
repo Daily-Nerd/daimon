@@ -27,6 +27,35 @@ goes in by `--transcript`, because nothing in its file names the project. An
 it neither way; Hermes, which has no page here, sits on that side with Gemini
 CLI.
 
+## Capability matrix
+
+One row per host, one state per capability: `supported` (daimon's adapter
+exists and the claim is what the code does or was measured), `unverified`
+(an adapter exists and delivery is documented, but nobody measured it on a
+live host) and `unsupported` (daimon ships no adapter, or the host lacks the
+feature). The reason for any cell that is not `supported` is kept next to it
+in the code (`hosts/host_caps.py`) and on the host's own page. This block is
+generated from that table; do not edit it by hand. Cursor has no hook,
+MCP or briefing adapter; it is only a skill target. The Check columns are the per-intent
+state of the ruling checks; an intent that reads `unverified` can still run
+in a weaker mode than the ruling asks for.
+
+{/* generated:host-matrix:all (daimon_briefing._docgen) */}
+
+| Host | Hooks | MCP registration | Recall hint tool form | Briefing | Skill (global) | Skill (project) | Session end | Import | Check: enforce | Check: warn | Check: record-only |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Code | supported | supported | supported | supported | supported | supported | supported | supported | supported | unverified | unverified |
+| Codex | supported | supported | supported | supported | supported | supported | supported | supported | supported | unverified | unverified |
+| Kimi Code | supported | supported | supported | supported | supported | supported | supported | supported | unsupported | unsupported | unsupported |
+| Antigravity | supported | supported | unsupported | supported | supported | supported | supported | supported | unsupported | unsupported | unsupported |
+| Gemini CLI | supported | supported | unsupported | supported | supported | supported | supported | unsupported | unsupported | unsupported | unsupported |
+| Cursor | unsupported | unsupported | unsupported | unsupported | supported | supported | unsupported | unsupported | unsupported | unsupported | unsupported |
+| Windsurf (Cascade) | supported | supported | unsupported | unsupported | supported | unverified | supported | supported | unverified | unverified | unverified |
+| Hermes | supported | unsupported | unsupported | supported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported |
+| Check relay | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | supported | supported | supported |
+
+{/* end generated:host-matrix:all */}
+
 ## Serialize backend per host
 
 A host that runs its own model CLI can have the serialize call run on that CLI

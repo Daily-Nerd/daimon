@@ -128,3 +128,53 @@ def test_write_creates_the_pages_and_a_page_without_markers_is_an_error(
     bare.write_text("no markers here\n")
     with pytest.raises(SystemExit):
         _docgen._with_mcp_table("en", "website/docs/reference/mcp.md")
+
+
+# ---- the host capability matrix (hosts.host_caps) ---------------------------
+
+_HOST_PAGES = [
+    (lang, f"{base}/{tail}", name)
+    for lang, base in _docgen.LANGS
+    for name, (tail, _cols) in _docgen.HOST_MATRICES.items()]
+
+
+def test_every_host_row_has_a_page_label():
+    from daimon_briefing.hosts import host_caps
+    assert set(host_caps.LABELS) == set(host_caps.HOST_IDS)
+
+
+@pytest.mark.parametrize("lang,rel,name", _HOST_PAGES)
+def test_a_changed_capability_cell_makes_the_committed_matrix_stale(
+        lang, rel, name, monkeypatch):
+    """The drift this block exists to catch: the table moves, the page does
+    not. Flip one cell the block shows and the committed page must differ."""
+    from daimon_briefing.hosts import host_caps
+    real = host_caps.table()
+    column = (_docgen.HOST_MATRICES[name][1] or host_caps.COLUMNS)[0]
+    cell = real["cursor"][column]
+    flipped = cell._replace(
+        state="supported" if cell.state != "supported" else "unsupported")
+    changed = {h: dict(row) for h, row in real.items()}
+    changed["cursor"][column] = flipped
+    monkeypatch.setattr(host_caps, "table", lambda: changed)
+    rebuilt = _docgen.generated_files()[rel]
+    assert rebuilt != (REPO / rel).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("lang,rel,name", _HOST_PAGES)
+def test_the_matrix_names_every_host_and_cursor_appears(lang, rel, name):
+    from daimon_briefing.hosts import host_caps
+    text = (REPO / rel).read_text(encoding="utf-8")
+    for label in host_caps.LABELS.values():
+        assert f"| {label} |" in text, (rel, label)
+
+
+def test_the_spanish_matrix_uses_the_fixed_spanish_tokens():
+    es = _docgen.host_matrix("es", ("mcp",))
+    assert "soportado" in es and "supported" not in es
+    assert "unverified" not in _docgen.host_matrix("es")
+
+
+def test_a_page_without_host_matrix_markers_is_an_error():
+    with pytest.raises(SystemExit):
+        _docgen._with_host_matrix("en", "x.md", "no markers\n", "all")

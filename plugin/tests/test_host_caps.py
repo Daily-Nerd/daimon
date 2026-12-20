@@ -7,7 +7,6 @@ total and typed, and the checks column reports exactly what `mode_for` does.
 """
 
 import ast
-import re
 from pathlib import Path
 
 import pytest
@@ -195,37 +194,6 @@ def test_the_table_is_never_imported_by_a_hook_shipped_file():
             elif isinstance(node, ast.ImportFrom):
                 names = [node.module or ""] + [a.name for a in node.names]
             assert not any("host_caps" in n for n in names), path
-
-
-# ---- the docs matrix is still hand-written in this step: keep it honest ----
-
-_DOC_LABELS = {
-    "claude-code": "Claude Code", "kimi": "Kimi Code", "codex": "Codex",
-    "windsurf": "Windsurf", "gemini": "Gemini CLI",
-    "antigravity": "Antigravity", "cursor": "Cursor",
-}
-
-
-_ES = {"soportado": "supported", "no": "unsupported"}
-
-
-@pytest.mark.parametrize("path", [
-    "website/docs/reference/mcp.md",
-    "website/i18n/es/docusaurus-plugin-content-docs/current/reference/mcp.md"])
-def test_the_mcp_docs_matrix_names_every_host_with_the_tables_states(path):
-    text = (REPO / path).read_text()
-    rows = {}
-    for line in text.splitlines():
-        m = re.match(r"\| ([^|]+?) \| ([^|]+?) \| ([^|]+?) \|$", line)
-        if m:
-            rows[m.group(1).strip()] = (m.group(2).strip(), m.group(3).strip())
-    table = host_caps.table()
-    for host, label in _DOC_LABELS.items():
-        assert label in rows, (path, label)
-        mcp, hint = rows[label]
-        word = lambda t: (_ES.get(t.split(" ")[0], t.split(" ")[0]))  # noqa: E731
-        assert word(mcp) == table[host]["mcp"].state, (path, host)
-        assert word(hint) == table[host]["recall_hint"].state, (path, host)
 
 
 def test_a_host_in_neither_check_registry_raises_instead_of_answering():

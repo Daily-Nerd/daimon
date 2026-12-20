@@ -355,11 +355,83 @@ def _with_mcp_table(lang: str, rel: str) -> str:
     return pattern.sub(lambda _m: block, text)
 
 
+# ---------------------------------------------------------------------------
+# Host capability matrix (state tokens only; reasons stay in the code and on
+# the host pages)
+
+HOST_BEGIN = "{{/* generated:host-matrix:{name} (daimon_briefing._docgen) */}}"
+HOST_END = "{{/* end generated:host-matrix:{name} */}}"
+
+# The columns of each generated matrix, by block name, and where it lives.
+HOST_MATRICES = {
+    "all": ("hosts/index.md", None),
+    "mcp": ("reference/mcp.md", ("mcp", "recall_hint")),
+}
+
+_STATE_TOKENS = {
+    "en": {"supported": "supported", "unverified": "unverified",
+           "unsupported": "unsupported"},
+    "es": {"supported": "soportado", "unverified": "no verificado",
+           "unsupported": "no soportado"},
+}
+
+_COLUMN_HEADS = {
+    "en": {"hooks": "Hooks", "mcp": "MCP registration",
+           "recall_hint": "Recall hint tool form", "brief": "Briefing",
+           "skills.global": "Skill (global)",
+           "skills.project": "Skill (project)", "session_end": "Session end",
+           "import": "Import", "checks.enforce": "Check: enforce",
+           "checks.warn": "Check: warn",
+           "checks.record-only": "Check: record-only"},
+    "es": {"hooks": "Hooks", "mcp": "Registro MCP",
+           "recall_hint": "Forma-herramienta del puntero de recall",
+           "brief": "Briefing", "skills.global": "Skill (global)",
+           "skills.project": "Skill (proyecto)",
+           "session_end": "Fin de sesión", "import": "Importación",
+           "checks.enforce": "Check: enforce", "checks.warn": "Check: warn",
+           "checks.record-only": "Check: record-only"},
+}
+
+_HOST_HEAD = {"en": "Host", "es": "Host"}
+
+
+def host_matrix(lang: str, columns=None) -> str:
+    """One row per host, one state token per cell, from `hosts.host_caps`.
+    A reason is not rendered: it lives next to the cell in the table."""
+    from .hosts import host_caps
+    cols = tuple(columns or host_caps.COLUMNS)
+    tokens, heads = _STATE_TOKENS[lang], _COLUMN_HEADS[lang]
+    table = host_caps.table()
+    lines = ["| " + " | ".join([_HOST_HEAD[lang]] + [heads[c] for c in cols])
+             + " |",
+             "|" + "---|" * (len(cols) + 1)]
+    for host in host_caps.HOST_IDS:
+        cells = [tokens[table[host][c].state] for c in cols]
+        lines.append("| " + " | ".join([host_caps.LABELS[host]] + cells)
+                     + " |")
+    return "\n".join(lines)
+
+
+def _with_host_matrix(lang: str, rel: str, text: str, name: str) -> str:
+    columns = HOST_MATRICES[name][1]
+    begin, end = HOST_BEGIN.format(name=name), HOST_END.format(name=name)
+    pattern = re.compile(re.escape(begin) + r".*?" + re.escape(end), re.S)
+    if not pattern.search(text):
+        raise SystemExit(f"{rel}: generated host-matrix:{name} markers "
+                         "are missing")
+    block = f"{begin}\n\n{host_matrix(lang, columns)}\n\n{end}"
+    return pattern.sub(lambda _m: block, text)
+
+
 def generated_files() -> dict[str, str]:
     files = render_cli()
     for lang, base in LANGS:
         rel = f"{base}/reference/mcp.md"
         files[rel] = _with_mcp_table(lang, rel)
+        for name, (tail, _cols) in HOST_MATRICES.items():
+            rel = f"{base}/{tail}"
+            text = files.get(rel) or (REPO / rel).read_text(encoding="utf-8")
+            files[rel] = _with_host_matrix(lang, rel, text, name)
     return files
 
 

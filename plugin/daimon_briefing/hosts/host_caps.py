@@ -74,6 +74,14 @@ HOST_IDS = ("claude-code", "codex", "kimi", "antigravity", "gemini", "cursor",
 KINDS = {h: "host" for h in HOST_IDS} | {"hermes": "embedded",
                                           "host-relay": "relay"}
 
+# How a docs page names each row. Totality is pinned by a test.
+LABELS = {
+    "claude-code": "Claude Code", "codex": "Codex", "kimi": "Kimi Code",
+    "antigravity": "Antigravity", "gemini": "Gemini CLI", "cursor": "Cursor",
+    "windsurf": "Windsurf (Cascade)", "hermes": "Hermes",
+    "host-relay": "Check relay",
+}
+
 # Names a registry uses for a row under another spelling. The canonical id is
 # the one the firing log and `RulingCheckRow.host` already carry.
 ALIASES = {"claude": "claude-code"}
@@ -203,7 +211,8 @@ def _import(host: str) -> Cell:
     if host == "host-relay":
         return _lacks(_RELAY)
     if host == "hermes":
-        return _ok("host API, read from SessionDB")
+        return _none("no transcript file: `daimon import` reaches no hermes "
+                     "session, by discovery or by path")
     if host in provenance._LISTINGS:
         if host in provenance.HOSTS_RECORDING_NO_PROJECT:
             return _ok("path-given: records no project")
