@@ -23,6 +23,8 @@ why. Every function returns a value that says what happened, including when
 what happened is that daimon could not tell.
 """
 
+import contextlib
+import errno
 import hashlib
 import importlib.util
 import json
@@ -34,7 +36,8 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import NamedTuple
+from types import ModuleType
+from typing import NamedTuple, Optional
 
 MANIFEST_NAME = "manifest.json"
 FIRING_LOG_NAME = "checks.jsonl"
@@ -1074,10 +1077,253 @@ def log_firing(row, path=None) -> bool:
         return False
 
 
-def trim_firing_log(path) -> None:
+# ---- the fold, and the counter the trim keeps ------------------------------
+#
+# The firing log is both the live ledger and the only history, and the trim
+# above destroys history by construction. Before the trim drops a head, the
+# rows in it are folded into `checks-totals.json` beside the log, so a reader
+# can say how often a ruling fired SINCE the counter began, not only inside
+# the window the file has left.
+#
+# The fold itself lives HERE and the package reader (checks.py) imports it:
+# the trim and the reader counting a row two ways would make the counter and
+# the window disagree about the same firing.
+
+# The three outcomes, never folded (spec 2.3). A row carrying anything else
+# is still a firing, it ran, but it lands in no outcome column.
+OUTCOMES = ("clean", "violation", "unresolved")
+
+COUNTER_NAME = "checks-totals.json"
+COUNTER_VERSION = 1
+# Keys are `<ruling id>|<host>`. The log is global and its rows carry no
+# project, so the hook cannot tell a foreign id from a real one; admission is
+# by SHAPE, and what does not fit under the cap goes to one overflow bucket.
+COUNTER_MAX_KEYS = 4096
+COUNTER_MAX_INT = 2 ** 53
+# Must accept exactly what refutations._REF_ID_RE accepts. The hook cannot
+# import it (stdlib only), so tests/test_checks_counter.py pins the agreement.
+RULING_ID_PATTERN = r"r-[0-9a-f]{12}"
+_RULING_ID_RE = re.compile(RULING_ID_PATTERN)
+_HOST_RE = re.compile(r"[a-z0-9._-]{1,32}")
+_COUNTER_FIELDS = ("fired", "clean", "violation", "unresolved", "denied")
+
+
+def empty_fold() -> dict:
+    return {"fired": 0, "clean": 0, "violation": 0, "unresolved": 0,
+            "denied": 0, "last_ts": ""}
+
+
+def absorb(fold: dict, row: dict) -> None:
+    fold["fired"] += 1
+    outcome = str(row.get("outcome") or "")
+    if outcome in OUTCOMES:
+        fold[outcome] += 1
+    if str(row.get("decision_emitted") or "") == "deny":
+        fold["denied"] += 1
+    ts = str(row.get("ts") or "")
+    # Greatest stamp, never the last line. An append-only log is ordered by
+    # append and nothing else, and a reader that takes the tail reports
+    # whichever row happened to land last (scar 0009). The format is a fixed
+    # %Y-%m-%dT%H:%M:%SZ, so a string compare IS a time compare.
+    if ts > fold["last_ts"]:
+        fold["last_ts"] = ts
+
+
+def _fold_valid(fold) -> bool:
+    if not isinstance(fold, dict) or not isinstance(fold.get("last_ts"), str):
+        return False
+    return all(type(fold.get(name)) is int and 0 <= fold[name] <= COUNTER_MAX_INT
+               for name in _COUNTER_FIELDS)
+
+
+def _counter_empty() -> dict:
+    return {"v": COUNTER_VERSION, "since": "", "kept_from": "", "trims": 0,
+            "keys": {}, "overflow": empty_fold()}
+
+
+def _counter_valid(data) -> bool:
+    if not isinstance(data, dict) or data.get("v") != COUNTER_VERSION:
+        return False
+    keys = data.get("keys")
+    if (not isinstance(keys, dict) or len(keys) > COUNTER_MAX_KEYS
+            or not isinstance(data.get("since"), str)
+            or not isinstance(data.get("kept_from"), str)
+            or type(data.get("trims")) is not int
+            or not 0 <= data["trims"] <= COUNTER_MAX_INT
+            or not _fold_valid(data.get("overflow"))):
+        return False
+    return all(isinstance(k, str) and _fold_valid(v) for k, v in keys.items())
+
+
+def _load_counter(path):
+    """(counter, readable). A missing file is an empty counter, readable. A
+    corrupt one is an empty counter, readable: nothing in it can be trusted
+    and the next fold replaces it. A counter from a NEWER build is not
+    readable: this copy must not clobber what it cannot understand."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return _counter_empty(), True
+    except (OSError, ValueError):
+        return _counter_empty(), True
+    if (isinstance(data, dict) and isinstance(data.get("v"), int)
+            and data["v"] > COUNTER_VERSION):
+        return _counter_empty(), False
+    if not _counter_valid(data):
+        return _counter_empty(), True
+    return data, True
+
+
+def _admissible(ruling_id: str, host: str) -> bool:
+    """The empty id is the machine hook's own row (scar 0042): kept, per
+    host. Anything else must look like a ruling id."""
+    return ((ruling_id == "" or _RULING_ID_RE.fullmatch(ruling_id) is not None)
+            and _HOST_RE.fullmatch(host) is not None)
+
+
+def _fold_head(counter: dict, head: bytes) -> None:
+    """Fold the whole, parseable rows of `head` into `counter` in place.
+    Malformed lines are skipped, as the reader skips them."""
+    oldest = ""
+    keys = counter["keys"]
+    for line in head.split(b"\n"):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        stamp = str(row.get("ts") or "")
+        if stamp and (not oldest or stamp < oldest):
+            oldest = stamp
+        ruling_id = str(row.get("ruling_id") or "")
+        host = str(row.get("host") or "")
+        key = f"{ruling_id}|{host}"
+        if not _admissible(ruling_id, host) or (
+                key not in keys and len(keys) >= COUNTER_MAX_KEYS):
+            absorb(counter["overflow"], row)
+        else:
+            absorb(keys.setdefault(key, empty_fold()), row)
+    if oldest and (not counter["since"] or oldest < counter["since"]):
+        counter["since"] = oldest
+
+
+def _oldest_stamp(rows: bytes) -> str:
+    oldest = ""
+    for line in rows.split(b"\n"):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        stamp = str(row.get("ts") or "") if isinstance(row, dict) else ""
+        if stamp and (not oldest or stamp < oldest):
+            oldest = stamp
+    return oldest
+
+
+def _replace_file(staged, path) -> None:
+    os.replace(staged, path)
+
+
+def _replace_counter(path, counter: dict) -> bool:
+    """Stage and replace. Bounded retry: on Windows os.replace onto a file a
+    reader holds open fails, and one failure must not lose the fold."""
+    staged = path.with_name(path.name + ".tmp")
+    for attempt in range(3):
+        try:
+            staged.write_text(json.dumps(counter, sort_keys=True),
+                              encoding="utf-8")
+            _replace_file(staged, path)
+            return True
+        except OSError:
+            time.sleep(0.02 * (attempt + 1))
+    try:
+        staged.unlink()
+    except OSError:
+        pass
+    return False
+
+
+_fcntl: Optional[ModuleType]
+_msvcrt: Optional[ModuleType]
+try:
+    import fcntl as _fcntl_module
+    _fcntl = _fcntl_module
+except ImportError:  # Windows
+    _fcntl = None
+try:
+    import msvcrt as _msvcrt_module
+    _msvcrt = _msvcrt_module
+except ImportError:  # POSIX
+    _msvcrt = None
+
+
+@contextlib.contextmanager
+def _try_lock(lock_path):
+    """A non-blocking exclusive lock on `lock_path`. Yields True when this
+    process holds it or when no lock can be taken for any reason but
+    contention (fail-open: the hook still has an action to allow or deny),
+    False when another trim holds it. Released on every exit and by the OS if
+    the holder dies. Never raises."""
+    handle = None
+    held = True
+    try:
+        handle = open(lock_path, "a+")
+        try:
+            if _fcntl is not None:
+                _fcntl.flock(handle.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+            elif _msvcrt is not None:
+                os.lseek(handle.fileno(), 0, os.SEEK_SET)
+                _msvcrt.locking(handle.fileno(), _msvcrt.LK_NBLCK, 1)
+        except BlockingIOError:
+            held = False
+        except OSError as exc:
+            # msvcrt reports a held range as EACCES/EDEADLOCK.
+            if exc.errno in (errno.EACCES, errno.EAGAIN,
+                             getattr(errno, "EDEADLOCK", -1)):
+                held = False
+    except OSError:
+        pass
+    try:
+        yield held
+    finally:
+        if handle is not None:
+            try:
+                if held and _fcntl is not None:
+                    _fcntl.flock(handle.fileno(), _fcntl.LOCK_UN)
+                elif held and _msvcrt is not None:
+                    os.lseek(handle.fileno(), 0, os.SEEK_SET)
+                    _msvcrt.locking(handle.fileno(), _msvcrt.LK_UNLCK, 1)
+                handle.close()
+            except OSError:
+                pass
+
+
+def _truncate(handle, size) -> None:
+    handle.truncate(size)
+
+
+# What trim_firing_log did. Only the last two cut the file.
+TRIM_UNDER_CAP = "under-cap"
+TRIM_BUSY = "busy"
+TRIM_NO_ROW = "no-whole-row"
+TRIM_RESTORED = "restored"
+TRIM_UNCOUNTED = "trimmed-uncounted"
+TRIM_COUNTED = "trimmed-counted"
+TRIM_ERROR = "error"
+
+
+def trim_firing_log(path) -> str:
     """Cap the firing log at FIRING_LOG_MAX_BYTES, keeping its last
-    FIRING_LOG_KEEP_BYTES (#955). Called from log_firing, the only writer, so
-    the bound costs no separate reaper.
+    FIRING_LOG_KEEP_BYTES (#955), and fold the rows the cap drops into the
+    counter beside it. Returns what happened (the TRIM_* names), because
+    callers and tests must tell a trim that cut and counted from one that
+    was restored or skipped.
+
+    Called from log_firing, the only writer, so the bound costs no separate
+    reaper. Every host that runs the checks hook copies this one module, so
+    every host gets the same trim; a host with no checks adapter never calls
+    it.
 
     Rewritten IN PLACE rather than through a temp-and-rename, for the reason
     trim_crash_log gives: another hook process may hold this file open as an
@@ -1097,47 +1343,84 @@ def trim_firing_log(path) -> None:
     fired`, which the docs define as a different answer and not a smaller one.
     It takes a row larger than the kept size to get here.
 
-    The rewrite has two steps and no lock, so the head it is about to
-    overwrite is read first. If the truncate fails (once is retried) the head
-    goes back and the file is byte-identical to what it was. Without that, a
-    failure between the write and the truncate leaves the kept tail sitting on
-    top of the rows it was meant to replace, every row in it counted twice.
+    One trimmer at a time: a non-blocking lock on `<log>.lock`, and a busy
+    lock SKIPS the trim (the next append retries). Without it two trimmers
+    overwrote each other's tail and counted one head twice. The lock is
+    advisory and only copies of this module take it: an older installed hook
+    still trims without it, a loss `kept_from` in the counter lets a reader
+    detect.
+
+    The rewrite has two steps, so the head it is about to overwrite is read
+    first. If the truncate fails (once is retried) the head goes back, the
+    file is byte-identical to what it was, and NOTHING is counted: counting
+    rows that are still in the file would count them again at the next trim.
+
+    ORDER is truncate, then count. A crash between the two loses one head
+    from the counter (an undercount, never an overcount) and the reader sees
+    the gap, because `kept_from` no longer matches the file's oldest stamp.
+    There is no claim of atomicity across the two files.
 
     Accepted, deliberately, the same trade trim_crash_log takes: in place
-    means unlocked, so a row appended by a concurrent hook between the read
-    and the truncate is cut away. That is one liveness row, and a lock in a
-    fail-open hook seam costs more than the row is worth.
+    means a row appended by a concurrent hook between the read and the
+    truncate is cut away. That is one liveness row, and it is not counted.
 
     Best-effort and silent: the decision to allow or deny is the product, the
     log is the record of it, and a trim that raised would cost the caller the
     row it just wrote."""
     try:
-        size = path.stat().st_size
-        if size <= FIRING_LOG_MAX_BYTES:
-            return
-        with path.open("r+b") as handle:
-            handle.seek(size - FIRING_LOG_KEEP_BYTES)
-            tail = handle.read()
-            if not tail.endswith(b"\n"):
-                # rfind of -1 leaves nothing, which the guard below catches.
-                tail = tail[:tail.rfind(b"\n") + 1]
-            cut = tail.find(b"\n")
-            if cut < 0:
-                return
-            tail = tail[cut + 1:]
-            if not tail:
-                return
-            handle.seek(0)
-            head = handle.read(len(tail))
-            handle.seek(0)
-            handle.write(tail)
+        if path.stat().st_size <= FIRING_LOG_MAX_BYTES:
+            return TRIM_UNDER_CAP
+        with _try_lock(path.with_name(path.name + ".lock")) as held:
+            if not held:
+                return TRIM_BUSY
+            return _trim_locked(path)
+    except Exception:  # noqa: BLE001 - housekeeping never blocks a hook
+        return TRIM_ERROR
+
+
+def _trim_locked(path) -> str:
+    # Re-read the size: the trimmer that held the lock before us may already
+    # have cut the file.
+    size = path.stat().st_size
+    if size <= FIRING_LOG_MAX_BYTES:
+        return TRIM_UNDER_CAP
+    with path.open("r+b") as handle:
+        handle.seek(size - FIRING_LOG_KEEP_BYTES)
+        tail = handle.read()
+        if not tail.endswith(b"\n"):
+            # rfind of -1 leaves nothing, which the guard below catches.
+            tail = tail[:tail.rfind(b"\n") + 1]
+        cut = tail.find(b"\n")
+        if cut < 0:
+            return TRIM_NO_ROW
+        tail = tail[cut + 1:]
+        if not tail:
+            return TRIM_NO_ROW
+        # Every byte the rewrite is about to destroy, whole rows only: it ends
+        # at the newline the cut dropped up to. The restore buffer is its
+        # prefix.
+        handle.seek(0)
+        head = handle.read(size - FIRING_LOG_KEEP_BYTES + cut + 1)
+        handle.seek(0)
+        handle.write(tail)
+        try:
+            _truncate(handle, len(tail))
+        except OSError:
             try:
-                handle.truncate(len(tail))
+                _truncate(handle, len(tail))
             except OSError:
-                try:
-                    handle.truncate(len(tail))
-                except OSError:
-                    handle.seek(0)
-                    handle.write(head)
-    except Exception:  # noqa: BLE001 — housekeeping never blocks a hook
-        pass
+                handle.seek(0)
+                handle.write(head[:len(tail)])
+                return TRIM_RESTORED
+    return _count_head(path, head, tail)
+
+
+def _count_head(path, head: bytes, tail: bytes) -> str:
+    target = path.with_name(COUNTER_NAME)
+    counter, readable = _load_counter(target)
+    if not readable:
+        return TRIM_UNCOUNTED
+    _fold_head(counter, head)
+    counter["kept_from"] = _oldest_stamp(tail)
+    counter["trims"] += 1
+    return TRIM_COUNTED if _replace_counter(target, counter) else TRIM_UNCOUNTED
