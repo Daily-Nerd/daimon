@@ -150,6 +150,17 @@ checks still annotate the briefing only. Evidence is recorded by whichever
 briefing path ran the check (the CLI, the MCP tool, the host API or the
 Hermes hook), through one shared commit; the renderer itself writes nothing.
 
+A PR, file or branch check only fires on a note that says something about
+that PR, file or branch: the state word ("added", "deleted", "gone", "unmerged" and the
+like) has to sit right against the path or branch name. A path in one clause
+and a state word in another ("added a guard in `hosts.py`", "env FLAG missing")
+is not a claim, and neither is a negated one ("No `x.json` exists") or a
+planned one ("then the branch is deleted", "and open PR #7"). File paths
+are resolved from the project root only: a path whose first directory is not
+there (a bare file name, a path below a subfolder, a file in another repo)
+cannot be told apart from one that lives somewhere else, so it counts as
+skipped (`unanswerable`), never as missing.
+
 | Surface | World-evidence collection with `DAIMON_WORLDCHECK=1` |
 |---|---|
 | Claude Code, Codex, Gemini CLI, Kimi Code | Supported through each host's existing `daimon brief` hook. |

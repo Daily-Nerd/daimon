@@ -622,8 +622,8 @@ def test_the_noted_line_stays_with_the_worldcheck_flag_off(
 def test_the_noted_line_is_left_off_when_worldcheck_answered_the_claim(
         tmp_checkpoint_dir, monkeypatch, capsys, tmp_path, present, marker):
     monkeypatch.setenv("DAIMON_WORLDCHECK", "1")
+    (tmp_path / "src").mkdir()
     if present:
-        (tmp_path / "src").mkdir()
         (tmp_path / "src" / "fix.py").write_text("x = 1\n")
     project = str(tmp_path)
     _noted_cp(_NOTE_FILE, project=project)

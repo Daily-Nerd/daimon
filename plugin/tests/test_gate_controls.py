@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import cli, ledger
+from daimon_briefing import cli, ledger, worldcheck
 from daimon_briefing.render import stats as render_stats
 
 _SRC = Path(__file__).parent.parent / "daimon_briefing"
@@ -86,6 +86,19 @@ def _age_gate_blocks(age_days: float) -> bool:
     return cli.age_gate_blocks({"term_hits": 1}, _GATE_NOW, age_days=age_days)
 
 
+# Worldcheck's claim gates decide whether a note makes a claim at all, so they
+# are proven through the predicate on the text BEFORE a target. `_NEGATED_RE`
+# carries "GATE" only inside "NEGATED", but it is a real gate and the scan
+# found it; `_PLANNED_RE` is the same kind of gate and is named here on
+# purpose, although its name escapes the scan.
+def _negated_before_target(before: str) -> bool:
+    return worldcheck._negated(before, len(before))
+
+
+def _planned_before_target(before: str) -> bool:
+    return worldcheck._planned(before, len(before))
+
+
 # metric name -> (probe, input that MUST fire it, input that MUST leave it silent)
 CONTROLS: dict = {
     "_CAPTURE_ERROR_GATE_PCT": (
@@ -102,6 +115,16 @@ CONTROLS: dict = {
         _age_gate_blocks,
         30.0,
         1.0,
+    ),
+    "_NEGATED_RE": (
+        _negated_before_target,
+        "never created ",
+        "created ",
+    ),
+    "_PLANNED_RE": (
+        _planned_before_target,
+        "then the remote branch ",
+        "the remote branch ",
     ),
 }
 
