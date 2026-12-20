@@ -71,6 +71,7 @@ LAYER: dict[str, str] = {
     "trust": "ledger",  # owns trust.jsonl (quarantine) and its fold
     "anchor": "read",  # drift scan of anchored items; no bucket reads
     "briefing": "read",  # builds and renders the briefing
+    "briefing.rulings": "read",  # the standing-rulings read and its briefing section, split out of briefing
     "display": "read",  # bounded display helpers for foreign text
     "fence": "read",  # the one wrapper that marks session text as data inside a model prompt; stdlib only, reads no store
     "invite": "read",  # the one door for CLI invitations in model-facing text (#1502); asks config what the reader can run
@@ -122,7 +123,8 @@ LAYER: dict[str, str] = {
     "forget": "write",  # runs every step of the forget registry in phase order
     "harvest": "write",  # harvests host memory files into checkpoints
     "hosts.host_detect": "write",  # host and plugin detection for installers
-    "hosts.host_mcp_caps": "write",  # host MCP capability table
+    "hosts.host_mcp_caps": "write",  # host MCP capability table; a projection of host_caps (#1618)
+    "hosts.host_caps": "write",  # the one capability table for every host; reads the registries, package only (#1618)
     "hosts.antigravity_hooks": "write",  # edits Antigravity hook and MCP configs
     "hosts.kimi_hooks": "write",  # edits Kimi hook config
     "llm": "write",  # LLM client for extraction
@@ -730,11 +732,11 @@ _STRATUM_GROUPS = {
         forget privacy ledger_repair ledger_census""".split()),
     "view": {"view"},
     "briefing": set("""recall recipient_hint refutation_guard peer_reports
-        pending checks_sync briefing anchor focus handoff inspector receipts
+        pending checks_sync briefing briefing.rulings anchor focus handoff inspector receipts
         worldcheck loops_read loops checks_read""".split()),
     "surface": set("""effects_commit render render.stats render.status render.verbs mcp mcp.server mcp.tools
         hosts hosts.codex_hooks hosts.kimi_hooks hosts.antigravity_hooks
-        hosts.host_detect hosts.host_mcp_caps hosts.skill_install
+        hosts.host_detect hosts.host_mcp_caps hosts.host_caps hosts.skill_install
         hosts.skill_content hosts.skill_targets hosts.hooks""".split()),
 }
 # The facades re-export or glue everything: they import any stratum and no
@@ -824,7 +826,11 @@ TOP_LEVEL_CYCLE_MODULES: set[str] = set()
 # the component raises it and fails the test. Both numbers only go down.
 # The edge count still sees every new lazy import into the component.
 LAZY_CYCLE_FAMILIES = 53
-LAZY_CYCLE_EDGES = 47
+# 48 since the rulings read left `briefing`: `briefing.rulings.ruling_lines`
+# keeps its own lazy `from .. import view` (the mask over refutation rows), so
+# the one briefing -> view lazy edge is now two nodes with the same target. No
+# new dependency, one more edge between nodes.
+LAZY_CYCLE_EDGES = 48
 
 # Entry modules live in these packages and in the listed top-level files.
 ENTRY_PACKAGES = ("cli", "mcp")

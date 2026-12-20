@@ -1108,11 +1108,12 @@ def test_active_rulings_fails_open_even_if_rulings_read_itself_forgets_to(
     `rulings_read`'s, so a future bug in the strict sibling cannot silently
     turn the pinned fail-open API into a crasher."""
     from daimon_briefing import briefing
+    from daimon_briefing.briefing import rulings
 
     def boom(*args, **kwargs):
         raise RuntimeError("rulings_read itself broke")
 
-    monkeypatch.setattr(briefing, "rulings_read", boom)
+    monkeypatch.setattr(rulings, "rulings_read", boom)
     assert briefing.active_rulings(PROJECT) == []
 
 

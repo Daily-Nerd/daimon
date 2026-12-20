@@ -3,10 +3,8 @@ the recall hint's tool form.
 
 Host parity rule: a host-facing change ships for every supported host in the
 same PR or not at all, with an explicit unsupported row where a host cannot
-support it. This module IS that explicit row set — every host daimon
-registers with, in one place, so a new host cannot be wired without adding a
-row here (tests/test_mcp_host_caps.py ties the key set to the union of the
-packaged `hooks install` table and the two hosts that register another way).
+support it. That explicit row set is `host_caps.table()`, and
+tests/test_host_caps.py ties it to every registry that names a host.
 
 Three independent columns, because they answer different questions:
   - "mcp": does `daimon hooks install <host>` (or the plugin manifest, or the
@@ -33,24 +31,25 @@ Three independent columns, because they answer different questions:
     unsupported.
 """
 
-MCP_HOST_CAPS: dict[str, dict[str, str]] = {
-    "claude-code": {"mcp": "supported", "hint": "supported",
-                    "brief": "supported (SessionStart hook runs daimon brief)"},
-    "kimi": {"mcp": "supported", "hint": "supported",
-             "brief": "supported (first UserPromptSubmit runs daimon brief)"},
-    "codex": {"mcp": "supported", "hint": "supported",
-              "brief": "supported (SessionStart hook runs daimon brief)"},
-    "windsurf": {"mcp": "supported",
-                 "hint": "unsupported (no prompt-time recall hook)",
-                 "brief": "unsupported (no briefing hook; the agent calls "
-                          "daimon_brief over MCP)"},
-    "gemini": {"mcp": "supported",
-               "hint": "unsupported (no prompt-time recall hook)",
-               "brief": "supported (SessionStart hook runs daimon brief)"},
-    "antigravity": {"mcp": "supported",
-                    "hint": "unsupported (no prompt-time recall hook)",
-                    "brief": "supported (SessionStart hook runs daimon brief)"},
-}
+def _project() -> dict[str, dict[str, str]]:
+    from . import host_caps
+
+    return {
+        host: {"mcp": host_caps.render(row["mcp"]),
+               "hint": host_caps.render(row["recall_hint"]),
+               "brief": host_caps.render(row["brief"])}
+        for host, row in host_caps.table().items()
+    }
+
+
+def __getattr__(name: str):
+    # #1618: `MCP_HOST_CAPS` is a PROJECTION of the one host capability table
+    # (hosts/host_caps.py), kept for one release for anything that reads it.
+    # It is derived on access, never stored, so it cannot drift from the table
+    # and importing this module does not import the CLI.
+    if name == "MCP_HOST_CAPS":
+        return _project()
+    raise AttributeError(name)
 
 
 def render_lines() -> list[str]:
@@ -58,7 +57,8 @@ def render_lines() -> list[str]:
     `daimon status`-style output and to keep the docs table honest by hand
     (see website/docs/reference/mcp.md)."""
     lines = []
-    for host in sorted(MCP_HOST_CAPS):
-        caps = MCP_HOST_CAPS[host]
+    caps_by_host = _project()
+    for host in sorted(caps_by_host):
+        caps = caps_by_host[host]
         lines.append(f"{host:12} mcp={caps['mcp']:11} hint={caps['hint']}")
     return lines
