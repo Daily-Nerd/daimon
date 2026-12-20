@@ -26,16 +26,16 @@ from typing import Any, NamedTuple
 # don't apply here). checks_runtime is the #943 stdlib-only runtime module —
 # it imports nothing from this package, so it carries no cycle risk either
 # (#1093: the manifest-derived enforce lines read it directly).
-from . import (anchor, capture, carry, checks_host, checks_runtime, clock, config, display, fence, focus,
+from .. import (anchor, capture, carry, checks_host, checks_runtime, clock, config, display, fence, focus,
                hostgit, identity, ledger,
                llm, loops_read, marks, pending, peer_reports, receipts, refutations, requests, schema,
                scoring, store)
 # Imported as constants, not as the module.
-from .amendments import CHANGES as _AMEND_CHANGES
-from .amendments import RENDER_STATES as _AMEND_RENDER_STATES
-from .amendments import found_label as _amend_found_label
-from .invite import invite, pick
-from .marks import (GREETING, HANDOFF_LINE_MARK, ITEM_MARKS, RULING_MARK,
+from ..amendments import CHANGES as _AMEND_CHANGES
+from ..amendments import RENDER_STATES as _AMEND_RENDER_STATES
+from ..amendments import found_label as _amend_found_label
+from ..invite import invite, pick
+from ..marks import (GREETING, HANDOFF_LINE_MARK, ITEM_MARKS, RULING_MARK,
                     VERIFY_PHRASE, WARNING_MARK, handoff_title)
 
 log = logging.getLogger("daimon.briefing")
@@ -746,7 +746,7 @@ def stamp_noted(checkpoint, now):
     returned UNCHANGED when nothing is stamped."""
     if not isinstance(checkpoint, dict):
         return checkpoint
-    from . import worldcheck
+    from .. import worldcheck
     to_stamp = []  # [(section, key, index, epoch)]
     for section, key in schema.ITEM_LISTS:
         items = (checkpoint.get(section) or {}).get(key)
@@ -1011,7 +1011,7 @@ def pending_serialize_note(project, now=None) -> str | None:
     explicit `--slug`), so the liveness read adds no scope of its own and
     never resolves the process's working directory (a sealed host's checkout
     diagnostic stays unqueried on a named-bucket read)."""
-    from . import serialize_liveness
+    from .. import serialize_liveness
     rows = serialize_liveness.serializes(project, now=now).rows
     if any(r.state in serialize_liveness.LIVE_STATES for r in rows):
         return display.pending_serialize_note()
@@ -1074,7 +1074,7 @@ def prepare_view(project, now, *, live: bool = True, worldcheck_project=None,
     runs only when `worldcheck_project` is set and the flag is on, never
     on a global-fallback body (its `gh` probes would answer for the wrong
     repo), only RETURNS its stats and ledger rows, and stays fail-open."""
-    from . import view
+    from .. import view
     if opened is None:
         opened = view.open(project, live=live,
                            route=route if route is not None
@@ -1120,7 +1120,7 @@ def prepare_view(project, now, *, live: bool = True, worldcheck_project=None,
     if (isinstance(checkpoint, dict) and worldcheck_project
             and not opened.fell_back and config.worldcheck_enabled()):
         try:
-            from . import worldcheck
+            from .. import worldcheck
             wc_stats = dict(worldcheck.check(
                 checkpoint, worldcheck_project, skip_reasons=skips,
                 probe=probe))
@@ -1967,7 +1967,7 @@ def ruling_lines(project_dir=None, *, snap=None) -> list[str]:
         # value that is forgotten is blank and a quarantined one the marker.
         # The empty-verdict filter above looks at the raw rule, so a forgotten
         # verdict leaves its row in place, blank.
-        from . import view
+        from .. import view
         rows = view.masked(project_dir, "refutations.jsonl", rows, snap=snap)
         # A ruling line is one physical line whatever the row holds: the
         # masked rows are copies, flattened once here for every column the
@@ -2127,7 +2127,7 @@ def _masked_rows(project_dir, ledger: str, rows, snap) -> list:
     (`view.masked`): a forgotten whole value is blank, a quarantined one the
     withheld marker, and a request row is also judged by the buckets it names.
     Read once, here, so no panel has a mask of its own."""
-    from . import view
+    from .. import view
     return view.masked(project_dir, ledger, rows, snap=snap)
 
 
@@ -2654,7 +2654,7 @@ def _read_briefing(project_dir, now, loops_pointer):
     # The read decision is made here, once, from the path as given: own only
     # for the process's own project, so another project's path shows and
     # stamps no panel.
-    from . import view
+    from .. import view
     with identity.operation():  # one scan of the recorded roots per read
         read = view.host_read(None if project_dir is None else str(project_dir))
         target = read.project
@@ -2686,7 +2686,7 @@ def render_briefing(project_dir=None, *, now=None,
     except Exception as exc:  # noqa: BLE001 — host reads never raise: the failure is the `unavailable` state
         return _unavailable(exc)
     try:
-        from . import effects_commit
+        from .. import effects_commit
         effects_commit.commit(effects_commit.rendered_effects(target, got))
     except Exception:  # noqa: BLE001 — the commit is bookkeeping, never the answer
         pass

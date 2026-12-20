@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 promoted_from: candidates/the-peers-line-rides-the-decision-count-block.md
 anchors:
-  - path: plugin/daimon_briefing/briefing.py
+  - path: plugin/daimon_briefing/briefing/__init__.py
   - pattern: "peer_reports[.]brief_lines"
 evidence:
   - note: D1 slice 4; tests/test_peers_surfaces.py (one parity test over the four briefing hosts)

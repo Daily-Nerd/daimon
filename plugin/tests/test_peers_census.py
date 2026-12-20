@@ -16,7 +16,7 @@ READERS = {"transport_ledger", "peer_reports"}
 # show what was taken or held.
 ALLOWED = {
     "transport_ledger.py", "peer_reports.py", "ledger_repair.py",
-    "briefing.py", "mcp/tools.py", "api.py", "cli/__init__.py",
+    "briefing/__init__.py", "mcp/tools.py", "api.py", "cli/__init__.py",
     "cli/request.py", "cli/status.py", "cli/transport_cmd.py",
     "surfaces.py", "privacy.py",
 }
@@ -53,7 +53,7 @@ def _names(tree) -> set:
 def test_only_the_named_modules_touch_the_transport_ledger_or_its_fold():
     users = {rel for rel, tree in _modules() if _names(tree) & READERS}
     assert users <= ALLOWED, sorted(users - ALLOWED)
-    assert {"briefing.py", "mcp/tools.py", "api.py", "cli/status.py",
+    assert {"briefing/__init__.py", "mcp/tools.py", "api.py", "cli/status.py",
             "cli/request.py", "cli/transport_cmd.py"} <= users
 
 

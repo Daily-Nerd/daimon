@@ -294,8 +294,8 @@ def test_the_composer_and_the_stamps_have_the_call_sites_the_design_names():
     import ast
     from pathlib import Path
     pkg = Path(store.__file__).parent.parent
-    want = {"version_note": {("briefing.py", "prepare")},
-            "withheld_trailer": {("briefing.py", "compose"),
+    want = {"version_note": {("__init__.py", "prepare")},
+            "withheld_trailer": {("__init__.py", "compose"),
                                  ("brief.py", "_render_briefing_body")},
             "surfaced_effects": {("effects_commit.py", "rendered_effects"),
                                  ("brief.py", "_render_briefing_body"),

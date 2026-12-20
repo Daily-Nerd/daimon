@@ -150,7 +150,7 @@ def test_mcp_outputs_invite_no_command_for_a_reader_with_none(
 
 # ---- one door: no model-facing literal carries a command around it ---------
 
-_DOOR_MODULES = ("briefing.py", "display.py", "peer_reports.py",
+_DOOR_MODULES = ("briefing/__init__.py", "display.py", "peer_reports.py",
                  "cli/status.py")
 # Tables of commands that are PASSED to the door by their reader, and the
 # registered public wordings whose bare twin sits beside them in marks.
@@ -161,7 +161,8 @@ _TABLES = {"_NOTE_POINTER", "_PANEL_POINTERS", "_DEGRADE_HEAD", "DEGRADE_NOTE",
 def _stray_invitations(path):
     import ast
     import pathlib
-    root = pathlib.Path(briefing.__file__).parent
+    import daimon_briefing
+    root = pathlib.Path(daimon_briefing.__file__).parent
     tree = ast.parse((root / path).read_text(encoding="utf-8"))
     parents = {}
     for node in ast.walk(tree):

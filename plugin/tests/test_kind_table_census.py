@@ -29,15 +29,15 @@ OWNERS = {"schema.py", "field_table.py"}
 
 # (module relative to its package root, name) -> why this table stays.
 ALLOWLIST = {
-    ("briefing.py", "SECTION_FIELD"):
+    ("__init__.py", "SECTION_FIELD"):
         "the one hand-written presentation-section -> field map",
-    ("briefing.py", "SECTION_ORDER"): "reader-need order of the sections",
-    ("briefing.py", "SECTION_HEADERS"): "header text per section (labels)",
-    ("briefing.py", "_BACKGROUND"): "which sections are background (predicate)",
-    ("briefing.py", "_NOTE_POINTER"): "command a hidden-items note points at",
-    ("briefing.py", "_TIE_SECTION_RANK"): "tie-break order, not SECTION_ORDER",
-    ("briefing.py", "build"): "the briefing result shape, not a table",
-    ("briefing.py", "_kept_checkpoint"):
+    ("__init__.py", "SECTION_ORDER"): "reader-need order of the sections",
+    ("__init__.py", "SECTION_HEADERS"): "header text per section (labels)",
+    ("__init__.py", "_BACKGROUND"): "which sections are background (predicate)",
+    ("__init__.py", "_NOTE_POINTER"): "command a hidden-items note points at",
+    ("__init__.py", "_TIE_SECTION_RANK"): "tie-break order, not SECTION_ORDER",
+    ("__init__.py", "build"): "the briefing result shape, not a table",
+    ("__init__.py", "_kept_checkpoint"):
         "rebuilds a checkpoint shape from a Selection (inverse of build)",
     ("__init__.py", "_SECTIONS"): "titles and colours per section (labels)",
     ("scoring.py", "TYPE_RULES"): "decay parameters keyed by scoring type",

@@ -9,7 +9,7 @@ authors: ["claude-code"]
 promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
-  - path: plugin/daimon_briefing/briefing.py
+  - path: plugin/daimon_briefing/briefing/__init__.py
   - pattern: "not resolved_refs and not candidate_refs and not agent_claim_refs"
 evidence:
   - note: "#1109 PR 2 (Daily-Nerd/daimon) — implementing quarantine's read-path

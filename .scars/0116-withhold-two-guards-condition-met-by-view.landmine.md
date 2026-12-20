@@ -9,7 +9,7 @@ authors: ["claude-code"]
 promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
-  - path: plugin/daimon_briefing/briefing.py
+  - path: plugin/daimon_briefing/briefing/__init__.py
   - pattern: "def withhold"
 evidence:
   - note: #1132 PR 7a: the quarantine and resolution branches moved to view (classify, closing_event, live); withhold keeps one guard and exists only for status --suppressed and its tests until PR 7b.

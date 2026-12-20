@@ -46,4 +46,4 @@ owning project to read the text. A surface that crosses with content by default 
 the only thing keeping this bounded. If foreign text must be rendered, the deletion story
 has to exist BEFORE the render does. The shipped request panel is not a precedent for
 skipping this: it shows only asks addressed to THIS project, capped at 3
-(requests.py:102) and truncated to 160 chars (briefing.py:806).
+(requests.py:102) and truncated to 160 chars (briefing/__init__.py:806).

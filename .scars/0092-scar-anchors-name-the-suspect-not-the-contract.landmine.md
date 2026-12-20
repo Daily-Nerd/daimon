@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: .scars/
-  - path: plugin/daimon_briefing/briefing.py
+  - path: plugin/daimon_briefing/briefing/__init__.py
 evidence:
   - issue: 1034
   - note: .scars/0006-briefing-cap-assumes-chronological-decisions.landmine.md

@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/display.py
-  - path: plugin/daimon_briefing/briefing.py
+  - path: plugin/daimon_briefing/briefing/__init__.py
 evidence:
   - note: #1129 replay (research/experiments/quote-span-1129/measurements.json): at the default budget, 734 of 980 briefings over the local store keep a different set once the quote is a capped span instead of whole; 2857 items gained, none lost
 expires:

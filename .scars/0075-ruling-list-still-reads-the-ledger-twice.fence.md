@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/cli/ruling.py
-  - path: plugin/daimon_briefing/briefing.py
+  - path: plugin/daimon_briefing/briefing/__init__.py
   - pattern: "briefing\.rulings_read"
 evidence:
   - note: #962: briefing.rulings_read(project_dir) reads standing rulings only (state==\"active\", polarity==\"ruling\"), but `daimon ruling list` supports --state candidate/overturned and is a general listing, so `_cmd_ruling_list` still has to call refutations.listing() separately for `rows`. It calls rulings_read() a second time, only when rows is empty, purely to learn which of the four states (unresolved/no-bucket/unreadable/read) applies.

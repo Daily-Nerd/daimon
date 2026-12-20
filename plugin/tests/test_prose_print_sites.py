@@ -145,7 +145,7 @@ def test_only_the_briefing_count_asks_the_queue_for_unmasked_rows():
                 if (kw.arg == "masked" and isinstance(kw.value, ast.Constant)
                         and kw.value.value is False):
                     offenders.append(path.relative_to(PKG).as_posix())
-    assert offenders == ["briefing.py"], offenders
+    assert offenders == ["briefing/__init__.py"], offenders
 
 
 def test_every_masking_helper_the_scan_trusts_calls_masked_itself():

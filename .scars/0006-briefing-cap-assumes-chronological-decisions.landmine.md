@@ -7,7 +7,7 @@ confidence: 0.9
 created: 2026-06-30
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/briefing.py
+  - path: plugin/daimon_briefing/briefing/__init__.py
   - path: plugin/daimon_briefing/serializer.py
   - path: plugin/daimon_briefing/carry.py
 evidence:
