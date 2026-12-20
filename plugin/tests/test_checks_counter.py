@@ -466,3 +466,56 @@ def test_a_staging_file_that_cannot_be_removed_does_not_raise(monkeypatch):
     monkeypatch.setattr(rt.time, "sleep", lambda s: None)
     monkeypatch.setattr(Path, "unlink", stuck)
     assert rt.trim_firing_log(path) == rt.TRIM_UNCOUNTED
+
+
+# ---- which lock primitive the module finds at import -----------------------
+
+
+def _fresh_runtime(monkeypatch, **modules):
+    """The runtime loaded standalone while `sys.modules` says which of fcntl
+    and msvcrt exist (None makes the import fail). The entries are restored
+    when the test ends; never monkeypatch.undo(), the autouse isolation
+    shares that object."""
+    import sys
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    return _runtime()
+
+
+def test_a_host_without_fcntl_takes_the_msvcrt_lock(monkeypatch, tmp_path):
+    fake = _FakeMsvcrt()
+    fresh = _fresh_runtime(monkeypatch, fcntl=None, msvcrt=fake)
+    assert fresh._fcntl is None and fresh._msvcrt is fake
+    with fresh._try_lock(tmp_path / "x.lock") as held:
+        assert held is True
+    assert fake.calls == [fake.LK_NBLCK, fake.LK_UNLCK]
+
+
+def test_a_host_with_neither_lock_module_trims_unlocked(monkeypatch):
+    fresh = _fresh_runtime(monkeypatch, fcntl=None, msvcrt=None)
+    assert fresh._fcntl is None and fresh._msvcrt is None
+    path = _fill(3000)
+    assert fresh.trim_firing_log(path) == fresh.TRIM_COUNTED
+    assert path.stat().st_size <= fresh.FIRING_LOG_KEEP_BYTES
+
+
+def test_a_lock_handle_that_fails_to_close_does_not_raise(monkeypatch,
+                                                         tmp_path):
+    real_open = open
+
+    class Unclosable:
+        def __init__(self, handle):
+            self._handle = handle
+
+        def fileno(self):
+            return self._handle.fileno()
+
+        def close(self):
+            self._handle.close()
+            raise OSError("close failed")
+
+    monkeypatch.setattr(rt, "open",
+                        lambda *a, **k: Unclosable(real_open(*a, **k)),
+                        raising=False)
+    with rt._try_lock(tmp_path / "x.lock") as held:
+        assert held is True
