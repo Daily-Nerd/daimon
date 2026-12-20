@@ -8,6 +8,7 @@ import re
 import pytest
 
 from daimon_briefing import briefing, display
+from daimon_briefing.briefing import rulings
 
 from ._prepared import in_hand
 
@@ -111,7 +112,7 @@ def _texts(items):
     return [i["text"] for i in items]
 
 
-RULINGS = [briefing._RULING_HEADER,
+RULINGS = [rulings._RULING_HEADER,
            "- R-1: never let a briefing spill past the host's preview limit."]
 
 

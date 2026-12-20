@@ -26,9 +26,35 @@ def test_the_old_flat_file_is_gone():
 
 def test_the_pinned_names_stay_defined_in_the_package_init():
     for name in ("build", "prepare", "compose", "render", "machine_brief",
-                 "active_rulings", "rulings_read", "owed_panel_lines"):
+                 "owed_panel_lines"):
         obj = getattr(briefing, name)
         assert obj.__module__ == "daimon_briefing.briefing", name
     for name in ("SECTION_ORDER", "_REQUEST_PANEL_HEADER", "_OWED_PANEL_HEADER",
                  "_VERDICT_PANEL_HEADER", "_OVERDUE_PANEL_HEADER"):
         assert hasattr(briefing, name), name
+
+
+def test_the_rulings_read_lives_in_briefing_rulings_and_is_re_exported_as_the_same_objects():
+    from daimon_briefing.briefing import rulings
+
+    for name in ("RulingsRead", "rulings_read", "active_rulings", "ruling_lines"):
+        home = getattr(rulings, name)
+        assert home.__module__ == "daimon_briefing.briefing.rulings", name
+        assert getattr(briefing, name) is home, name
+    assert "briefing/rulings.py" in Path(rulings.__file__).as_posix()
+
+
+def test_the_rulings_module_never_imports_its_parent_package():
+    import ast
+
+    from daimon_briefing.briefing import rulings
+
+    tree = ast.parse(Path(rulings.__file__).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        # `from . import x` / `from .x import y` reach the parent package or a
+        # sibling of it; `from .. import briefing` reaches the parent itself.
+        assert node.level != 1, node.lineno
+        if node.level == 2:
+            assert "briefing" not in {a.name for a in node.names}, node.lineno

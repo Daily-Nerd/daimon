@@ -10,6 +10,7 @@ import json
 
 import pytest
 
+from daimon_briefing.briefing import rulings
 from daimon_briefing import briefing, clock, config, refutations, store
 from daimon_briefing.surfaces import Writer
 
@@ -128,7 +129,7 @@ def test_ruling_loader_fails_open(tmp_checkpoint_dir, sample_checkpoint,
     # #962: active_rulings now reads through briefing.rulings_read, which
     # reads refutations.read_events() + fold() directly rather than
     # refutations.listing() — this is the seam that must still fail open.
-    monkeypatch.setattr(briefing.refutations, "read_events", boom)
+    monkeypatch.setattr(rulings.refutations, "read_events", boom)
     out = briefing.render(sample_checkpoint, project_dir=PROJECT)
     assert out  # the briefing still renders
     assert "Standing rulings" not in out
@@ -160,7 +161,7 @@ def test_ruling_loader_fails_open_when_path_resolution_itself_raises(
         calls.append(1)
         raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad byte")
 
-    monkeypatch.setattr(briefing.refutations, "_path", boom)
+    monkeypatch.setattr(rulings.refutations, "_path", boom)
     out = briefing.render(sample_checkpoint, project_dir=PROJECT)
     assert out  # the briefing still renders, never a raised exception
     assert "Standing rulings" not in out
@@ -509,7 +510,7 @@ def test_slug_label_falls_back_when_the_bucket_has_no_stamped_name(
     data = json.loads(latest.read_text(encoding="utf-8"))
     del data["project_name"]
     latest.write_text(json.dumps(data), encoding="utf-8")
-    label = briefing._slug_label(slug)
+    label = rulings._slug_label(slug)
     assert label == slug.rsplit("-", 1)[-1]
     assert label != slug
 
@@ -523,7 +524,7 @@ def test_slug_label_skips_other_buckets_before_finding_a_match(
                                   "epistemic_snapshot": {}},
                            project_dir="/other/projects/fabcap", writer=Writer.HUMAN)
     target = store.project_slug("/other/projects/fabcap")
-    assert briefing._slug_label(target) == "fabcap"
+    assert rulings._slug_label(target) == "fabcap"
 
 
 def test_the_policy_legend_renders_once_with_one_policy_ruling(
@@ -733,7 +734,7 @@ def test_a_policy_ruling_is_smaller_than_its_prose_would_have_been(
         project_dir=PROJECT)
     actual = len("\n".join(briefing.ruling_lines(PROJECT)).encode("utf-8"))
     baseline = len(
-        (briefing._RULING_HEADER + "\n" + f"§ {verdict}").encode("utf-8"))
+        (rulings._RULING_HEADER + "\n" + f"§ {verdict}").encode("utf-8"))
     assert actual < baseline
 
 
@@ -743,7 +744,7 @@ def test_plain_rulings_still_render_byte_identical_to_today(
     # UNCHANGED for a plain (no policy, no check) ruling (#1089).
     _rule("plain rulings are untouched by #1089")
     lines = briefing.ruling_lines(PROJECT)
-    assert lines == [briefing._RULING_HEADER,
+    assert lines == [rulings._RULING_HEADER,
                      "§ plain rulings are untouched by #1089"]
 
 
@@ -753,7 +754,7 @@ def test_slug_label_falls_back_to_the_tail_of_a_path_shaped_slug(
     # read; a real (`store.project_slug`-shaped) slug still must not render
     # in full (#1089).
     slug = store.project_slug("/some/nested/path/anamnesis")
-    label = briefing._slug_label(slug)
+    label = rulings._slug_label(slug)
     assert label == "anamnesis"
     assert label != slug
 
@@ -762,4 +763,4 @@ def test_slug_label_passes_through_a_short_non_path_token(tmp_checkpoint_dir):
     # `request_policy`'s slug field is validated as `[\\w-]{1,255}` (#961), not
     # required to look like a flattened path — a short mnemonic bucket name
     # with no bucket on disk is already a label, not a slug to shorten.
-    assert briefing._slug_label("p-sender") == "p-sender"
+    assert rulings._slug_label("p-sender") == "p-sender"

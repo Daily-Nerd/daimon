@@ -3,6 +3,7 @@ import time as _time
 import pytest
 
 from daimon_briefing import briefing, view
+from daimon_briefing.briefing import rulings
 
 from ._prepared import qkeys, shown, synthetic
 
@@ -631,7 +632,7 @@ def test_render_plain_under_budget_untouched(monkeypatch, sample_checkpoint):
 # a host counts.
 
 _CEILING_RULINGS = [
-    briefing._RULING_HEADER,
+    rulings._RULING_HEADER,
     "- R-1: never let a briefing spill past the host's own preview limit.",
 ]
 
