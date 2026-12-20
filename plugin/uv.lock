@@ -161,7 +161,7 @@ toml = [
 
 [[package]]
 name = "daimon-briefing"
-version = "0.96.3"
+version = "0.96.4"
 source = { editable = "." }
 
 [package.optional-dependencies]
