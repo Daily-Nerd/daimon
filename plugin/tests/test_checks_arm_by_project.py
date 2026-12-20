@@ -302,7 +302,9 @@ def _manifest_write_modules():
 def test_the_manifest_is_written_by_one_module():
     """If this set grows, the contract test below has a new path to cover."""
     writers = _manifest_write_modules()
-    assert writers <= {"checks_sync.py", "checks.py"}
+    # `checks_runtime.py` names the manifest to READ it (load_manifest) and
+    # writes the firing-log counter (checks-totals.json), never the manifest.
+    assert writers <= {"checks_sync.py", "checks.py", "checks_runtime.py"}
     # `checks.py` writes a scratch body for a dry run and never the manifest.
     text = (PKG / "checks.py").read_text(encoding="utf-8")
     assert "MANIFEST_NAME" not in text and "manifest.json" not in text or \
