@@ -44,7 +44,7 @@ component_management:
     - component_id: briefing-render
       name: briefing-render
       paths:
-        - plugin/daimon_briefing/briefing.py
+        - plugin/daimon_briefing/briefing/__init__.py
         - plugin/daimon_briefing/render/__init__.py
         - plugin/daimon_briefing/render/stats.py
         - plugin/daimon_briefing/render/status.py

@@ -303,7 +303,7 @@ def test_every_prepare_caller_is_a_known_entrance():
                              and node.func.id in ("prepare",
                                                   "prepare_view")))):
                 callers.add(str(path.relative_to(root)))
-    assert callers == {"briefing.py", "hosts/hooks.py", "cli/brief.py",
+    assert callers == {"briefing/__init__.py", "hosts/hooks.py", "cli/brief.py",
                        "cli/lifecycle.py"}
 
 

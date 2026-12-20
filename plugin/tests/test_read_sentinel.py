@@ -945,7 +945,7 @@ CONVERTED = {
     "cli:projects": ("cli/projects.py", PEEK),
     "cli:status": ("cli/status.py", frozenset({"suppressed"})),
     # the MCP handler delegates to briefing.machine_brief, which owns the call
-    "mcp:daimon_brief": ("briefing.py", PREPARE),
+    "mcp:daimon_brief": ("briefing/__init__.py", PREPARE),
     "mcp:daimon_projects": ("cli/projects.py", PEEK),
     "hook:pre_llm_call": ("hosts/hooks.py", PREPARE),
     # 11a: the exact-id history verbs. `why` composes

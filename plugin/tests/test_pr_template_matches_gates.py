@@ -92,7 +92,7 @@ def test_docs_issue_bypass_accepts_only_declared_public_docs(path):
     # Translation JSON under i18n/ configures the site; prose only bypasses.
     "website/i18n/es/code.json",
     "website/i18n/es/docusaurus-theme-classic/navbar.json",
-    "plugin/daimon_briefing/briefing.py",
+    "plugin/daimon_briefing/briefing/__init__.py",
 ])
 def test_docs_issue_bypass_rejects_executable_or_governance_surfaces(path):
     assert not _policy_regex("DOCS_ONLY_PATH_RE").fullmatch(path)

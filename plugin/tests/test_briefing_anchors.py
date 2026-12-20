@@ -175,8 +175,8 @@ def test_without_an_id_in_topic_or_baton_the_render_does_not_move():
     ("ask q-9cdbfa65ed4c about o-de520d4f820d",
      {"q-9cdbfa65ed4c", "o-de520d4f820d"}),
     ("see r-ac8d58e19d72-2 now", {"r-ac8d58e19d72-2"}),
-    ("edit plugin/daimon_briefing/briefing.py today",
-     {"plugin/daimon_briefing/briefing.py"}),
+    ("edit plugin/daimon_briefing/briefing/__init__.py today",
+     {"plugin/daimon_briefing/briefing/__init__.py"}),
     ("edit /etc/hosts.toml and ~/x.json", set()),
     ("", set()),
 ])

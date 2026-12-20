@@ -179,7 +179,7 @@ def test_a_briefing_inside_a_transcript_is_stripped_whole_baton_included(
 
 # Verbs that legitimately read the baton for themselves: `status` reports that
 # one is waiting, `handoff` says what it is superseding.
-ACTIVE_HANDOFF_READERS = {"briefing.py", "cli/status.py", "cli/handoff.py"}
+ACTIVE_HANDOFF_READERS = {"briefing/__init__.py", "cli/status.py", "cli/handoff.py"}
 
 
 def _active_handoff_calls():

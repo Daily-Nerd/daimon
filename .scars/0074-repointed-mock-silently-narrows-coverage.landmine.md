@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/tests/test_ruling_briefing.py
-  - path: plugin/daimon_briefing/briefing.py
+  - path: plugin/daimon_briefing/briefing/__init__.py
   - pattern: "monkeypatch\.setattr\([^,]*refutations"
 evidence:
   - commit: 8d66b44
