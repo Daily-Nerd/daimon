@@ -735,6 +735,20 @@ SURFACES: tuple[Surface, ...] = (
     #    left rather than calling its counts lifetime. --
     Surface("logs/checks.jsonl", "checks_runtime.log_firing",
             False, "exempt-no-plaintext", "none"),
+    # The counter the trim folds dropped rows into (see
+    # checks_runtime.trim_firing_log): ruling ids, host labels and integers
+    # keyed `<id>|<host>`, admitted by shape and capped at 4096 keys, so no
+    # plaintext can reach it. Same retention owner as the log (the writer).
+    Surface("logs/checks-totals.json", "checks_runtime.trim_firing_log",
+            False, "exempt-no-plaintext", "none"),
+    # Its staging twin: written and os.replace'd in one call, removed on a
+    # failed replace; a crash can strand one, which the next fold overwrites.
+    Surface("logs/checks-totals.json.tmp", "checks_runtime.trim_firing_log",
+            False, "exempt-no-plaintext", "none", audit_exempt=True),
+    # The trim's non-blocking lock: an empty sidecar, opened a+ and never
+    # written, modelled on `logs/.heal.lock`.
+    Surface("logs/checks.jsonl.lock", "checks_runtime.trim_firing_log",
+            False, "exempt-no-plaintext", "none", audit_exempt=True),
     # Recall delivery telemetry carries ids, scores, counts and a fixed
     # surface label only. Query text is deliberately not persisted, so this
     # is an auditable machine-local measurement surface without item prose.

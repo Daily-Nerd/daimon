@@ -25,30 +25,12 @@ from . import authority, checks_runtime, config, refutations
 
 # ---- reading the firing log (#943 slice 5) --------------------------------
 
-# The three outcomes, never folded (spec 2.3). A row carrying anything else
-# is still a firing — it ran — but it lands in no outcome column.
-OUTCOMES = ("clean", "violation", "unresolved")
-
-
-def empty_fold() -> dict:
-    return {"fired": 0, "clean": 0, "violation": 0, "unresolved": 0,
-            "denied": 0, "last_ts": ""}
-
-
-def _absorb(fold: dict, row: dict) -> None:
-    fold["fired"] += 1
-    outcome = str(row.get("outcome") or "")
-    if outcome in OUTCOMES:
-        fold[outcome] += 1
-    if str(row.get("decision_emitted") or "") == "deny":
-        fold["denied"] += 1
-    ts = str(row.get("ts") or "")
-    # Greatest stamp, never the last line. An append-only log is ordered by
-    # append and nothing else, and a reader that takes the tail reports
-    # whichever row happened to land last (scar 0009). The format is a fixed
-    # %Y-%m-%dT%H:%M:%SZ, so a string compare IS a time compare.
-    if ts > fold["last_ts"]:
-        fold["last_ts"] = ts
+# The fold has one implementation, in the stdlib-only hook runtime: the trim
+# folds dropped rows into the counter with it and this module folds the
+# window with it, so the two cannot count one row two ways.
+OUTCOMES = checks_runtime.OUTCOMES
+empty_fold = checks_runtime.empty_fold
+_absorb = checks_runtime.absorb
 
 
 class FiringSummary(NamedTuple):
