@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import overload
 from urllib.parse import urlsplit
 
-from . import credential_fd, daimon_home, hostgit, jsonl, scope
+from . import credential_fd, daimon_home, host_mode, hostgit, jsonl, scope
 from .credential_fd import COMMAND_CHANNELS
 from .credential_fd import inherited_credential as inherited_credential
 
@@ -1801,6 +1801,21 @@ def llm_host_config_sha256() -> str | None:
 def llm_host_program_sha256() -> str | None:
     """Host mode: the optional sha256 of the pinned program."""
     return (_get("DAIMON_LLM_HOST_PROGRAM_SHA256") or "").strip().lower() or None
+
+
+def host_declaration() -> host_mode.Declaration:
+    """What this process declared for host mode, read from its settings."""
+    return host_mode.Declaration(
+        llm_host_declared(), llm_backend(), llm_host_program(), llm_host_model(),
+        llm_host_config_home(), llm_host_config_sha256(),
+        llm_host_program_sha256(), host_ignored_commands())
+
+
+def host_preset() -> host_mode.HostPlan | None:
+    """`api.host_preset`: the plan a serialize child would run, program hash
+    included when the host declared one. None outside host mode; raises
+    host_mode.HostPresetRefused."""
+    return host_mode.plan(host_declaration(), verify_program=True)
 
 
 def llm_command_output() -> str | None:

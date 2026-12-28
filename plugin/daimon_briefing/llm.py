@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-from . import config, redact
+from . import config, host_mode, redact
 
 log = logging.getLogger(__name__)
 
@@ -88,6 +88,14 @@ class ChatAuthError(ChatError):
     parse retry cannot help it. Raised only when the program's preset
     classifier recognises the failure; anything it does not recognise stays a
     plain ChatError."""
+
+
+class HostPresetRefused(host_mode.HostPresetRefused, ChatAuthError):
+    """Host mode (DAIMON_LLM_HOST=1) refused to run a command preset (see
+    host_mode.HostPresetRefused). A ChatAuthError on purpose: chat() re-raises
+    that class before any rescue and no parse retry can fix it, so a refusal
+    is never handed to another backend. ONE message argument, because _rescue
+    rebuilds `type(exc)(message)`."""
 
 
 class DeadlineExhausted(ChatError):
@@ -280,6 +288,9 @@ def _chat_litellm(messages, model=None, temperature=None, timeout=None, retries=
     Error messages NEVER include the HTTP response body — error payloads can echo
     request contents/secrets, and hooks log these messages.
     """
+    if config.llm_host_declared():
+        host_plan()
+        raise _host_refusal("backend-not-preset", "host mode serves command presets only")
     base = config.llm_base_url()
     key = config.llm_api_key()
     backend_label = resolve_backend()["backend"]
@@ -712,7 +723,7 @@ class Readiness(NamedTuple):
     backend: str            # resolve_backend()["backend"], the configured primary
     served_by: str | None   # "primary" | "rescue" | None when not ready
     reason: str | None      # None when ready; no-api-key | no-model |
-                            # no-command | binary-missing
+                            # no-command | binary-missing | host-preset
     detail: str | None      # the sentence a human reads; None when ready
 
     def payload(self) -> dict:
@@ -772,6 +783,10 @@ def readiness() -> Readiness:
     disagree (derived from the resolvers chat() dispatches on, never
     re-derived)."""
     backend = resolve_backend()["backend"]
+    try:
+        host_plan()
+    except HostPresetRefused as refused:
+        return Readiness(False, backend, None, "host-preset", str(refused))
     if not _primary_credential_usable(backend):
         return Readiness(False, backend, None, _FD_UNUSABLE, _FD_UNUSABLE)
     if is_command_backend(backend):
@@ -889,6 +904,7 @@ def rescue_unparseable(messages, deadline):
     re-arm. Raises NoRescueAvailable when no fallback resolves, so the caller
     can tell "nothing was tried" from "the rescue also failed".
     """
+    host_plan()
     if not _primary_credential_usable(resolve_backend()["backend"]):
         raise ChatAuthError(_FD_UNUSABLE)
     return _rescue(
@@ -902,6 +918,7 @@ def chat(messages, model=None, temperature=None, timeout=None, retries=3, deadli
     """Dispatch to the configured backend. Either primary falls back to THE
     configured rescue command (DAIMON_LLM_COMMAND_FALLBACK) on ChatError when
     fallback is enabled and one resolves — one hop, never a chain (#475)."""
+    host_plan()  # host mode: refuse before any backend is chosen
     backend = resolve_backend()["backend"]
     if not _primary_credential_usable(backend):
         raise ChatAuthError(_FD_UNUSABLE)
@@ -992,7 +1009,9 @@ def _help_text(exe, args):
     """`<exe> <args>` output. The one probe, going through _run_command like
     every other child; raises on exec failure or timeout."""
     credential = config.inherited_credential()
-    env = _command_env(credential) if credential is not None else None
+    plan = _host_plan_quiet()
+    env = (_command_env(credential, plan)
+           if credential is not None or plan is not None else None)
     rc, out, err = _run_command([exe, *args], None, _HELP_PROBE_TIMEOUT,
                                 env, None)
     if rc != 0:
@@ -1054,6 +1073,9 @@ class CommandPreset:
     # The env variable this program reads its own temp dir from, when it
     # ignores TMPDIR. _call_env points it at the call's own directory.
     tmpdir_env: str | None = None
+    # Host mode (DAIMON_LLM_HOST=1): what a host may declare for this row,
+    # owned by host_mode.SPECS so the read surface can answer without llm.
+    host_spec: host_mode.HostSpec | None = None
 
 
 # #1077: the child still loads the user's plugins under DAIMON_DISABLE=1,
@@ -1089,6 +1111,7 @@ CLAUDE_CLI = CommandPreset(
     flag_cache=_claude_flag_cache,
     isolation_flags=("--tools", "--setting-sources"),
     tmpdir_env="CLAUDE_CODE_TMPDIR",
+    host_spec=host_mode.SPECS["claude-cli"],
 )
 
 # #1440: the Codex CLI on its own runtime and credential. The call:
@@ -1151,6 +1174,7 @@ CODEX_CLI = CommandPreset(
     auth_patterns=_CODEX_AUTH_PATTERNS,
     verdict_text=_codex_verdict_text,
     model_flags=("--model", "-m"), config_flags=("-c", "--config"),
+    host_spec=host_mode.SPECS["codex-cli"],
 )
 
 PRESETS = (CLAUDE_CLI, CODEX_CLI)
@@ -1176,6 +1200,52 @@ def backend_names() -> tuple:
 def preset_named(name):
     """The preset a DAIMON_LLM_BACKEND value names, or None."""
     return next((p for p in PRESETS if p.name == name), None)
+
+
+# ---- host mode for the command presets ---------------------------------------
+#
+# host_mode.plan validates what a host declared; here it is called at both
+# transcript sinks (_chat_command, _chat_litellm) and at the entries above them
+# (chat, rescue_unparseable, readiness), so no route reaches a backend without
+# it, and a refusal becomes a ChatAuthError. _resolve_command stays total (a
+# tuple or None): only host_plan raises.
+
+HOST_PRESET_REASONS = host_mode.HOST_PRESET_REASONS
+HostPlan = host_mode.HostPlan
+
+
+def _host_refusal(reason, detail):
+    return HostPresetRefused(f"host mode refused: {reason} ({detail})", reason)
+
+
+def host_plan(*, verify_program=False):
+    """host_mode.plan with its refusal raised as the ChatAuthError the chat
+    path never retries or rescues; None when host mode is not declared."""
+    try:
+        return host_mode.plan(config.host_declaration(), verify_program=verify_program)
+    except host_mode.HostPresetRefused as refused:
+        raise HostPresetRefused(str(refused), refused.reason) from None
+
+
+def _host_plan_quiet():
+    """host_plan() for the readers that describe a configuration (doctor,
+    requested_model) and must not crash on a refused one: None then."""
+    try:
+        return host_plan()
+    except HostPresetRefused:
+        return None
+
+
+def preset_command(preset):
+    """The command a preset runs: the host plan's in host mode, else the row's."""
+    plan = _host_plan_quiet()
+    return plan.command if plan is not None and plan.backend == preset.name else preset.command
+
+
+def host_program(preset):
+    """The pinned program a preset runs in host mode, or None."""
+    plan = _host_plan_quiet()
+    return plan.program if plan is not None and plan.backend == preset.name else None
 
 
 def is_http_backend(name) -> bool:
@@ -1228,7 +1298,7 @@ def requested_model() -> str:
         command = config.llm_command()
         if not command:
             preset = preset_named(backend)
-            command = preset.command if preset else None
+            command = preset_command(preset) if preset else None
         argv = _split_command(command) if command else None
         named = _model_in_argv(argv, _preset_of(argv)) if argv else None
         return named or UNSPECIFIED_MODEL
@@ -1330,7 +1400,7 @@ def _isolate_argv(argv, command):
     can swallow the prompt that follows), only when the probe listed it and the
     argv does not already carry the option."""
     preset = _preset_of(argv)
-    if preset is None or not preset.isolation_flags or command != preset.command:
+    if preset is None or not preset.isolation_flags or command != preset_command(preset):
         return argv
     listed = _probe(preset, _exe_of(argv))[1]
     add = [f"{f}=" for f in preset.isolation_flags if f in listed
@@ -1344,7 +1414,7 @@ def _call_env(argv, env, call_dir, command):
     is pointed at a subdirectory of `call_dir`: under the host's TMPDIR, and
     removed with the call. Set only for the preset's own command."""
     preset = _preset_of(argv)
-    if preset is None or preset.tmpdir_env is None or command != preset.command:
+    if preset is None or preset.tmpdir_env is None or command != preset_command(preset):
         return env
     tmp = os.path.join(call_dir, "tmp")
     os.makedirs(tmp, exist_ok=True)
@@ -1489,6 +1559,15 @@ def _resolve_command():
     implementation, and the consent is the naming. `auto` and the litellm rescue are not choices at
     all (PATH picked, not the operator), so they now require naming a
     command."""
+    if config.llm_host_declared():
+        # Host mode: the plan's pinned program, never PATH. A refused plan
+        # resolves to nothing; the sinks raise the refusal itself.
+        plan = _host_plan_quiet()
+        if plan is None:
+            return None
+        preset = preset_named(plan.backend)
+        return _Resolved((plan.command, preset.output, preset.input),
+                         "DAIMON_LLM_COMMAND_INPUT", preset.name)
     cmd = config.llm_command()
     if cmd:
         return _Resolved((cmd, (config.llm_command_output() or "text"),
@@ -1757,8 +1836,16 @@ def _log_backend_stderr(argv0, err, header, out=None) -> str:
     return hint
 
 
-def _command_env(credential):
+def _command_env(credential, plan=None):
     env = {**os.environ, "DAIMON_DISABLE": "1"}
+    if plan is not None:
+        # Host mode: the child sees the declared config dir and none of the
+        # ambient settings the program reads its own config or login from.
+        spec = host_mode.SPECS[plan.backend]
+        for name in [n for n in env if n.startswith(spec.env_drop)]:
+            del env[name]
+        if plan.config_home is not None:
+            env[spec.config_env] = plan.config_home
     if credential is not None:
         for name in (credential.name, "DAIMON_CREDENTIAL_FD", "DAIMON_CREDENTIAL_NAME"):
             env.pop(name, None)
@@ -1812,6 +1899,19 @@ def _reject_credential_echo(credential, *fields):
         raise ChatAuthError("backend echoed credential (output suppressed)")
 
 
+def _require_host_flags(preset, argv):
+    """Host mode: the flags that keep the call from saving a session or
+    reading user settings are required, not best effort. The help probe that
+    decides them runs at exec, so this is raised here and not in host_plan."""
+    if preset.host_spec.requires_no_save and preset.no_save_flag not in argv:
+        raise _host_refusal("ephemeral-unavailable",
+                            f"{preset.program} does not list {preset.no_save_flag}")
+    for flag in preset.isolation_flags:
+        if f"{flag}=" not in argv:
+            raise _host_refusal("isolation-unavailable",
+                                f"{preset.program} does not list {flag}")
+
+
 def _chat_command(messages, deadline, resolved=None):
     """Serialize via a headless LLM CLI. Prompt reaches it per the resolved
     input spec — stdin by default, or arg/file:<flag> for CLIs that don't
@@ -1826,7 +1926,13 @@ def _chat_command(messages, deadline, resolved=None):
 
     The arg-cap error names the variable the resolved triple carries: the one
     that chose THIS backend's input mode (#1220)."""
-    if resolved is None:
+    plan = host_plan(verify_program=True)
+    if plan is not None:
+        # Host mode: the program is the pinned one whoever resolved what.
+        preset = preset_named(plan.backend)
+        resolved = _Resolved((plan.command, preset.output, preset.input),
+                             "DAIMON_LLM_COMMAND_INPUT", preset.name)
+    elif resolved is None:
         resolved = _resolve_command()
     if not resolved:
         raise ChatError(
@@ -1839,13 +1945,15 @@ def _chat_command(messages, deadline, resolved=None):
     if not _credential_usable("command", resolved):
         raise ChatAuthError(_FD_UNUSABLE)
     argv = _isolate_argv(_preset_argv(shlex.split(command)), command)
+    if plan is not None:
+        _require_host_flags(preset, argv)
     prompt_text = _flatten_messages(messages)
     timeout = config.timeout_seconds()
     if deadline is not None:
         timeout = min(timeout, max(0.0, deadline - time.monotonic()))
         if timeout <= 0:
             raise DeadlineExhausted("LLM deadline exhausted before command backend")
-    env = _command_env(credential)
+    env = _command_env(credential, plan)
     cwd = tempfile.mkdtemp(prefix="daimon-cli-")
     try:
         argv, stdin_text = _apply_input_spec(

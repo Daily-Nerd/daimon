@@ -81,3 +81,18 @@ NO_TRANSCRIPT = {"_help_text"}
 def test_the_transcript_sinks_are_exactly_these():
     tree = ast.parse(Path(llm.__file__).read_text(encoding="utf-8"))
     assert _callers(tree, _is_exec_or_post) == TRANSCRIPT_SINKS | NO_TRANSCRIPT
+
+
+def _is_host_plan(call):
+    f = call.func
+    return isinstance(f, ast.Name) and f.id == "host_plan"
+
+
+def test_every_transcript_sink_and_entry_asks_the_host_plan_first():
+    """Host mode: the two sinks and the entries above them all call
+    host_plan(), so a route that skips a reader still meets the refusal."""
+    tree = ast.parse(Path(llm.__file__).read_text(encoding="utf-8"))
+    gated = _callers(tree, _is_host_plan)
+    assert TRANSCRIPT_SINKS <= gated
+    assert {"chat", "rescue_unparseable", "readiness"} <= gated
+    assert NO_TRANSCRIPT.isdisjoint(gated)

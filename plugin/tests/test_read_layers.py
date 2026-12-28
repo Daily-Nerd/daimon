@@ -127,6 +127,7 @@ LAYER: dict[str, str] = {
     "hosts.host_caps": "write",  # the one capability table for every host; reads the registries, package only (#1618)
     "hosts.antigravity_hooks": "write",  # edits Antigravity hook and MCP configs
     "hosts.kimi_hooks": "write",  # edits Kimi hook config
+    "host_mode": "read",  # validates what a host declared for a command preset: stdlib only, reads files, never writes (api.host_preset)
     "llm": "write",  # LLM client for extraction
     "multihash": "write",  # the vitni outputs_hash encoding, shared by receipts (mint) and the view (read)
     "normalize": "write",  # canonical content keys used by write gates and the view
@@ -705,7 +706,7 @@ def test_the_view_scan_sees_an_upward_import(tmp_path):
 
 KERNEL = frozenset("""
     authority channels clock config credential_fd daimon_home display fence
-    hostgit ids index_locate invite jsonl marks multihash normalize policy
+    host_mode hostgit ids index_locate invite jsonl marks multihash normalize policy
     redact schema scope serialize_log_window session_transcript shell_classify
     storage surfaces terms transcript unsafe_text""".split())
 
