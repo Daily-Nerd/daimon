@@ -112,12 +112,13 @@ def test_a_failed_swap_leaves_the_old_file_and_no_stage_file(
     assert not list(log.parent.glob("*.tmp"))
 
 
-def test_a_failed_stage_write_leaves_the_old_file(log, low_floor):
-    import os
+def test_a_failed_stage_write_leaves_the_old_file(log, low_floor, monkeypatch):
     body = [_row(200, "old")] + _fresh_filler()
     log.write_text("\n".join(body) + "\n", encoding="utf-8")
     # A directory squatting on the stage name makes the stage write fail.
-    (log.parent / f"{log.name}.{os.getpid()}.tmp").mkdir()
+    squat = log.parent / f"{log.name}.1.squat.tmp"
+    squat.mkdir()
+    monkeypatch.setattr(jsonl, "stage_path", lambda path: squat)
     _rec()
     assert _lines(log)[:len(body)] == body
     assert json.loads(_lines(log)[-1])["item_id"] == "o-new"

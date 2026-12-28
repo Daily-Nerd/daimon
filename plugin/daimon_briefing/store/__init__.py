@@ -509,7 +509,7 @@ def _contained_path(d: Path, session_id: str) -> Path:
 
 
 def _atomic_write(path: Path, blob: str, *, errors: str = "strict") -> None:
-    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+    tmp = jsonl.stage_path(path)
     tmp.write_text(blob, encoding="utf-8", errors=errors)
     os.replace(tmp, path)  # atomic on POSIX
 

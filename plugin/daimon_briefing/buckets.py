@@ -81,7 +81,7 @@ _REMOVABLE = frozenset({store._LOCK_NAME, store._BUCKET_ROOT_NAME,
 
 # Staging files a crash can leave beside a bucket's record files: the
 # stage-then-link of `store.create_exclusive` (`root.<12 hex>.tmp`,
-# `identity.<12 hex>.tmp`) and the atomic write's `<name>.<pid>.tmp`. They hold
+# `identity.<12 hex>.tmp`) and the atomic write's `<name>.<pid>.<token>.tmp`. They hold
 # no history, `store._reap_stale_tmps` reaps them by age, and until then they
 # must not keep a merged-away bucket alive.
 _STAGING_RE = re.compile(

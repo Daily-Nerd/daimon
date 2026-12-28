@@ -27,7 +27,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import config, multihash
+from . import config, jsonl, multihash
 
 log = logging.getLogger(__name__)  # child of `daimon_briefing` → serialize.log
 
@@ -290,7 +290,7 @@ def _run_cli(cli: str, command: str, stdin_json: str) -> dict | None:
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
-    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+    tmp = jsonl.stage_path(path)
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
 

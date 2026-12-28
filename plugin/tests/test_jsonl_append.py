@@ -6,6 +6,7 @@ what a ledger file is, never through the appenders under test.
 
 import json
 import os
+import re
 from pathlib import Path
 
 from daimon_briefing import jsonl
@@ -168,7 +169,7 @@ def test_ledger_lock_in_a_missing_dir_yields_not_held(tmp_path):
         assert held is False
 
 
-def test_rewrite_stages_a_pid_named_temp_file(tmp_path, monkeypatch):
+def test_rewrite_stages_a_pid_and_token_named_temp_file(tmp_path, monkeypatch):
     path = tmp_path / "l.jsonl"
     path.write_bytes(b'{"a": 1}\n{"a": 2}\n')
     seen = []
@@ -180,7 +181,8 @@ def test_rewrite_stages_a_pid_named_temp_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr(jsonl.os, "replace", spy)
     jsonl.rewrite(path, lambda line, row: None if row["a"] == 1 else line)
-    assert seen == [f"l.jsonl.{os.getpid()}.tmp"]
+    assert len(seen) == 1
+    assert re.fullmatch(rf"l\.jsonl\.{os.getpid()}\.[0-9a-f]+\.tmp", seen[0])
     assert path.read_bytes() == b'{"a": 2}\n'
 
 
