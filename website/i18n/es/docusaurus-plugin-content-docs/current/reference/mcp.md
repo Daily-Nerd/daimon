@@ -98,15 +98,21 @@ un hook de recall por prompt; donde no existe, igual vale la pena registrar
 el servidor, porque el propio agente del host puede llamar la herramienta
 directamente.
 
+{/* generated:host-matrix:mcp (daimon_briefing._docgen) */}
+
 | Host | Registro MCP | Forma-herramienta del puntero de recall |
-|------|---------------|-------------------------------------------|
+|---|---|---|
 | Claude Code | soportado | soportado |
-| Kimi Code | soportado | soportado |
 | Codex | soportado | soportado |
-| Windsurf | soportado | no soportado (sin hook de recall por prompt) |
-| Gemini CLI | soportado | no soportado (sin hook de recall por prompt) |
-| Antigravity | soportado | no soportado (sin hook de recall por prompt) |
-| Cursor | no soportado (daimon no registra nada en Cursor) | no soportado (sin adaptador de hooks) |
+| Kimi Code | soportado | soportado |
+| Antigravity | soportado | no soportado |
+| Gemini CLI | soportado | no soportado |
+| Cursor | no soportado | no soportado |
+| Windsurf (Cascade) | soportado | no soportado |
+| Hermes | no soportado | no soportado |
+| Check relay | no soportado | no soportado |
+
+{/* end generated:host-matrix:mcp */}
 
 - **Claude Code (plugin):** la [instalación como plugin](../hosts/claude-code)
   declara este servidor en `mcpServers` dentro de

@@ -74,6 +74,14 @@ HOST_IDS = ("claude-code", "codex", "kimi", "antigravity", "gemini", "cursor",
 KINDS = {h: "host" for h in HOST_IDS} | {"hermes": "embedded",
                                           "host-relay": "relay"}
 
+# How a docs page names each row. Totality is pinned by a test.
+LABELS = {
+    "claude-code": "Claude Code", "codex": "Codex", "kimi": "Kimi Code",
+    "antigravity": "Antigravity", "gemini": "Gemini CLI", "cursor": "Cursor",
+    "windsurf": "Windsurf (Cascade)", "hermes": "Hermes",
+    "host-relay": "Check relay",
+}
+
 # Names a registry uses for a row under another spelling. The canonical id is
 # the one the firing log and `RulingCheckRow.host` already carry.
 ALIASES = {"claude": "claude-code"}
@@ -200,14 +208,18 @@ def _skills(host: str, scope: str) -> Cell:
 
 
 def _import(host: str) -> Cell:
+    """Read from `importer.CAPABILITIES`, which already owns the per-host
+    answer (rootless hosts and their reasons come from
+    `provenance.NO_ROOT_REASONS`); a row there is never special-cased here."""
     if host == "host-relay":
         return _lacks(_RELAY)
-    if host == "hermes":
-        return _ok("host API, read from SessionDB")
-    if host in provenance._LISTINGS:
-        if host in provenance.HOSTS_RECORDING_NO_PROJECT:
-            return _ok("path-given: records no project")
-        return _ok("automatic")
+    from .. import importer
+    for row in importer.CAPABILITIES:
+        if row.host == host:
+            if row.mode == "unsupported":
+                return _none(row.reason)
+            return _ok(row.mode if not row.reason
+                       else f"{row.mode}: {row.reason}")
     return _none(f"daimon registers no transcript root for {host}")
 
 

@@ -17,6 +17,7 @@ profundidad del soporte varía según los eventos de hook que cada host expone.
 | [Windsurf (Cascade)](./windsurf.md) | `daimon hooks install windsurf` | Serialización con throttle en `pre_user_prompt` / `post_cascade_response(_with_transcript)` | Ninguna: Cascade no tiene evento equivalente a inicio de sesión; la skill instruye al agente a ejecutar `daimon brief` en la terminal al empezar | por ruta (no registra proyecto, pasa `--transcript`) | validado en uso real |
 | [Kimi Code](./kimi.md) | `daimon hooks install kimi` | El hook `SessionEnd` serializa al cerrar la sesión interactiva; el hook `Stop` con throttle es la única vía en modo print | El hook `UserPromptSubmit` inyecta con tu primer prompt (sin canal de inicio de sesión) | por ruta (no registra proyecto, pasa `--transcript`) | medido en una sola sesión en vivo (2026-09-09) |
 | [Antigravity](./antigravity.md) | `daimon hooks install antigravity` | El hook `Stop` con throttle lanza `daimon serialize` en segundo plano (omitiendo logs de subagentes); el barrido de `SessionStart` cubre los turnos finales regulados | El hook `SessionStart` inyecta vía `injectSteps` (`systemMessage`) | por ruta (no registra proyecto, pasa `--transcript`) | validado en uso real en Antigravity CLI 1.5.27 (2026-12-09) |
+| Cursor | `daimon skill install cursor` (solo la skill; sin adaptador de hooks) | Ninguna: sin adaptador de hooks | Ninguna: sin adaptador de hooks, nada inyecta un briefing | no soportada (sin raíz registrada) | solo destino de skills; sin captura ni inyección |
 
 La columna Importación es lo que `daimon import` hace con las sesiones pasadas
 de un host, el primer llenado acotado de
@@ -26,6 +27,35 @@ Un host marcado «automática» se descubre solo con `--project`. Uno marcado
 proyecto. Uno marcado «no soportada» no tiene una raíz de transcripciones que
 daimon registre, así que la importación no llega por ninguna vía; Hermes, que
 no tiene página acá, está de ese lado junto con Gemini CLI.
+
+## Matriz de capacidades
+
+Una fila por host, un estado por capacidad: `soportado` (el adaptador de
+daimon existe y lo que se afirma es lo que hace el código o se midió),
+`no verificado` (hay adaptador y la entrega está documentada, pero nadie la
+midió en un host real) y `no soportado` (daimon no incluye adaptador, o el
+host no tiene esa función). El motivo de cada celda que no es `soportado` se
+guarda junto a ella en el código (`hosts/host_caps.py`) y en la página del
+host. Este bloque se genera desde esa tabla; no lo edites a mano. Cursor no
+tiene adaptador de hooks, MCP ni briefing; solo es destino de skills. Las columnas
+Check son el estado por intención de los checks de los rulings; una intención
+`no verificado` puede correr en un modo más débil que el que pide el ruling.
+
+{/* generated:host-matrix:all (daimon_briefing._docgen) */}
+
+| Host | Hooks | Registro MCP | Forma-herramienta del puntero de recall | Briefing | Skill (global) | Skill (proyecto) | Fin de sesión | Importación | Check: enforce | Check: warn | Check: record-only |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Code | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | no verificado | no verificado |
+| Codex | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | no verificado | no verificado |
+| Kimi Code | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | no soportado | no soportado | no soportado |
+| Antigravity | soportado | soportado | no soportado | soportado | soportado | soportado | soportado | soportado | no soportado | no soportado | no soportado |
+| Gemini CLI | soportado | soportado | no soportado | soportado | soportado | soportado | soportado | no soportado | no soportado | no soportado | no soportado |
+| Cursor | no soportado | no soportado | no soportado | no soportado | soportado | soportado | no soportado | no soportado | no soportado | no soportado | no soportado |
+| Windsurf (Cascade) | soportado | soportado | no soportado | no soportado | soportado | no verificado | soportado | soportado | no verificado | no verificado | no verificado |
+| Hermes | soportado | no soportado | no soportado | soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado |
+| Check relay | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | soportado | soportado | soportado |
+
+{/* end generated:host-matrix:all */}
 
 ## Backend de serialización por host
 

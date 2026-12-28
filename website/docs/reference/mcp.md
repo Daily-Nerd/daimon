@@ -92,15 +92,21 @@ per-prompt "you worked on this before" line) names the tool instead of the
 exists; where one does not, the server is still worth registering, because
 the host's own agent can call the tool directly.
 
-| Host | MCP registration | Recall hint's tool form |
-|------|-------------------|--------------------------|
+{/* generated:host-matrix:mcp (daimon_briefing._docgen) */}
+
+| Host | MCP registration | Recall hint tool form |
+|---|---|---|
 | Claude Code | supported | supported |
-| Kimi Code | supported | supported |
 | Codex | supported | supported |
-| Windsurf | supported | unsupported (no prompt-time recall hook) |
-| Gemini CLI | supported | unsupported (no prompt-time recall hook) |
-| Antigravity | supported | unsupported (no prompt-time recall hook) |
-| Cursor | unsupported (daimon registers nothing with Cursor) | unsupported (no hook adapter) |
+| Kimi Code | supported | supported |
+| Antigravity | supported | unsupported |
+| Gemini CLI | supported | unsupported |
+| Cursor | unsupported | unsupported |
+| Windsurf (Cascade) | supported | unsupported |
+| Hermes | unsupported | unsupported |
+| Check relay | unsupported | unsupported |
+
+{/* end generated:host-matrix:mcp */}
 
 - **Claude Code (plugin):** the [plugin install](../hosts/claude-code)
   declares this server in `.claude-plugin/plugin.json`'s `mcpServers`, so

@@ -17,6 +17,7 @@ hook events each host actually exposes.
 | [Windsurf (Cascade)](./windsurf.md) | `daimon hooks install windsurf` | Throttled serialize on `pre_user_prompt` / `post_cascade_response(_with_transcript)` | None: Cascade has no session-start-equivalent event; the skill instructs the agent to run `daimon brief` in the terminal at session start | path-given (records no project, pass `--transcript`) | live-validated |
 | [Kimi Code](./kimi.md) | `daimon hooks install kimi` | `SessionEnd` hook serializes on interactive exit; throttled `Stop` hook is the only path in print mode | `UserPromptSubmit` hook injects with your first prompt (no session-start channel) | path-given (records no project, pass `--transcript`) | measured on one live session (2026-09-09) |
 | [Antigravity](./antigravity.md) | `daimon hooks install antigravity` | Throttled `Stop` hook spawns `daimon serialize` detached (skipping subagent logs); `SessionStart` catch-up sweep covers throttled tail turns | `SessionStart` hook injects via `injectSteps` (`systemMessage`) | path-given (records no project, pass `--transcript`) | live-validated on Antigravity CLI 1.5.27 (2026-12-09) |
+| Cursor | `daimon skill install cursor` (skill only; no hook adapter) | None: no hook adapter | None: no hook adapter, so nothing injects a briefing | unsupported (no registered root) | skill target only; no capture or injection |
 
 The Import column is what `daimon import` does with a host's past sessions,
 the bounded first fill in
@@ -26,6 +27,35 @@ goes in by `--transcript`, because nothing in its file names the project. An
 `unsupported` host has no transcript root daimon registers, so import reaches
 it neither way; Hermes, which has no page here, sits on that side with Gemini
 CLI.
+
+## Capability matrix
+
+One row per host, one state per capability: `supported` (daimon's adapter
+exists and the claim is what the code does or was measured), `unverified`
+(an adapter exists and delivery is documented, but nobody measured it on a
+live host) and `unsupported` (daimon ships no adapter, or the host lacks the
+feature). The reason for any cell that is not `supported` is kept next to it
+in the code (`hosts/host_caps.py`) and on the host's own page. This block is
+generated from that table; do not edit it by hand. Cursor has no hook,
+MCP or briefing adapter; it is only a skill target. The Check columns are the per-intent
+state of the ruling checks; an intent that reads `unverified` can still run
+in a weaker mode than the ruling asks for.
+
+{/* generated:host-matrix:all (daimon_briefing._docgen) */}
+
+| Host | Hooks | MCP registration | Recall hint tool form | Briefing | Skill (global) | Skill (project) | Session end | Import | Check: enforce | Check: warn | Check: record-only |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Code | supported | supported | supported | supported | supported | supported | supported | supported | supported | unverified | unverified |
+| Codex | supported | supported | supported | supported | supported | supported | supported | supported | supported | unverified | unverified |
+| Kimi Code | supported | supported | supported | supported | supported | supported | supported | supported | unsupported | unsupported | unsupported |
+| Antigravity | supported | supported | unsupported | supported | supported | supported | supported | supported | unsupported | unsupported | unsupported |
+| Gemini CLI | supported | supported | unsupported | supported | supported | supported | supported | unsupported | unsupported | unsupported | unsupported |
+| Cursor | unsupported | unsupported | unsupported | unsupported | supported | supported | unsupported | unsupported | unsupported | unsupported | unsupported |
+| Windsurf (Cascade) | supported | supported | unsupported | unsupported | supported | unverified | supported | supported | unverified | unverified | unverified |
+| Hermes | supported | unsupported | unsupported | supported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported |
+| Check relay | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | supported | supported | supported |
+
+{/* end generated:host-matrix:all */}
 
 ## Serialize backend per host
 
