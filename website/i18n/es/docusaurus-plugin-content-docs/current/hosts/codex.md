@@ -148,8 +148,8 @@ descartable y con sandbox de solo lectura. No guarda sesión (`--ephemeral`, que
 se agrega solo cuando `codex exec --help` lo lista, así la llamada nunca deja un
 archivo rollout que el barrido de Codex vuelva a serializar), no carga tu
 `config.toml`, ni las reglas de execpolicy, ni los docs del proyecto, y lee la
-respuesta final de stdout. No se fija ningún modelo: responde el predeterminado
-de Codex. Para este backend no se registra conteo de tokens.
+respuesta final de stdout. No se fija ningún modelo salvo que un host declare
+uno (ver [Modo host](#modo-host)): responde el predeterminado de Codex. Para este backend no se registra conteo de tokens.
 
 El entorno que pasa tu host llega al hijo sin cambios: `CODEX_HOME`, `HOME` y
 cualquier override del endpoint de refresco. Daimon agrega solo `DAIMON_DISABLE=1`
@@ -164,11 +164,74 @@ la primera ejecución. Un host que necesite el home intacto más allá de la
 credencial debería apuntar el `CODEX_HOME` de la llamada de serialize a un home
 que el host prepare.
 
+### Modo host
+
+Un host que ejecuta daimon como proceso hijo, y cuyo agente líder es dirigido
+por transcripciones en las que no confía, puede fijar todo lo que ejecuta la
+llamada. Lo declara solo en el entorno del proceso (nunca en `~/.daimon/env`,
+para que un archivo que el líder puede escribir no lo cambie):
+
+| Variable | Valor |
+|---|---|
+| `DAIMON_LLM_HOST` | `1` |
+| `DAIMON_LLM_BACKEND` | `codex-cli` |
+| `DAIMON_LLM_HOST_PROGRAM` | ruta absoluta del binario `codex` que el host verificó, un archivo real llamado `codex` |
+| `DAIMON_LLM_HOST_MODEL` | el nombre del modelo, que se pasa con `-m` |
+| `DAIMON_LLM_HOST_CONFIG_HOME` | ruta absoluta de un directorio del host con el `config.toml` y el login |
+| `DAIMON_LLM_HOST_CONFIG_SHA256` | sha256 de ese `config.toml` (obligatorio) |
+| `DAIMON_LLM_HOST_PROGRAM_SHA256` | sha256 del binario (opcional) |
+
+Daimon entonces ejecuta `<programa> exec --ephemeral --strict-config -m <modelo>
+--ignore-rules --skip-git-repo-check -s read-only -c project_doc_max_bytes=0 -`,
+con `CODEX_HOME` apuntando al directorio declarado y sin ninguna otra variable
+`CODEX_*` ni `OPENAI_*` en el hijo. No se pasa `--ignore-user-config`, así que
+rige el `config.toml` que escribió el host; `--strict-config` rechaza las claves
+que no conoce. O se niega antes de enviar nada, con un motivo cerrado de
+`api.HOST_PRESET_REASONS`, y nunca recurre a un `codex` del `PATH`, a otro
+backend, al modelo por defecto de Codex ni a quitar `--strict-config`.
+
+En modo host un `DAIMON_LLM_COMMAND` o `DAIMON_LLM_COMMAND_FALLBACK` explícito se
+ignora, con una sola línea de aviso en el log, porque un host suele reenviar su
+propio entorno. La transcripción solo pasa por el programa fijado: ningún
+comando de rescate, backend HTTP ni elección `auto` puede recibirla.
+`DAIMON_LLM_BACKEND` debe nombrar el preset; `auto` u otro valor se niega con
+`backend-not-preset`.
+
+Una ejecución rechazada es una serialización fallida común con la causa
+`host-preset`: la línea de resultado dice `error: [cause=host-preset] ...`,
+`api.serializes` devuelve la fila con `cause` en `host-preset`, y
+`daimon status` y `daimon configure --check` informan el motivo en vez de fallar.
+Un host puede preguntar antes de arrancar el hijo con `api.host_preset()`, que
+devuelve el plan o lanza la misma negativa ([referencia](../reference/python-api.md)).
+
+El login es el `auth.json` que el host dejó en el directorio declarado. Daimon
+nunca lo escribe y no pasa ningún descriptor de credencial a Codex, así que
+`api.credential_fd_names()` sigue vacío para este backend y el campo
+`credential` del plan dice `config-home`.
+
+Lo que daimon comprueba: que el programa sea una ruta absoluta a un archivo
+regular (no un enlace simbólico), ejecutable, sin escritura para grupo ni otros y
+llamado `codex`; que el modelo sea una sola palabra simple; que el directorio sea
+un directorio real tuyo que otros no puedan escribir, con un `config.toml`
+regular cuyo sha256 sea el declarado en el momento de cada llamada; el hash del
+binario cuando se declaró; y que `codex exec --help` liste `--ephemeral`, porque
+una llamada que no puede evitar el archivo de sesión se rechaza, no se degrada.
+El modo host necesita un host POSIX.
+
+Lo que daimon no puede comprobar y debe cubrir el sandbox del host: que el agente
+líder, que corre con el mismo usuario, no pueda editar el binario, el directorio
+ni el entorno entre la comprobación y el exec (un cambio en ese intervalo es
+posible); que `config.toml` de verdad apague herramientas, plugins y MCP (daimon
+no lo interpreta); y que el binario sea la versión de Codex que el host verificó.
+Un lanzador que necesite `node` en el `PATH`, o un shim de npm o Homebrew, no se
+puede declarar: deja el binario real. Las opciones de arriba se escribieron contra
+la ayuda de Codex 0.171.0; confírmalas en la versión que fijes.
+
 ### Qué puede leer un host cuando la credencial es rechazada
 
 Una llamada al modelo que falla es una serialización fallida común, con una
 sola diferencia: cuando la salida de Codex dice que la credencial fue rechazada,
-la falla lleva la causa `auth`.
+la falla lleva la causa `auth`. Las negativas del modo host llevan en cambio la causa `host-preset`.
 
 - La línea de resultado en `serialize.log` dice `error: [cause=auth] ...`.
 - `api.serializes` devuelve la fila con `state` `failed` y un campo final

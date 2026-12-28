@@ -1125,9 +1125,12 @@ CLAUDE_CLI = CommandPreset(
 #   --skip-git-repo-check     the cwd is a throwaway temp dir
 #   -s read-only              the call needs no tool, so the narrowest sandbox
 #   -c project_doc_max_bytes=0  no AGENTS.md project docs
-# No model is pinned: the Codex default stands. The host env (CODEX_HOME, HOME,
-# any refresh-endpoint override) reaches the child unchanged and daimon adds
-# nothing that writes or refreshes credentials.
+# No model is pinned in this legacy command: the Codex default stands. The host
+# env (CODEX_HOME, HOME, any refresh-endpoint override) reaches the child
+# unchanged and daimon adds nothing that writes or refreshes credentials.
+# Host mode (DAIMON_LLM_HOST=1, see host_plan) replaces the whole command: a
+# pinned program, -m <model>, the host's config.toml (no --ignore-user-config)
+# and --strict-config.
 #
 # Failure classification, from a capture against Codex 0.171.0. Codex stderr
 # mixes two kinds of line: tracing lines from background tasks (timestamp
@@ -1285,7 +1288,8 @@ def requested_model() -> str:
     A command backend runs the model its own command names, so that flag is
     the truth, not DAIMON_LLM_MODEL (two declarations that can disagree). The
     effective command is the operator's DAIMON_LLM_COMMAND, else the named
-    preset's own command, read from the string so PATH plays no part. When the
+    preset's own command (the host plan's command in host mode, which names
+    the declared model), read from the string so PATH plays no part. When the
     command names no model, the model setting is the next word, and when that
     is empty too the answer is UNSPECIFIED_MODEL. An HTTP backend asks for the
     model setting (or its preset default). Every reader that DESCRIBES the
