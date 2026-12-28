@@ -66,6 +66,18 @@ its own list. It is what serialize checks, so a name outside it is refused with
 `credential-fd-unusable`. It is read from `config`, never from the serializer, so the read
 surface imports no writer. It judges the primary backend only, never a rescue.
 
+`host_preset()` answers, for a host that runs daimon as a child process and
+declared host mode (`DAIMON_LLM_HOST=1` in the process env, never a file), the
+`HostPreset` a serialize child would run: the pinned program, model, config
+directory, where its login lives (`credential`: `descriptor` or `config-home`),
+and the command and argv. It is None when host mode is not declared. A
+declaration that is incomplete or does not match what is on disk raises
+`HostPresetRefused` whose `reason` is one of
+`HOST_PRESET_REASONS`; a serialize run with the same declaration fails with the
+cause `host-preset`. The program is hashed too when the host declared its
+sha256. Call it with the env the child will get: `settings_like(child_env,
+file_values={})`, so no file value can differ from the child's.
+
 `project_slug` is `store.location_slug`: the pure character transform that
 seeds a bucket name from a location. Resolving WHICH directory a value means is `config.resolve_project_dir`
 (#948), which the view's functions apply themselves.
@@ -356,6 +368,9 @@ from .store import read_meta
 from .surfaces import Writer
 from .transcript import EXCLUDED_ROWS, Admitted, admitted_messages
 from .config import ProjectRefused, checkout_refusal, credential_fd_names
+from .config import host_preset
+from .host_mode import HOST_PRESET_REASONS, HostPresetRefused
+from .host_mode import HostPlan as HostPreset
 from .view import ledger_health, lookup, masked, match, receipt_state
 
 __all__ = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read_meta", "withheld_marker", "withheld_json", "queue", "listing",
@@ -379,6 +394,7 @@ __all__ = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read_m
            "LoopParentRefused", "LoopBlockerRefused", "block_loop", "loops",
            "LoopRow", "Blocker", "LoopsUnreadable", "ruling_checks",
            "RulingChecks", "RulingCheckRow", "RulingChecksUnreadable",
+           "host_preset", "HostPreset", "HostPresetRefused", "HOST_PRESET_REASONS",
            "Handoff", "PanelCard",
            "Panel", "DecisionCount", "PeerCount", "Withheld",
            "Drift", "DriftItem",
