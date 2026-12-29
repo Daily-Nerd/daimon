@@ -26,7 +26,7 @@ def test_the_old_flat_file_is_gone():
 
 def test_the_pinned_names_stay_defined_in_the_package_init():
     for name in ("build", "prepare", "compose", "render", "machine_brief",
-                 "owed_panel_lines"):
+                 "handoff_block"):
         obj = getattr(briefing, name)
         assert obj.__module__ == "daimon_briefing.briefing", name
     for name in ("SECTION_ORDER", "_REQUEST_PANEL_HEADER", "_OWED_PANEL_HEADER",
@@ -58,3 +58,51 @@ def test_the_rulings_module_never_imports_its_parent_package():
         assert node.level != 1, node.lineno
         if node.level == 2:
             assert "briefing" not in {a.name for a in node.names}, node.lineno
+
+
+PANEL_NAMES = (
+    "Card", "PanelBlock", "Furniture", "Printed",
+    "request_panel", "request_panel_lines", "owed_panel", "owed_panel_lines",
+    "verdict_panel", "verdict_panel_lines", "overdue_panel",
+    "overdue_panel_lines", "drop_repeated_notes", "_truncate_request_ask",
+)
+PANEL_VALUES = (
+    "_REQUEST_PANEL_HEADER", "_OWED_PANEL_HEADER", "_VERDICT_PANEL_HEADER",
+    "_OVERDUE_PANEL_HEADER", "_REQUEST_ASK_CHARS",
+)
+
+
+def test_the_panels_live_in_briefing_panels_and_are_re_exported_as_the_same_objects():
+    from daimon_briefing.briefing import panels
+
+    for name in PANEL_NAMES:
+        home = getattr(panels, name)
+        assert home.__module__ == "daimon_briefing.briefing.panels", name
+        assert getattr(briefing, name) is home, name
+    for name in PANEL_VALUES:
+        assert getattr(briefing, name) is getattr(panels, name), name
+    assert "briefing/panels.py" in Path(panels.__file__).as_posix()
+
+
+def test_the_panels_module_never_imports_its_parent_package():
+    import ast
+
+    from daimon_briefing.briefing import panels
+
+    parent = "daimon_briefing.briefing"
+    tree = ast.parse(Path(panels.__file__).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert alias.name != parent, node.lineno
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        assert node.level != 1, node.lineno
+        names = {a.name for a in node.names}
+        if node.level == 2:
+            assert "briefing" not in names, node.lineno
+            assert (node.module or "").split(".")[0] != "briefing", node.lineno
+        if node.level == 0:
+            assert node.module != parent, node.lineno
+            assert not (node.module == "daimon_briefing"
+                        and "briefing" in names), node.lineno

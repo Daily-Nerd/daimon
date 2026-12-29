@@ -72,6 +72,7 @@ LAYER: dict[str, str] = {
     "anchor": "read",  # drift scan of anchored items; no bucket reads
     "briefing": "read",  # builds and renders the briefing
     "briefing.rulings": "read",  # the standing-rulings read and its briefing section, split out of briefing
+    "briefing.panels": "read",  # the four request panels and the furniture types, split out of briefing
     "display": "read",  # bounded display helpers for foreign text
     "fence": "read",  # the one wrapper that marks session text as data inside a model prompt; stdlib only, reads no store
     "invite": "read",  # the one door for CLI invitations in model-facing text (#1502); asks config what the reader can run
@@ -733,7 +734,7 @@ _STRATUM_GROUPS = {
         forget privacy ledger_repair ledger_census""".split()),
     "view": {"view"},
     "briefing": set("""recall recipient_hint refutation_guard peer_reports
-        pending checks_sync briefing briefing.rulings anchor focus handoff inspector receipts
+        pending checks_sync briefing briefing.rulings briefing.panels anchor focus handoff inspector receipts
         worldcheck loops_read loops checks_read""".split()),
     "surface": set("""effects_commit render render.stats render.status render.verbs mcp mcp.server mcp.tools
         hosts hosts.codex_hooks hosts.kimi_hooks hosts.antigravity_hooks
@@ -831,7 +832,9 @@ LAZY_CYCLE_FAMILIES = 53
 # keeps its own lazy `from .. import view` (the mask over refutation rows), so
 # the one briefing -> view lazy edge is now two nodes with the same target. No
 # new dependency, one more edge between nodes.
-LAZY_CYCLE_EDGES = 48
+# 49 since the request panels left `briefing` the same way:
+# `briefing.panels._masked_rows` keeps its own lazy `from .. import view`.
+LAZY_CYCLE_EDGES = 49
 
 # Entry modules live in these packages and in the listed top-level files.
 ENTRY_PACKAGES = ("cli", "mcp")
