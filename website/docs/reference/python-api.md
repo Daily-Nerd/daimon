@@ -152,6 +152,41 @@ except amendments.AmendmentClosed as closed:
 - Two more human decisions take the pin: `refutations.revise(..., ratified=True)` on a human channel (which includes a human revising an active ruling), and `trust.propose(...)` on a human channel reopening a dismissed or released quarantine as active. Pass the `history_count` you read on the record; `RefutationMoved` or `TrustMoved` is raised before anything is written, and again under the ledger lock. The pin is stored on the row only for these calls, and the fold ignores a pinned row whose record has moved, with the reason `expectation_moved`, so it neither edits nor activates. A call without a version behaves as before.
 - A pin only means something where there is a decision over a version. `revise` without activation (an agent channel, or a human without `ratified`) and `propose` on a value that has no record yet, or from an agent channel, have none, so passing `expected_version` there raises `RefutationError` or `TrustError` and writes nothing, instead of ignoring the pin.
 
+## Recall by session
+
+`api.recall_by_session(session_ids)` says how recall served each of a list of session ids. The id is the string your host gave `daimon recall-inject --session`, from its prompt hook or by running the command itself. `daimon brief`, `daimon recall` and `daimon serialize --session` record no session id in this log, so a session served only by those is absent. The call reads the recall delivery log and returns `RecallBySession(log_state, earliest_ts, sessions, invalid, invalid_count, retention_days)`. `sessions` maps each id (cleaned: whitespace stripped, duplicates collapsed, input order) to:
+
+`SessionRecall(injections, items_pushed, pulls, pulls_empty, items_pulled, first_ts, last_ts, project)`
+
+| Field | Meaning |
+|---|---|
+| `injections` | recall pushes that delivered at least one item into the session |
+| `items_pushed` | items delivered by those pushes |
+| `pulls` | recall searches the session made that were attributed to it |
+| `pulls_empty` | of those, searches that returned no item |
+| `items_pulled` | items returned by those searches |
+| `first_ts`, `last_ts` | first and last recorded event, `YYYY-MM-DDTHH:MM:SSZ` UTC, `""` when no stamp is readable |
+| `project` | the project slug daimon resolved for the live session, or `None` for rows written before daimon recorded it |
+
+An id with no recorded push is not a key, so a missing life never reads as zero. A session where recall ran and delivered nothing is present, with zero counts and its stamps. A session that only searched is absent: a search is never attributed to a session daimon did not push to. Ids that are not valid session ids (letters, digits, `.`, `_`, `:`, `-`, at most 128) are not looked up: `invalid` holds the first 100 of them and `invalid_count` the total. A bare string raises `TypeError`, and an empty list is a valid probe for `log_state` and `earliest_ts`.
+
+| `log_state` | Meaning |
+|---|---|
+| `read` | every line of the log parsed |
+| `degraded` | some lines are torn or unparseable; the rows that parse are served |
+| `absent` | there is no log |
+
+Read the numbers for what they are:
+
+- They are lower bounds. Events are counted at one-second resolution, so two searches in the same second through the same surface count once, and a failed write leaves no row.
+- They are reported, not proven. The log is a plain file, and the session id of a search is supplied by the agent.
+- The log keeps about `retention_days` of rows (a trim runs with 14 days of slack), and `earliest_ts` is its oldest stamp. It moves forward between calls, so never cache it. A missing id means "no recorded delivery" only for a life that began at or after `earliest_ts`. For a life that began before it the answer is "cannot tell", and a present id has counts cut short.
+- The read is of this process's log directory. If your hooks write under another `DAIMON_LOG_DIR` (a sandbox, another home), the answer is `absent` or has no keys.
+- `project` is derived from a local path, so it can hold a user name.
+- No recall text, query text or item id is returned.
+
+`RecallBySessionError` (a `RuntimeError`) carries `.code`: `tenant_scoped` when the process has `DAIMON_TENANT_SCOPED` set, refused before anything is read because the log has no tenant isolation, or `unreadable` when the log cannot be read. Neither is an empty result. There is no format number: a change to these names or codes ships as a breaking commit, and a host pins an exact release.
+
 ## Reading a briefing
 
 `api.render_briefing(project_dir, now=None, loops_pointer=False)` returns the text `daimon_brief` returns over MCP: the baton, a format-version warning, the standing rulings, the decision count, the four request panels, the body and the withheld trailer, from the same composer `daimon brief` uses. It returns a `RenderedBriefing(text, state, notes, ..., printed)` and never raises; a failure is the `unavailable` state. The panels belong to the project the process runs in (`DAIMON_PROJECT_DIR`, else the working directory): a path of any other project shows none and marks nothing as seen, and the `(N elsewhere)` part of the decision count appears only when `DAIMON_MODEL_CROSS_PROJECT` is set. The render is always the deterministic one, whatever `DAIMON_LLM_BRIEFING` says.
