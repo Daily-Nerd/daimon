@@ -124,16 +124,16 @@ class HandsalPin(NamedTuple):
     registry_sha256: str
 
 
-# The one pin: the handsal commit (tag v0.4.2) the vendored files were copied
+# The one pin: the handsal commit (tag v0.8.0) the vendored files were copied
 # from and the sha256 of each (`conformance/reason-classes.json`, and
 # `spec/registry.json` for its constants). Bumping it means replacing the
 # files and the values together; `tests/test_authority_checker.py` fails otherwise and
 # compares the old table with the new one.
 HANDSAL_PIN = HandsalPin(
-    commit="09dc029c2d738c4346d05ea7bf2d9f57b338eb61",
+    commit="0738b60b870ae04d0d1bc1084425359ec7d97bd2",
     table_sha256=(
-        "48825e0ac5ebbe2da361cf3c06a4efd1611b17a8ea043d07e11d2cedb96cd75a"),
-    registry_sha256="d76e550da7e38e2274f6696bb97c70291018600b37673a76490d8fa191bc0378",
+        "dc72e0c9727cfb0dc59d610e3c906fddf88f71e014596c40ed054e13af296565"),
+    registry_sha256="af6d696c028a6fe4d6b4ef166958fc0d4d43d586f97a76fd8c8fc816abf250a1",
 )
 
 # The checker command whose answers carry an act, and so the table entry that
@@ -148,7 +148,8 @@ class MachineStatus(enum.Enum):
 
 
 # `machine_state` for an `enrolled` answer: the machine status of every
-# reason code that run can return, decided one code at a time. The reason
+# reason code that run can return, decided one code at a time. The other
+# status commands read the same mapping (`status_of`). The reason
 # class cannot decide it: for `enrolled`, `freshness` holds `stale_view` (the
 # view is only out of date) next to `witness_bad_signature`,
 # `witness_key_mismatch` and the other witness codes (damage), and
@@ -158,7 +159,7 @@ class MachineStatus(enum.Enum):
 # holds a code this mapping does not, so a code handsal adds later gets a
 # decision here instead of landing in BROKEN unseen.
 _NOT_SET_UP = ("pin_missing", "pin_probe_unavailable", "pin_probe_unprotected",
-               "store_missing")
+               "store_missing", "local_key_unknown")
 _STALE = ("stale_view",)
 _BROKEN = (
     "unsupported_command", "unparseable_input", "malformed_input",
@@ -179,7 +180,7 @@ _BROKEN = (
     "unproven_class", "store_owner", "store_malformed", "store_unavailable",
     "store_full", "parent_unknown", "already_stored", "act_not_valid",
     "not_chain_act", "epoch_closed", "kid_repeated", "not_in_pool",
-    "local_key_unknown", "local_key_not_active", "local_class_not_accepted",
+    "local_key_not_active", "local_class_not_accepted",
     "attachment_missing", "attachment_mismatch", "render_refused",
     "pin_invalid", "pin_rollback", "internal", "user_cancel",
     "schema_refused", "unsupported_method", "profile_not_current",
@@ -192,6 +193,7 @@ _BROKEN = (
     "genesis_render_too_large", "genesis_unsigned", "genesis_head_unknown",
     "genesis_change_unauthorized", "genesis_device_revoked",
     "genesis_device_changed", "fork", "at_beyond_tip",
+    "evidence_missing", "snapshot_incomplete", "signer_unavailable",
 )
 ENROLLED_STATUS: dict[str, MachineStatus] = {
     "ok": MachineStatus.ENROLLED,
@@ -200,12 +202,29 @@ ENROLLED_STATUS: dict[str, MachineStatus] = {
     **dict.fromkeys(_BROKEN, MachineStatus.BROKEN),
 }
 
+# Where a command reads a code differently from `enrolled`. `local-keys`
+# answers `key_unavailable` when this machine has no key yet. A command
+# missing here is a mistake, never an empty override.
+_STATUS_OVERRIDES: dict[str, dict[str, MachineStatus]] = {
+    "enrolled": {},
+    "local-keys": {"key_unavailable": MachineStatus.NOT_SET_UP},
+}
+
+
+def status_of(code: str, command: str = "enrolled") -> MachineStatus:
+    """The machine status of reason `code` as `command` answered it. A code
+    the mapping does not hold is BROKEN."""
+    own = _STATUS_OVERRIDES[command]
+    return own.get(code) or ENROLLED_STATUS.get(code, MachineStatus.BROKEN)
+
 
 class CheckerFailure(enum.Enum):
     """A run that produced no usable answer. The value names what happened."""
     NONZERO_EXIT = "nonzero_exit"
     UNPARSEABLE = "unparseable_output"
     BINARY_MISSING = "binary_missing"
+    TIMEOUT = "timeout"
+    START_FAILED = "start_failed"
 
 
 class Fault(enum.Enum):
@@ -220,6 +239,8 @@ class Fault(enum.Enum):
     NONZERO_EXIT = "nonzero_exit"
     UNPARSEABLE = "unparseable_output"
     BINARY_MISSING = "binary_missing"
+    TIMEOUT = "timeout"
+    START_FAILED = "start_failed"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -280,6 +301,8 @@ _FAILURE_FAULT = {
     CheckerFailure.NONZERO_EXIT: Fault.NONZERO_EXIT,
     CheckerFailure.UNPARSEABLE: Fault.UNPARSEABLE,
     CheckerFailure.BINARY_MISSING: Fault.BINARY_MISSING,
+    CheckerFailure.TIMEOUT: Fault.TIMEOUT,
+    CheckerFailure.START_FAILED: Fault.START_FAILED,
 }
 
 
@@ -368,7 +391,7 @@ def machine_state(result: CheckerResult) -> MachineState:
     """What an `enrolled` run says about this machine, and why.
 
     The status comes from one place: the reason code through
-    `ENROLLED_STATUS`, never from the class. The answer's `enrolled` flag
+    `status_of`, never from the class. The answer's `enrolled` flag
     must agree with it: handsal answers exactly `{"enrolled", "reason"}`, and
     `enrolled: true` always comes with reason `ok` (handsal checker
     `enrolled.py`, its `Positive` tests). ENROLLED needs `enrolled is True`
@@ -387,7 +410,7 @@ def machine_state(result: CheckerResult) -> MachineState:
     code = _reason_of(result)
     if code is None:
         return MachineState(MachineStatus.BROKEN, "no_reason")
-    status = ENROLLED_STATUS.get(code, MachineStatus.BROKEN)
+    status = status_of(code)
     flag = result.get("enrolled")
     if "error" in result or not isinstance(flag, bool) \
             or flag is not (status is MachineStatus.ENROLLED):
