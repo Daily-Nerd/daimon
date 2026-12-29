@@ -33,6 +33,16 @@ por este proyecto, ver la sección Verificar más abajo.
 
 ## Instalación (manual, desde un clon)
 
+Los scripts de hooks de Gemini no forman parte del paquete instalado.
+`uv tool install` te da solo el CLI `daimon`, y no existe
+`daimon hooks install gemini`. Primero obtén una copia del código fuente y
+ejecuta los comandos de abajo desde su raíz:
+
+```sh
+git clone https://github.com/Daily-Nerd/daimon.git
+cd daimon
+```
+
 `gemini-hooks.py` es el gestor de ciclo de vida (misma forma que
 `codex-hooks.py`):
 
