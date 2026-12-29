@@ -69,7 +69,9 @@ Two postures, chosen once per process by `configure(posture=...)` or the
   `ceiling` (default `Path.home()`, `configure(..., ceiling=...)`), and the
   first directory holding a `.git` entry decides. That entry must be a real
   directory (not a file, not a symlink) shaped like a main gitdir (HEAD,
-  objects/, refs/, no commondir). Anything else is `Refused(code)`:
+  objects/, refs/, and no commondir other than a regular file holding exactly
+  `.` or `.` and a newline, which names the gitdir itself). Anything else is
+  `Refused(code)`:
 
       not-a-dir            the path is not an existing directory
                            (NO CHECKOUT, see NO_CHECKOUT_CODES)
@@ -81,7 +83,8 @@ Two postures, chosen once per process by `configure(posture=...)` or the
       empty-gitdir         .git is not shaped like a main gitdir, or is an
                            entry that is neither a directory, a file nor a
                            symlink
-      commondir            the gitdir carries a commondir pointer
+      commondir            the gitdir carries a commondir that is not
+                           such a file
       unreadable           an entry could not be inspected
       worktree-config      the gitdir holds a config.worktree file
       alternates           the gitdir holds an objects/info/alternates file
@@ -127,6 +130,11 @@ Two postures, chosen once per process by `configure(posture=...)` or the
   system or global config, cwd = the checkout root, and config is read with
   `git config --file <gitdir>/config --no-includes`, so only that one file
   counts. The branch comes from `<gitdir>/HEAD`; `user_name` spawns nothing.
+  The GIT_COMMON_DIR pin does not make git ignore a `commondir` file (refs are
+  still read through it), so the shape check is what holds the repository in
+  place. `run`, `run_bytes` and `read_object` run the gate again after git, and
+  a file written meanwhile gives no output; one written and removed again
+  within that time is not detected, which only a read-only file prevents.
   Tradeoffs: a linked worktree or submodule (`.git` file) is refused; `url.*
   .insteadOf` rewrites do not apply to the URL read from the file; a
   repository whose config uses anything outside the allowlist (a filter, an
@@ -634,9 +642,53 @@ def _lstat(path):
         return None
 
 
+# The only contents a `commondir` may hold: the gitdir naming itself. A host
+# can then keep the file read-only so that nothing redirects the repository.
+# Compared as bytes: nothing is stripped, normalized or resolved.
+_SELF_COMMONDIR = (b".", b".\n")
+
+
+def _names_itself(path: str) -> bool:
+    """Whether `path` is absent, or a regular file holding exactly one of
+    `_SELF_COMMONDIR`. Anything that cannot be established is False."""
+    try:
+        seen = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False
+    if not stat.S_ISREG(seen.st_mode):
+        return False
+    # The entry may be replaced after the lstat: never follow a link, never
+    # wait on a pipe, and believe only the file that was inspected. O_BINARY
+    # keeps Windows from reading CRLF as LF.
+    flags = os.O_RDONLY
+    for name in ("O_NOFOLLOW", "O_NONBLOCK", "O_BINARY"):
+        flags |= getattr(os, name, 0)
+    longest = max(map(len, _SELF_COMMONDIR))
+    try:
+        fd = os.open(path, flags)
+        try:
+            opened = os.fstat(fd)
+            if not stat.S_ISREG(opened.st_mode) \
+                    or not os.path.samestat(seen, opened):
+                return False
+            content = b""
+            while len(content) <= longest:
+                chunk = os.read(fd, longest + 1 - len(content))
+                if not chunk:
+                    break
+                content += chunk
+        finally:
+            os.close(fd)
+    except OSError:
+        return False
+    return content in _SELF_COMMONDIR
+
+
 def _gitdir_problem(git: str) -> str | None:
     """Why `git` is not a plain main gitdir (a code), or None."""
-    if _lstat(os.path.join(git, "commondir")) is not None:
+    if not _names_itself(os.path.join(git, "commondir")):
         return "commondir"
     for name, want_dir in (("HEAD", False), ("objects", True), ("refs", True)):
         st = _lstat(os.path.join(git, name))
@@ -1268,8 +1320,14 @@ def _run_bytes(checkout: Checkout, args, timeout, max_output
     fresh = _regate(checkout)
     if isinstance(fresh, Refused):
         return _refused_process(argv, fresh.reason, binary=True)
-    return _spawn_bounded(argv, _sealed_env(fresh), fresh.root, timeout,
+    done = _spawn_bounded(argv, _sealed_env(fresh), fresh.root, timeout,
                           capture=Capture(limit=max_output))
+    # The checkout may have changed while git ran, and GIT_COMMON_DIR does not
+    # make git ignore a `commondir`: what it read is then not handed out.
+    after = _regate(checkout)
+    if isinstance(after, Refused):
+        return _refused_process(argv, after.reason, binary=True)
+    return done
 
 
 def run(checkout: Checkout, *args, timeout: float = PROJECT_TIMEOUT,
@@ -1280,7 +1338,8 @@ def run(checkout: Checkout, *args, timeout: float = PROJECT_TIMEOUT,
     options and flags are put around it. Env is `_sealed_env`, cwd the checkout
     root. The gate is re-run here (see `_regate`): a checkout that is now
     refused, or whose gitdir is not the one held, comes back as rc 125 and
-    spawns nothing more. A hang is rc 124. Stdout over `max_output` bytes
+    spawns nothing more. It runs again after git finished, and a checkout
+    refused then is rc 125 with no output, whatever git did. A hang is rc 124. Stdout over `max_output` bytes
     (default 64 MiB) is rc 126 with empty stdout, never a prefix. Raises
     RuntimeError outside SEALED posture, TypeError for anything but a sealed
     `Checkout` (a path, a `Refused`, an ambient one), ValueError for a bad
