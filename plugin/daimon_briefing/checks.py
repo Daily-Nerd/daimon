@@ -33,6 +33,57 @@ empty_fold = checks_runtime.empty_fold
 _absorb = checks_runtime.absorb
 
 
+class Totals(NamedTuple):
+    """The counter the trim keeps beside the firing log, as read: the folds
+    of the rows the log's cap dropped, keyed `(ruling_id, host)`. `since` is
+    the oldest stamp ever folded, `kept_from` the oldest stamp the last fold
+    left in the log, `trims` how many folds there were. `spilled` is True when
+    the keys are full and rows went to the overflow bucket, so a ruling's rows
+    may be among them; with slots free, only rows that are not ruling-shaped
+    land there."""
+
+    since: str
+    kept_from: str
+    trims: int
+    keys: dict
+    spilled: bool
+
+
+class CounterFromNewerBuild(ValueError):
+    """The counter was written by a newer daimon: not corrupt, and not
+    something this build can read."""
+
+
+def totals_path(log: Path) -> Path:
+    return log.with_name(checks_runtime.COUNTER_NAME)
+
+
+def read_totals(path: Path) -> Totals | None:
+    """The counter at `path`, or None when no trim has written one. Raises
+    `CounterFromNewerBuild` for a later format, `ValueError` for bytes that
+    are not a counter and `OSError` when it cannot be read: a counter that
+    cannot be trusted is never an empty one."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    version = data.get("v") if isinstance(data, dict) else None
+    if type(version) is int and version > checks_runtime.COUNTER_VERSION:
+        raise CounterFromNewerBuild(f"counter format {version}")
+    # The writer's own validation, so the two cannot disagree on what a
+    # counter is.
+    if not checks_runtime._counter_valid(data):
+        raise ValueError("not a ruling check counter")
+    keys = {}
+    for key, fold in data["keys"].items():
+        ruling_id, _, host = key.partition("|")
+        keys[(ruling_id, host)] = fold
+    spilled = (len(keys) >= checks_runtime.COUNTER_MAX_KEYS
+               and data["overflow"]["fired"] > 0)
+    return Totals(data["since"], data["kept_from"], data["trims"], keys,
+                  spilled)
+
+
 class FiringSummary(NamedTuple):
     """What the firing log says about THIS project, folded.
 

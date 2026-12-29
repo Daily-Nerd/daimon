@@ -4,7 +4,10 @@ The ONE derivation of the per-(ruling, host) rows. The `ruling checks` verb
 renders a projection of `derive`, and the library reader publishes `read`, so
 the two cannot answer differently. Every number is a count over the firing
 log, which is a capped plain file any process of the same user can append to:
-reported, not proven, and a window, never a lifetime.
+reported, not proven. The plain counts cover the window the file still holds.
+The `since_*` counts (`read` only) add the counter the log's trim keeps of the
+rows it dropped (`checks.read_totals`), and are a lower bound counted from
+`counted_since`.
 
 A read never answers an unreadable source with zeros. The ruling ledger, the
 layer ledgers and (for `read`) the firing log are read through raising paths
@@ -30,6 +33,10 @@ from . import checks, checks_host, config, refutations
 # an older hook build, a forged label): its counts are shown, its mode is not
 # knowable.
 UNKNOWN_MODE = "unknown"
+# How often `read` looks again when a trim moves the counter under it.
+_COUNTER_READS = 3
+# The columns that are summed, in the window fold and in the counter.
+_SUMMED = ("fired", "clean", "violation", "unresolved", "denied")
 
 
 class RulingChecksUnreadable(RuntimeError):
@@ -54,7 +61,11 @@ class RulingCheckRow(NamedTuple):
     hook emitted a deny, a subset signal and not a count of rules honoured.
     `last_fired` is the greatest stamp, `""` when none. `inherited_from` is
     `""` for an own ruling and the layer for an inherited one, whose counts
-    are layer-wide because a log row carries no project."""
+    are layer-wide because a log row carries no project.
+
+    `since_fired`, `since_clean`, `since_violation`, `since_unresolved` and
+    `since_denied` count the same things from `RulingChecks.counted_since`,
+    including rows the log's cap has dropped. They are a lower bound."""
 
     ruling_id: str
     host: str
@@ -69,34 +80,50 @@ class RulingCheckRow(NamedTuple):
     denied: int
     last_fired: str
     inherited_from: str
+    since_fired: int = 0
+    since_clean: int = 0
+    since_violation: int = 0
+    since_unresolved: int = 0
+    since_denied: int = 0
 
 
 class RulingChecks(NamedTuple):
     """The rows of one project plus how the firing log read.
 
     `log_state` is `read` or `absent`. `window_since` is the oldest stamp in
-    the log (every count starts there), `""` when absent or when no row is
-    stamped. `machine_hooks` is `(host, last_ts)` per host, machine-wide and
+    the log (every window count starts there), `""` when absent or when no row
+    is stamped. `machine_hooks` is `(host, last_ts)` per host, machine-wide and
     not this project's: rows with no ruling id, which prove a hook ran on this
-    machine and say nothing about a check."""
+    machine and say nothing about a check.
+
+    `counted_since` is where the `since_*` counts start: the first stamp the
+    counter ever folded, else `window_since`. It is never the day a ruling was
+    made. `since_complete` False means rows are known to be missing from those
+    counts or may be (a full counter spilled), or a trim was under way during
+    the read; True is not proof that nothing is missing."""
 
     log_state: str
     window_since: str
     rows: tuple
     machine_hooks: tuple
+    counted_since: str = ""
+    since_complete: bool = True
 
 
 class Derived(NamedTuple):
     """What `derive` found, including the firing log's own state. `rows` are
     `RulingCheckRow`s; `hook_seen` is `checks.fold_log`'s machine-wide
     project-less rows by host; `log_state` may be `unreadable` here (the CLI
-    renders that as a state), where `read` raises instead."""
+    renders that as a state), where `read` raises instead. `counted_since` and
+    `since_complete` are the fields of `RulingChecks`."""
 
     log_state: str
     path: str
     window_since: str
     hook_seen: dict
     rows: tuple
+    counted_since: str = ""
+    since_complete: bool = True
 
 
 def _intent(record: dict) -> str:
@@ -106,9 +133,14 @@ def _intent(record: dict) -> str:
     return asked if asked in checks_host.INTENTS else "record-only"
 
 
-def _row(record: dict, host: str, mode: str, fold, inherited_from: str):
+def _row(record: dict, host: str, mode: str, fold, dropped,
+         inherited_from: str):
+    """`fold` is what the window holds for this ruling and host, `dropped`
+    what the counter holds of it; either may be None."""
     intent = _intent(record)
     fold = fold or checks.empty_fold()
+    dropped = dropped or checks.empty_fold()
+    since = {f"since_{name}": fold[name] + dropped[name] for name in _SUMMED}
     counted = fold["clean"] + fold["violation"] + fold["unresolved"]
     return RulingCheckRow(
         ruling_id=record["refutation_id"], host=host,
@@ -116,7 +148,7 @@ def _row(record: dict, host: str, mode: str, fold, inherited_from: str):
         fired=fold["fired"], clean=fold["clean"], violation=fold["violation"],
         unresolved=fold["unresolved"], other=fold["fired"] - counted,
         denied=fold["denied"], last_fired=fold["last_ts"],
-        inherited_from=inherited_from)
+        inherited_from=inherited_from, **since)
 
 
 def _targets(scope: checks.Scope) -> list:
@@ -141,11 +173,51 @@ def _targets(scope: checks.Scope) -> list:
     return out
 
 
-def derive(project_dir=None) -> Derived:
+def _totals(log: Path):
+    """The counter beside `log`, or None; one that cannot be read is a
+    refusal, never zero rows."""
+    try:
+        return checks.read_totals(checks.totals_path(log))
+    except checks.CounterFromNewerBuild as exc:
+        raise RulingChecksUnreadable(
+            "the ruling check counter was written by a newer daimon") from exc
+    except (OSError, ValueError, RecursionError) as exc:
+        raise RulingChecksUnreadable(
+            "the ruling check counter cannot be read") from exc
+
+
+def _fold_with_counter(log: Path, mine: set) -> tuple:
+    """`(totals, folded, settled)`: the counter and the log fold that belong
+    together; `folded` is None when there is no log.
+
+    The trim cuts the log first and writes the counter second, so the counter
+    is read BEFORE the log: what it holds had already left the file when the
+    fold began, and a row is not counted on both sides. It is read again
+    after, and a change means a trim ran in between, so the pair is read over.
+    Still moving after the last try: that try's first counter stands, which
+    keeps the counts a lower bound, and `settled` is False."""
+    for _ in range(_COUNTER_READS):
+        totals = _totals(log)
+        try:
+            folded = checks.fold_log(log, mine)
+        except FileNotFoundError:
+            folded = None
+        if _totals(log) == totals:
+            return totals, folded, True
+    return totals, folded, False
+
+
+def derive(project_dir=None, *, with_counter: bool = False) -> Derived:
     """The rows for `project_dir`, and the log's state. Raises
     `RulingChecksUnreadable` when a ruling ledger cannot be read; a log that
     cannot be read is reported as `log_state == "unreadable"` with zero
-    counts and is the caller's to refuse or render."""
+    counts and is the caller's to refuse or render.
+
+    Without `with_counter` the `since_*` counts are the window's and the
+    counter is never opened, so a view of the window cannot be changed or
+    broken by it. With it, a counter that cannot be read raises
+    `RulingChecksUnreadable`, and a host only the counter remembers gets its
+    row."""
     try:
         scope = checks.ruling_scope(project_dir)
         targets = _targets(scope)
@@ -155,30 +227,49 @@ def derive(project_dir=None) -> Derived:
             "the ruling ledger cannot be read") from exc
     where = ""
     folded = None
+    totals = None
+    settled = True
     try:
         where = checks.log_path()
-        folded = checks.fold_log(Path(where), mine)
-        state = "read"
+        if with_counter:
+            totals, folded, settled = _fold_with_counter(Path(where), mine)
+        else:
+            folded = checks.fold_log(Path(where), mine)
+        state = "read" if folded else "absent"
     except FileNotFoundError:
         state = "absent"
     except (OSError, UnicodeDecodeError, ValueError):
         state = "unreadable"
     rulings = folded.rulings if folded else {}
+    dropped = totals.keys if totals else {}
+    window_since = folded.window_since if folded else ""
+    # The log's oldest stamp is where the last fold left it unless something
+    # cut the file without folding (an older installed hook, a trim that died
+    # between the cut and the count) or is cutting it now. An emptied or
+    # removed log lost the rows that fold kept.
+    lost = bool(totals and totals.kept_from
+                and (not window_since or window_since > totals.kept_from))
     rows = []
     for record, inherited_from in targets:
         rid = record["refutation_id"]
         asked = _intent(record)
         for host, profile in checks_host.PROFILES.items():
             rows.append(_row(record, host, checks_host.mode_for(profile, asked),
-                             rulings.get((rid, host)), inherited_from))
-        # Hosts the log names for this ruling that no profile knows. Sorted,
-        # so the order is a function of the data and not of the file.
-        for host in sorted({h for (r, h) in rulings
+                             rulings.get((rid, host)),
+                             dropped.get((rid, host)), inherited_from))
+        # Hosts the log or the counter names for this ruling that no profile
+        # knows. Sorted, so the order is a function of the data and not of the
+        # file.
+        for host in sorted({h for (r, h) in (*rulings, *dropped)
                             if r == rid and h not in checks_host.PROFILES}):
             rows.append(_row(record, host, UNKNOWN_MODE,
-                             rulings.get((rid, host)), inherited_from))
-    return Derived(state, where, folded.window_since if folded else "",
-                   folded.hook_seen if folded else {}, tuple(rows))
+                             rulings.get((rid, host)),
+                             dropped.get((rid, host)), inherited_from))
+    return Derived(state, where, window_since,
+                   folded.hook_seen if folded else {}, tuple(rows),
+                   (totals.since if totals else "") or window_since,
+                   settled and not lost
+                   and not (totals and totals.spilled))
 
 
 @config.refuses_checkout("project_dir")
@@ -187,10 +278,13 @@ def read(project_dir=None) -> RulingChecks:
 
     Raises `RulingChecksUnreadable` when the firing log or a ruling ledger
     cannot be read, and `ProjectRefused` for a checkout the sealed posture
-    refuses, never zero counts for either. Counts are reported, not proven."""
-    found = derive(project_dir)
+    refuses, never zero counts for either. The counter beside the log raises
+    the same way when it exists and cannot be read. Counts are reported, not
+    proven."""
+    found = derive(project_dir, with_counter=True)
     if found.log_state == "unreadable":
         raise RulingChecksUnreadable("the firing log cannot be read")
     hooks = tuple(sorted((host, seen["last_ts"])
                          for host, seen in found.hook_seen.items()))
-    return RulingChecks(found.log_state, found.window_since, found.rows, hooks)
+    return RulingChecks(found.log_state, found.window_since, found.rows, hooks,
+                        found.counted_since, found.since_complete)

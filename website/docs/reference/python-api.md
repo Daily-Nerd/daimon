@@ -57,9 +57,9 @@ Each `Blocker(id, kind, state, tier)` has a `kind` of `request`, `loop` or `deci
 
 ## Ruling checks
 
-`api.ruling_checks(project_dir=None)` says what each ruling's check did in a project: which rulings carry a check, whether it is armed, what each host delivers for it, and how often it ran in the firing log. It returns `RulingChecks(log_state, window_since, rows, machine_hooks)`, and `rows` is a tuple of `RulingCheckRow`, one per ruling and host:
+`api.ruling_checks(project_dir=None)` says what each ruling's check did in a project: which rulings carry a check, whether it is armed, what each host delivers for it, and how often it ran in the firing log. It returns `RulingChecks(log_state, window_since, rows, machine_hooks, counted_since, since_complete)`, and `rows` is a tuple of `RulingCheckRow`, one per ruling and host:
 
-`RulingCheckRow(ruling_id, host, lifecycle, intent, mode, fired, clean, violation, unresolved, other, denied, last_fired, inherited_from)`
+`RulingCheckRow(ruling_id, host, lifecycle, intent, mode, fired, clean, violation, unresolved, other, denied, last_fired, inherited_from, since_fired, since_clean, since_violation, since_unresolved, since_denied)`
 
 The rows cover every ruling of the project that carries a check, in any lifecycle, times every host daimon has a profile for (a host that cannot deliver the check is an explicit `unsupported` row), plus the rulings a layer above the project holds that carry a check, in any lifecycle: a layer ruling that was retired keeps its row, marked `disarmed` with its `inherited_from` and the firings it logged. If the project has an active copy of the same ruling, its own row wins. A host the log names for a ruling but that has no profile gets one extra row with the mode `unknown`, so its counts are shown rather than dropped.
 
@@ -74,13 +74,15 @@ The rows cover every ruling of the project that carries a check, in any lifecycl
 
 Read the numbers for what they are:
 
-- They are a window, never a lifetime. The firing log is capped (trimmed to its last 64 KiB once it passes 256 KiB), every count starts at `window_since`, and a consumer should show that stamp next to the counts. `window_since` is `""` when the log is absent or holds no stamped row.
+- The counts without a prefix are a window. The firing log is capped (trimmed to its last 64 KiB once it passes 256 KiB), each of those counts starts at `window_since`, and a consumer should show that stamp next to the counts. `window_since` is `""` when the log is absent or holds no stamped row.
 - They are reported, not proven. The log is a plain file that any process of the same user can append to. Do not present a count as proof that a rule was kept.
+- `since_fired`, `since_clean`, `since_violation`, `since_unresolved` and `since_denied` also include the rows the cap dropped: the trim folds them into a counter beside the log before they are gone. They start at `counted_since`, the first stamp that counter ever folded (`window_since` while there is no counter), never the day a ruling was made. Rows dropped before the counter existed are not in them. A host that only the counter remembers still gets its row, with zero window counts.
+- They are a lower bound and can dip for a moment during a trim. `since_complete` is `False` when rows are known to be missing from them (an older installed hook cut the log, a trim stopped before counting, the log was removed), when rows may be missing (the counter is full and rows went to its overflow), or when a trim ran during the read. `True` is not proof that nothing is missing. Show `counted_since` next to these counts, and say so when `since_complete` is `False`.
 - `fired == 0` says nothing ran in the window. It never means the rule was kept. A row can only fire while its `lifecycle` is `armed` and its `mode` is not `unsupported`, and a disarmed row keeps the counts it logged before it was disarmed.
 - The hosts are an open set. A new profile adds rows, so do not assume a fixed list.
 - Only ids and counts come back, never ruling text.
 
-`RulingChecksUnreadable` is raised when the firing log or a ruling ledger cannot be read, never zero counts for either. A refused checkout raises `ProjectRefused` like the other project readers. There is no separate format number: a change to these names, fields or code values ships as a breaking commit, and a host pins an exact release. There is no MCP tool for it. `daimon ruling checks --json` is a view of the same rows.
+`RulingChecksUnreadable` is raised when the firing log or a ruling ledger cannot be read, never zero counts for either. A counter that exists and cannot be read, or that a newer daimon wrote, raises it too. A refused checkout raises `ProjectRefused` like the other project readers. There is no separate format number. A new field is appended after the existing ones with a default, in an ordinary release, so read fields by name and never unpack a row by position. Any other change to these names, fields or code values ships as a breaking commit, and a host pins an exact release. There is no MCP tool for it. `daimon ruling checks --json` is a view of the same rows.
 
 ## Decisions from a host
 
