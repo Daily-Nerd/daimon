@@ -757,7 +757,7 @@ SURFACES: tuple[Surface, ...] = (
             tail_bytes=LOG_TAIL_BYTES),
     # The writer age-bounds this log (recall_telemetry.RETENTION_DAYS plus
     # RETENTION_SLACK_DAYS of slack) with jsonl.rewrite, which stages the
-    # kept rows beside it as `<name>.<pid>.tmp` and swaps them in. A guard
+    # kept rows beside it as `<name>.<pid>.<token>.tmp` (jsonl.stage_path) and swaps them in. A guard
     # skips a trim that would drop over half the stamped rows unless the file
     # is stale by its own account, and readers report the oldest kept stamp
     # (`recall_log_since`). Same contents as the log, so same contract; no

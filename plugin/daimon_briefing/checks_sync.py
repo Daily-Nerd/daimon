@@ -60,7 +60,7 @@ def _write_body(path: Path, body: str) -> None:
             return
     except OSError:
         pass
-    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+    tmp = jsonl.stage_path(path)
     tmp.write_bytes(blob)
     os.chmod(tmp, 0o500)
     os.replace(tmp, path)  # atomic on POSIX

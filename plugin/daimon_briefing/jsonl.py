@@ -22,6 +22,7 @@ import functools
 import json
 import os
 import re
+import secrets
 import stat
 import threading
 import time
@@ -933,16 +934,27 @@ def partition(text: str) -> Partition:
     return Partition(rows, torn, garbage, split, moved)
 
 
+def stage_path(path: Path) -> Path:
+    """A fresh staging name beside `path`: `<name>.<pid>.<token>.tmp`.
+
+    EVERY stager names its temp file here. A name made of the pid alone is
+    shared by every thread of the process, and a second stage truncating it
+    between the first stage's write and its os.replace publishes a partial
+    file. The pid still says whose orphan a crash left, the token makes the
+    name this call's own, and the `.tmp` suffix is the one
+    `store._reap_stale_tmps` and the surfaces registry already match."""
+    return path.with_name(
+        f"{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
+
+
 def _stage(path: Path, text: str, *, durable: bool = False) -> None:
-    """Write `text` beside `path` as `<name>.<pid>.tmp` and swap it in with
-    os.replace, so a crash leaves the old file or the new one. The `.tmp`
-    suffix is the one `store._reap_stale_tmps` already reaps, and the pid
-    keeps two processes from staging into the same name.
+    """Write `text` beside `path` under `stage_path` and swap it in with
+    os.replace, so a crash leaves the old file or the new one.
 
     `durable` syncs the staged file before the rename and the directory
     after it, so the swap itself survives a crash. A sync that fails raises
     OSError with the old file still in place."""
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp = stage_path(path)
     try:
         tmp.write_text(text, encoding="utf-8", errors="surrogateescape")
         if durable:
