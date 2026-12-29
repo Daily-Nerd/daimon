@@ -32,11 +32,11 @@ from daimon_briefing import authority
 HANDSAL_REPO = "Daily-Nerd/handsal"
 # The release the verifier comes from. The tag only builds the download URL;
 # what is trusted is the sha256 of the file it serves.
-RELEASE_TAG = "v0.4.2"
-RELEASE_TAR = "handsal-v0.4.2-linux-amd64.tar"
+RELEASE_TAG = "v0.8.0"
+RELEASE_TAR = "handsal-v0.8.0-linux-amd64.tar"
 # From the release's SHA256SUMS, checked when the tar is fetched.
 RELEASE_TAR_SHA256 = (
-    "85c08bda0962d75b701ca2e64e510a1fe95bc63d781243ea846d7a4d5b3a0ea7")
+    "b94433d384a650701f41ea44f0d107b18c785ebc491144c00043d37f60dc6738")
 VERIFIER_MEMBER = "vitni-verify"
 
 # The checker command (shell-quoted words, ending in the conformance entry

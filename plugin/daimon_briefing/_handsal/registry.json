@@ -354,6 +354,10 @@
       "min": "60",
       "max": "86400"
     },
+    "person_statement": {
+      "clock_skew_s": "300",
+      "max_validity_s": "2592000"
+    },
     "relays": {
       "min": "0",
       "max": "2"

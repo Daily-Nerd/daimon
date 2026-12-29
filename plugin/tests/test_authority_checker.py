@@ -38,7 +38,7 @@ def test_the_packaged_table_hashes_to_the_pin():
     assert hashlib.sha256(data).hexdigest() == \
         authority.HANDSAL_PIN.table_sha256
     assert authority.HANDSAL_PIN.commit == \
-        "09dc029c2d738c4346d05ea7bf2d9f57b338eb61"
+        "0738b60b870ae04d0d1bc1084425359ec7d97bd2"
 
 
 def test_the_packaged_registry_hashes_to_the_pin():
@@ -317,7 +317,7 @@ def test_enrolled_must_be_exactly_true(flag):
 
 @pytest.mark.parametrize("code", sorted([
     "pin_missing", "pin_probe_unavailable", "pin_probe_unprotected",
-    "store_missing"]))
+    "store_missing", "local_key_unknown"]))
 def test_the_not_set_up_codes(code):
     assert _status({"enrolled": False, "reason": code}) is \
         MachineStatus.NOT_SET_UP
@@ -351,7 +351,7 @@ def test_the_not_set_up_codes_are_the_issue_list_and_no_more():
     assert {c for c, s in authority.ENROLLED_STATUS.items()
             if s is MachineStatus.NOT_SET_UP} == {
         "pin_missing", "pin_probe_unavailable", "pin_probe_unprotected",
-        "store_missing"}
+        "store_missing", "local_key_unknown"}
 
 
 def test_a_stale_view_is_stale_and_carries_its_reason():
@@ -567,6 +567,93 @@ def test_the_status_groups_do_not_overlap():
             assert not a & b, sorted(a & b)
     assert len(authority._BROKEN) == len(set(authority._BROKEN))
     assert "ok" not in set().union(*groups)
+
+
+# ---- the codes handsal added after v0.4.2 -----------------------------------
+
+@pytest.mark.parametrize("code", [
+    "evidence_missing", "snapshot_incomplete", "signer_unavailable",
+    "local_key_not_active", "local_class_not_accepted"])
+def test_damaged_machine_codes_are_broken(code):
+    assert _status({"enrolled": False, "reason": code}) is \
+        MachineStatus.BROKEN
+
+
+@pytest.mark.parametrize("code,fault", [
+    # admission codes belong to `admit` and `sync`, so `recheck-act` giving one
+    # is a defect to report
+    ("evidence_missing", Fault.UNEXPECTED_CLASS),
+    ("snapshot_incomplete", Fault.UNEXPECTED_CLASS),
+    # environment: the checker could not say, which says nothing of the act
+    ("signer_unavailable", None),
+])
+def test_recheck_act_reads_the_new_codes_as_could_not_tell(code, fault):
+    assert _outcome(_answer(code, rechecked=True)) == Undetermined(code, fault)
+
+
+# ---- status by command ------------------------------------------------------
+
+def _codes_of(table, command):
+    return set(table["default"]) | set(table["by_command"].get(command, {}))
+
+
+@pytest.mark.parametrize("command", ["enrolled", "local-keys"])
+def test_every_code_a_status_command_can_return_has_a_decided_status(command):
+    table = json.loads(authority.reason_classes_bytes())
+    for code in _codes_of(table, command):
+        assert code in authority.ENROLLED_STATUS, code
+        assert authority.status_of(code, command) in MachineStatus
+
+
+@pytest.mark.parametrize("command,status", [
+    ("enrolled", MachineStatus.BROKEN),
+    ("local-keys", MachineStatus.NOT_SET_UP),
+])
+def test_key_unavailable_is_not_set_up_only_when_listing_local_keys(
+        command, status):
+    assert authority.status_of("key_unavailable", command) is status
+
+
+def test_local_keys_differs_from_enrolled_in_key_unavailable_alone():
+    table = json.loads(authority.reason_classes_bytes())
+    differ = [c for c in _codes_of(table, "local-keys")
+              if authority.status_of(c, "local-keys")
+              is not authority.status_of(c, "enrolled")]
+    assert differ == ["key_unavailable"]
+
+
+@pytest.mark.parametrize("command", ["enrolled", "local-keys"])
+def test_an_unknown_code_is_broken_for_every_command(command):
+    assert authority.status_of("a_code_from_a_newer_handsal", command) is \
+        MachineStatus.BROKEN
+    assert authority.status_of("unsupported_command", command) is \
+        MachineStatus.BROKEN
+
+
+def test_a_command_with_no_status_table_is_refused():
+    with pytest.raises(KeyError):
+        authority.status_of("ok", "local_keys")
+
+
+# ---- every way a run can fail -------------------------------------------------
+
+@pytest.mark.parametrize("failure", list(CheckerFailure),
+                         ids=[f.name for f in CheckerFailure])
+def test_every_checker_failure_has_an_outcome_and_a_machine_state(failure):
+    out = authority.recheck_outcome(failure, ACT)
+    assert isinstance(out, Undetermined)
+    assert out.reason == failure.value
+    assert out.fault is Fault(failure.value)
+    expected = (MachineStatus.NOT_SET_UP
+                if failure is CheckerFailure.BINARY_MISSING
+                else MachineStatus.BROKEN)
+    assert authority.machine_state(failure) == authority.MachineState(
+        expected, failure.value)
+
+
+def test_a_timeout_and_a_failed_start_are_failures_of_their_own():
+    assert CheckerFailure.TIMEOUT.value == "timeout"
+    assert CheckerFailure.START_FAILED.value == "start_failed"
 
 
 def test_machine_status_wrapper_is_gone():
