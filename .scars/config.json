@@ -9,7 +9,7 @@
         "share": 0.5,
         "assign": "v1",
         "prereg_sha256": "0e3f66950585ac81dc7d4564ba0df0fac1527ec38340cf8f85faa9bdde185897",
-        "enabled": true
+        "enabled": false
       }
     ]
   }
