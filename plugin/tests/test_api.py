@@ -6,7 +6,7 @@ from pathlib import Path
 
 from daimon_briefing import (api, briefing, checks_read, config, display, handoff, heal, heal_host, hostgit, inspector,
                              host_mode, ids, loops, loops_read, marks,
-                             pending, peer_messages, peer_reports, requests, serialize_liveness, store, surfaces,
+                             pending, peer_messages, peer_reports, recall_telemetry, requests, serialize_liveness, store, surfaces,
                              transcript, view)
 
 REEXPORTS = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read_meta", "withheld_marker",
@@ -31,7 +31,9 @@ REEXPORTS = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read
              "LoopNotRecorded", "LoopParentRefused", "LoopBlockerRefused",
              "block_loop", "loops", "LoopRow", "Blocker", "LoopsUnreadable", "ruling_checks",
              "RulingChecks", "RulingCheckRow", "RulingChecksUnreadable",
-             "host_preset", "HostPreset", "HostPresetRefused", "HOST_PRESET_REASONS")
+             "host_preset", "HostPreset", "HostPresetRefused", "HOST_PRESET_REASONS",
+             "recall_by_session", "RecallBySession", "SessionRecall",
+             "RecallBySessionError")
 OWNED = ("Handoff", "PanelCard", "Panel", "DecisionCount", "PeerCount",
          "Withheld",
          "Drift", "DriftItem", "Briefing", "parse_briefing")
@@ -62,6 +64,10 @@ def test_every_name_is_the_source_object():
     assert api.RulingChecks is checks_read.RulingChecks
     assert api.RulingCheckRow is checks_read.RulingCheckRow
     assert api.RulingChecksUnreadable is checks_read.RulingChecksUnreadable
+    assert api.recall_by_session is recall_telemetry.by_session
+    assert api.RecallBySession is recall_telemetry.RecallBySession
+    assert api.SessionRecall is recall_telemetry.SessionRecall
+    assert api.RecallBySessionError is recall_telemetry.RecallBySessionError
     assert api.received_requests is peer_reports.received_requests
     assert api.PeerRequestRef is peer_reports.PeerRequestRef
     assert api.ReceivedRequestsError is peer_reports.ReceivedRequestsError

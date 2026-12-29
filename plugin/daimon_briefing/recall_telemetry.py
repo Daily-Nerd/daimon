@@ -11,6 +11,7 @@ import json
 import re
 import statistics
 from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
 
 from . import config, jsonl
 from .surfaces import Writer, WritePosture
@@ -18,8 +19,8 @@ from .surfaces import Writer, WritePosture
 WINDOW_DAYS = 7
 
 # The log is age-bounded by its only writer (`record`). `RETENTION_DAYS` is
-# the number a reader imports to say how far back the log reaches (the future
-# `api.recall_by_session` reports it next to `earliest_ts`); it must never be
+# the number a reader imports to say how far back the log reaches
+# (`api.recall_by_session` reports it next to `earliest_ts`); it must never be
 # shorter than the window `stats` reads. A trim runs only once the oldest
 # judgeable row is older than RETENTION_DAYS + RETENTION_SLACK_DAYS, so the
 # whole file is rewritten about once per slack period, and a file under
@@ -336,13 +337,18 @@ def log_since() -> str:
     """The oldest valid stamp still in the delivery log, `""` when none. The
     log is age-bounded (`RETENTION_DAYS`), so this MOVES FORWARD between
     calls: it says where recorded history starts, never cache it."""
-    oldest = None
-    for row in jsonl.read(config.recall_delivery_log()).rows:
-        stamp = row.get("at")
-        parsed = _parse_stamp(stamp)
-        if parsed is not None and (oldest is None or parsed < oldest[0]):
-            oldest = (parsed, stamp)
-    return oldest[1] if oldest else ""
+    rows = jsonl.read(config.recall_delivery_log()).rows
+    return _bounds(row.get("at") for row in rows)[0]
+
+
+def _bounds(stamps) -> tuple[str, str]:
+    """The oldest and newest valid stamp among `stamps`, as written, judged as
+    times; `("", "")` when none is valid."""
+    parsed = [(when, stamp) for stamp in stamps
+              if (when := _parse_stamp(stamp)) is not None]
+    if not parsed:
+        return "", ""
+    return min(parsed)[1], max(parsed)[1]
 
 
 def _is_empty_pull(row: dict) -> bool:
@@ -372,6 +378,30 @@ def _event_stamp(row: dict):
     if isinstance(at, str) and at.strip() and _parse_stamp(at) is not None:
         return at
     return None
+
+
+def _paired_session(row: dict) -> str | None:
+    """The live session a row is attributed to (`injected_into`), or None
+    when it is missing, blank or not text."""
+    session = row.get("injected_into")
+    if not isinstance(session, str) or not session.strip():
+        return None
+    return session
+
+
+def _via_key(row: dict) -> str:
+    via = row.get("via")
+    return via if via in ("cli", "mcp") else "unknown"
+
+
+def _event_key(row: dict):
+    """What makes two rows ONE `record()` call: the stamp (`_event_stamp`),
+    plus `via` for a `recall-search` pull, because two pulls that share a
+    second but arrived through different surfaces are two calls."""
+    stamp = _event_stamp(row)
+    if row.get("surface") == "recall-search":
+        return (stamp, _via_key(row))
+    return stamp
 
 
 def _follow_through(rows: list[dict]) -> dict:
@@ -425,35 +455,33 @@ def _follow_through(rows: list[dict]) -> dict:
         # inflate) a session's bucket with a hint that never fired.
         if _is_empty_pull(row):
             continue
-        session = row.get("injected_into")
-        if not isinstance(session, str) or not session.strip():
+        session = _paired_session(row)
+        if session is None:
             continue
         bucket = sessions.setdefault(session, {
             "injections": 0, "injection_rows": 0,
             "pulls": 0, "pull_rows": 0, "by_via": {}})
         bucket["injection_rows"] += 1
         seen = inject_events.setdefault(session, set())
-        stamp = _event_stamp(row)
-        if stamp not in seen:
-            seen.add(stamp)
+        key = _event_key(row)
+        if key not in seen:
+            seen.add(key)
             bucket["injections"] += 1
     pull_events: dict[str, set] = {}
     for row in rows:
         if row.get("surface") != "recall-search":
             continue
-        session = row.get("injected_into")
-        if not isinstance(session, str) or not session.strip():
+        session = _paired_session(row)
+        if session is None:
             continue
         existing = sessions.get(session)
         if existing is None:
             continue
         if not _is_empty_pull(row):
             existing["pull_rows"] += 1
-        via = row.get("via")
-        via_key = via if via in ("cli", "mcp") else "unknown"
-        stamp = _event_stamp(row)
         seen = pull_events.setdefault(session, set())
-        key = (stamp, via_key)
+        key = _event_key(row)
+        via_key = _via_key(row)
         if key not in seen:
             seen.add(key)
             existing["pulls"] += 1
@@ -487,14 +515,7 @@ def _surface_calls(rows: list[dict]) -> dict[str, int]:
         surface = row.get("surface")
         if not isinstance(surface, str) or not surface:
             continue
-        stamp = _event_stamp(row)
-        if surface == "recall-search":
-            via = row.get("via")
-            via_key = via if via in ("cli", "mcp") else "unknown"
-            key = (stamp, via_key)
-        else:
-            key = stamp
-        events.setdefault(surface, set()).add(key)
+        events.setdefault(surface, set()).add(_event_key(row))
     return {surface: len(keys) for surface, keys in events.items()}
 
 
@@ -587,3 +608,142 @@ def stats(*, now=None) -> dict:
         "lifetime": _summary(lifetime),
         "window": _summary(recent),
     }
+
+
+# ---- the per-session read (`api.recall_by_session`) ----
+
+_INVALID_ECHO = 100
+
+_BY_SESSION_MESSAGES = {
+    "tenant_scoped": "the recall delivery log has no tenant isolation: "
+                     "refused on a tenant-scoped host (DAIMON_TENANT_SCOPED)",
+    "unreadable": "the recall delivery log cannot be read",
+}
+
+
+class RecallBySessionError(RuntimeError):
+    """`by_session` could not answer. `code` is `tenant_scoped` or
+    `unreadable`. Raised, never an empty result: empty would read as "no
+    recall". The message never carries what was read."""
+
+    def __init__(self, code: str):
+        super().__init__(_BY_SESSION_MESSAGES[code])
+        self.code = code
+
+
+class SessionRecall(NamedTuple):
+    """How recall served one session. Counts are events at one-second
+    resolution and lower bounds; `project` is the bucket slug daimon resolved
+    for the live session, None when no push row recorded it."""
+
+    injections: int
+    items_pushed: int
+    pulls: int
+    pulls_empty: int
+    items_pulled: int
+    first_ts: str
+    last_ts: str
+    project: str | None
+
+
+class RecallBySession(NamedTuple):
+    """`by_session`'s answer. `log_state` is `read`, `degraded` or `absent`,
+    `earliest_ts` the oldest valid stamp in the whole log (it moves forward as
+    the log is trimmed), `sessions` maps a cleaned id to its `SessionRecall`,
+    `invalid` the first ids that were not session ids."""
+
+    log_state: str
+    earliest_ts: str
+    sessions: dict
+    invalid: tuple
+    invalid_count: int
+    retention_days: int
+
+
+def _session_figures(rows: list[dict], wanted) -> dict:
+    """`{session: SessionRecall}` for the sessions in `wanted` that have at
+    least one `recall-inject` row. The event, "empty" and pairing rules are
+    the ones `_follow_through` uses (`_event_key`, `_is_empty_pull`,
+    `_paired_session`), with one difference: an empty placeholder row seeds
+    a session here, so "recall ran and delivered nothing" is a zero row and
+    not an absent one."""
+    seen: dict[str, dict] = {}
+    for row in rows:
+        session = _paired_session(row)
+        if (session is None or session not in wanted
+                or row.get("surface") != "recall-inject"):
+            continue
+        found = seen.setdefault(session, {
+            "pushes": set(), "items_pushed": 0, "pulls": {},
+            "items_pulled": 0, "stamps": [], "project": None})
+        found["stamps"].append(_event_stamp(row))
+        project = row.get("session_project")
+        if found["project"] is None and isinstance(project, str) and project:
+            found["project"] = project
+        if not _is_empty_pull(row):
+            found["items_pushed"] += 1
+            found["pushes"].add(_event_key(row))
+    # A second pass, so a pull written before the session's first push still
+    # pairs. A pull naming a session with no push row mints nothing.
+    for row in rows:
+        session = _paired_session(row)
+        if row.get("surface") != "recall-search" or session not in seen:
+            continue
+        found = seen[session]
+        found["stamps"].append(_event_stamp(row))
+        delivered = not _is_empty_pull(row)
+        found["items_pulled"] += delivered
+        key = _event_key(row)
+        found["pulls"][key] = found["pulls"].get(key, False) or delivered
+    figures = {}
+    for session, found in seen.items():
+        first_ts, last_ts = _bounds(found["stamps"])
+        figures[session] = SessionRecall(
+            injections=len(found["pushes"]),
+            items_pushed=found["items_pushed"],
+            pulls=len(found["pulls"]),
+            pulls_empty=sum(not full for full in found["pulls"].values()),
+            items_pulled=found["items_pulled"],
+            first_ts=first_ts, last_ts=last_ts, project=found["project"])
+    return figures
+
+
+def by_session(session_ids) -> RecallBySession:
+    """What recall did for each of `session_ids`, from the delivery log.
+
+    An id with no recorded push is not a key, so absent never reads as zero.
+    Duplicates collapse after `clean_session`; ids that fail it are reported
+    in `invalid` and never looked up. Raises `RecallBySessionError` on a
+    tenant-scoped host, before anything is read, or when the log cannot be
+    read, and `TypeError` for a bare string."""
+    if config.tenant_scoped():
+        raise RecallBySessionError("tenant_scoped")
+    if isinstance(session_ids, (str, bytes)):
+        raise TypeError("session_ids is an iterable of ids, not one string")
+    wanted: dict[str, None] = {}
+    invalid: list = []
+    invalid_count = 0
+    for value in session_ids:
+        session = clean_session(value)
+        if session is not None:
+            wanted[session] = None
+            continue
+        invalid_count += 1
+        if len(invalid) < _INVALID_ECHO:
+            invalid.append(value)
+    read = jsonl.read(config.recall_delivery_log())
+    if read.cannot_scan:
+        raise RecallBySessionError("unreadable")
+    if read.health is jsonl.Health.ABSENT:
+        log_state = "absent"
+    elif read.torn or read.split or read.garbage:
+        log_state = "degraded"
+    else:
+        log_state = "read"
+    figures = _session_figures(read.rows, wanted)
+    return RecallBySession(
+        log_state=log_state,
+        earliest_ts=_bounds(row.get("at") for row in read.rows)[0],
+        sessions={s: figures[s] for s in wanted if s in figures},
+        invalid=tuple(invalid), invalid_count=invalid_count,
+        retention_days=RETENTION_DAYS)

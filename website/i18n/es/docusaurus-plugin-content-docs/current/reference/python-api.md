@@ -152,6 +152,41 @@ except amendments.AmendmentClosed as closed:
 - Otras dos decisiones humanas aceptan el pin: `refutations.revise(..., ratified=True)` en un canal humano (incluida una persona que revisa una regla activa) y `trust.propose(...)` en un canal humano que reabre como activa una cuarentena descartada o liberada. Pasá el `history_count` que leíste en el registro; `RefutationMoved` o `TrustMoved` se lanza antes de escribir nada, y de nuevo bajo el candado del registro. El pin se guarda en la fila solo en estas llamadas, y el pliegue ignora una fila con pin cuyo registro se movió, con el motivo `expectation_moved`, así que no edita ni activa. Una llamada sin versión se comporta como antes.
 - Un pin solo tiene sentido donde hay una decisión sobre una versión. Un `revise` sin activación (canal de agente, o una persona sin `ratified`) y un `propose` sobre un valor que todavía no tiene registro, o desde un canal de agente, no la tienen, así que pasar `expected_version` ahí lanza `RefutationError` o `TrustError` y no escribe nada, en vez de ignorar el pin.
 
+## Recall por sesión
+
+`api.recall_by_session(session_ids)` dice cómo sirvió el recall a cada id de sesión de una lista. El id es el texto que el host le dio a `daimon recall-inject --session`, desde su hook de prompt o al ejecutar el comando por su cuenta. `daimon brief`, `daimon recall` y `daimon serialize --session` no registran ningún id de sesión en este registro, así que una sesión atendida solo por esos comandos queda ausente. La llamada lee el registro de entregas de recall y devuelve `RecallBySession(log_state, earliest_ts, sessions, invalid, invalid_count, retention_days)`. `sessions` asocia cada id (limpio: sin espacios alrededor, sin duplicados, en el orden de entrada) con:
+
+`SessionRecall(injections, items_pushed, pulls, pulls_empty, items_pulled, first_ts, last_ts, project)`
+
+| Campo | Significado |
+|---|---|
+| `injections` | empujes de recall que entregaron al menos un ítem a la sesión |
+| `items_pushed` | ítems entregados por esos empujes |
+| `pulls` | búsquedas de recall que hizo la sesión y se le atribuyeron |
+| `pulls_empty` | de esas, búsquedas que no devolvieron ningún ítem |
+| `items_pulled` | ítems devueltos por esas búsquedas |
+| `first_ts`, `last_ts` | primer y último evento registrado, `YYYY-MM-DDTHH:MM:SSZ` UTC, `""` si ninguna marca de tiempo se puede leer |
+| `project` | el slug de proyecto que daimon resolvió para la sesión viva, o `None` en filas escritas antes de que daimon lo registrara |
+
+Un id sin ningún empuje registrado no es una clave, así que una vida ausente nunca se lee como cero. Una sesión en la que el recall corrió y no entregó nada está presente, con contadores en cero y sus marcas de tiempo. Una sesión que solo buscó no aparece: una búsqueda nunca se atribuye a una sesión a la que daimon no empujó nada. Los ids que no son ids de sesión válidos (letras, dígitos, `.`, `_`, `:`, `-`, como máximo 128) no se consultan: `invalid` guarda los primeros 100 e `invalid_count` el total. Una cadena suelta lanza `TypeError`, y una lista vacía es una sonda válida de `log_state` y `earliest_ts`.
+
+| `log_state` | Significado |
+|---|---|
+| `read` | todas las líneas del registro se pudieron leer |
+| `degraded` | hay líneas cortadas o ilegibles; se sirven las filas que sí se leen |
+| `absent` | no hay registro |
+
+Lea los números como lo que son:
+
+- Son cotas inferiores. Los eventos se cuentan con resolución de un segundo, así que dos búsquedas en el mismo segundo por la misma superficie cuentan una, y una escritura fallida no deja fila.
+- Son reportados, no probados. El registro es un archivo de texto, y el id de sesión de una búsqueda lo aporta el agente.
+- El registro conserva unos `retention_days` de filas (el recorte se ejecuta con 14 días de holgura) y `earliest_ts` es su marca más antigua. Avanza entre llamadas, así que no la guarde en caché. Un id ausente significa "ninguna entrega registrada" solo para una vida que empezó en `earliest_ts` o después. Para una vida que empezó antes la respuesta es "no se puede saber", y un id presente tiene contadores recortados.
+- La lectura es del directorio de registros de este proceso. Si sus hooks escriben bajo otro `DAIMON_LOG_DIR` (un sandbox, otro home), la respuesta es `absent` o no tiene claves.
+- `project` se deriva de una ruta local, así que puede contener un nombre de usuario.
+- No se devuelve texto de recall, texto de consulta ni ids de ítems.
+
+`RecallBySessionError` (un `RuntimeError`) lleva `.code`: `tenant_scoped` cuando el proceso tiene `DAIMON_TENANT_SCOPED` activado, rechazado antes de leer nada porque el registro no aísla inquilinos, o `unreadable` cuando el registro no se puede leer. Ninguno es un resultado vacío. No hay número de formato: un cambio en estos nombres o códigos se publica como un commit incompatible, y el host fija una versión exacta.
+
 ## Leer un briefing
 
 `api.render_briefing(project_dir, now=None, loops_pointer=False)` devuelve el texto que `daimon_brief` devuelve por MCP: el batón, una advertencia de formato de versión, las reglas vigentes, el conteo de decisiones, los cuatro paneles de pedidos, el cuerpo y el pie de lo retenido, con el mismo compositor que usa `daimon brief`. Devuelve un `RenderedBriefing(text, state, notes, ..., printed)` y nunca lanza; un fallo es el estado `unavailable`. Los paneles pertenecen al proyecto en el que corre el proceso (`DAIMON_PROJECT_DIR`, o el directorio de trabajo): la ruta de cualquier otro proyecto no muestra ninguno y no marca nada como visto, y la parte `(N elsewhere)` del conteo de decisiones solo aparece con `DAIMON_MODEL_CROSS_PROJECT`. El render es siempre el determinista, diga lo que diga `DAIMON_LLM_BRIEFING`.

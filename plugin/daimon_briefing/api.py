@@ -83,6 +83,30 @@ will get.
 seeds a bucket name from a location. Resolving WHICH directory a value means is `config.resolve_project_dir`
 (#948), which the view's functions apply themselves.
 
+Recall by session (`recall_by_session`). `recall_by_session(session_ids)`
+says how recall served each of a list of session ids, from the recall
+delivery log. The id is whatever string the host gave `daimon recall-inject
+--session` (its prompt hook, or the host itself): `daimon brief`, `daimon
+recall` and `serialize --session` record no session there. It returns `RecallBySession(log_state,
+earliest_ts, sessions, invalid, invalid_count, retention_days)`, and
+`sessions` maps each cleaned id to `SessionRecall(injections, items_pushed,
+pulls, pulls_empty, items_pulled, first_ts, last_ts, project)`, in input
+order. An id with no recorded push is not a key, so absent never reads as
+zero; a session where recall ran and delivered nothing is present with zeros,
+and a session that only pulled is absent. `injections` and `pulls` count
+events at one-second resolution, every count is a lower bound, and all of it
+is reported, not proven (a plain log, and a pull's session id is supplied by
+the agent). `project` is the bucket slug daimon resolved for the live session,
+never an item's origin, and None for rows that predate it; it is derived from
+a local path. `log_state` is `read`, `degraded` (torn or unparseable lines;
+the rest is served) or `absent` (no log in this process's log directory).
+`earliest_ts` is the oldest stamp in the log. The log keeps about
+`retention_days` of rows, so `earliest_ts` moves forward: never cache it. For
+a life that began before it, a missing id means cannot tell, and a present
+one has counts cut short. No recall text, query or item id is returned. It
+raises `RecallBySessionError`, with `.code` `tenant_scoped` (refused before
+any read) or `unreadable`, and `TypeError` for a bare string.
+
 Serialize liveness (`serializes`, #1179). One row per session, keyed by ONE
 canonical session key whatever the host calls it:
 
@@ -370,6 +394,9 @@ from . import marks as _marks
 from .ids import EVENT_ID_PATTERN
 from .marks import ITEM_MARKS, REQUEST_ID_PATTERN, RULING_MARK
 from .pending import queue
+from .recall_telemetry import (RecallBySession, RecallBySessionError,
+                               SessionRecall)
+from .recall_telemetry import by_session as recall_by_session
 from .peer_messages import (EventGrammar, admission_epoch, content_types,
                             event_grammar, is_event_id)
 from .peer_reports import (PeerRequestRef, ReceivedRequestsError,
@@ -409,6 +436,8 @@ __all__ = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read_m
            "LoopRow", "Blocker", "LoopsUnreadable", "ruling_checks",
            "RulingChecks", "RulingCheckRow", "RulingChecksUnreadable",
            "host_preset", "HostPreset", "HostPresetRefused", "HOST_PRESET_REASONS",
+           "recall_by_session", "RecallBySession", "SessionRecall",
+           "RecallBySessionError",
            "Handoff", "PanelCard",
            "Panel", "DecisionCount", "PeerCount", "Withheld",
            "Drift", "DriftItem",

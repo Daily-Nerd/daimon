@@ -83,6 +83,10 @@ PINS = (
     Pin("api", "RulingChecks", CONTRACT, "office ruling checks result"),
     Pin("api", "RulingCheckRow", CONTRACT, "office ruling checks row"),
     Pin("api", "RulingChecksUnreadable", CONTRACT, "office ruling checks refusal, rendered as could not read"),
+    Pin("api", "recall_by_session", CONTRACT, "office per-life record of whether recall served it"),
+    Pin("api", "RecallBySession", CONTRACT, "office recall-per-life result"),
+    Pin("api", "SessionRecall", CONTRACT, "office recall-per-life row"),
+    Pin("api", "RecallBySessionError", CONTRACT, "office recall-per-life refusal, rendered as could not read"),
     Pin("checks", "firing_summary", TOLERATED, "office ruling counts per host; remove this row after the office consumer moves to api.ruling_checks"),
     # requests: the two listings are api re-exports. The record reads
     # (`get`, `records`, `recipient_join`) sit beside `api.join` and
