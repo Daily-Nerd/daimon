@@ -75,8 +75,9 @@ declaration that is incomplete or does not match what is on disk raises
 `HostPresetRefused` whose `reason` is one of
 `HOST_PRESET_REASONS`; a serialize run with the same declaration fails with the
 cause `host-preset`. The program is hashed too when the host declared its
-sha256. Call it with the env the child will get: `settings_like(child_env,
-file_values={})`, so no file value can differ from the child's.
+sha256. It takes no arguments and reads the declaration from the env of the
+process that calls it, so call it in a process started with the env the child
+will get.
 
 `project_slug` is `store.location_slug`: the pure character transform that
 seeds a bucket name from a location. Resolving WHICH directory a value means is `config.resolve_project_dir`
