@@ -3,7 +3,7 @@
 The read is built from the real ledger and a firing log written to the
 isolated log directory (the autouse fixtures point HOME, the log dir and the
 checkpoint dir at a temp tree, so nothing here touches ~/.daimon). Counts are
-reported, not proven, and a window, never a lifetime.
+reported, not proven; the plain counts are a window.
 """
 
 import json
@@ -32,9 +32,11 @@ def test_the_row_and_result_fields_are_the_contract():
     assert checks_read.RulingCheckRow._fields == (
         "ruling_id", "host", "lifecycle", "intent", "mode", "fired", "clean",
         "violation", "unresolved", "other", "denied", "last_fired",
-        "inherited_from")
+        "inherited_from", "since_fired", "since_clean", "since_violation",
+        "since_unresolved", "since_denied")
     assert checks_read.RulingChecks._fields == (
-        "log_state", "window_since", "rows", "machine_hooks")
+        "log_state", "window_since", "rows", "machine_hooks",
+        "counted_since", "since_complete")
 
 
 def test_the_api_names_are_the_module_objects():

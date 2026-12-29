@@ -195,13 +195,14 @@ tool for it.
 
 Ruling checks (`ruling_checks`). `ruling_checks(project_dir=None)` is what
 each ruling's check did: a `RulingChecks(log_state, window_since, rows,
-machine_hooks)` whose `rows` are one `RulingCheckRow` per (ruling, host), for
+machine_hooks, counted_since, since_complete)` whose `rows` are one `RulingCheckRow` per (ruling, host), for
 every own ruling that carries a check in any lifecycle times every host that
 has a profile, plus the rulings a layer above holds that carry a check, in any
 lifecycle (a retired one shows `disarmed` with its firings; an own active copy
 wins) and one extra row for each host the log names for a ruling that has no
 profile. A row is `(ruling_id, host, lifecycle, intent, mode, fired, clean,
-violation, unresolved, other, denied, last_fired, inherited_from)`. The codes
+violation, unresolved, other, denied, last_fired, inherited_from, since_fired,
+since_clean, since_violation, since_unresolved, since_denied)`. The codes
 are closed: `lifecycle` is `armed`, `disarmed` or `proposed`; `intent` is
 `enforce`, `warn` or `record-only`; `mode` is what that host delivers now for
 the intent, `unsupported`, `record-only`, `warn` or `enforce`, or `unknown`
@@ -215,18 +216,30 @@ for an inherited one, whose counts are layer-wide because a log row carries no
 project. `machine_hooks` is `(host, last_ts)` per host for rows with no ruling
 id, which prove a hook ran on this machine and nothing about a check.
 
-Every count is REPORTED, NOT PROVEN and a WINDOW, never a lifetime: the firing
-log is a capped plain file (trimmed to its last 64 KiB past 256 KiB) that any
-process of the same user can append to, and every count starts at
-`window_since`. `fired == 0` says nothing happened in the window, never that
+Every count is REPORTED, NOT PROVEN: the firing log is a capped plain file
+(trimmed to its last 64 KiB past 256 KiB) that any process of the same user can
+append to. The counts without a prefix are a WINDOW and start at
+`window_since`. The `since_*` counts also include the rows the cap dropped,
+which the trim folds into a counter beside the log. They start at
+`counted_since`, the first stamp that counter ever folded (`window_since` when
+there is no counter), never the day a ruling was made. They are a lower bound
+and can dip for a moment during a trim. `since_complete` False means rows are
+known to be missing from them (an older installed hook cut the log, a trim
+died before counting, the log was removed), or may be (the counter is full and
+rows went to its overflow), or a trim ran during the read; True
+is not proof that nothing is missing. A host that only the counter remembers
+still has its row, with zero window counts. `fired == 0` says nothing happened in the window, never that
 the rule was kept, and a row can only fire while its `lifecycle` is `armed`
 and its `mode` is not `unsupported`; a disarmed row keeps the counts it
 logged before it was disarmed. A consumer shows `window_since` and does not
 present a count as proof. Hosts are an open set: a new profile adds rows, so
 a consumer must not assume a fixed list. No ruling text is returned, only
 ids. It raises `RulingChecksUnreadable` when the firing log or a ruling ledger
-cannot be read, never zero counts for either. There is no separate format
-number: any change to these names, fields or code values ships as a breaking
+cannot be read, never zero counts for either; a counter that exists and cannot
+be read, or that a newer daimon wrote, raises it too. There is no separate
+format number. A new field is appended after the existing ones with a default, in
+an ordinary release, so a consumer reads fields by name and never unpacks a row by
+position. Any other change to these names, fields or code values ships as a breaking
 commit, and a consumer pins an exact release. There is no MCP tool for it.
 
 Handoff (`write_handoff`). `write_handoff(project, text)` leaves the baton the

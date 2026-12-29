@@ -57,9 +57,9 @@ Cada `Blocker(id, kind, state, tier)` tiene un `kind` de `request`, `loop` o `de
 
 ## Verificaciones de reglas
 
-`api.ruling_checks(project_dir=None)` dice qué hizo la verificación de cada regla en un proyecto: qué reglas llevan una verificación, si está armada, qué entrega cada host para ella y cuántas veces corrió según el registro de ejecuciones. Devuelve `RulingChecks(log_state, window_since, rows, machine_hooks)`, y `rows` es una tupla de `RulingCheckRow`, una por regla y host:
+`api.ruling_checks(project_dir=None)` dice qué hizo la verificación de cada regla en un proyecto: qué reglas llevan una verificación, si está armada, qué entrega cada host para ella y cuántas veces corrió según el registro de ejecuciones. Devuelve `RulingChecks(log_state, window_since, rows, machine_hooks, counted_since, since_complete)`, y `rows` es una tupla de `RulingCheckRow`, una por regla y host:
 
-`RulingCheckRow(ruling_id, host, lifecycle, intent, mode, fired, clean, violation, unresolved, other, denied, last_fired, inherited_from)`
+`RulingCheckRow(ruling_id, host, lifecycle, intent, mode, fired, clean, violation, unresolved, other, denied, last_fired, inherited_from, since_fired, since_clean, since_violation, since_unresolved, since_denied)`
 
 Las filas cubren cada regla del proyecto que lleva una verificación, en cualquier ciclo de vida, por cada host para el que daimon tiene un perfil (un host que no puede entregar la verificación es una fila `unsupported` explícita), más las reglas con verificación que tiene una capa por encima del proyecto, en cualquier ciclo de vida: una regla de capa que se retiró conserva su fila, marcada `disarmed` con su `inherited_from` y los disparos que registró. Si el proyecto tiene una copia activa de la misma regla, gana su fila. Un host que el registro nombra para una regla pero que no tiene perfil recibe una fila extra con el modo `unknown`, de modo que sus cuentas se muestran y no se descartan.
 
@@ -74,13 +74,15 @@ Las filas cubren cada regla del proyecto que lleva una verificación, en cualqui
 
 Lea los números por lo que son:
 
-- Son una ventana, nunca un total histórico. El registro tiene tope (se recorta a sus últimos 64 KiB al pasar de 256 KiB), toda cuenta empieza en `window_since` y un consumidor debe mostrar esa marca junto a las cuentas. `window_since` es `""` cuando el registro no existe o no tiene ninguna fila con marca de tiempo.
+- Las cuentas sin prefijo son una ventana. El registro tiene tope (se recorta a sus últimos 64 KiB al pasar de 256 KiB), cada una de esas cuentas empieza en `window_since` y un consumidor debe mostrar esa marca junto a las cuentas. `window_since` es `""` cuando el registro no existe o no tiene ninguna fila con marca de tiempo.
 - Son reportadas, no probadas. El registro es un archivo plano al que cualquier proceso del mismo usuario puede agregar filas. No presente una cuenta como prueba de que una regla se cumplió.
+- `since_fired`, `since_clean`, `since_violation`, `since_unresolved` y `since_denied` incluyen además las filas que el tope descartó: el recorte las acumula en un contador junto al registro antes de que desaparezcan. Empiezan en `counted_since`, la primera marca de tiempo que ese contador acumuló (`window_since` mientras no haya contador), nunca el día en que se creó una regla. Las filas descartadas antes de que existiera el contador no están. Un host que solo recuerda el contador igual recibe su fila, con las cuentas de la ventana en cero.
+- Son una cota inferior y pueden bajar por un momento durante un recorte. `since_complete` es `False` cuando se sabe que les faltan filas (un hook instalado más antiguo recortó el registro, un recorte se detuvo antes de contar, el registro se borró), cuando pueden faltar filas (el contador está lleno y hubo filas que fueron a su desborde) o cuando hubo un recorte durante la lectura. `True` no prueba que no falte nada. Muestre `counted_since` junto a estas cuentas, y dígalo cuando `since_complete` sea `False`.
 - `fired == 0` dice que nada corrió en la ventana. Nunca significa que la regla se cumplió. Una fila solo puede ejecutarse mientras su `lifecycle` es `armed` y su `mode` no es `unsupported`, y una fila desarmada conserva las cuentas que registró antes de desarmarse.
 - Los hosts son un conjunto abierto. Un perfil nuevo agrega filas, así que no asuma una lista fija.
 - Solo vuelven ids y cuentas, nunca el texto de una regla.
 
-`RulingChecksUnreadable` se lanza cuando no se puede leer el registro de ejecuciones o un libro de reglas, nunca cuentas en cero para ninguno de los dos. Un checkout rechazado lanza `ProjectRefused` como los demás lectores de proyecto. No hay un número de formato aparte: un cambio en estos nombres, campos o valores de código se publica como un commit que rompe compatibilidad, y el host fija una versión exacta. No existe herramienta MCP para esto. `daimon ruling checks --json` es una vista de las mismas filas.
+`RulingChecksUnreadable` se lanza cuando no se puede leer el registro de ejecuciones o un libro de reglas, nunca cuentas en cero para ninguno de los dos. Un contador que existe y no se puede leer, o que escribió un daimon más nuevo, también la lanza. Un checkout rechazado lanza `ProjectRefused` como los demás lectores de proyecto. No hay un número de formato aparte. Un campo nuevo se agrega después de los existentes con un valor por defecto, en una versión común, así que lea los campos por nombre y nunca desempaquete una fila por posición. Cualquier otro cambio en estos nombres, campos o valores de código se publica como un commit que rompe compatibilidad, y el host fija una versión exacta. No existe herramienta MCP para esto. `daimon ruling checks --json` es una vista de las mismas filas.
 
 ## Decisiones desde un host
 
