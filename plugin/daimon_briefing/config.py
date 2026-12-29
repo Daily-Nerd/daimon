@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import overload
 from urllib.parse import urlsplit
 
-from . import credential_fd, daimon_home, hostgit, jsonl, scope
+from . import credential_fd, daimon_home, host_mode, hostgit, jsonl, scope
 from .credential_fd import COMMAND_CHANNELS
 from .credential_fd import inherited_credential as inherited_credential
 
@@ -105,7 +105,23 @@ def _get(name: str) -> str | None:
     val = os.environ.get(name)
     if val is not None:
         return val
+    if name.startswith("DAIMON_LLM_") and llm_host_declared():
+        return None  # host mode: where a transcript goes is never read from a file
     return _file_values().get(name)
+
+
+def llm_host_declared() -> bool:
+    """Whether the process declared host mode (`DAIMON_LLM_HOST=1`).
+
+    Read from the settings override or the process env ONLY, never the env
+    file: a file the lead's own session can write must not be able to switch
+    host mode on or off, and a process that does not declare it is a legacy
+    one by definition. The one rule host mode adds to `_get`: while it is
+    declared, every DAIMON_LLM_* name is answered from the process env or the
+    override alone, so no file can name another backend, command or model."""
+    override = _SETTINGS_OVERRIDE.get()
+    raw = override.get("DAIMON_LLM_HOST") if override is not None else os.environ.get("DAIMON_LLM_HOST")
+    return (raw or "").strip() == "1"
 
 
 def _flag(name: str) -> bool:
@@ -1742,8 +1758,64 @@ def llm_command() -> str | None:
     """Full CLI invocation for the command backend (binary + model + flags).
     How the prompt reaches it is controlled separately by
     llm_command_input() — stdin by default, but 'arg' and 'file:<flag>' let
-    it land in argv instead (#58)."""
+    it land in argv instead (#58). Always None in host mode: the host names the
+    program, an explicit command is ignored (see host_ignored_commands)."""
+    if llm_host_declared():
+        return None
     return _get("DAIMON_LLM_COMMAND") or None
+
+
+HOST_IGNORED_COMMANDS = ("DAIMON_LLM_COMMAND", "DAIMON_LLM_COMMAND_FALLBACK")
+
+
+def host_ignored_commands() -> tuple[str, ...]:
+    """The explicit command settings a host-mode process carries and daimon
+    ignores (a host often forwards its own environment, rescue command
+    included). Empty outside host mode."""
+    if not llm_host_declared():
+        return ()
+    return tuple(n for n in HOST_IGNORED_COMMANDS if (_get(n) or "").strip())
+
+
+def llm_host_program() -> str | None:
+    """Host mode: the absolute path of the pinned program."""
+    return (_get("DAIMON_LLM_HOST_PROGRAM") or "").strip() or None
+
+
+def llm_host_model() -> str | None:
+    """Host mode: the model the call names. Its own variable, never
+    DAIMON_LLM_MODEL, which the HTTP path reads."""
+    return (_get("DAIMON_LLM_HOST_MODEL") or "").strip() or None
+
+
+def llm_host_config_home() -> str | None:
+    """Host mode: the directory the program takes its config and login from."""
+    return (_get("DAIMON_LLM_HOST_CONFIG_HOME") or "").strip() or None
+
+
+def llm_host_config_sha256() -> str | None:
+    """Host mode: the sha256 the config file must still have when it runs."""
+    return (_get("DAIMON_LLM_HOST_CONFIG_SHA256") or "").strip().lower() or None
+
+
+def llm_host_program_sha256() -> str | None:
+    """Host mode: the optional sha256 of the pinned program."""
+    return (_get("DAIMON_LLM_HOST_PROGRAM_SHA256") or "").strip().lower() or None
+
+
+def host_declaration() -> host_mode.Declaration:
+    """What this process declared for host mode, read from its settings."""
+    return host_mode.Declaration(
+        llm_host_declared(), llm_backend(), llm_host_program(), llm_host_model(),
+        llm_host_config_home(), llm_host_config_sha256(),
+        llm_host_program_sha256(), host_ignored_commands())
+
+
+def host_preset() -> host_mode.HostPlan | None:
+    """`api.host_preset`: the plan a serialize child would run, program hash
+    included when the host declared one. None outside host mode; raises
+    host_mode.HostPresetRefused."""
+    return host_mode.plan(host_declaration(), verify_program=True)
 
 
 def llm_command_output() -> str | None:
@@ -1806,7 +1878,11 @@ def llm_command_fallback() -> str | None:
     One fallback per config, never a chain: if the primary and this both
     fail, the cause is almost always environmental (auth, host,
     workspace-trust) and a third CLI spends budget to reach the same error
-    while making the install *look* better protected than it is."""
+    while making the install *look* better protected than it is.
+
+    Always None in host mode, for the same reason as llm_command()."""
+    if llm_host_declared():
+        return None
     return _get("DAIMON_LLM_COMMAND_FALLBACK") or None
 
 

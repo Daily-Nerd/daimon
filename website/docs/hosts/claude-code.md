@@ -220,6 +220,29 @@ slug. The plan, the bound and the resume are in
 [Import past sessions](../guides/import-past-sessions.md);
 every refusal is in the [command notes](../reference/cli/notes.md).
 
+## Host mode for the Claude CLI preset
+
+A host that runs daimon as a child process can pin the `claude-cli` preset the
+same way it pins Codex, with the process environment only (never
+`~/.daimon/env`): `DAIMON_LLM_HOST=1`, `DAIMON_LLM_BACKEND=claude-cli`,
+`DAIMON_LLM_HOST_PROGRAM` (absolute path of a real file named `claude`, not a
+symlink, not writable by others) and `DAIMON_LLM_HOST_MODEL` (passed as
+`--model`); `DAIMON_LLM_HOST_PROGRAM_SHA256` is optional. The call is
+`<program> -p --model <model> --output-format json --strict-mcp-config`, with
+`--tools=`, `--setting-sources=` and `--no-session-persistence` added when
+`claude --help` lists them. In host mode the first two are required: a `claude`
+that does not list them is refused with `isolation-unavailable`, not run
+without them. A config directory is not supported (those two flags leave no
+config to read), so declaring `DAIMON_LLM_HOST_CONFIG_HOME` refuses with
+`config-unsupported`. The login still arrives by the credential descriptor, so
+the plan's `credential` reads `descriptor`.
+
+Everything else matches [host mode on Codex](./codex.md#host-mode): an explicit
+`DAIMON_LLM_COMMAND` or rescue command is ignored with one warning line, `PATH`
+is never searched, a declaration that is incomplete or wrong refuses with a
+closed reason and the cause `host-preset`, and `api.host_preset()` returns the
+plan before the child starts.
+
 ## Teach the agent the protocol
 
 ```sh

@@ -72,7 +72,8 @@ def _preflight_error(path: Path, session: str | None = None) -> str | None:
     if r.ready:
         return None
     return _error_line(r.detail or r.reason or "serializer not ready",
-                       path, session)
+                       path, session,
+                       cause="host-preset" if r.reason == "host-preset" else None)
 
 
 def _attach_serialize_log_handler() -> None:

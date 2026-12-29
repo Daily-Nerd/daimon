@@ -46,7 +46,8 @@ class SerializeRow(NamedTuple):
     spawn_age: int | None
     retried: bool
     # #1440: why a `failed` row failed, when the failure has a cause a host can
-    # act on ("auth": the backend's credential was rejected); None for every
+    # act on ("auth": the backend's credential was rejected; "host-preset": host
+    # mode refused the declared command preset); None for every
     # other row and every other failure. Trailing and defaulted, so positional
     # consumers keep working.
     cause: str | None = None

@@ -5,7 +5,7 @@ import ast
 from pathlib import Path
 
 from daimon_briefing import (api, briefing, checks_read, config, display, handoff, heal, heal_host, hostgit, inspector,
-                             ids, loops, loops_read, marks,
+                             host_mode, ids, loops, loops_read, marks,
                              pending, peer_messages, peer_reports, requests, serialize_liveness, store, surfaces,
                              transcript, view)
 
@@ -30,7 +30,8 @@ REEXPORTS = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read
              "LoopTextRefused", "LoopClosed", "LoopCapReached",
              "LoopNotRecorded", "LoopParentRefused", "LoopBlockerRefused",
              "block_loop", "loops", "LoopRow", "Blocker", "LoopsUnreadable", "ruling_checks",
-             "RulingChecks", "RulingCheckRow", "RulingChecksUnreadable")
+             "RulingChecks", "RulingCheckRow", "RulingChecksUnreadable",
+             "host_preset", "HostPreset", "HostPresetRefused", "HOST_PRESET_REASONS")
 OWNED = ("Handoff", "PanelCard", "Panel", "DecisionCount", "PeerCount",
          "Withheld",
          "Drift", "DriftItem", "Briefing", "parse_briefing")
@@ -68,6 +69,10 @@ def test_every_name_is_the_source_object():
     assert api.ReceivedText is peer_reports.ReceivedText
     assert api.ReceivedTextError is peer_reports.ReceivedTextError
     assert api.event_grammar is peer_messages.event_grammar
+    assert api.host_preset is config.host_preset
+    assert api.HostPreset is host_mode.HostPlan
+    assert api.HostPresetRefused is host_mode.HostPresetRefused
+    assert api.HOST_PRESET_REASONS is host_mode.HOST_PRESET_REASONS
     assert api.content_types is peer_messages.content_types
     assert api.EventGrammar is peer_messages.EventGrammar
     assert api.is_event_id is peer_messages.is_event_id

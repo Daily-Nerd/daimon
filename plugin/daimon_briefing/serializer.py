@@ -149,6 +149,15 @@ class LLMAuthError(LLMCallError):
     cause = "auth"
 
 
+class LLMHostPresetError(LLMAuthError):
+    """Host mode refused to run the command preset: the declaration is
+    incomplete or what is on disk is not what the host declared. Not a
+    credential failure, so it has its own cause; still never parse-retried and
+    never handed to a rescue."""
+
+    cause = "host-preset"
+
+
 class PromptTooLargeError(LLMCallError):
     """A prompt the configured backend chain cannot serve (#1220). Raised
     BEFORE any backend runs, naming the call and the setting to change."""
@@ -2038,6 +2047,8 @@ def _call_and_parse(chat, system, user_content, deadline, what: str,
                             "retrying with cache-buster", what, attempt, attempts)
                 continue
             raise LLMCallError(f"LLM call failed on {what}: {type(exc).__name__}: {exc}") from exc
+        except llm.HostPresetRefused as exc:
+            raise LLMHostPresetError(f"LLM call failed on {what}: {type(exc).__name__}: {exc}") from exc
         except llm.ChatAuthError as exc:
             raise LLMAuthError(f"LLM call failed on {what}: {type(exc).__name__}: {exc}") from exc
         except Exception as exc:

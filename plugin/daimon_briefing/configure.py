@@ -58,7 +58,10 @@ def status() -> dict:
         "ready": ready,
         "ready_reason": readiness.reason,
         "served_by": readiness.served_by,
-        "claude_on_path": shutil.which("claude") is not None,
+        # Host mode: PATH plays no part, so the pinned claude is the answer.
+        "claude_on_path": (llm.host_program(llm.CLAUDE_CLI) is not None
+                           if config.llm_host_declared()
+                           else shutil.which("claude") is not None),
         "has_api_key": config.llm_api_key() is not None,
         "has_model": config.llm_model() is not None,
         # #1360: the command as it will really run (the no-save flag included).
@@ -72,7 +75,7 @@ def status() -> dict:
         # not the binary — PATH chose that. Naming the resolved path is what
         # turns "zero-config" from opaque into auditable.
         "command_path": (
-            shutil.which(named.program)
+            (llm.host_program(named) or shutil.which(named.program))
             if (named and not config.llm_command()) else None
         ),
         # #475: the rescue is a second binary now. The doctor showed only the
