@@ -31,6 +31,15 @@ unverified by this project, see the Verify section below.
 
 ## Install (manual, from a clone)
 
+The Gemini hook scripts are not part of the installed package. `uv tool install`
+gives you the `daimon` CLI only, and there is no `daimon hooks install gemini`.
+Get a source checkout first, and run the commands below from its root:
+
+```sh
+git clone https://github.com/Daily-Nerd/daimon.git
+cd daimon
+```
+
 `gemini-hooks.py` is the lifecycle manager (same shape as `codex-hooks.py`):
 
 ```sh
