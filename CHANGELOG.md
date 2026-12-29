@@ -5,6 +5,39 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.98.0](https://github.com/Daily-Nerd/daimon/compare/v0.97.0...v0.98.0) (2026-12-29)
+
+
+### Features
+
+* **api:** host_preset and the host-preset cause ([3082015](https://github.com/Daily-Nerd/daimon/commit/30820153f05467eb3085b077f0a6e5e860cfcd49))
+* **checks:** keep a counter of the firings the log cap trims away ([98e733a](https://github.com/Daily-Nerd/daimon/commit/98e733a7757142b6fcd18ed2d81b422a12290cbc))
+* **config:** host mode settings source ([5ba7ec7](https://github.com/Daily-Nerd/daimon/commit/5ba7ec78675fe726096ee483051899f76c13f0f9))
+* **docs:** generate the host capability matrix from the host table ([7c7a347](https://github.com/Daily-Nerd/daimon/commit/7c7a3478dd8239d6c48588dd367d308d5313a54c))
+* **hosts:** one capability table for every host ([56fe2ab](https://github.com/Daily-Nerd/daimon/commit/56fe2abe571dbe2682b9a908e753ca4d926bef14))
+* **llm:** host plan, sink checks and refusal ([d232894](https://github.com/Daily-Nerd/daimon/commit/d232894923c0521b5c745c516c90e15c482cfc50))
+* **recall:** age-bound the recall delivery log in its writer ([6540fe1](https://github.com/Daily-Nerd/daimon/commit/6540fe1cdb87ef587cd3f9b45bd10d0e213bdda6))
+
+
+### Bug Fixes
+
+* **jsonl:** name every staged temp file per call, not per process ([b086aa7](https://github.com/Daily-Nerd/daimon/commit/b086aa7578e2ccd29afb6894df48b68cd4951905))
+
+
+### Documentation
+
+* **hosts:** host mode for the command presets ([c650b3c](https://github.com/Daily-Nerd/daimon/commit/c650b3cd8f3683934f094202789444015e29ec4b))
+* **hosts:** keep the host guide pointer a short stub ([133dcc2](https://github.com/Daily-Nerd/daimon/commit/133dcc2d0da52f1fd001a39f9e018040c55116b6))
+* **stats:** say where the recall delivery log starts ([fc86e9d](https://github.com/Daily-Nerd/daimon/commit/fc86e9d7b005e930e8d9323af53ebf15d72a622b))
+
+
+### Code Refactoring
+
+* **briefing:** make briefing a package with the same import path ([48e210e](https://github.com/Daily-Nerd/daimon/commit/48e210e7808139fd55fa530d06d7970b2312cbea))
+* **briefing:** move the rulings read into briefing/rulings.py ([91b128a](https://github.com/Daily-Nerd/daimon/commit/91b128ad60efe1d98534ba1fa196e40fabfdcfeb))
+* **checks:** record which check intents were measured per host ([efbd7da](https://github.com/Daily-Nerd/daimon/commit/efbd7dad3f5d7979b320f7132fcefc8adadc4d3e))
+* **hosts:** read the import column from the importer capabilities ([2ee3694](https://github.com/Daily-Nerd/daimon/commit/2ee36940bfe5d243853ed22281c97abd6fc256f0))
+
 ## [0.97.0](https://github.com/Daily-Nerd/daimon/compare/v0.96.4...v0.97.0) (2026-12-20)
 
 
