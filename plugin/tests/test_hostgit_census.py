@@ -86,6 +86,8 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
         "resolves the LLM CLI executable",
     ("daimon_briefing/llm.py", "_run_command", "subprocess.run"):
         "the one LLM CLI subprocess boundary",
+    ("daimon_briefing/machine_status.py", "_run", "subprocess.Popen"):
+        "runs the handsal checker at its one administrator path, for status",
     ("daimon_briefing/receipts.py", "_derive_pubkey_x", "subprocess.run"):
         "runs `openssl` to derive an Ed25519 public key",
     ("daimon_briefing/receipts.py", "_resolve_cli", "shutil.which"):

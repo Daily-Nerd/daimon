@@ -146,7 +146,8 @@ _CHECK_UNMEASURED = {
                  "until a live probe"),
 }
 
-COLUMNS = ("hooks", "mcp", "recall_hint", "brief", "skills.global",
+COLUMNS = ("hooks", "mcp", "recall_hint", "brief", "machine_status",
+           "skills.global",
            "skills.project", "session_end", "import",
            *(f"checks.{i}" for i in checks_host.INTENTS))
 
@@ -177,6 +178,15 @@ def _hooks(host: str) -> Cell:
     if host == "host-relay":
         return _lacks("the relay calls the check runtime itself; no hook script")
     return _none(f"daimon ships no hooks for {host}")
+
+
+def _machine_status(mcp: Cell) -> Cell:
+    """#1414: the status payload's `machine` field. `daimon status` and the
+    `daimon_status` MCP tool answer the same, so a host has it when it has
+    either; daimon gives a host the tool through its MCP registration."""
+    if mcp.state == "supported":
+        return _ok("daimon status and the daimon_status tool; read on macOS only")
+    return mcp
 
 
 def _session_end(host: str) -> Cell:
@@ -243,6 +253,7 @@ def _row(host: str) -> dict[str, Cell]:
     mcp, hint, brief = _AUTHORED[host]
     row = {
         "hooks": _hooks(host), "mcp": mcp, "recall_hint": hint, "brief": brief,
+        "machine_status": _machine_status(mcp),
         "skills.global": _skills(host, "global"),
         "skills.project": _skills(host, "project"),
         "session_end": _session_end(host), "import": _import(host),

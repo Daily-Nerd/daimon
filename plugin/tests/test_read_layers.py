@@ -130,6 +130,7 @@ LAYER: dict[str, str] = {
     "hosts.kimi_hooks": "write",  # edits Kimi hook config
     "host_mode": "read",  # validates what a host declared for a command preset: stdlib only, reads files, never writes (api.host_preset)
     "llm": "write",  # LLM client for extraction
+    "machine_status": "write",  # runs the handsal checker for status; writes nothing, reads no bucket
     "multihash": "write",  # the vitni outputs_hash encoding, shared by receipts (mint) and the view (read)
     "normalize": "write",  # canonical content keys used by write gates and the view
     "policy": "write",  # admission gate for every write and inbound row
@@ -730,7 +731,7 @@ _STRATUM_GROUPS = {
         amendments checks ledger recall_telemetry transport_ledger bucket_tools
         peer_messages checks_host checks_runtime verdicts""".split()),
     "pipeline": set("""serializer configure capture carry scoring field_table
-        llm tool_context harvest importer heal heal_host serialize_liveness
+        llm tool_context harvest importer heal heal_host serialize_liveness machine_status
         forget privacy ledger_repair ledger_census""".split()),
     "view": {"view"},
     "briefing": set("""recall recipient_hint refutation_guard peer_reports
@@ -827,7 +828,9 @@ TOP_LEVEL_CYCLE_MODULES: set[str] = set()
 # package leaves the family count unchanged; a new top-level module joining
 # the component raises it and fails the test. Both numbers only go down.
 # The edge count still sees every new lazy import into the component.
-LAZY_CYCLE_FAMILIES = 53
+# 54 since `machine_status` (#1414): `cli.status` imports it and it reads
+# `config.tenant_scoped`, so it sits between two members. No new lazy edge.
+LAZY_CYCLE_FAMILIES = 54
 # 48 since the rulings read left `briefing`: `briefing.rulings.ruling_lines`
 # keeps its own lazy `from .. import view` (the mask over refutation rows), so
 # the one briefing -> view lazy edge is now two nodes with the same target. No

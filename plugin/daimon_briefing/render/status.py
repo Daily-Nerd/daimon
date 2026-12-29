@@ -445,6 +445,31 @@ def _migrated_lines(ident: dict) -> list:
     return out
 
 
+# #1414: reasons that mean there is nothing for a person to read: no handsal
+# here, a platform that is never read, or a shared home. `--json` and the MCP
+# tool always carry the row.
+_MACHINE_QUIET = frozenset({"binary_missing", "unsupported_platform",
+                            "tenant_scope"})
+_MACHINE_WORDS = {"not_set_up": "not set up"}
+
+
+def _machine_lines(data: dict) -> list:
+    """One line per handsal row of this machine; nothing when it has no
+    handsal to speak of."""
+    lines = []
+    for row in data.get("machine") or ():
+        org, status, reason = row["org"], row["status"], row["reason"]
+        if status in ("not_set_up", "withheld") and reason in _MACHINE_QUIET:
+            continue
+        who = f"org {org[:8]} " if org else ""
+        word = _MACHINE_WORDS.get(status, status)
+        why = "" if status == "enrolled" else f" ({reason})"
+        fix = (", update handsal"
+               if org is None and reason == "unsupported_command" else "")
+        lines.append(f"handsal: {who}{word}{why}{fix}")
+    return lines
+
+
 def _plain_status(data: dict) -> None:
     alarm = data.get("capture_alarm")
     if alarm:
@@ -500,6 +525,8 @@ def _plain_status(data: dict) -> None:
         print(line)  # #1132: compact when fine, one line per finding
     if _store_line(data):
         print(_store_line(data))  # #1560: can the store be written
+    for line in _machine_lines(data):
+        print(line)  # #1414
     proj, glob, last = data["proj"], data["glob"], data["last"]
     print(f"project: {data['project']}")
     if proj["exists"]:
@@ -618,6 +645,8 @@ def _rich_status(data: dict) -> None:
         console.print(line, markup=False)  # #1132: same lines as plain
     if _store_line(data):
         console.print(_store_line(data), markup=False)  # #1560
+    for line in _machine_lines(data):
+        console.print(line, markup=False)  # #1414
     proj, glob, last = data["proj"], data["glob"], data["last"]
     table = Table(title=f"daimon status — {data['project']}", title_justify="left",
                   show_header=True, header_style="bold")

@@ -1129,9 +1129,9 @@ def test_status_json_carries_checks_at_the_tail(tmp_path, monkeypatch,
     # count and the log-window flag (#1369) after `ledgers`.
     # D1 appended `peers` after that, on the same rule, and #1502 `serializer`.
     # #1560 appended `store` after that, on the same rule.
-    assert list(payload)[-8:] == ["checks", "identity", "ledgers", "lost",
+    assert list(payload)[-9:] == ["checks", "identity", "ledgers", "lost",
                                   "serialize_log_cut", "peers", "serializer",
-                                  "store"]
+                                  "store", "machine"]
     assert payload["checks"]["armed"] == 1
     assert payload["checks"]["last_ts"] == ""
 

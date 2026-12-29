@@ -418,6 +418,19 @@ def machine_state(result: CheckerResult) -> MachineState:
     return MachineState(status, code)
 
 
+def refusal_state(answer: Mapping, command: str) -> MachineState:
+    """What the refused answer of a status command says about this machine:
+    its own code through `status_of`, or BROKEN `no_reason` when it has none.
+    A refusal is never ENROLLED, whatever its code."""
+    code = _reason_of(answer)
+    if code is None:
+        return MachineState(MachineStatus.BROKEN, "no_reason")
+    status = status_of(code, command)
+    if status is MachineStatus.ENROLLED:
+        status = MachineStatus.BROKEN
+    return MachineState(status, code)
+
+
 # ---- who signed (#1374) ------------------------------------------------------
 
 class ProvenActError(ValueError):
