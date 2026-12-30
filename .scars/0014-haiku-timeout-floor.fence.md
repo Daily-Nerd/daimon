@@ -14,7 +14,7 @@ evidence:
   - note: Corroborated in-tree: research/LOGBOOK.md 2026-06-13 entry (248s calls x3 retries) and research/experiments/track-a/rerun.py RECOMMENDED_TIMEOUT_S = 420.
 expires:
   condition: "a generation model whose full-chunk serialize/merge calls reliably complete (first-token + stream) under a shorter ceiling"
-  review_after: 2026-12-13
+  review_after: 2027-06-30
 status: active
 ---
 

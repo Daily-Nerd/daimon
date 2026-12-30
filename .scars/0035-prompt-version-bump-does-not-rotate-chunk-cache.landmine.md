@@ -14,7 +14,7 @@ evidence:
   - note: #416 added extraction rule 21 (prefer a quote span that keeps a temporal span). The pre-#367 D-015/D-016 comment blocks claim the PROMPT_VERSION bump 'rotates the #48 chunk-cache key' — but since #367 the cache key (_chunk_cache_key) hashes EXTRACTION_VERSION, not PROMPT_VERSION. Bumping only PROMPT_VERSION would have served stale date-dropping cached extractions for up to chunk_cache_days (default 3), silently poisoning the citable-date re-measurement the change exists to make honest.
 expires:
   condition: "the outdated 'rotates the #48 chunk-cache key' phrasing is removed from every pre-#367 comment block above PROMPT_VERSION, or the cache key is re-keyed on PROMPT_VERSION"
-  review_after: 2026-12-01
+  review_after: 2027-06-30
 status: active
 ---
 

@@ -14,7 +14,7 @@ evidence:
   - note: #405 forbidden-hit cases: assumed the gold checkpoint's topic would contain the per-session marker token (e.g. thinkpadmarker); it contained the bare word 'marker' instead, so a forbidden string keyed on the token matched nothing
 expires:
   condition: "EchoChat is changed to emit a token that cannot collide with the serializer prompt (e.g. a UUID-shaped marker), or serialize_strict stops prepending prompt text to the transcript blob the fake inspects"
-  review_after: 2026-12-01
+  review_after: 2027-06-30
 status: active
 ---
 

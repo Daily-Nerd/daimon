@@ -14,7 +14,7 @@ evidence:
   - note: recall ceiling test tied verbatim vs inferred at 39d overdue (raw ~0.30 < 0.7 lid) until now was aligned to first_seen so raw ~1.0 clipped the inferred item
 expires:
   condition: "TYPE_RULES reshaped so overdue-escalated inferred items can exceed the inferred ceiling, or the ceiling becomes a multiplicative discount instead of a min() clamp"
-  review_after: 2026-12-01
+  review_after: 2027-06-30
 status: active
 ---
 

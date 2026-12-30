@@ -8,7 +8,6 @@ created: 2026-08-15
 authors: ["claude-code", "Kibukx"]
 anchors:
   - path: plugin/daimon_briefing/refutations.py
-  - path: plugin/daimon_ui/server.py
 evidence:
   - note: issue #693 PR1 review: two blind reviewers independently executed the repro
 expires:

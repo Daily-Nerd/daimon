@@ -7,7 +7,6 @@ confidence: 0.95
 created: 2026-08-07
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/tests/test_team_tombstone_propagation.py
   - path: plugin/daimon_briefing/store/__init__.py
   - pattern: "project_surfaces\("
 evidence:

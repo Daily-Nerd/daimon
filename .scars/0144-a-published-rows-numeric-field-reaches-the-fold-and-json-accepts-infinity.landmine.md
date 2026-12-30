@@ -14,10 +14,11 @@ anchors:
 evidence:
   - note: tests/test_quarantine_fold.py::test_a_non_finite_or_foreign_order_folds_as_zero
   - note: tests/test_team_quarantine_worlds.py::test_a_poisoned_file_leaves_every_other_claim_in_force
+  - note: archived 2026-12-30: condition met: teammates' published rows are no longer read [foreign_team is gone], and a message from another person goes through a decoder that refuses non-finite numbers. A local requests ledger with one fails its read out loud; memory still renders (by claude-code, explicit)
 expires:
   condition: "published rows are parsed by a strict decoder that refuses non-finite numbers before any fold sees them"
   review_after: 2027-04-09
-status: active
+status: archived
 ---
 
 Python's `json` reads `Infinity`, `-Infinity`, `NaN` and `1e999` as valid

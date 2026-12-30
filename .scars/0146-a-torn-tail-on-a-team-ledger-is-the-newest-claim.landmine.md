@@ -14,10 +14,11 @@ anchors:
 evidence:
   - commit: 5a1d7a3
   - note: tests/test_foreign_quarantines.py::test_a_torn_tail_is_unproven_not_degraded_h7
+  - note: archived 2026-12-30: the code it guards is gone: no team ledger is read any more [tests/test_team_read_removed.py] (by claude-code, explicit)
 expires:
   condition: "published rows are appended atomically and a torn line can only be an old one"
   review_after: 2027-04-09
-status: active
+status: archived
 ---
 
 An append-only ledger tears at its tail when a pull or a crash cuts the last
