@@ -110,7 +110,7 @@ def test_a_hung_entry_reads_its_transcript_from_the_long_window(tmp_path):
 def test_heal_plans_the_project_of_a_session_whose_spawn_left_the_tail(tmp_path):
     now = time.time()
     text, t = _busy_log(tmp_path, now)
-    plan = ledger._heal_plan(text, now, force=True)
+    plan = heal._heal_plan(text, now, force=True)
     assert plan["target"] is not None, plan
     assert plan["target"]["project"] == PROJECT
     assert plan["target"]["transcript"] == str(t)
@@ -178,7 +178,7 @@ def _unknown_project_log(now, t):
 def test_heal_skips_a_claude_transcript_whose_project_is_unknown(tmp_path):
     now = time.time()
     t = _transcript(tmp_path, f".claude/projects/-work-BrandMeV2/{SID}.jsonl")
-    plan = ledger._heal_plan(_unknown_project_log(now, t), now)
+    plan = heal._heal_plan(_unknown_project_log(now, t), now)
     assert plan["target"] is None
     assert [s["sid"] for s in plan["skipped"]] == [SID]
     assert plan["skipped"][0]["reason"] == ledger._HEAL_SKIP_REASON["project-unknown"]

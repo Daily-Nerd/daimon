@@ -4,7 +4,7 @@ with a fresh heartbeat is `repairing`; status shows it and heal says so."""
 
 import time
 
-from daimon_briefing import ledger, render
+from daimon_briefing import heal, ledger, render
 
 
 def _stamp(now, ago):
@@ -72,7 +72,7 @@ def test_heal_reports_a_running_repair_instead_of_skipping_silently(monkeypatch)
     now = 1_800_000_000.0
     monkeypatch.setattr(ledger, "heartbeat_age", lambda sid, now=None: 5)
     monkeypatch.setattr(ledger, "has_checkpoint", lambda sid, rollout_keys=None: False)
-    plan = ledger._heal_plan(_text(now), now)
+    plan = heal._heal_plan(_text(now), now)
     assert plan["target"] is None
     assert [(s["sid"], s["reason"]) for s in plan["skipped"]] == [
         ("S1", "repair already running (heartbeat 5s ago)")]

@@ -772,9 +772,6 @@ STRATUM_ALLOWLIST: dict[tuple[str, str], str] = {
         "the kernel exception above (lazy); cut in design section 7",
     ("config", "store"):
         "the kernel exception above (lazy); cut in design section 7",
-    ("ledger", "heal"):
-        "lazy: the capture ledger calls heal; heal's result type or the call "
-        "moves down or is passed in, before heal joins serialize/ (PR 9c)",
     ("privacy", "recall"):
         "legitimate: the residue audit must see the recall index to prove a "
         "forget reached it (lazy)",
@@ -841,7 +838,9 @@ LAZY_CYCLE_FAMILIES = 49
 # new dependency, one more edge between nodes.
 # 49 since the request panels left `briefing` the same way:
 # `briefing.panels._masked_rows` keeps its own lazy `from .. import view`.
-LAZY_CYCLE_EDGES = 49
+# 48 since the single heal's plan moved to `heal`, which already imports
+# `ledger`: `ledger` no longer imports `heal`.
+LAZY_CYCLE_EDGES = 48
 
 # Entry modules live in these packages and in the listed top-level files.
 ENTRY_PACKAGES = ("cli", "mcp")

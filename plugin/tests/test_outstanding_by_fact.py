@@ -263,7 +263,7 @@ def test_heal_still_sees_already_retried_when_the_retry_line_is_old(tmp_path):
                  *_noise(400),
                  _spawn("s-r", t), _error(t))
     assert _classes(text) == {"s-r": "retry-exhausted"}
-    plan = ledger._heal_plan(text, NOW)
+    plan = heal._heal_plan(text, NOW)
     assert plan["target"] is None
 
 

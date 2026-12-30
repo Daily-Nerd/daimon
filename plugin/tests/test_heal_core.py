@@ -303,7 +303,7 @@ def test_plan_all_does_not_read_those_keys_off_an_item_it_skips(monkeypatch):
 
 def test_the_legacy_plan_dict_and_plan_all_agree(tmp_path):
     text = _text(_failed(tmp_path, "S-1", 100), _failed(tmp_path, "S-2", 500))
-    legacy = ledger._heal_plan(text, NOW)
+    legacy = heal._heal_plan(text, NOW)
     plan = heal.plan_all(text, NOW)
     assert legacy["target"]["sid"] == plan.targets[0].session_id
     assert [s["sid"] for s in legacy["skipped"]] == ["S-2"]

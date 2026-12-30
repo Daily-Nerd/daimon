@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 
-from daimon_briefing import jsonl, ledger, serialize_log_window, store
+from daimon_briefing import heal, jsonl, ledger, serialize_log_window, store
 
 NOW = time.time()
 STAMP = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - 120))
@@ -214,7 +214,7 @@ def _seam(monkeypatch, state):
 def test_heal_holds_back_an_unproven_refusal_and_names_the_hint(
         monkeypatch, tmp_path):
     _seam(monkeypatch, ("unreadable", HINT))
-    plan = ledger._heal_plan(
+    plan = heal._heal_plan(
         _line_pair(transcript=_real_transcript(tmp_path)), NOW)
     assert plan["target"] is None
     [skipped] = plan["skipped"]
@@ -226,7 +226,7 @@ def test_heal_holds_back_an_unproven_refusal_and_names_the_hint(
 def test_heal_takes_a_refusal_once_the_ledger_is_proven(monkeypatch, tmp_path):
     _seam(monkeypatch, None)
     transcript = _real_transcript(tmp_path)
-    plan = ledger._heal_plan(_line_pair(transcript=transcript), NOW)
+    plan = heal._heal_plan(_line_pair(transcript=transcript), NOW)
     assert plan["target"]["sid"] == "s-1"
     assert plan["target"]["transcript"] == transcript
 
