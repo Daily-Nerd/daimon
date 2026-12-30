@@ -13,7 +13,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "plugin"))
 
-from daimon_briefing import config, serializer, store, transcript  # noqa: E402
+from daimon_briefing import config, store, transcript  # noqa: E402
+from daimon_briefing.serialize import grounding  # noqa: E402
 
 
 CUTOFF = "2026-08-05T02:06:37Z"
@@ -68,7 +69,7 @@ def main() -> int:
             for message_index, message in enumerate(messages):
                 if message.get("role") not in ("user", "assistant"):
                     continue
-                text = serializer.strip_injected(
+                text = grounding.strip_injected(
                     str(message.get("content") or ""))
                 hit = None
                 for pattern in patterns:

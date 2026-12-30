@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import schema, serializer
+from daimon_briefing.serialize import grounding
 from daimon_briefing.serialize import field_table
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -57,7 +58,7 @@ def _checkpoint(**over):
 
 # ---- The frozen contract (reference implementations) ----
 #
-# LITERAL transcriptions of serializer._item_reason / validation_reason /
+# LITERAL transcriptions of grounding._item_reason / validation_reason /
 # sanitize_importance+sanitize_scene as they stood before #827 wired them
 # through the table. They deliberately never call the live code. ONE ratified
 # divergence from the pre-#827 bytes (#828 review, finding kept as an
@@ -315,11 +316,11 @@ def test_serializer_delegates_to_the_field_table(monkeypatch):
     monkeypatch.setattr(field_table, "checkpoint_reason", lambda cp: "CP-SENTINEL")
     monkeypatch.setattr(field_table, "normalize_field",
                         lambda item, name: normalized.append(name))
-    assert serializer._item_reason(_item()) == "ITEM-SENTINEL"
-    assert serializer.validation_reason(_checkpoint()) == "CP-SENTINEL"
+    assert grounding._item_reason(_item()) == "ITEM-SENTINEL"
+    assert grounding.validation_reason(_checkpoint()) == "CP-SENTINEL"
     cp = _checkpoint()
-    serializer.sanitize_importance(cp)
-    serializer.sanitize_scene(cp)
+    grounding.sanitize_importance(cp)
+    grounding.sanitize_scene(cp)
     assert "importance" in normalized
     assert "scene" in normalized
 

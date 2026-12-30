@@ -395,6 +395,8 @@ PRIVATE_PINS = (
     PrivatePin("amendments", "_MAX_TEXT", "test read of the amendment text cap"),
     PrivatePin("amendments", "_ITEM_ID_RE", "test read of the item id shape"),
     PrivatePin("serializer", "_render_transcript", "test read of the transcript rendering"),
+    PrivatePin("serializer", "extraction_messages", "test read of the rows extraction sees"),
+    PrivatePin("serializer", "stripped_transcript", "test read of the text verification sees"),
 )
 
 

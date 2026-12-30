@@ -244,7 +244,7 @@ def _capture_verified(item: dict) -> bool:
 def _message_ids(item: dict) -> frozenset:
     """The item's bound transcript-message ids as a set, tolerating the shapes
     a hand-edited or pre-#358 checkpoint can hold (absent, non-list, non-str
-    entries) — same read-side tolerance as serializer.scoped_haystack."""
+    entries) — same read-side tolerance as grounding.scoped_haystack."""
     receipt = item.get("quote_provenance")
     if provenance.valid_quote_receipt(receipt):
         return frozenset(provenance.binding_message_ids(receipt))

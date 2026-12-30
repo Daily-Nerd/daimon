@@ -7,7 +7,7 @@ tool), and no surface read the role back. This file pins the record:
 derived at verification from the same per-message views the quote was
 checked against. A message-ids binding takes the roles of the messages it
 names. A transcript-scan binding names no message, so it takes the channels
-that can account for the quote, narrowest first (serializer._scan_roles).
+that can account for the quote, narrowest first (grounding._scan_roles).
 Absent on every receipt written before the field and on a receipt stamped
 with no per-message transcript. Role is the message channel, never a human
 identity.
@@ -16,7 +16,7 @@ The fixtures run the SHIPPING loaders and writer: transcript.from_file on
 the Claude Code jsonl shape (where every tool row is flagged `tool_result`
 and #359 keeps its id out of quote bindings, so tool output always verifies
 by scan) and on markdown and plain-text files (no message ids at all), then
-serializer.verify_quotes. The validator tests at the end pin
+grounding.verify_quotes. The validator tests at the end pin
 reject-not-coerce: a role list the serializer did not derive is refused,
 never tidied.
 """
@@ -25,6 +25,7 @@ import json
 import pytest
 
 from daimon_briefing import provenance, serializer, transcript
+from daimon_briefing.serialize import grounding
 from daimon_briefing.serialize import field_table
 from tests.conftest import bare
 
@@ -91,7 +92,7 @@ def _verify(quote, messages, ids=None):
     if ids is not None:
         item["source_message_ids"] = list(ids)
     cp = _checkpoint(item)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, serializer._render_transcript(messages), messages,
         source_ref=_source(), transcript_hash=_HASH)
     return item
@@ -293,7 +294,7 @@ def test_a_transcript_less_verification_carries_no_roles():
     item = {"text": "claim", "trust": "verbatim",
             "quote": "the alpha premise stands firm"}
     cp = _checkpoint(item)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, "user: the alpha premise stands firm",
         source_ref=_source(), transcript_hash=_HASH)
     assert item["quote_verified"] is True
@@ -335,11 +336,11 @@ def test_one_message_holding_the_whole_quote_wins_over_a_channel_join(
     # Both levels would match: pin that the assistant join holds every
     # fragment in order, so the single-channel answer below is a choice the
     # code made, not an accident of the fixture.
-    fragments = serializer._quote_fragments(quote)
-    _per_message, role_joins = serializer._attribution_views(
-        [(m["role"], serializer._render_line(i, m, m["content"]))
+    fragments = grounding._quote_fragments(quote)
+    _per_message, role_joins = grounding._attribution_views(
+        [(m["role"], grounding._render_line(i, m, m["content"]))
          for i, m in enumerate(messages)])
-    assert serializer._fragments_in_order(fragments, role_joins["assistant"])
+    assert grounding._fragments_in_order(fragments, role_joins["assistant"])
     item = _verify(quote, messages)
     assert item["quote_provenance"]["binding"]["roles"] == ["unknown"]  # #1458: a markdown user turn is unknown
 
@@ -351,10 +352,10 @@ def test_scan_roles_is_none_when_attribution_is_impossible():
     reach this through a verified scan (a verified scan always has a
     fragment and a non-empty haystack), so the function's contract is
     pinned directly, as the sibling's is."""
-    fragments = serializer._quote_fragments("the alpha premise stands firm")
-    assert serializer._scan_roles([], [("user", "the alpha premise")],
+    fragments = grounding._quote_fragments("the alpha premise stands firm")
+    assert grounding._scan_roles([], [("user", "the alpha premise")],
                                   {"user": "the alpha premise"}) is None
-    assert serializer._scan_roles(fragments, [("user", ""), ("tool", "")],
+    assert grounding._scan_roles(fragments, [("user", ""), ("tool", "")],
                                   {"user": "", "tool": ""}) is None
 
 

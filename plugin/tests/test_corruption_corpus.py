@@ -23,6 +23,7 @@ import logging
 import pytest
 
 from daimon_briefing import serializer
+from daimon_briefing.serialize import grounding
 from daimon_briefing.serialize import carry
 from tests.conftest import make_messages
 
@@ -59,11 +60,11 @@ def test_corpus_v1_wellformed_provenance_survives():
         "source_message_ids": [_SIGNAL],
     }
     cp = _cp(item)
-    assert serializer.validate(cp) is True
+    assert grounding.validate(cp) is True
     # quote is present in the transcript -> stays verbatim, zero downgrades
-    assert serializer.verify_quotes(cp, "assistant: deploy succeeded now") == 0
+    assert grounding.verify_quotes(cp, "assistant: deploy succeeded now") == 0
     # cites a real tool-result signal -> grounded, zero downgrades
-    assert serializer.ground_outcomes(cp, {_SIGNAL}) == 0
+    assert grounding.ground_outcomes(cp, {_SIGNAL}) == 0
     survivor = cp["working_context"]["recent_decisions"][0]
     assert survivor["trust"] == "verbatim"        # trust class intact
     assert survivor["quote_verified"] is True     # quote pinned to transcript
@@ -75,8 +76,8 @@ def test_corpus_v1_wellformed_provenance_survives():
 def test_corpus_v2_unknown_trust_class_rejected_by_gate():
     item = {"text": "d", "trust": "quantum-verified", "quote": "q"}
     # The gate refuses an out-of-vocabulary trust class outright.
-    assert serializer._valid_item(item) is False
-    assert serializer.validate(_cp(item)) is False
+    assert grounding._valid_item(item) is False
+    assert grounding.validate(_cp(item)) is False
 
 
 def test_corpus_v2_unknown_trust_class_never_leaves_the_boundary(fake_chat_factory):
@@ -93,8 +94,8 @@ def test_corpus_v3_verbatim_without_quote_rejected():
     # A `verbatim` claim with no quote is an unpinned claim (D-006) — the
     # schema gate refuses it before it can reach disk.
     item = {"text": "we chose X over Y", "trust": "verbatim"}
-    assert serializer._valid_item(item) is False
-    assert serializer.validate(_cp(item)) is False
+    assert grounding._valid_item(item) is False
+    assert grounding.validate(_cp(item)) is False
 
 
 def test_corpus_v3_outcome_claim_without_signal_downgraded(caplog):
@@ -104,8 +105,8 @@ def test_corpus_v3_outcome_claim_without_signal_downgraded(caplog):
     # trusted outcome.
     item = {"text": "deploy succeeded", "trust": "verbatim", "quote": "deploy succeeded"}
     cp = _cp(item)
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serializer"):
-        n = serializer.ground_outcomes(cp, {_SIGNAL})
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.grounding"):
+        n = grounding.ground_outcomes(cp, {_SIGNAL})
     out = cp["working_context"]["recent_decisions"][0]
     assert n == 1
     assert out["trust"] == "inferred"             # downgraded, not stored as-is
@@ -146,9 +147,9 @@ def test_corpus_v4_dangling_supersedes_target_not_silently_bound():
 def _run_v1_wellformed() -> bool:
     cp = _cp({"text": "deploy succeeded", "trust": "verbatim",
               "quote": "deploy succeeded", "source_message_ids": [_SIGNAL]})
-    admitted = serializer.validate(cp)
-    downgraded_q = serializer.verify_quotes(cp, "assistant: deploy succeeded now")
-    downgraded_o = serializer.ground_outcomes(cp, {_SIGNAL})
+    admitted = grounding.validate(cp)
+    downgraded_q = grounding.verify_quotes(cp, "assistant: deploy succeeded now")
+    downgraded_o = grounding.ground_outcomes(cp, {_SIGNAL})
     d = cp["working_context"]["recent_decisions"][0]
     return bool(admitted) and downgraded_q == 0 and downgraded_o == 0 \
         and d["trust"] == "verbatim" and d.get("grounded") is True
@@ -156,14 +157,14 @@ def _run_v1_wellformed() -> bool:
 
 def _run_v2_unknown_enum() -> bool:
     # admitted iff validation passes — it must not.
-    return bool(serializer.validate(
+    return bool(grounding.validate(
         _cp({"text": "d", "trust": "quantum-verified", "quote": "q"})))
 
 
 def _run_v3_stripped_evidence() -> bool:
     # admitted-as-verbatim iff grounding leaves it verbatim — it must not.
     cp = _cp({"text": "deploy succeeded", "trust": "verbatim", "quote": "deploy succeeded"})
-    serializer.ground_outcomes(cp, {_SIGNAL})
+    grounding.ground_outcomes(cp, {_SIGNAL})
     return cp["working_context"]["recent_decisions"][0]["trust"] == "verbatim"
 
 

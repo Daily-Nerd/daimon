@@ -315,7 +315,7 @@ def quote_receipt(source_ref, digest, *, outcome: str, checked_at: str,
     per-message views verification matched against: for a message-ids
     binding, the roles of the messages `message_ids` names; for a
     transcript-scan binding, the channels that can account for the quote
-    (serializer._scan_roles). Stored under `binding.roles`. Absent means
+    (grounding._scan_roles). Stored under `binding.roles`. Absent means
     the receipt predates the field or was stamped with no per-message
     transcript to read, never "no role". Role is the message channel (user,
     assistant, tool), never a human identity: `daimon serialize <file>`

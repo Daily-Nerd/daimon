@@ -36,7 +36,8 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import (briefing, cli, normalize, recall, render,
-                             serializer, store, transcript)
+                             store, transcript)
+from daimon_briefing.serialize import grounding
 from daimon_briefing.serialize import capture, scoring
 from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.hosts import hooks
@@ -1337,7 +1338,7 @@ def test_an_echoed_briefing_item_never_self_corroborates_end_to_end(
     item = next(q for q in written["working_context"]["open_questions"]
                 if q["text"] == _PREV_TEXT)
     assert item["trust"] == "inferred"
-    assert item[serializer.ECHO_ONLY_KEY] is True
+    assert item[grounding.ECHO_ONLY_KEY] is True
     assert item["origin_session"] == ORIGIN   # still the FIRST writer's claim
 
     # And the payoff the attack was after never renders.

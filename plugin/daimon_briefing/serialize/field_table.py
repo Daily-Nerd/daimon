@@ -9,9 +9,9 @@ checkpoint item, exactly what the producer writes and what happens to an
 out-of-contract value — and everything else derives from that one table:
 
   * the runtime validator (`item_reason` / `checkpoint_reason` — the functions
-    serializer's `_item_reason` / `validation_reason` now delegate to),
+    grounding's `_item_reason` / `validation_reason` now delegate to),
   * the runtime normalizers (`normalize_field` — the per-item body of
-    serializer's `sanitize_importance` / `sanitize_scene`),
+    grounding's `sanitize_importance` / `sanitize_scene`),
   * the published machine-readable schema document
     (`schema_document` / `render_document` -> docs/checkpoint-schema.json),
     versioned with the envelope's `format_version`, so an external consumer
@@ -546,7 +546,7 @@ def rule(scope: str, name: str) -> FieldRule:
 
 def item_reason(item: object) -> str | None:
     """None when the item is valid, else WHICH predicate rejected it — the
-    generated twin of the checks serializer._item_reason performs, driven by
+    generated twin of the checks grounding._item_reason performs, driven by
     ITEM_RULES rows with disposition "reject", reproducing the live reason
     strings byte-for-byte (#555 named-predicate contract)."""
     if not isinstance(item, dict):
@@ -622,7 +622,7 @@ def partial_reason(partial: object) -> str | None:
 
 def checkpoint_reason(checkpoint: object) -> str | None:
     """None when the checkpoint is valid, else WHICH predicate rejected it —
-    the generated twin of serializer.validation_reason, driven by
+    the generated twin of grounding.validation_reason, driven by
     ENVELOPE_RULES. Two phases, like the live validator: presence/type of the
     top-level keys first (in table order), then the item-bearing sections (in
     table order) — so a multiply-invalid checkpoint is rejected with the same
@@ -666,7 +666,7 @@ def checkpoint_reason(checkpoint: object) -> str | None:
 
 def normalize_field(item: dict, name: str) -> None:
     """Apply one clamp row's disposition to `item` in place — the generated
-    per-item body of serializer.sanitize_importance / sanitize_scene. Absent
+    per-item body of grounding.sanitize_importance / sanitize_scene. Absent
     fields stay absent; a malformed advisory field is removed, never fatal
     (#119 posture).
 

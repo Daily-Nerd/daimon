@@ -359,7 +359,7 @@ def test_the_capture_rejection_ledger_re_raises_a_mismatch(
     from daimon_briefing.serialize import capture
 
     run = _capture_run(tmp_path, monkeypatch)
-    monkeypatch.setattr(capture.serializer, "verification_rejections",
+    monkeypatch.setattr(capture.grounding, "verification_rejections",
                         lambda cp: [{"item_ref": "i", "check": "q",
                                      "reason": "r"}])
     monkeypatch.setattr(capture.store, "append_verification", _boom)

@@ -1,13 +1,13 @@
 import json
 
-from daimon_briefing import serializer
+from daimon_briefing.serialize import grounding
 
 import seed
 
 
 def test_seed_checkpoint_validates():
     cp = seed.make_seed()
-    assert serializer.validate(cp)
+    assert grounding.validate(cp)
     assert cp["session_id"] == "cycle-000"
     assert cp["created"] == seed.BASE_CREATED
 

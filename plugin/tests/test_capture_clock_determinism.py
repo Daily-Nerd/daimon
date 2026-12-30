@@ -21,7 +21,8 @@ receipt re-checkable at all.
 import json
 import os
 
-from daimon_briefing import provenance, schema, serializer
+from daimon_briefing import provenance, schema
+from daimon_briefing.serialize import grounding
 from daimon_briefing.serialize import capture
 
 PROJECT = "/p/clock-determinism"
@@ -117,7 +118,7 @@ def test_two_captures_of_one_transcript_stamp_identically(
     """The whole bug in one assertion: same transcript, two runs, same
     stamps — including the verifying item the parity guard had to avoid."""
     clock = _AdvancingClock()
-    monkeypatch.setattr(serializer, "datetime", clock)
+    monkeypatch.setattr(grounding, "datetime", clock)
     first = _serialize(tmp_path, monkeypatch, fake_chat_factory, "home-a")
     second = _serialize(tmp_path, monkeypatch, fake_chat_factory, "home-b")
     assert _stamps(first) == _stamps(second)
@@ -160,7 +161,7 @@ def test_verify_quotes_falls_back_to_wall_clock_without_a_clock(monkeypatch):
             {"text": "x", "trust": "verbatim", "quote": "hello world"}]},
     }
     source_ref = provenance.capture_source_ref("S1", None)
-    serializer.verify_quotes(checkpoint, "hello world", None,
+    grounding.verify_quotes(checkpoint, "hello world", None,
                              source_ref=source_ref)
     item = checkpoint["working_context"]["open_questions"][0]
     assert item["quote_verified"] is True

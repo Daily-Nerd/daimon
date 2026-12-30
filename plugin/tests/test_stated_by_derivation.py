@@ -17,6 +17,7 @@ nothing, because ambiguous is not known.
 """
 
 from daimon_briefing import serializer
+from daimon_briefing.serialize import grounding
 
 
 def _cp_one_decision(item):
@@ -46,7 +47,7 @@ def test_message_speakers_by_id_maps_host_id_to_speaker():
         {"id": "u1", "role": "user", "said_by": "ana", "content": "a"},
         {"id": "u2", "role": "user", "said_by": "ben", "content": "b"},
     ]
-    assert serializer.message_speakers_by_id(messages) == {"u1": "ana",
+    assert grounding.message_speakers_by_id(messages) == {"u1": "ana",
                                                            "u2": "ben"}
 
 
@@ -58,14 +59,14 @@ def test_message_speakers_by_id_skips_messages_without_a_speaker():
         {"id": "u2", "role": "user", "said_by": "  ", "content": "b"},
         {"role": "user", "authored_by": "person", "said_by": "ana", "content": "no id"},
     ]
-    assert serializer.message_speakers_by_id(messages) == {}
+    assert grounding.message_speakers_by_id(messages) == {}
 
 
 def test_message_speakers_by_id_tolerates_junk():
     """Never fatal, same philosophy as sanitize_source_ids."""
-    assert serializer.message_speakers_by_id(None) == {}
-    assert serializer.message_speakers_by_id(["not a dict", 7]) == {}
-    assert serializer.message_speakers_by_id(
+    assert grounding.message_speakers_by_id(None) == {}
+    assert grounding.message_speakers_by_id(["not a dict", 7]) == {}
+    assert grounding.message_speakers_by_id(
         [{"id": "u1", "said_by": 7}]) == {}
 
 
@@ -75,13 +76,13 @@ def test_message_speakers_by_id_tolerates_junk():
 def test_derives_stated_by_from_a_validated_binding():
     cp = _cp_one_decision({"text": "d", "trust": "verbatim", "quote": "q",
                            "source_message_ids": ["u1"]})
-    serializer.derive_stated_by(cp, {"u1": "ana"})
+    grounding.derive_stated_by(cp, {"u1": "ana"})
     assert _item(cp)["stated_by"] == "ana"
 
 
 def test_an_item_with_no_binding_gets_nothing():
     cp = _cp_one_decision({"text": "d", "trust": "inferred"})
-    serializer.derive_stated_by(cp, {"u1": "ana"})
+    grounding.derive_stated_by(cp, {"u1": "ana"})
     assert "stated_by" not in _item(cp)
 
 
@@ -89,14 +90,14 @@ def test_an_unknown_speaker_gets_nothing():
     """The binding is valid but the host named no speaker for that message."""
     cp = _cp_one_decision({"text": "d", "trust": "verbatim", "quote": "q",
                            "source_message_ids": ["u9"]})
-    serializer.derive_stated_by(cp, {"u1": "ana"})
+    grounding.derive_stated_by(cp, {"u1": "ana"})
     assert "stated_by" not in _item(cp)
 
 
 def test_agreeing_bindings_derive_the_shared_speaker():
     cp = _cp_one_decision({"text": "d", "trust": "verbatim", "quote": "q",
                            "source_message_ids": ["u1", "u2"]})
-    serializer.derive_stated_by(cp, {"u1": "ana", "u2": "ana"})
+    grounding.derive_stated_by(cp, {"u1": "ana", "u2": "ana"})
     assert _item(cp)["stated_by"] == "ana"
 
 
@@ -106,7 +107,7 @@ def test_disagreeing_bindings_derive_nothing():
     exists to prevent. Absent is the honest answer."""
     cp = _cp_one_decision({"text": "d", "trust": "verbatim", "quote": "q",
                            "source_message_ids": ["u1", "u2"]})
-    serializer.derive_stated_by(cp, {"u1": "ana", "u2": "ben"})
+    grounding.derive_stated_by(cp, {"u1": "ana", "u2": "ben"})
     assert "stated_by" not in _item(cp)
 
 
@@ -115,14 +116,14 @@ def test_a_partially_known_pair_derives_nothing():
     ana's when part of it came from a message we cannot attribute."""
     cp = _cp_one_decision({"text": "d", "trust": "verbatim", "quote": "q",
                            "source_message_ids": ["u1", "u9"]})
-    serializer.derive_stated_by(cp, {"u1": "ana"})
+    grounding.derive_stated_by(cp, {"u1": "ana"})
     assert "stated_by" not in _item(cp)
 
 
 def test_an_empty_speaker_map_derives_nothing_anywhere():
     cp = _cp_one_decision({"text": "d", "trust": "verbatim", "quote": "q",
                            "source_message_ids": ["u1"]})
-    serializer.derive_stated_by(cp, {})
+    grounding.derive_stated_by(cp, {})
     assert "stated_by" not in _item(cp)
 
 
@@ -136,7 +137,7 @@ def test_a_model_supplied_value_never_survives():
     cp = _cp_one_decision({"text": "d", "trust": "inferred",
                            "stated_by": "someone-who-never-spoke"})
     serializer.strip_code_owned_keys(cp)
-    serializer.derive_stated_by(cp, {"u1": "ana"})
+    grounding.derive_stated_by(cp, {"u1": "ana"})
     assert "stated_by" not in _item(cp)
 
 
@@ -146,7 +147,7 @@ def test_a_forged_value_is_replaced_by_the_derived_one():
     cp = _cp_one_decision({"text": "d", "trust": "verbatim", "quote": "q",
                            "source_message_ids": ["u1"], "stated_by": "ben"})
     serializer.strip_code_owned_keys(cp)
-    serializer.derive_stated_by(cp, {"u1": "ana"})
+    grounding.derive_stated_by(cp, {"u1": "ana"})
     assert _item(cp)["stated_by"] == "ana"
 
 
@@ -184,7 +185,7 @@ def test_transcript_carries_a_host_speaker_through_normalization():
          "message": {"role": "user", "content": "no speaker"}},
     ]
     msgs = transcript._from_jsonl("\n".join(json.dumps(r) for r in rows))
-    assert serializer.message_speakers_by_id(msgs) == {"u1": "ana"}
+    assert grounding.message_speakers_by_id(msgs) == {"u1": "ana"}
 
 
 # ---- #896: per-session fallback --------------------------------------------
@@ -206,7 +207,7 @@ def _mixed_rows():
 
 
 def test_the_session_speaker_fills_user_rows_with_no_said_by():
-    assert serializer.message_speakers_by_id(
+    assert grounding.message_speakers_by_id(
         [{"id": "u1", "role": "user", "authored_by": "person", "content": "a"}],
         session_speaker="ana") == {"u1": "ana"}
 
@@ -215,7 +216,7 @@ def test_a_per_message_said_by_wins_over_the_session_speaker():
     """The precise signal beats the coarse one on the same row. A host that
     knows WHO sent this message has said something the session default cannot
     contradict."""
-    assert serializer.message_speakers_by_id(
+    assert grounding.message_speakers_by_id(
         [{"id": "u1", "role": "user", "said_by": "ben", "content": "a"}],
         session_speaker="ana") == {"u1": "ben"}
 
@@ -231,7 +232,7 @@ def test_non_user_rows_are_omitted_even_with_a_session_speaker():
         {"id": "x3", "content": "no role at all"},
         {"id": "u4", "role": "user", "authored_by": "person", "content": "d"},
     ]
-    assert serializer.message_speakers_by_id(
+    assert grounding.message_speakers_by_id(
         messages, session_speaker="ana") == {"u4": "ana"}
 
 
@@ -241,7 +242,7 @@ def test_a_non_user_row_with_its_own_said_by_still_maps():
     and #894's path is unchanged."""
     messages = [{"id": "a1", "role": "assistant", "said_by": "bot",
                  "content": "a"}]
-    assert serializer.message_speakers_by_id(
+    assert grounding.message_speakers_by_id(
         messages, session_speaker="ana") == {"a1": "bot"}
 
 
@@ -250,21 +251,21 @@ def test_no_session_speaker_is_byte_identical_to_today():
     the host declared nothing."""
     messages = _mixed_rows() + [
         {"id": "u3", "role": "user", "said_by": "ben", "content": "c"}]
-    baseline = serializer.message_speakers_by_id(messages)
+    baseline = grounding.message_speakers_by_id(messages)
     assert baseline == {"u3": "ben"}
     for blank in (None, "", "   ", "\t\n"):
-        assert serializer.message_speakers_by_id(
+        assert grounding.message_speakers_by_id(
             messages, session_speaker=blank) == baseline
 
 
 def test_a_non_string_session_speaker_is_ignored():
     """Never fatal, same philosophy as the rest of this module."""
-    assert serializer.message_speakers_by_id(
+    assert grounding.message_speakers_by_id(
         _mixed_rows(), session_speaker=7) == {}
 
 
 def test_the_session_speaker_is_stripped():
-    assert serializer.message_speakers_by_id(
+    assert grounding.message_speakers_by_id(
         [{"id": "u1", "role": "user", "authored_by": "person", "content": "a"}],
         session_speaker="  ana  ") == {"u1": "ana"}
 
@@ -273,7 +274,7 @@ def test_the_session_speaker_is_stripped():
 
 
 def _fallback_map(messages):
-    return serializer.message_speakers_by_id(messages, session_speaker="ana")
+    return grounding.message_speakers_by_id(messages, session_speaker="ana")
 
 
 def _bound(*ids):
@@ -283,7 +284,7 @@ def _bound(*ids):
 
 def test_an_item_bound_to_one_user_message_is_attributed():
     cp = _bound("u1")
-    serializer.derive_stated_by(cp, _fallback_map(_mixed_rows()))
+    grounding.derive_stated_by(cp, _fallback_map(_mixed_rows()))
     assert _item(cp)["stated_by"] == "ana"
 
 
@@ -292,7 +293,7 @@ def test_an_item_bound_to_two_user_messages_is_attributed():
     messages = [{"id": "u1", "role": "user", "authored_by": "person", "content": "a"},
                 {"id": "u2", "role": "user", "authored_by": "person", "content": "b"}]
     cp = _bound("u1", "u2")
-    serializer.derive_stated_by(cp, _fallback_map(messages))
+    grounding.derive_stated_by(cp, _fallback_map(messages))
     assert _item(cp)["stated_by"] == "ana"
 
 
@@ -301,13 +302,13 @@ def test_an_item_bound_to_a_user_and_an_assistant_message_gets_nothing():
     the set is {"ana", None} and derive_stated_by's existing unanimity rule
     refuses the item for free. No new gate was needed."""
     cp = _bound("u1", "a2")
-    serializer.derive_stated_by(cp, _fallback_map(_mixed_rows()))
+    grounding.derive_stated_by(cp, _fallback_map(_mixed_rows()))
     assert "stated_by" not in _item(cp)
 
 
 def test_an_item_bound_only_to_an_assistant_message_gets_nothing():
     cp = _bound("a2")
-    serializer.derive_stated_by(cp, _fallback_map(_mixed_rows()))
+    grounding.derive_stated_by(cp, _fallback_map(_mixed_rows()))
     assert "stated_by" not in _item(cp)
 
 

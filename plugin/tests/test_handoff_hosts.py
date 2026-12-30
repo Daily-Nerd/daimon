@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import api, briefing, cli, marks, serializer, store
+from daimon_briefing import api, briefing, cli, marks, store
+from daimon_briefing.serialize import grounding
 from daimon_briefing.mcp import tools as mcp_tools
 from daimon_briefing.hosts import hooks
 from daimon_briefing.surfaces import Writer
@@ -171,8 +172,8 @@ def test_a_briefing_inside_a_transcript_is_stripped_whole_baton_included(
     _seed()
     api.write_handoff(PROJECT, BATON)
     text = api.render_briefing(PROJECT).text
-    assert serializer.strip_injected("hello " + text) == "hello "
-    assert serializer.strip_injected(text) == ""
+    assert grounding.strip_injected("hello " + text) == "hello "
+    assert grounding.strip_injected(text) == ""
 
 
 # ---- the census: `prepare` is the only brief reader of the baton ------------

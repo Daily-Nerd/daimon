@@ -17,6 +17,7 @@ import json
 import pytest
 
 from daimon_briefing import provenance, serializer, transcript
+from daimon_briefing.serialize import grounding
 
 MS = 1788971099794  # epoch milliseconds, the unit Kimi stamps `time` in
 
@@ -305,7 +306,7 @@ def test_the_injected_briefing_is_stripped_from_the_verification_haystack(
     path = _write(tmp_path, [_metadata(), _append_message(
         briefing, origin={"kind": "hook_result", "event": "UserPromptSubmit"})])
     body = transcript.from_file(path)[0]["content"]
-    assert "we decided to keep the resolver" not in serializer.strip_injected(body)
+    assert "we decided to keep the resolver" not in grounding.strip_injected(body)
 
 
 def test_a_skill_activation_prompt_is_kept_as_user_context(tmp_path):

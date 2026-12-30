@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import amendments, provenance, serializer, transcript
+from daimon_briefing.serialize import grounding
 from daimon_briefing.cli import stats
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -222,7 +223,7 @@ def _roles_of(quote, messages, ids=None):
         item["source_message_ids"] = list(ids)
     source = {"version": provenance.SOURCE_REF_VERSION, "host": "claude-code",
               "session_id": "S-new", "locator": "managed", "author": "a"}
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         _checkpoint(item), serializer._render_transcript(messages), messages,
         source_ref=source, transcript_hash="a" * 64)
     return item["quote_provenance"]["binding"]["roles"]
@@ -245,7 +246,7 @@ def test_the_session_speaker_names_person_rows_only():
             _msg("user", "injected", "host", "h"),
             _msg("user", "unsure", "unknown", "u"),
             _msg("assistant", "reply", "host", "a")]
-    assert serializer.message_speakers_by_id(
+    assert grounding.message_speakers_by_id(
         msgs, session_speaker="ana") == {"p": "ana"}
 
 
@@ -261,7 +262,7 @@ def test_the_stats_bucket_counts_user_only_for_person_words_alone():
 def test_agent_evidence_found_in_a_host_row_is_labelled_as_such():
     msgs = [_msg("user", "SYNTH evidence sentence here", "host"),
             _msg("assistant", "other", "host")]
-    found, role = serializer.verify_agent_evidence(
+    found, role = grounding.verify_agent_evidence(
         "SYNTH evidence sentence here", msgs)
     assert (found, role) == (True, "host")
     assert "⚠" in amendments.found_label(role)
@@ -271,7 +272,7 @@ def test_agent_evidence_found_in_a_host_row_is_labelled_as_such():
     ("person", "user", True), ("unknown", "unknown", False)])
 def test_agent_evidence_role_follows_authorship(by, role, neutral):
     msgs = [_msg("user", "SYNTH evidence sentence here", by)]
-    assert serializer.verify_agent_evidence(
+    assert grounding.verify_agent_evidence(
         "SYNTH evidence sentence here", msgs) == (True, role)
     assert ("⚠" not in amendments.found_label(role)) is neutral
 
@@ -282,6 +283,6 @@ def test_a_person_row_holding_a_daimon_echo_still_cannot_witness_it():
     # the channel, the #440 strip still decides what counts as a witness.
     text = "ok go ahead\nDAIMON BRIEFING SYNTH echoed claim about the cache"
     msgs = [_msg("user", text, "person", "m1")]
-    (view,) = serializer.stripped_message_views(msgs)
+    (view,) = grounding.stripped_message_views(msgs)
     assert "echoed claim" not in view[2]
     assert view[1] == "user"

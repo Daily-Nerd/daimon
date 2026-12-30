@@ -7,7 +7,7 @@ measurement: the population, the scoping, the zero-denominator wording, and
 the dedup that keeps one carried item from counting once per session it rode
 through.
 
-Fixtures are built with the SHIPPING writers — serializer.verify_quotes stamps
+Fixtures are built with the SHIPPING writers — grounding.verify_quotes stamps
 the receipts, policy.stamp_item_ids stamps the ids, store.write_checkpoint
 persists and stamps the project slug — so no hand-shaped receipt can hide a
 shape the real pipeline would have written differently.
@@ -17,6 +17,7 @@ import json
 import pytest
 
 from daimon_briefing import cli, policy, provenance, serializer, store
+from daimon_briefing.serialize import grounding
 from daimon_briefing.surfaces import Writer
 
 _HASH = "a" * 64
@@ -61,7 +62,7 @@ def _item(text, quote):
 def _write(session, items, project_dir, messages=_MESSAGES):
     """Verify, stamp ids, persist — the same order serialize_strict runs in."""
     cp = _checkpoint(session, items)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, serializer._render_transcript(messages), messages,
         source_ref=_source(session), transcript_hash=_HASH)
     policy.stamp_item_ids(cp)
@@ -165,7 +166,7 @@ def test_a_corpus_of_only_legacy_receipts_says_so_instead_of_reporting_zero(
     # `messages` there is no per-message view, so verify_quotes stamps a
     # stitching-less receipt exactly as every pre-D-019 capture did.
     cp = _checkpoint("S1", [_item("legacy claim", _CLEAN_QUOTE)])
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, serializer._render_transcript(_MESSAGES),
         source_ref=_source("S1"), transcript_hash=_HASH)
     policy.stamp_item_ids(cp)
@@ -185,7 +186,7 @@ def test_a_legacy_receipt_stays_out_of_the_denominator(project, capsys):
     over receipts that CARRY a verdict, and the rest is reported beside it."""
     _write("S1", [_item("stitched claim", _STITCHED_QUOTE)], project)
     legacy = _checkpoint("S2", [_item("legacy claim", _CLEAN_QUOTE)])
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         legacy, serializer._render_transcript(_MESSAGES),
         source_ref=_source("S2"), transcript_hash=_HASH)
     policy.stamp_item_ids(legacy)

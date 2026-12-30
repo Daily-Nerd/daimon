@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import config, schema, serializer
+from daimon_briefing.serialize import grounding
 from daimon_briefing.store import chunk_cache
 from tests.conftest import fenced_parts, make_messages
 from daimon_briefing.surfaces import Writer
@@ -128,7 +129,7 @@ def test_validate_allows_empty_active_topic_text():
     # validate() accepts it; briefing.render() skips it (see test_briefing).
     ckpt = json.loads(_valid_checkpoint_json("S1"))
     ckpt["working_context"]["active_topic"] = {"text": "", "trust": "inferred"}
-    assert serializer.validate(ckpt) is True
+    assert grounding.validate(ckpt) is True
 
 
 def test_serialize_deadline_already_past_skips(fake_chat_factory):
@@ -1076,7 +1077,7 @@ def test_checkpoint_without_emotional_valence_validates(fake_chat_factory):
     # must serialize/validate cleanly (it already did — pin it).
     ckpt = json.loads(_valid_checkpoint_json("S1"))
     assert "emotional_valence" not in ckpt["working_context"]
-    assert serializer.validate(ckpt) is True
+    assert grounding.validate(ckpt) is True
 
 
 def test_chunked_serialize_logs_progress(fake_chat_factory, monkeypatch, caplog):
@@ -1136,16 +1137,16 @@ def test_valid_item_accepts_wellformed_anchor():
     item = {"text": "t", "trust": "inferred",
             "anchored_to": {"qualified_name": "m.py::foo", "file": "m.py",
                             "symbol": "foo", "body_hash": "abc"}}
-    assert serializer._valid_item(item) is True
+    assert grounding._valid_item(item) is True
 
 
 def test_valid_item_accepts_absent_anchor():
-    assert serializer._valid_item({"text": "t", "trust": "inferred"}) is True
+    assert grounding._valid_item({"text": "t", "trust": "inferred"}) is True
 
 
 def test_valid_item_rejects_malformed_anchor():
     item = {"text": "t", "trust": "inferred", "anchored_to": {"file": 123}}
-    assert serializer._valid_item(item) is False
+    assert grounding._valid_item(item) is False
 
 
 # ---- #134: a present-but-null (or non-str) text passed validation, reached
@@ -1153,17 +1154,17 @@ def test_valid_item_rejects_malformed_anchor():
 
 
 def test_valid_item_rejects_null_text():
-    assert serializer._valid_item({"text": None, "trust": "inferred"}) is False
+    assert grounding._valid_item({"text": None, "trust": "inferred"}) is False
 
 
 def test_valid_item_rejects_nonstr_text():
-    assert serializer._valid_item({"text": 123, "trust": "inferred"}) is False
+    assert grounding._valid_item({"text": 123, "trust": "inferred"}) is False
 
 
 def test_valid_item_still_accepts_empty_text():
     # active_topic MAY have empty text (test_validate_allows_empty_active_topic_text)
     # — a str-but-empty text stays valid; only a non-str text is rejected.
-    assert serializer._valid_item({"text": "", "trust": "inferred"}) is True
+    assert grounding._valid_item({"text": "", "trust": "inferred"}) is True
 
 
 # ---- #118: validation-failure retry with attempt nonce ----
@@ -1239,14 +1240,14 @@ def test_parse_retry_marker_carries_the_parse_diagnostic(fake_chat_factory):
 
 
 def test_validation_reason_is_none_for_a_valid_checkpoint():
-    assert serializer.validation_reason(json.loads(_valid_checkpoint_json("S1"))) is None
+    assert grounding.validation_reason(json.loads(_valid_checkpoint_json("S1"))) is None
 
 
 def test_validation_reason_names_the_field_path_and_the_predicate():
     # The live failure shape: a verbatim item whose quote was inlined into text.
     # "missing keys, bad trust class, or verbatim item without a quote" cannot
     # tell an operator which of the three happened; this can.
-    reason = serializer.validation_reason(json.loads(_invalid_checkpoint_json()))
+    reason = grounding.validation_reason(json.loads(_invalid_checkpoint_json()))
     assert reason == (
         "working_context.recent_decisions[0]: trust=verbatim item has no quote"
     )
@@ -1289,7 +1290,7 @@ def test_validation_reason_covers_every_structural_predicate(mutate, expected):
     # Each predicate is a separate contract: the whole point of #555 is that
     # these are NOT interchangeable. They were untested while they returned a
     # bare False, so they are pinned here now that they say something.
-    assert serializer.validation_reason(mutate(_checkpoint_with())) == expected
+    assert grounding.validation_reason(mutate(_checkpoint_with())) == expected
 
 
 def test_validation_reason_never_leaks_item_text():
@@ -1297,7 +1298,7 @@ def test_validation_reason_never_leaks_item_text():
     # nothing from the payload. The fixture's text carries a quoted phrase.
     bad = json.loads(_invalid_checkpoint_json())
     bad["working_context"]["recent_decisions"][0]["text"] = "SECRET-abc123"
-    assert "SECRET" not in serializer.validation_reason(bad)
+    assert "SECRET" not in grounding.validation_reason(bad)
 
 
 def test_validation_resample_is_guaranteed_a_minimum_budget(fake_chat_factory, monkeypatch):
@@ -1428,14 +1429,14 @@ def _ckpt_with_importances(values):
 
 def test_sanitize_importance_keeps_valid_clamps_out_of_range():
     ckpt = _ckpt_with_importances([7, 0, 99])
-    serializer.sanitize_importance(ckpt)
+    grounding.sanitize_importance(ckpt)
     got = [i.get("importance") for i in ckpt["working_context"]["open_questions"]]
     assert got == [7, 1, 10]
 
 
 def test_sanitize_importance_drops_non_int_junk():
     ckpt = _ckpt_with_importances(["high", None, 7.5, True])
-    serializer.sanitize_importance(ckpt)
+    grounding.sanitize_importance(ckpt)
     for item in ckpt["working_context"]["open_questions"]:
         assert "importance" not in item
 
@@ -1449,7 +1450,7 @@ def test_sanitize_importance_covers_active_topic_and_epistemic_lists():
     ckpt["epistemic_snapshot"]["uncertainties"] = [
         {"text": "u", "trust": "inferred", "importance": -3}
     ]
-    serializer.sanitize_importance(ckpt)
+    grounding.sanitize_importance(ckpt)
     assert ckpt["working_context"]["active_topic"]["importance"] == 10
     assert "importance" not in ckpt["epistemic_snapshot"]["strong_beliefs"][0]
     assert ckpt["epistemic_snapshot"]["uncertainties"][0]["importance"] == 1
@@ -1468,7 +1469,7 @@ def test_serialize_strict_sanitizes_importance_never_fails_on_junk(fake_chat_fac
 
 def test_validate_tolerates_importance_field():
     ckpt = _ckpt_with_importances([3])
-    assert serializer.validate(ckpt)
+    assert grounding.validate(ckpt)
 
 
 def test_recent_decisions_schema_carries_links_shape():
@@ -1826,7 +1827,7 @@ def test_validate_accepts_decision_with_because():
     ckpt = json.loads(_valid_checkpoint_json("S1"))
     ckpt["working_context"]["recent_decisions"][0]["because"] = (
         "the hard clamp erased ordering in tied groups")
-    assert serializer.validate(ckpt)
+    assert grounding.validate(ckpt)
 
 
 def test_validate_rejects_non_str_because():
@@ -1834,7 +1835,7 @@ def test_validate_rejects_non_str_because():
     # rejected at the boundary, not crash a later render.
     ckpt = json.loads(_valid_checkpoint_json("S1"))
     ckpt["working_context"]["recent_decisions"][0]["because"] = ["not", "str"]
-    assert not serializer.validate(ckpt)
+    assert not grounding.validate(ckpt)
 
 
 def test_serialize_prompt_extracts_because():
@@ -2525,7 +2526,7 @@ def test_sanitize_scene_drops_non_str_and_empty():
     cp = json.loads(_valid_checkpoint_json("S1"))
     cp["working_context"]["open_questions"][0]["scene"] = 42
     cp["working_context"]["recent_decisions"][0]["scene"] = "   "
-    serializer.sanitize_scene(cp)
+    grounding.sanitize_scene(cp)
     assert "scene" not in cp["working_context"]["open_questions"][0]
     assert "scene" not in cp["working_context"]["recent_decisions"][0]
 
@@ -2533,7 +2534,7 @@ def test_sanitize_scene_drops_non_str_and_empty():
 def test_sanitize_scene_caps_length():
     cp = json.loads(_valid_checkpoint_json("S1"))
     cp["working_context"]["open_questions"][0]["scene"] = "x" * 2000
-    serializer.sanitize_scene(cp)
+    grounding.sanitize_scene(cp)
     scene = cp["working_context"]["open_questions"][0]["scene"]
     assert len(scene) == serializer._SCENE_MAX_CHARS
 
@@ -2588,9 +2589,9 @@ def test_message_id_map_maps_markers_to_host_ids():
     msgs = [{"role": "user", "content": "first", "id": "uuid-a"},
             {"role": "assistant", "content": "second"},
             {"role": "user", "content": "third", "id": " uuid-c "}]
-    assert serializer.message_id_map(msgs) == {"m1": "uuid-a", "m3": "uuid-c"}
-    assert serializer.message_id_map([]) == {}
-    assert serializer.message_id_map(None) == {}
+    assert grounding.message_id_map(msgs) == {"m1": "uuid-a", "m3": "uuid-c"}
+    assert grounding.message_id_map([]) == {}
+    assert grounding.message_id_map(None) == {}
 
 
 def test_prompts_carry_source_message_id_rule():
@@ -2622,7 +2623,7 @@ def test_sanitize_source_ids_translates_marker_to_host_id():
     cp = _cp_one_decision({"text": "d", "trust": "verbatim",
                            "quote": "line 3 from assistant",
                            "source_message_ids": ["m4"]})
-    serializer.sanitize_source_ids(cp, {"m4": "uuid-3"})
+    grounding.sanitize_source_ids(cp, {"m4": "uuid-3"})
     item = cp["working_context"]["recent_decisions"][0]
     assert item["source_message_ids"] == ["uuid-3"]
 
@@ -2634,7 +2635,7 @@ def test_sanitize_source_ids_accepts_bare_string_and_bracketed_marker():
         cp = _cp_one_decision({"text": "d", "trust": "verbatim",
                                "quote": "line 3 from assistant",
                                "source_message_ids": raw})
-        serializer.sanitize_source_ids(cp, {"m4": "uuid-3"})
+        grounding.sanitize_source_ids(cp, {"m4": "uuid-3"})
         item = cp["working_context"]["recent_decisions"][0]
         assert item["source_message_ids"] == ["uuid-3"], raw
 
@@ -2645,7 +2646,7 @@ def test_sanitize_source_ids_drops_unknown_ids_and_garbage():
     cp = _cp_one_decision({"text": "d", "trust": "verbatim",
                            "quote": "line 3 from assistant",
                            "source_message_ids": ["m99", 7, None, {"m": 1}]})
-    serializer.sanitize_source_ids(cp, {"m4": "uuid-3"})
+    grounding.sanitize_source_ids(cp, {"m4": "uuid-3"})
     assert "source_message_ids" not in cp["working_context"]["recent_decisions"][0]
 
 
@@ -2655,7 +2656,7 @@ def test_sanitize_source_ids_passes_through_known_host_ids():
     cp = _cp_one_decision({"text": "d", "trust": "verbatim",
                            "quote": "line 3 from assistant",
                            "source_message_ids": ["uuid-3", "uuid-3"]})
-    serializer.sanitize_source_ids(cp, {"m4": "uuid-3"})
+    grounding.sanitize_source_ids(cp, {"m4": "uuid-3"})
     item = cp["working_context"]["recent_decisions"][0]
     assert item["source_message_ids"] == ["uuid-3"]  # deduped, validated
 
@@ -2664,7 +2665,7 @@ def test_sanitize_source_ids_drops_key_on_inferred_items():
     # Binding rides the verbatim quote; an inferred item has no quote to bind.
     cp = _cp_one_decision({"text": "d", "trust": "inferred",
                            "source_message_ids": ["m4"]})
-    serializer.sanitize_source_ids(cp, {"m4": "uuid-3"})
+    grounding.sanitize_source_ids(cp, {"m4": "uuid-3"})
     assert "source_message_ids" not in cp["working_context"]["recent_decisions"][0]
 
 
@@ -2674,7 +2675,7 @@ def test_sanitize_source_ids_with_empty_map_drops_everything():
     cp = _cp_one_decision({"text": "d", "trust": "verbatim",
                            "quote": "line 3 from assistant",
                            "source_message_ids": ["m4", "uuid-3"]})
-    serializer.sanitize_source_ids(cp, {})
+    grounding.sanitize_source_ids(cp, {})
     assert "source_message_ids" not in cp["working_context"]["recent_decisions"][0]
 
 
@@ -2768,12 +2769,12 @@ def test_render_transcript_labels_tool_rows():
 
 def test_signal_message_ids_collects_tool_result_ids():
     msgs = _msgs_with_tool(4)
-    assert serializer.signal_message_ids(msgs) == {"uuid-tool"}
-    assert serializer.signal_message_ids([]) == set()
-    assert serializer.signal_message_ids(None) == set()
+    assert grounding.signal_message_ids(msgs) == {"uuid-tool"}
+    assert grounding.signal_message_ids([]) == set()
+    assert grounding.signal_message_ids(None) == set()
     # role alone is not a signal — the flag is (markdown transcripts can have
     # "tool:" role rows with no tool_result payload behind them).
-    assert serializer.signal_message_ids(
+    assert grounding.signal_message_ids(
         [{"role": "tool", "content": "x", "id": "t-1"}]) == set()
 
 
@@ -2790,7 +2791,7 @@ def test_sanitize_source_ids_keeps_signal_ids_on_inferred_items():
     # exception: a pointer to a tool-result signal is valid on ANY item.
     cp = _cp_one_decision({"text": "deploy succeeded", "trust": "inferred",
                            "source_message_ids": ["m5"]})
-    serializer.sanitize_source_ids(cp, {"m4": "uuid-3", "m5": "uuid-tool"},
+    grounding.sanitize_source_ids(cp, {"m4": "uuid-3", "m5": "uuid-tool"},
                                    {"uuid-tool"})
     item = cp["working_context"]["recent_decisions"][0]
     assert item["source_message_ids"] == ["uuid-tool"]
@@ -2799,7 +2800,7 @@ def test_sanitize_source_ids_keeps_signal_ids_on_inferred_items():
 def test_sanitize_source_ids_still_drops_non_signal_ids_on_inferred_items():
     cp = _cp_one_decision({"text": "d", "trust": "inferred",
                            "source_message_ids": ["m4", "m5"]})
-    serializer.sanitize_source_ids(cp, {"m4": "uuid-3", "m5": "uuid-tool"},
+    grounding.sanitize_source_ids(cp, {"m4": "uuid-3", "m5": "uuid-tool"},
                                    {"uuid-tool"})
     item = cp["working_context"]["recent_decisions"][0]
     assert item["source_message_ids"] == ["uuid-tool"]  # m4 dropped, m5 kept
@@ -2809,7 +2810,7 @@ def test_sanitize_source_ids_verbatim_item_keeps_quote_and_signal_ids():
     cp = _cp_one_decision({"text": "deploy succeeded", "trust": "verbatim",
                            "quote": "line 3 from assistant",
                            "source_message_ids": ["m4", "m5"]})
-    serializer.sanitize_source_ids(cp, {"m4": "uuid-3", "m5": "uuid-tool"},
+    grounding.sanitize_source_ids(cp, {"m4": "uuid-3", "m5": "uuid-tool"},
                                    {"uuid-tool"})
     item = cp["working_context"]["recent_decisions"][0]
     assert item["source_message_ids"] == ["uuid-3", "uuid-tool"]
@@ -2825,9 +2826,9 @@ def test_asserts_outcome_lexicon_is_conservative():
           "el despliegue funciono bien",  # #401: vague verb, deliberate miss
           "o deploy funcionou bem"]  # not a covered language: honest no-op
     for text in yes:
-        assert serializer._asserts_outcome(text), text
+        assert grounding._asserts_outcome(text), text
     for text in no:
-        assert not serializer._asserts_outcome(text), text
+        assert not grounding._asserts_outcome(text), text
 
 
 def test_asserts_outcome_spanish_lexicon_is_conservative():
@@ -2846,19 +2847,19 @@ def test_asserts_outcome_spanish_lexicon_is_conservative():
           "falta arreglar el bug", "pendiente de revision",
           "renombrar el modulo a carry.py"]
     for text in yes:
-        assert serializer._asserts_outcome(text), text
+        assert grounding._asserts_outcome(text), text
     for text in no:
-        assert not serializer._asserts_outcome(text), text
+        assert not grounding._asserts_outcome(text), text
 
 
 def test_asserts_outcome_long_input_completes():
     # Scar 22: every capture-path regex gets a long-input completion test —
     # completion IS the signal (no timing assert). Both the English and the
     # Spanish lexicon, plus both hedge regexes, scan this text.
-    assert serializer._asserts_outcome("pasan " * 12500) in (True, False)
-    assert serializer._asserts_outcome("mergeado " * 12500) in (True, False)
-    assert serializer._asserts_outcome("a-b." * 12500) in (True, False)
-    assert serializer._asserts_outcome("x" * 50000) in (True, False)
+    assert grounding._asserts_outcome("pasan " * 12500) in (True, False)
+    assert grounding._asserts_outcome("mergeado " * 12500) in (True, False)
+    assert grounding._asserts_outcome("a-b." * 12500) in (True, False)
+    assert grounding._asserts_outcome("x" * 50000) in (True, False)
 
 
 def test_ground_outcomes_downgrades_ungrounded_spanish_outcome_claim():
@@ -2866,7 +2867,7 @@ def test_ground_outcomes_downgrades_ungrounded_spanish_outcome_claim():
     # assertion with no cited signal is stored inferred, grounded: false.
     cp = _cp_one_decision({"text": "los tests pasan", "trust": "verbatim",
                            "quote": "los tests pasan"})
-    n = serializer.ground_outcomes(cp, {"uuid-tool"})
+    n = grounding.ground_outcomes(cp, {"uuid-tool"})
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 1
     assert item["trust"] == "inferred"
@@ -2881,7 +2882,7 @@ def test_ground_outcomes_leaves_hedged_spanish_claim_alone():
     cp["working_context"]["open_questions"] = [
         {"text": "si los tests pasan lo mergeamos", "trust": "verbatim",
          "quote": "q2"}]
-    n = serializer.ground_outcomes(cp, {"uuid-tool"})
+    n = grounding.ground_outcomes(cp, {"uuid-tool"})
     assert n == 0
     assert cp["working_context"]["recent_decisions"][0]["trust"] == "verbatim"
     assert cp["working_context"]["open_questions"][0]["trust"] == "verbatim"
@@ -2896,7 +2897,7 @@ def test_ground_outcomes_marks_signal_backed_items_grounded():
     cp["working_context"]["open_questions"] = [
         {"text": "tests pass on CI too?", "trust": "inferred",
          "source_message_ids": ["uuid-tool"]}]
-    serializer.ground_outcomes(cp, {"uuid-tool"})
+    grounding.ground_outcomes(cp, {"uuid-tool"})
     assert cp["working_context"]["recent_decisions"][0]["grounded"] is True
     assert cp["working_context"]["open_questions"][0]["grounded"] is True
 
@@ -2904,7 +2905,7 @@ def test_ground_outcomes_marks_signal_backed_items_grounded():
 def test_ground_outcomes_downgrades_ungrounded_verbatim_outcome_claim():
     cp = _cp_one_decision({"text": "deploy succeeded", "trust": "verbatim",
                            "quote": "deploy succeeded"})
-    n = serializer.ground_outcomes(cp, {"uuid-tool"})
+    n = grounding.ground_outcomes(cp, {"uuid-tool"})
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 1
     assert item["trust"] == "inferred"
@@ -2917,7 +2918,7 @@ def test_ground_outcomes_leaves_non_outcome_and_hedged_items_alone():
                            "trust": "verbatim", "quote": "q"})
     cp["working_context"]["open_questions"] = [
         {"text": "will be merged tomorrow", "trust": "verbatim", "quote": "q2"}]
-    n = serializer.ground_outcomes(cp, {"uuid-tool"})
+    n = grounding.ground_outcomes(cp, {"uuid-tool"})
     assert n == 0
     assert cp["working_context"]["recent_decisions"][0]["trust"] == "verbatim"
     assert cp["working_context"]["open_questions"][0]["trust"] == "verbatim"
@@ -2931,7 +2932,7 @@ def test_ground_outcomes_is_a_noop_when_session_has_no_signals():
     # absence of evidence about the host is not evidence against the claim.
     cp = _cp_one_decision({"text": "deploy succeeded", "trust": "verbatim",
                            "quote": "q"})
-    n = serializer.ground_outcomes(cp, set())
+    n = grounding.ground_outcomes(cp, set())
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
     assert item["trust"] == "verbatim"
@@ -2946,7 +2947,7 @@ def test_ground_outcomes_tolerates_malformed_item_text():
     # as sanitize_importance.
     cp = _cp_one_decision({"text": ["deploy", "succeeded"], "trust": "verbatim",
                            "quote": "q"})
-    n = serializer.ground_outcomes(cp, {"uuid-tool"})
+    n = grounding.ground_outcomes(cp, {"uuid-tool"})
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
     assert item["trust"] == "verbatim"
@@ -2959,7 +2960,7 @@ def test_ground_outcomes_strips_model_claimed_grounded():
     cp = _cp_one_decision({"text": "d", "trust": "inferred", "grounded": True})
     cp["working_context"]["open_questions"] = [
         {"text": "q", "trust": "inferred", "grounded": "yes"}]
-    serializer.ground_outcomes(cp, set())
+    grounding.ground_outcomes(cp, set())
     for item in serializer.iter_items(cp):
         assert "grounded" not in item
 
@@ -3320,7 +3321,7 @@ def _ck(items):
 
 def test_rejections_derives_quote_downgrade():
     ck = _ck([{"id": "a", "trust": "inferred", "quote_verified": False}])
-    assert serializer.verification_rejections(ck) == [
+    assert grounding.verification_rejections(ck) == [
         {"item_ref": "a", "check": "quote", "reason": "quote-not-in-transcript"}]
 
 
@@ -3330,13 +3331,13 @@ def test_rejections_derives_echo_only_quote_downgrade():
     inside the generic quote-not-in-transcript bucket."""
     ck = _ck([{"id": "a", "trust": "inferred", "quote_verified": False,
                "quote_echo_only": True}])
-    assert serializer.verification_rejections(ck) == [
+    assert grounding.verification_rejections(ck) == [
         {"item_ref": "a", "check": "quote", "reason": "echo-only"}]
 
 
 def test_rejections_derives_outcome_downgrade():
     ck = _ck([{"id": "b", "trust": "inferred", "grounded": False}])
-    assert serializer.verification_rejections(ck) == [
+    assert grounding.verification_rejections(ck) == [
         {"item_ref": "b", "check": "outcome", "reason": "no-signal-cited"}]
 
 
@@ -3345,19 +3346,19 @@ def test_rejections_ignores_passing_items():
     ck = _ck([{"id": "a", "trust": "verbatim", "quote_verified": True,
                "grounded": True},
               {"id": "b", "trust": "inferred"}])
-    assert serializer.verification_rejections(ck) == []
+    assert grounding.verification_rejections(ck) == []
 
 
 def test_rejections_reports_both_checks_for_one_item():
     ck = _ck([{"id": "c", "quote_verified": False, "grounded": False}])
-    out = serializer.verification_rejections(ck)
+    out = grounding.verification_rejections(ck)
     assert [r["check"] for r in out] == ["quote", "outcome"]
 
 
 def test_rejections_skips_items_without_an_id():
     """No pointer, no row — a ledger entry that cannot be traced is noise."""
     ck = _ck([{"quote_verified": False}])
-    assert serializer.verification_rejections(ck) == []
+    assert grounding.verification_rejections(ck) == []
 
 
 # ---- #369 (deleted in #1458): the auto-pin backstop ----
@@ -3566,13 +3567,13 @@ def test_validate_tolerates_served_field_presence_and_absence(fake_chat_factory)
     # it must not be rejected — validate() is required-keys-only and this
     # test pins that contract for the new field.
     legacy = json.loads(_valid_checkpoint_json("S-legacy"))
-    assert serializer.validate(legacy)
+    assert grounding.validate(legacy)
     stamped = json.loads(_valid_checkpoint_json("S-new"))
     stamped["llm_model_served"] = "provider/real-model-served"
-    assert serializer.validate(stamped)
+    assert grounding.validate(stamped)
     mixed = json.loads(_valid_checkpoint_json("S-mixed"))
     mixed["llm_model_served"] = ["a-model", "z-model"]
-    assert serializer.validate(mixed)
+    assert grounding.validate(mixed)
 
 
 # ---- #1235: capture_cost, what this serialize charged, stamped from the wire ----
@@ -3630,8 +3631,8 @@ def test_validate_accepts_checkpoints_with_and_without_capture_cost():
     stamped = json.loads(_valid_checkpoint_json("S-cost"))
     stamped["capture_cost"] = _cost(prompt_tokens=1, completion_tokens=1,
                                     total_tokens=2, backend="command")
-    assert serializer.validate(stamped)
-    assert serializer.validate(json.loads(_valid_checkpoint_json("S-bare")))
+    assert grounding.validate(stamped)
+    assert grounding.validate(json.loads(_valid_checkpoint_json("S-bare")))
 
 
 def test_two_captures_in_one_process_each_bill_only_their_own_calls(
@@ -3809,8 +3810,8 @@ def test_serialize_discards_a_model_authored_capture_door(fake_chat_factory, mon
 def test_validate_accepts_checkpoints_with_and_without_capture_door():
     stamped = json.loads(_valid_checkpoint_json("S-import"))
     stamped["capture_door"] = "import"
-    assert serializer.validate(stamped)
-    assert serializer.validate(json.loads(_valid_checkpoint_json("S-live")))
+    assert grounding.validate(stamped)
+    assert grounding.validate(json.loads(_valid_checkpoint_json("S-live")))
 
 
 def test_tool_attempts_count_once_but_cannot_establish_conversation_or_success(monkeypatch):
@@ -3827,8 +3828,8 @@ def test_tool_attempts_count_once_but_cannot_establish_conversation_or_success(m
     with pytest.raises(serializer.UnreadableTranscript):
         serializer.serialize_strict("S-tools", messages,
                                     chat=lambda *a, **k: pytest.fail("tool-only extraction"))
-    assert serializer.signal_message_ids(messages) == {result["id"]}
-    rendered = serializer._render_transcript(serializer.extraction_messages(messages))
+    assert grounding.signal_message_ids(messages) == {result["id"]}
+    rendered = serializer._render_transcript(grounding.extraction_messages(messages))
     assert "tool call: Write" in rendered
     assert "daimon_status" not in rendered
     monkeypatch.setenv("DAIMON_MIN_MESSAGES", "4")

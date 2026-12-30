@@ -301,6 +301,7 @@ def test_both_doors_capture_a_tool_heavy_session_at_the_default_minimum(
     the hook and the CLI both clear the too-short gate at the default minimum
     of 10 and write the same checkpoint."""
     from daimon_briefing import serializer
+    from daimon_briefing.serialize import grounding
 
     monkeypatch.setenv("DAIMON_MIN_MESSAGES", "10")
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)
@@ -310,7 +311,7 @@ def test_both_doors_capture_a_tool_heavy_session_at_the_default_minimum(
     msgs = transcript.from_file(tpath)
     assert serializer.conversation_message_count(msgs) == 3
     assert serializer.substance_count(msgs) == 19  # 3 turns, 8 attempts, 8 results
-    assert not serializer.daimon_output_ids(msgs)
+    assert not grounding.daimon_output_ids(msgs)
 
     home_cli = tmp_path / "home-cli"
     _seed_home(monkeypatch, home_cli)
@@ -341,6 +342,7 @@ def test_both_doors_capture_a_tool_heavy_session_at_the_default_minimum(
 
 def test_codex_cli_extracts_only_attributable_work(tmp_path, fake_chat_factory, monkeypatch):
     from daimon_briefing import serializer
+    from daimon_briefing.serialize import grounding
 
     def completed(cid, argv, output):
         return {"type": "event_msg", "payload": {"type": "item_completed", "item": {
@@ -355,7 +357,7 @@ def test_codex_cli_extracts_only_attributable_work(tmp_path, fake_chat_factory, 
     path = tmp_path / "rollout.jsonl"
     path.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
     messages = transcript.from_file(path)
-    assert serializer.signal_message_ids(messages) == {"fresh"}
+    assert grounding.signal_message_ids(messages) == {"fresh"}
     assert serializer.substance_count(messages) == 3
 
     monkeypatch.setenv("DAIMON_MIN_MESSAGES", "3")

@@ -122,6 +122,7 @@ LAYER: dict[str, str] = {
     "loops_read": "read",  # api.loops: derives each owed loop's state from the events rows and the checkpoint through the view; closed fields only, no raw read (#1501)
     "handoff": "write",  # the baton's size cap and the in-process agent-tier write (api.write_handoff)
     "forget": "write",  # runs every step of the forget registry in phase order
+    "serialize.grounding": "write",  # quote verification and outcome grounding over the transcript
     "serialize.harvest": "write",  # harvests host memory files into checkpoints
     "hosts.host_detect": "write",  # host and plugin detection for installers
     "hosts.host_mcp_caps": "write",  # host MCP capability table; a projection of host_caps (#1618)
@@ -734,7 +735,7 @@ _STRATUM_GROUPS = {
     "pipeline": set("""serializer configure serialize serialize.llm serialize.capture
         serialize.carry serialize.scoring serialize.field_table
         serialize.tool_context serialize.harvest serialize.importer serialize.heal serialize.heal_host
-        serialize.serialize_liveness machine_status
+        serialize.serialize_liveness serialize.grounding machine_status
         forget privacy ledger_repair ledger_census""".split()),
     "view": {"view"},
     "briefing": set("""recall recipient_hint refutation_guard peer_reports

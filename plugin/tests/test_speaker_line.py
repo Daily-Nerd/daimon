@@ -3,7 +3,8 @@ when, and only when, the host declared the delimiter out of band."""
 
 import json
 
-from daimon_briefing import config, ledger, serializer, transcript
+from daimon_briefing import config, ledger, transcript
+from daimon_briefing.serialize import grounding
 from tests.conftest import bare
 
 D = ""
@@ -82,8 +83,8 @@ def test_speaker_line_count_reads_the_loader_flag():
     msgs = [{"role": "user", "content": "a", "speaker_line": True},
             {"role": "user", "content": "b"},
             {"role": "assistant", "content": "c"}]
-    assert serializer.speaker_line_count(msgs) == 1
-    assert serializer.speaker_line_count([]) == 0
+    assert grounding.speaker_line_count(msgs) == 1
+    assert grounding.speaker_line_count([]) == 0
 
 
 def test_stats_tallies_speaker_lines_lifetime(tmp_path, monkeypatch):
@@ -150,16 +151,16 @@ def test_speaker_line_spanning_a_newline_is_prose(monkeypatch):
 
 def test_note_speaker_lines_is_silent_without_a_delimiter(monkeypatch, caplog):
     monkeypatch.delenv("DAIMON_SPEAKER_LINE", raising=False)
-    with caplog.at_level("INFO", logger="daimon_briefing.serializer"):
-        assert serializer.note_speaker_lines(
+    with caplog.at_level("INFO", logger="daimon_briefing.serialize.grounding"):
+        assert grounding.note_speaker_lines(
             [{"role": "user", "content": "a", "speaker_line": True}]) is None
     assert "speaker line" not in caplog.text
 
 
 def test_note_speaker_lines_logs_the_count_with_a_delimiter(monkeypatch, caplog):
     monkeypatch.setenv("DAIMON_SPEAKER_LINE", D)
-    with caplog.at_level("INFO", logger="daimon_briefing.serializer"):
-        assert serializer.note_speaker_lines(
+    with caplog.at_level("INFO", logger="daimon_briefing.serialize.grounding"):
+        assert grounding.note_speaker_lines(
             [{"role": "user", "content": "a", "speaker_line": True},
              {"role": "user", "content": "b"}]) == 1
     assert "speaker line: 1 user row(s) attributed by the host's declared line" in caplog.text

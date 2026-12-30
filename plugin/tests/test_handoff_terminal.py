@@ -12,7 +12,8 @@ import re
 import pytest
 
 from daimon_briefing import (api, briefing, cli, display, marks,
-                             refutations, render, serializer, store)
+                             refutations, render, store)
+from daimon_briefing.serialize import grounding
 from daimon_briefing.surfaces import Writer
 
 pytestmark = pytest.mark.usefixtures("attended")
@@ -204,7 +205,7 @@ def test_the_strip_starts_at_the_exact_title_and_goes_to_the_end():
     # `verbatim`. Only the exact title plus ", " starts it.
     for who in (marks.HANDOFF_BY_HUMAN, marks.HANDOFF_BY_AGENT):
         said = f"I wrote {marks.HANDOFF_LEAD}{who}, 2026) and more"
-        assert serializer.strip_injected(said) == "I wrote "
+        assert grounding.strip_injected(said) == "I wrote "
     loose = "HANDOFF (we should hand this off) and more"
-    assert serializer.strip_injected(loose) == loose
+    assert grounding.strip_injected(loose) == loose
     assert briefing.handoff_block(None) == ""

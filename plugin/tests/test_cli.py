@@ -2144,7 +2144,7 @@ def test_cli_write_checkpoint_no_session_id(tmp_checkpoint_dir, monkeypatch, cap
 def test_cli_write_checkpoint_strips_model_supplied_code_owned_keys(
         tmp_checkpoint_dir, monkeypatch):
     # #292: the introspection path (#23) pipes a MODEL-authored checkpoint
-    # straight to store.write_checkpoint after serializer.validate — which
+    # straight to store.write_checkpoint after grounding.validate — which
     # never inspects top-level keys. Without a strip here, the same spoofing
     # the fresh-serialize paths were fixed against is still open on the one
     # path where the model is most schema-aware (it is deliberately authoring
@@ -2606,7 +2606,7 @@ def test_suggest_line_ignores_mcp_tool_name_in_the_shell_form():
 
 # ---- #1053 fix B: the hint must never render a session the tool would then
 # refuse, and a hostile session must never break the one-line echo-strip
-# contract (#512, serializer._RECALL_LINE_RE). One validator
+# contract (#512, grounding._RECALL_LINE_RE). One validator
 # (recall_telemetry.clean_session) is the single source of truth both
 # `_suggest_line` and `mcp_tools._recall` go through. -------------------------
 
@@ -4822,7 +4822,7 @@ def test_a_full_width_lead_line_is_one_line_the_echo_strip_eats_whole(
     # line-scoped. A 1,250-character item still renders as ONE line, and
     # _RECALL_LINE_RE consumes that line entirely, so nothing of the prior
     # session's claim is left behind in a verification haystack (#440).
-    from daimon_briefing import serializer
+    from daimon_briefing.serialize import grounding
 
     raw = "reconcile the quorint ledger " * 43 + "abc"
     assert len(raw) == 1250
@@ -4831,7 +4831,7 @@ def test_a_full_width_lead_line_is_one_line_the_echo_strip_eats_whole(
     line = cli._suggest_line(r, ["quorint"], 2000.0, width=cli._LEAD_WIDTH)
     assert "\n" not in line
     assert len(_quoted_item_text(line)) == cli._LEAD_WIDTH
-    assert serializer._RECALL_LINE_RE.fullmatch(line) is not None
+    assert grounding._RECALL_LINE_RE.fullmatch(line) is not None
 
 
 def test_recall_inject_records_the_rendered_width_per_slot(
@@ -10519,7 +10519,8 @@ def test_serialize_survives_a_broken_ledger_emit(tmp_checkpoint_dir, fake_chat_f
     """#376 fail-open, end to end: the rejection ledger is advisory, so a
     raising emit must still leave a written checkpoint and rc 0. Without this
     the 'never costs a capture' contract is only a docstring."""
-    from daimon_briefing import serializer, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import grounding
 
     monkeypatch.setattr(cli, "_chat", fake_chat_factory(_valid_json()))
     monkeypatch.setenv("DAIMON_MIN_MESSAGES", "3")
@@ -10527,7 +10528,7 @@ def test_serialize_survives_a_broken_ledger_emit(tmp_checkpoint_dir, fake_chat_f
     def boom(_checkpoint):
         raise RuntimeError("ledger derivation exploded")
 
-    monkeypatch.setattr(serializer, "verification_rejections", boom)
+    monkeypatch.setattr(grounding, "verification_rejections", boom)
 
     rc = cli.main(["serialize", str(FIXTURES / "sample_transcript.md")])
     assert rc == 0

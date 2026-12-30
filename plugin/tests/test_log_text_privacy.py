@@ -3,7 +3,7 @@
 `logs/*.log` was declared exempt-no-plaintext ("no item text by
 construction") while two writers under the glob falsified the claim:
 
-  * serializer's quote-verification and outcome-grounding downgrade lines
+  * the quote-verification and outcome-grounding downgrade lines
     logged the item's OWN text (secret-shape redacted, not item-redacted),
     and the CLI routes those records into serialize.log;
   * llm._log_backend_stderr appends backend stderr/stdout, which CLI
@@ -26,8 +26,9 @@ literals, never vendor-prefix shapes.
 """
 import logging
 
-from daimon_briefing import (cli, config, normalize, privacy, serializer,
-                             store, surfaces)
+from daimon_briefing import (cli, config, normalize, privacy, store, surfaces)
+from daimon_briefing.cli import serialize as cli_serialize
+from daimon_briefing.serialize import grounding
 from daimon_briefing.surfaces import Writer
 import pytest
 
@@ -75,8 +76,8 @@ def test_quote_downgrade_logs_hash_never_text(caplog):
     ckpt = {"working_context": {"recent_decisions": [
         {"text": CANARY, "trust": "verbatim",
          "quote": "this quote appears nowhere"}]}}
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serializer"):
-        downgraded = serializer.verify_quotes(
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.grounding"):
+        downgraded = grounding.verify_quotes(
             ckpt, "a transcript that contains none of the item")
     assert downgraded == 1
     assert CANARY not in caplog.text, \
@@ -88,8 +89,8 @@ def test_quote_downgrade_logs_hash_never_text(caplog):
 def test_outcome_downgrade_logs_hash_never_text(caplog):
     ckpt = {"working_context": {"recent_decisions": [
         {"text": CANARY_OUTCOME, "trust": "verbatim"}]}}
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serializer"):
-        downgraded = serializer.ground_outcomes(ckpt, {"m-signal"})
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.grounding"):
+        downgraded = grounding.ground_outcomes(ckpt, {"m-signal"})
     assert downgraded == 1
     assert CANARY_OUTCOME not in caplog.text
     assert normalize.content_key(CANARY_OUTCOME) in caplog.text
@@ -250,6 +251,41 @@ def test_scrub_drops_multiline_payload_continuations(tmp_checkpoint_dir):
     assert CANARY_ECHO not in text, \
         "a multi-line payload's continuation lines must go with it"
     assert "1 verbatim item(s) downgraded to inferred" in text
+
+
+def test_scrub_matches_a_legacy_payload_under_any_logger_name(
+        tmp_checkpoint_dir):
+    # The downgrade writers live in `serialize.grounding` now. The scrub keys
+    # on the line's shape, so narrowing it to one logger would miss these.
+    _seed_serialize_log(
+        "2026-08-01T00:00:00Z WARNING daimon_briefing.serialize.grounding: "
+        f"quote verification: downgraded verbatim->inferred: {CANARY}\n")
+    scrubbed, err = store.scrub_serialize_log()
+    assert (scrubbed, err) == (1, None)
+    assert CANARY not in _serialize_log_path().read_text(encoding="utf-8")
+
+
+def test_a_grounding_downgrade_reaches_serialize_log_as_a_hash(
+        tmp_checkpoint_dir):
+    # the real handler the CLI attaches, not caplog
+    pkg_log = logging.getLogger("daimon_briefing")
+    level, handlers = pkg_log.level, list(pkg_log.handlers)
+    cli_serialize._attach_serialize_log_handler()
+    try:
+        grounding.ground_outcomes(
+            {"working_context": {"recent_decisions": [
+                {"text": CANARY_OUTCOME, "trust": "verbatim",
+                 "quote": CANARY_OUTCOME}]}}, {"m-signal"})
+    finally:
+        for handler in list(pkg_log.handlers):
+            if handler not in handlers:
+                pkg_log.removeHandler(handler)
+                handler.close()
+        pkg_log.setLevel(level)
+    text = _serialize_log_path().read_text(encoding="utf-8")
+    assert "WARNING daimon_briefing.serialize.grounding: outcome grounding:" in text
+    assert normalize.content_key(CANARY_OUTCOME) in text
+    assert CANARY_OUTCOME not in text
 
 
 def test_scrub_is_idempotent(tmp_checkpoint_dir):

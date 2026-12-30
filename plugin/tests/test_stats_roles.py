@@ -10,7 +10,7 @@ beside them, the zero-denominator wordings, and the --json tail.
 Fixtures are built with the SHIPPING loaders and writers, the same way
 test_stats_stitching.py builds its own: transcript.from_file on the Claude
 Code jsonl shape (tool rows flagged, so tool output verifies by scan),
-serializer.verify_quotes stamps the receipts, policy.stamp_item_ids stamps
+grounding.verify_quotes stamps the receipts, policy.stamp_item_ids stamps
 the ids, store.write_checkpoint persists and stamps the project slug.
 """
 import json
@@ -18,6 +18,7 @@ import json
 import pytest
 
 from daimon_briefing import cli, policy, provenance, serializer, store, transcript
+from daimon_briefing.serialize import grounding
 from daimon_briefing.surfaces import Writer
 
 _HASH = "a" * 64
@@ -83,7 +84,7 @@ def messages(tmp_path):
 def _write(session, items, project_dir, messages):
     """Verify, stamp ids, persist: the same order serialize_strict runs in."""
     cp = _checkpoint(session, items)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, serializer._render_transcript(messages), messages,
         source_ref=_source(session), transcript_hash=_HASH)
     policy.stamp_item_ids(cp)
@@ -96,7 +97,7 @@ def _write_transcript_less(session, items, project_dir):
     """The legacy two-arg verification: no per-message view, so every
     receipt is a scan binding with no role list, the `unbound` shape."""
     cp = _checkpoint(session, items)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, "user: the alpha premise stands firm",
         source_ref=_source(session), transcript_hash=_HASH)
     policy.stamp_item_ids(cp)

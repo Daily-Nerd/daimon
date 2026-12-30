@@ -17,6 +17,7 @@ from .. import (
     transcript,
     view,
 )
+from ..serialize import grounding
 
 
 def _load_audit_transcript(tpath):
@@ -30,11 +31,11 @@ def _load_audit_transcript(tpath):
     # certify exactly the echo verification rejected — and do it with the
     # CLI's authority. #512: daimon-output tool rows blank here too, for the
     # same reason and by the same rule.
-    haystack = serializer.stripped_transcript(msgs)
-    daimon_ids = serializer.daimon_output_ids(msgs)
+    haystack = grounding.stripped_transcript(msgs)
+    daimon_ids = grounding.daimon_output_ids(msgs)
     texts_by_id = {
-        mid: "" if mid in daimon_ids else serializer.strip_injected(text)
-        for mid, text in serializer.message_texts_by_id(msgs).items()}
+        mid: "" if mid in daimon_ids else grounding.strip_injected(text)
+        for mid, text in grounding.message_texts_by_id(msgs).items()}
     return haystack, texts_by_id
 
 def _legacy_audit_source(session_id, author=None):
@@ -218,14 +219,14 @@ def _cmd_audit_quotes(args) -> int:
                 checked_item = dict(item)
                 ids = provenance.binding_message_ids(receipt)
                 if ids:
-                    checked_item[serializer.SOURCE_IDS_KEY] = ids
+                    checked_item[grounding.SOURCE_IDS_KEY] = ids
                 else:
-                    checked_item.pop(serializer.SOURCE_IDS_KEY, None)
-            scoped = serializer.scoped_haystack(checked_item, texts_by_id)
-            if scoped is not None and serializer.quote_matches(quote, scoped):
+                    checked_item.pop(grounding.SOURCE_IDS_KEY, None)
+            scoped = grounding.scoped_haystack(checked_item, texts_by_id)
+            if scoped is not None and grounding.quote_matches(quote, scoped):
                 verified += 1
                 id_resolved += 1
-            elif serializer.quote_matches(quote, haystack):
+            elif grounding.quote_matches(quote, haystack):
                 verified += 1
             else:
                 failed += 1

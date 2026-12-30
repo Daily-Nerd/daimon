@@ -29,6 +29,7 @@ component_management:
       name: serializer-capture
       paths:
         - plugin/daimon_briefing/serializer.py
+        - plugin/daimon_briefing/serialize/grounding.py
         - plugin/daimon_briefing/transcript.py
         - plugin/daimon_briefing/shell_classify.py
         - plugin/daimon_briefing/serialize/llm.py
