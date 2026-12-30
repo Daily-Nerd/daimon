@@ -2054,6 +2054,19 @@ def source_ref(session_id) -> dict | None:
     return ref if isinstance(ref, dict) else None
 
 
+def host_versions(session_id) -> list[str] | None:
+    """The non-item `host_versions` envelope key of the named session file, or
+    None when the file is missing, torn, carries none or holds anything but a
+    list of version-shaped strings. It holds no item, so it needs no
+    judgement."""
+    raw = store.read_checkpoint(session_id) if isinstance(
+        session_id, str) and session_id else None
+    value = raw.get(schema.HOST_VERSIONS) if isinstance(raw, dict) else None
+    if isinstance(value, list) and all(map(schema.valid_host_version, value)):
+        return value
+    return None
+
+
 _MATCH_HOW = ("terms", "id", "substring")
 
 

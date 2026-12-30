@@ -24,7 +24,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, NamedTuple
 
-from . import config, shell_classify, storage
+from . import config, schema, shell_classify, storage
 
 # ---- #1458: who wrote a message, decided once, here ----
 #
@@ -1144,8 +1144,12 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
     objects = [obj for _line, obj in numbered]
     nonempty = sum(1 for line in text.splitlines() if line.strip())
 
-    def done(messages: list[dict], fates: dict[int, str]):
-        return messages, _row_account(nonempty, numbered, fates)
+    def done(messages: list[dict], fates: dict[int, str], *versions):
+        # `versions` are the winning adapter's own version keys; an adapter
+        # that names none records none.
+        account = _row_account(nonempty, numbered, fates)
+        return messages, account._replace(
+            host_versions=_host_versions(objects, *versions))
 
     # #988: Kimi Code writes an event log, not a message list, so its branch
     # runs first and is total — a wire log must never fall through to the
@@ -1231,7 +1235,8 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
     if codex_speech:
         codex_fates.update(dict.fromkeys(codex_tools, ADMITTED))
         rows = {**codex_speech, **codex_tools}
-        return done([msg for line in sorted(rows) for msg in rows[line]], codex_fates)
+        return done([msg for line in sorted(rows) for msg in rows[line]],
+                    codex_fates, _codex_version)
 
     # Windsurf Cascade's native transcript (#70): rows carry
     # {type, status, <payload-key>} and the payload key does NOT always equal
@@ -1315,7 +1320,8 @@ def _from_jsonl_accounted(text: str, speaker_line: str | None = None,
         messages.extend(row_messages)
         fates[line_no] = (ADMITTED if row_messages
                           else _dropped(_empty_row_reason(obj, mid)))
-    return done(messages, fates)
+    # A Codex rollout with no speech events is read by this branch too.
+    return done(messages, fates, _claude_version, _codex_version)
 
 
 def _block_types(obj: dict) -> set[str]:
@@ -1423,6 +1429,9 @@ class RowAccount(NamedTuple):
     admitted: int
     excluded: Mapping[str, int]
     dropped: Mapping[str, int]
+    #: Every distinct host version the rows name, in order of first
+    #: appearance (see `_host_versions`).
+    host_versions: tuple[str, ...] = ()
 
     def drop_notes(self) -> list[str]:
         """One `rows-dropped: <reason>=<n>` transcript note per reason that
@@ -1452,6 +1461,31 @@ def _row_account(rows: int, numbered: list[tuple[int, dict]],
         rows, admitted,
         MappingProxyType({k: n for k, n in excluded.items() if n}),
         MappingProxyType({k: n for k, n in dropped.items() if n}))
+
+
+def _claude_version(obj: dict) -> object:
+    """Claude Code's `version`, on a row carrying its `type` and `sessionId`:
+    a bare `version` key on any other JSONL names no host release."""
+    if isinstance(obj.get("type"), str) and isinstance(obj.get("sessionId"), str):
+        return obj.get("version")
+    return None
+
+
+def _codex_version(obj: dict) -> object:
+    """Codex's `payload.cli_version`, on a `session_meta` row."""
+    payload = obj.get("payload")
+    if obj.get("type") != "session_meta" or not isinstance(payload, dict):
+        return None
+    return payload.get("cli_version")
+
+
+def _host_versions(objects: list[dict], *versions) -> tuple[str, ...]:
+    """The distinct well-shaped versions over EVERY parsed row, the ones the
+    capture excludes included: a release that changed what a label means may
+    be the one that got its own rows excluded."""
+    found = (read(obj) for obj in objects for read in versions)
+    return tuple(dict.fromkeys(
+        v for v in found if schema.valid_host_version(v)))
 
 
 def _text_account(messages: list[dict],

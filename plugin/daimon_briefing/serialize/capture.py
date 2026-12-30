@@ -128,6 +128,10 @@ def run(session_id: str, messages, *, project, chat, deadline,
         checkpoint["transcript_hash"] = transcript_sha
     if source_ref is not None:
         checkpoint["source_ref"] = source_ref
+    # Read by the loader from the same snapshot as `messages`. No account
+    # means no transcript was read, so the key stays absent.
+    if account is not None:
+        checkpoint[schema.HOST_VERSIONS] = list(account.host_versions)
     # #1236: the import door marks its record as history. Stamped here, with
     # the other code-owned stamps and after strip_code_owned_keys ran on the
     # fresh parse, so a model naming the key never gets to claim or deny it.

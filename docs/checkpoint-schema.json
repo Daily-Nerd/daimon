@@ -234,6 +234,21 @@
       "notes": "Capture source descriptor (#594, provenance.capture_source_ref)."
     },
     {
+      "field": "host_versions",
+      "type": "array",
+      "optional": true,
+      "nullable": false,
+      "owner": "code",
+      "disposition": "strip",
+      "constraints": {
+        "stripped_at_serialize": true,
+        "element": [
+          "string (^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$)"
+        ]
+      },
+      "notes": "The host release(s) that wrote the captured session's transcript rows, every distinct value in order of first appearance, read by the loader from each adapter's own version key (Claude Code `version`, Codex `payload.cli_version`). Never inferred. Empty when the transcript was read and named none; absent on a capture with no transcript file, on the introspection path and on a checkpoint older than the field."
+    },
+    {
       "field": "project_slug",
       "type": "string",
       "optional": true,
