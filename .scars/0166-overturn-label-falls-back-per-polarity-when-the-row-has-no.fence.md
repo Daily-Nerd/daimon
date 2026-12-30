@@ -10,7 +10,6 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/cli/_ledger.py
-  - path: plugin/daimon_ui/static/render.js
   - path: plugin/daimon_briefing/refutations.py
   - pattern: "overturn_reason"
 evidence:

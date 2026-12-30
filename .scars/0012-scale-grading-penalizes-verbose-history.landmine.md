@@ -14,7 +14,7 @@ evidence:
   - note: First 2K scale smoke: prose override 0.167 / staleness 0.833 vs CSL 1.000 — looked like prose collapses under noise.
 expires:
   condition: "grading scores semantic current-state instead of substring-matching stale tokens"
-  review_after: 2026-12-27
+  review_after: 2027-06-30
 status: active
 ---
 
