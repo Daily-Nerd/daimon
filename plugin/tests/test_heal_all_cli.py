@@ -12,7 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from daimon_briefing import cli, config, heal, ledger
+from daimon_briefing import cli, config, ledger
+from daimon_briefing.serialize import heal
 
 pytestmark = pytest.mark.usefixtures("attended")
 

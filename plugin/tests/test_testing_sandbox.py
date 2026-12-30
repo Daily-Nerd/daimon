@@ -15,7 +15,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from daimon_briefing import api, cli, config, heal, refutations, testing
+from daimon_briefing import api, cli, config, refutations, testing
+from daimon_briefing.serialize import heal
 
 DECISION = "adopt the sandbox for every host test"
 RULING = "never seed a store outside the sandbox"

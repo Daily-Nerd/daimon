@@ -18,15 +18,16 @@ MODULES = ["view.py", "api.py"]
 
 WRITER_MODULES = {"capture", "serializer", "harvest", "ledger_repair",
                   "buckets", "receipts", "configure", "serialize",
-                  "skill_install", "codex_hooks", "kimi_hooks", "ledger",
-                  "heal", "heal_host"}
+                  "skill_install", "codex_hooks", "kimi_hooks", "ledger"}
 # The one named exception (D23, #1179): `api.heal_all` is the contract's first
-# launcher, so api.py alone may import `heal` (the lock and the detached
-# `daimon heal --all` child) and `heal_host` (the verbs that call them). They
-# write no cognitive content, and api.py itself still contains no writer call
-# (`_violations` below). view.py gets no allowance, so the read view can never
-# reach a launcher.
-LAUNCHERS = {"api.py": {"heal", "heal_host"}}
+# launcher, so api.py alone may import `serialize.heal` (the lock and the
+# detached `daimon heal --all` child), `serialize.heal_host` (the verbs that
+# call them) and `serialize.serialize_liveness` (the rows they fold). The first
+# two write no cognitive content, and api.py itself still contains no writer
+# call (`_violations` below). view.py gets no allowance, so the read view can
+# never reach a launcher.
+LAUNCHERS = {"api.py": {"serialize.heal", "serialize.heal_host",
+                        "serialize.serialize_liveness"}}
 JSONL_WRITERS = ("append", "append_lines", "replace", "rewrite")
 WRITER_CALLS = {"write_checkpoint", "append_event", "append_verification",
                 "record_forget_hits", "record_bucket_root", "mkdir",
@@ -47,14 +48,18 @@ def _tree(name):
 
 
 def _imported_modules(tree):
+    """The imported modules by top name, and each part of the pipeline package
+    as `serialize.<part>`, so an allowance names one part and not all of it."""
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             if node.level == 1 and node.module:
                 head, *rest = node.module.split(".")
-                if head == "serialize" and (set(rest[:1]) or {
-                        a.name for a in node.names}) <= SERIALIZE_READ_PARTS:
+                if head != "serialize":
+                    yield head
                     continue
-                yield head
+                for part in rest[:1] or [a.name for a in node.names]:
+                    if part not in SERIALIZE_READ_PARTS:
+                        yield f"serialize.{part}"
             elif node.level == 1:
                 for alias in node.names:
                     yield alias.name
@@ -64,8 +69,8 @@ def _imported_modules(tree):
 
 
 def _forbidden_imports(name, tree):
-    return (set(_imported_modules(tree)) & WRITER_MODULES) - LAUNCHERS.get(
-        name, set())
+    return {m for m in _imported_modules(tree)
+            if m.split(".")[0] in WRITER_MODULES} - LAUNCHERS.get(name, set())
 
 
 @pytest.mark.parametrize("name", MODULES)
@@ -74,10 +79,13 @@ def test_no_writer_module_is_imported(name):
 
 
 def test_only_api_may_import_the_heal_launcher():
-    assert LAUNCHERS == {"api.py": {"heal", "heal_host"}}
-    src = ("from .heal import plan_all\nfrom . import heal\n"
-           "from .heal_host import heal_all\n")
-    assert _forbidden_imports("view.py", ast.parse(src)) == {"heal", "heal_host"}
+    launchers = {"serialize.heal", "serialize.heal_host",
+                 "serialize.serialize_liveness"}
+    assert LAUNCHERS == {"api.py": launchers}
+    src = ("from .serialize.heal import plan_all\nfrom .serialize import heal\n"
+           "from .serialize.heal_host import heal_all\n"
+           "from .serialize import serialize_liveness\n")
+    assert _forbidden_imports("view.py", ast.parse(src)) == launchers
     assert _forbidden_imports("api.py", ast.parse(src)) == set()
     # a writer reached through the pipeline subpackage is the same writer
     for src in ("from .serialize import llm\n", "from . import serialize\n",
@@ -90,10 +98,10 @@ def test_only_api_may_import_the_heal_launcher():
         assert not _forbidden_imports("view.py", ast.parse(src)), src
     # a read-safe part does not carry a writer in beside it
     src = "from .serialize import carry, capture\n"
-    assert _forbidden_imports("view.py", ast.parse(src)) == {"serialize"}
+    assert _forbidden_imports("view.py", ast.parse(src)) == {"serialize.capture"}
     # the allowance is for the launchers alone: every other writer stays forbidden
-    other = ast.parse("from . import heal, capture\n")
-    assert _forbidden_imports("api.py", other) == {"capture"}
+    other = ast.parse("from .serialize import heal, capture\n")
+    assert _forbidden_imports("api.py", other) == {"serialize.capture"}
 
 
 def _violations(tree):

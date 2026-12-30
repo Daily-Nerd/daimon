@@ -14,6 +14,7 @@ import json
 import pytest
 
 from daimon_briefing import cli, ledger
+from daimon_briefing.serialize import heal
 from daimon_briefing.serialize import capture
 from daimon_briefing.serialize import llm
 from tests.conftest import FIXTURES, make_messages
@@ -144,7 +145,8 @@ import os  # noqa: E402
 import time  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 
-from daimon_briefing import heal, render, serialize_liveness  # noqa: E402
+from daimon_briefing import render  # noqa: E402
+from daimon_briefing.serialize import serialize_liveness  # noqa: E402
 
 SID = "S-import-1"
 
@@ -290,7 +292,7 @@ def test_a_failed_import_is_not_a_heal_target_even_with_force(tmp_path, log_dir)
         assert [(s.session_id, s.reason) for s in plan.skipped] == [(SID, "import")]
         assert "daimon import" in plan.skipped[0].detail
         assert "heal" in plan.skipped[0].detail
-    legacy = ledger._heal_plan(text, now)
+    legacy = heal._heal_plan(text, now)
     assert legacy["target"] is None
     assert legacy["skipped"][0]["reason"] == ledger._HEAL_SKIP_REASON["import"]
 

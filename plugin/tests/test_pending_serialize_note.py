@@ -260,7 +260,7 @@ def test_an_unreadable_heartbeat_dir_never_takes_the_briefing_down(
 
 def test_a_liveness_read_that_raises_never_takes_the_briefing_down(
         box, monkeypatch):
-    from daimon_briefing import serialize_liveness
+    from daimon_briefing.serialize import serialize_liveness
     _seed(box.project)
 
     def boom(*a, **k):
