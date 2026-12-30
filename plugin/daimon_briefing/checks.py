@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from . import authority, checks_runtime, config, refutations
+from . import authority, checks_runtime, config, refutations, storage
 
 
 # ---- reading the firing log (#943 slice 5) --------------------------------
@@ -237,7 +237,7 @@ def fold_log(path: Path, mine: set) -> LogFold:
 def _firing_summary(project_dir) -> FiringSummary:
     where = log_path()
     path = Path(where)
-    if not path.exists():
+    if storage.presence(path) is storage.Presence.ABSENT:
         return FiringSummary("absent", {}, {}, empty_fold(), where)
     try:
         # #1095: a layer's active check arms here too (`sync_layers`, and

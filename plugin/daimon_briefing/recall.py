@@ -65,7 +65,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import (buckets, config, daimon_home, display, index_locate, jsonl,
-               schema, store, surfaces, view)
+                schema, storage, store, surfaces, view)
 from .serialize import scoring
 # The term functions moved to `terms` so `view` can sit under both `carry` and
 # `recall`. The three public names stay importable from here for one release.
@@ -256,26 +256,24 @@ def _fingerprint() -> str:
     paths: list[Path] = []
     index_ledgers = surfaces.index_content_ledgers()
     d = config.checkpoint_dir()
-    try:
-        for e in d.iterdir():
-            if e.is_file() and e.suffix == ".json":
-                paths.append(e)  # pointers included: rotation moves attribution
-            elif e.is_dir():
-                # events.jsonl is index CONTENT (_apply_event_resolutions folds
-                # it into superseded_by), so it must be fingerprint INPUT too —
-                # else a resolve/reopen serves stale rows until an unrelated
-                # checkpoint write happens to invalidate the db (#245).
-                # verification.jsonl joined the same club in #835
-                # (_apply_verification_invalidations folds it into
-                # invalidated_by): new contradiction evidence must rebuild,
-                # never serve stale NULLs. The name set is the registry's
-                # `index_content` column (surfaces.index_content_ledgers).
-                paths.extend(p for p in e.iterdir()
-                             if p.is_file()
-                             and (p.suffix == ".json"
-                                  or p.name in index_ledgers))
-    except OSError:
-        pass
+    top = storage.listing(d)
+    # Pointers included: rotation moves attribution.
+    paths.extend(e for e in top.files if e.suffix == ".json")
+    blind = list(top.unjudged)
+    for e in top.dirs:
+        # events.jsonl is index CONTENT (_apply_event_resolutions folds
+        # it into superseded_by), so it must be fingerprint INPUT too —
+        # else a resolve/reopen serves stale rows until an unrelated
+        # checkpoint write happens to invalidate the db (#245).
+        # verification.jsonl joined the same club in #835
+        # (_apply_verification_invalidations folds it into
+        # invalidated_by): new contradiction evidence must rebuild,
+        # never serve stale NULLs. The name set is the registry's
+        # `index_content` column (surfaces.index_content_ledgers).
+        got = storage.listing(e)
+        blind.extend(got.unjudged)
+        paths.extend(p for p in got.files
+                     if p.suffix == ".json" or p.name in index_ledgers)
     # #963: the bucket-migration receipt is index CONTENT for the same reason
     # events.jsonl is — the rebuild maps an aliased legacy slug to the bucket
     # it moved into — so it must be fingerprint INPUT too. Without it a
@@ -283,7 +281,8 @@ def _fingerprint() -> str:
     # index keeps serving the attribution the move just corrected. Named
     # .jsonl at the flat level, so neither *.json walk above sees it.
     paths.append(buckets.migrations_path())
-    entries = []
+    # What could not be looked at is input too: locking it rebuilds.
+    entries = [f"{p}\0unjudged" for p in blind]
     for p in paths:
         try:
             st = p.stat()
@@ -593,6 +592,13 @@ def _snapshot_scopes() -> list[tuple[Path, str]]:
         scopes.append((daimon_home.root(), "recall.db.*"))
         scopes.append((daimon_home.sub("recall"), "*.db.*"))
     return scopes
+
+
+def unlisted_dirs() -> list[Path]:
+    """The index directories nobody could look inside: a copy in one of them
+    is neither found nor ruled out."""
+    return [d for d in dict.fromkeys(d for d, _ in _snapshot_scopes())
+            if storage.listing(d).unjudged]
 
 
 def _cache_roots() -> tuple[Path, Path]:

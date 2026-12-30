@@ -2102,19 +2102,20 @@ def test_purge_chunk_cache_continues_past_a_failing_entry(
     assert "not permitted" in error
 
 
-def test_purge_chunk_cache_reports_unscannable_dir_without_raising(monkeypatch):
+def test_purge_chunk_cache_reports_unscannable_dir_without_raising(
+        tmp_path, monkeypatch):
     # #422 contract: purge NEVER raises. A cache dir that exists but cannot
-    # even be enumerated comes back as (0, reason) — reported, not fatal,
+    # even be enumerated comes back as (0, reason), reported and not fatal,
     # because the belief-state deletion is the caller's primary contract.
-    class _EvilDir:
-        def is_dir(self):
-            return True
-
-        def glob(self, pattern):
-            raise OSError("scan denied")
-
-    monkeypatch.setattr(chunk_cache, "_chunk_cache_dir", lambda: _EvilDir())
-    assert serializer.purge_chunk_cache() == (0, "scan denied")
+    locked = tmp_path / "chunks"
+    locked.mkdir()
+    monkeypatch.setattr(chunk_cache, "_chunk_cache_dir", lambda: locked)
+    locked.chmod(0)
+    try:
+        assert serializer.purge_chunk_cache() == (
+            0, f"cannot look inside {locked}")
+    finally:
+        locked.chmod(0o700)
 
 
 def test_chunk_transcript_prefix_chunks_byte_stable_under_growth():

@@ -26,6 +26,7 @@ merged checkpoint history keeps a deep well of files to reconstruct from.
 
 import dataclasses
 import enum
+import fnmatch
 import functools
 import json
 import logging
@@ -710,7 +711,7 @@ def _session_files(d: Path) -> list[Path]:
     ]
 
 
-def _plaintext_surfaces(d: Path) -> list[Path]:
+def _plaintext_surfaces(d: Path) -> tuple[list[Path], list, dict]:
     """Every file under the store that holds checkpoint items as PLAINTEXT:
     per-session checkpoints and the rotation pointers, in the flat dir and in
     every per-project bucket.
@@ -721,24 +722,23 @@ def _plaintext_surfaces(d: Path) -> list[Path]:
     prev-N and superseded session files kept the value after a successful
     deletion. Anything added here later must be added to this walk, or it
     silently inherits the same hole."""
-    out: list[Path] = []
-    try:
-        entries = list(d.iterdir())
-    except OSError:
-        return out
-    for entry in entries:
-        try:
-            if entry.is_file() and entry.suffix == ".json":
-                out.append(entry)
-            elif entry.is_dir():
-                out.extend(p for p in entry.iterdir()
-                           if p.is_file() and p.suffix == ".json")
-        except OSError:
-            continue
-    return out
+    top = storage.listing(d)
+    out = [p for p in top.files if p.suffix == ".json"]
+    nested: dict = {}
+    for entry in top.dirs:
+        got = storage.listing(entry)
+        out.extend(p for p in got.files if p.suffix == ".json")
+        if got.unjudged:
+            nested[entry.name] = got.unjudged
+    return out, list(top.unjudged), nested
 
 
 def project_surfaces(project_dir=None) -> list[Path]:
+    """`_walk_project` without what it could not look at."""
+    return _walk_project(project_dir)[0]
+
+
+def _walk_project(project_dir=None) -> tuple[list[Path], list]:
     """`_plaintext_surfaces` narrowed to ONE project.
 
     forget is project-scoped — its tombstone lands in one project's ledger — so
@@ -753,10 +753,15 @@ def project_surfaces(project_dir=None) -> list[Path]:
     project_dir = _resolved(project_dir)
     slug = bucket_of(project_dir)
     if not slug:
-        return []
+        return [], []
     out: list[Path] = []
     stamps = stamp_slugs(slug)
-    for path in _plaintext_surfaces(config.checkpoint_dir()):
+    found, unjudged, nested = _plaintext_surfaces(config.checkpoint_dir())
+    # The audit's scoping rule: what sits at the root may belong to any
+    # project, another project's bucket does not belong to this one.
+    blind = unjudged + [p for name, paths in nested.items()
+                        if name in stamps | {slug} for p in paths]
+    for path in found:
         if path.parent.name == slug:
             out.append(path)
             continue
@@ -766,7 +771,7 @@ def project_surfaces(project_dir=None) -> list[Path]:
             continue
         if isinstance(payload, dict) and payload.get("project_slug") in stamps:
             out.append(path)
-    return out
+    return out, blind
 
 
 def items_for_project(project_dir=None) -> list[tuple[Path, str, str, dict]]:
@@ -848,8 +853,9 @@ def scrub_content_key(content_hash: str, project_dir=None) -> jsonl.Reached:
         except OSError:
             continue
         rewritten.append(str(path))
-    still = unreadable = 0
-    for path in project_surfaces(project_dir):
+    found, blind = _walk_project(project_dir)
+    still, unreadable = 0, len(blind)
+    for path in found:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -865,29 +871,35 @@ def scrub_content_key(content_hash: str, project_dir=None) -> jsonl.Reached:
 _WINDSURF_TEXT_GLOBS = ("transcripts/*.md", "unparsed-*.json")
 
 
-def _windsurf_text_files() -> list:
+def _windsurf_text_files() -> tuple[list, bool]:
     """Containment before deletion: a symlinked `transcripts` directory
     would otherwise have the purge unlink files outside the state root
     entirely. provenance.SourceResolver already resolves-and-contains
     before merely READING this directory; the deleting path must not be
-    laxer than the reading one."""
+    laxer than the reading one.
+
+    The second value says part of the state could not be looked at."""
     root = config.windsurf_state_dir()
     try:
         real_root = root.resolve()
     except OSError:
-        return []
+        return [], True
     out: list = []
+    blind = False
     for pattern in _WINDSURF_TEXT_GLOBS:
-        for path in root.glob(pattern):
+        parent, _, name = pattern.rpartition("/")
+        got = storage.listing(root / parent)
+        blind = blind or bool(got.unjudged)
+        for path in got.files:
             try:
-                if not path.is_file():
+                if not fnmatch.fnmatch(path.name, name):
                     continue
                 if real_root not in path.resolve().parents:
                     continue
             except OSError:
                 continue
             out.append(path)
-    return sorted(set(out))
+    return sorted(set(out)), blind
 
 
 def purge_windsurf_state() -> tuple:
@@ -911,10 +923,11 @@ def purge_windsurf_state() -> tuple:
     Returns (purged_count, error_or_None) and NEVER raises: deleting belief
     state is the primary contract; a failed purge is reported, not fatal."""
     try:
-        targets = _windsurf_text_files()
+        targets, blind = _windsurf_text_files()
     except OSError as e:
         return 0, str(e)
-    purged, error = 0, None
+    purged = 0
+    error = "cannot look at the whole windsurf state" if blind else None
     for path in targets:
         try:
             path.unlink()
@@ -938,7 +951,7 @@ def reap_windsurf_state(now: float | None = None, apply: bool = True) -> list:
     cutoff = now - config.windsurf_state_days() * 86400
     reaped: list = []
     try:
-        targets = _windsurf_text_files()
+        targets, _blind = _windsurf_text_files()
     except OSError:
         return reaped
     for path in targets:
@@ -1926,8 +1939,6 @@ def read_checkpoint(session_id: str) -> dict | None:
         path = _contained_path(config.checkpoint_dir(), session_id)
     except ValueError:
         return None
-    if not path.exists():
-        return None
     # Torn/corrupt file is treated as absent, matching the module's tolerant
     # readers (_pointer_regresses, _file_recency, sibling_buckets) (#139).
     try:
@@ -2022,8 +2033,6 @@ def _read_pointer_object(path) -> dict | None:
     """The pointer's payload iff it is a JSON object. Absent, torn (#139) and
     valid-but-non-object (#817) all read as None: "yields nothing" is ONE
     state with three faces, and the contract table asserts them identical."""
-    if not path.exists():
-        return None
     try:
         got = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -3561,15 +3570,15 @@ def _forgotten_walk() -> tuple[frozenset, frozenset]:
     3). The walk is memoized on each events ledger's stat only while every
     ledger read proven, so a repair or a retry shows at once."""
     root = config.checkpoint_dir()
-    try:
-        # Not the store's own directories (`.birth`, `.chunk-cache`): they hold
-        # no ledger, and reading `<internal>/events.jsonl` is a read of a
-        # directory that is not a project.
-        children = sorted(
-            c for c in root.iterdir()
-            if scope.classify_dir(c.name) is not scope.DirKind.INTERNAL)
-    except OSError:
-        return frozenset(), frozenset()
+    top = storage.listing(root)
+
+    def internal(path):
+        return scope.classify_dir(path.name) is scope.DirKind.INTERNAL
+
+    children = sorted(c for c in (*top.files, *top.dirs, *top.others)
+                      if not internal(c))
+    blind = {p.name for p in top.unjudged if not internal(p)}
+    directories = set(top.dirs)
     stamp: list[tuple] = []
     for child in children:
         try:
@@ -3580,14 +3589,14 @@ def _forgotten_walk() -> tuple[frozenset, frozenset]:
             stamp.append((child.name, None, None, None, None))
     key = tuple(stamp)
     cached = _all_forgotten_cache.get(root)
-    if cached is not None and cached[0] == key:
+    if not blind and cached is not None and cached[0] == key:
         return cached[1], frozenset()
     keys: set[str] = set()
-    incomplete: set[str] = set()
+    incomplete: set[str] = set(blind)
     for child in children:
         # Bucket dirs are named by slug; project_slug is idempotent on slugs,
         # so the name rides through the project_dir-shaped ledger API.
-        if not child.is_dir():
+        if child not in directories:
             continue
         read = jsonl.read(child / "events.jsonl")
         if read.health in (jsonl.Health.TRANSIENT, jsonl.Health.UNREADABLE):

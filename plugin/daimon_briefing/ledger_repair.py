@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import (config, forget, identity, jsonl, normalize, refutations, store,
-               surfaces)
+               surfaces, storage)
 from .forget import Unreached  # noqa: F401 - the type moved; callers import it here too
 
 
@@ -85,6 +85,11 @@ def forget_quarantined_lines(content_key: str, *, text: str = "",
         return line
 
     unreached = []
+    if storage.listing(bucket).unjudged:
+        # A sidecar in there is neither found nor ruled out.
+        unreached.append(Unreached("quarantine sidecars",
+                                   jsonl.Health.UNREADABLE, 0, True,
+                                   "unreadable", ""))
     for path in sidecars(bucket):
         before = kept
         try:
@@ -419,7 +424,11 @@ def repair(project_dir, ledger: str, *, dry_run: bool = False,
     if bucket is None:
         return Report(ledger, "error", error="no project to address",
                       dry_run=dry_run)
-    if not bucket.is_dir():
+    seen = storage.presence(bucket)
+    if seen is storage.Presence.UNREADABLE:
+        return Report(ledger, "error", error="cannot look at the bucket",
+                      dry_run=dry_run)
+    if seen is storage.Presence.ABSENT:
         return Report(ledger, dry_run=dry_run)   # no bucket, no ledger
     if dry_run:
         try:

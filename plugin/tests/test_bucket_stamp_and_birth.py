@@ -169,4 +169,4 @@ def test_a_bucket_holding_identity_is_not_an_unknown_file_to_the_audit(
 def test_identity_is_not_a_plaintext_surface(tmp_checkpoint_dir):
     d = _bucket(tmp_checkpoint_dir)
     (d / store._IDENTITY_NAME).write_text("{}", encoding="utf-8")
-    assert store._plaintext_surfaces(config.checkpoint_dir()) == []
+    assert store._plaintext_surfaces(config.checkpoint_dir()) == ([], [], {})

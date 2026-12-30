@@ -24,7 +24,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from . import buckets, config, hostgit, identity, jsonl, scope, store
+from . import (buckets, config, hostgit, identity, jsonl, scope, storage,
+               store)
 
 IDENTITY_VERSION = 1
 
@@ -317,7 +318,7 @@ def doctor(path=None) -> dict:
         gone = False
         if root:
             roots[name] = root
-            gone = not os.path.isdir(root)
+            gone = not storage.may_be_dir(root)
             if gone:
                 dangling.add(name)
                 found["dangling"].append(name)
@@ -332,7 +333,7 @@ def doctor(path=None) -> dict:
         if name in incomplete:
             found["leftover"].append(name)
         identity_file = bucket / store._IDENTITY_NAME
-        if identity_file.exists():
+        if storage.may_exist(identity_file):
             record = read_identity(bucket)
             if record is None:
                 found["identity_unreadable"].append(name)
@@ -559,7 +560,7 @@ def adopt(bucket: str, path, *, apply: bool = False, force: bool = False
     seed = store.location_slug(real)
     legacy = config.checkpoint_dir() / seed if seed else None
     if (legacy is not None and seed != bucket and not force
-            and os.path.isdir(legacy) and identity.read_root(legacy) is None
+            and storage.may_be_dir(legacy) and identity.read_root(legacy) is None
             and not _is_empty(legacy)):
         raise RebindRefused(
             f"the folder's own bucket {seed} has no recorded root and holds "
@@ -567,7 +568,7 @@ def adopt(bucket: str, path, *, apply: bool = False, force: bool = False
             f"found again. Fold it first with `daimon bucket merge "
             f"--from={seed} --into={bucket} --force`, or pass --force here to "
             f"leave it behind.")
-    if recorded and not force and os.path.isdir(recorded):
+    if recorded and not force and storage.may_be_dir(recorded):
         raise RebindRefused(
             f"the root recorded for {bucket} still exists on disk "
             f"({recorded}): it may be a clone that keeps its own history. "
@@ -730,7 +731,7 @@ def remap(from_root, to_root, *, apply: bool = False,
                                 "from": root, "to": None})
             continue
         entry = {"bucket": name, "from": root, "to": target}
-        if not force and os.path.isdir(root):
+        if not force and storage.may_be_dir(root):
             actions.append(dict(entry, action="live-source"))
             continue
         if not os.path.isdir(target):

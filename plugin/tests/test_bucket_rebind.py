@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import bucket_tools, identity, jsonl, store
+from daimon_briefing import bucket_tools, buckets, identity, jsonl, store
 from daimon_briefing.surfaces import Writer
 
 from tests.test_bucket_merge import _snapshot
@@ -448,3 +448,76 @@ def test_the_digest_helper_matches_the_claim(home, tmp_checkpoint_dir):
 def test_json_receipt_is_serializable(home, two_buckets):
     plan = bucket_tools.remap(home["old"], home["new"], apply=True)
     assert json.loads(json.dumps(plan))["applied"] is True
+
+
+# ---- a root that cannot be looked at ----------------------------------------------
+
+
+@pytest.fixture
+def locked_root(home, tmp_checkpoint_dir):
+    """A bucket whose recorded root is there, under a directory daimon may not
+    search: an unreadable root is not a dead one."""
+    root = Path(home["old"]) / "proj"
+    root.mkdir(parents=True)
+    bucket = _make(tmp_checkpoint_dir, "-old-proj", home["old"] + "/proj")
+    Path(home["old"]).chmod(0o000)
+    try:
+        yield bucket
+    finally:
+        Path(home["old"]).chmod(0o755)
+
+
+def test_remap_leaves_a_root_it_cannot_look_at(home, locked_root):
+    before = _snapshot()
+    plan = bucket_tools.remap(home["old"], home["new"], apply=True)
+    assert [a["action"] for a in plan["actions"]] == ["live-source"]
+    assert _snapshot() == before
+
+
+def test_remap_force_still_moves_a_root_it_cannot_look_at(home, locked_root):
+    bucket_tools.remap(home["old"], home["new"], apply=True, force=True)
+    assert _root(locked_root) == home["new"] + "/proj"
+
+
+def test_adopt_refuses_a_root_it_cannot_look_at(home, locked_root):
+    before = _snapshot()
+    with pytest.raises(bucket_tools.RebindRefused, match="still exists"):
+        bucket_tools.adopt("-old-proj", home["new"] + "/proj", apply=True)
+    assert _snapshot() == before
+
+
+def test_doctor_does_not_call_an_unreadable_root_dangling(locked_root):
+    assert bucket_tools.doctor()["findings"]["dangling"] == []
+
+
+def test_merge_refuses_a_root_it_cannot_look_at(
+        home, locked_root, tmp_checkpoint_dir):
+    _make(tmp_checkpoint_dir, "-new-proj", home["new"] + "/proj")
+    with pytest.raises(buckets.MigrationError, match="still exists"):
+        buckets.merge("-old-proj", "-new-proj", apply=True)
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_merge_does_not_call_a_bucket_it_cannot_look_at_absent(
+        tmp_checkpoint_dir, apply):
+    for name in ("-a", "-b"):
+        _make(tmp_checkpoint_dir, name)
+    tmp_checkpoint_dir.chmod(0o000)
+    try:
+        with pytest.raises(buckets.MigrationError, match="cannot look"):
+            buckets.merge("-a", "-b", apply=apply, force=True)
+    finally:
+        tmp_checkpoint_dir.chmod(0o755)
+
+
+def test_a_merge_preview_of_a_bucket_it_cannot_look_into_is_not_complete(
+        tmp_checkpoint_dir):
+    source = _make(tmp_checkpoint_dir, "-a")
+    _make(tmp_checkpoint_dir, "-b")
+    (source / "events.jsonl").write_text('{"x": 1}\n')
+    source.chmod(0o000)
+    try:
+        plan = buckets.merge("-a", "-b", force=True)
+    finally:
+        source.chmod(0o755)
+    assert "events.jsonl" in plan["unreadable"] and not plan["complete"], plan

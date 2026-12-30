@@ -74,7 +74,7 @@ from collections import namedtuple
 from pathlib import Path
 from typing import NamedTuple
 
-from . import config, focus, hostgit, receipts, serializer, store
+from . import config, focus, hostgit, receipts, serializer, store, storage
 
 # Aggregate wall-clock budget for ALL probes together (sub-second by
 # contract). Probes run in parallel, so this bounds the render delay, not a
@@ -581,7 +581,10 @@ def _probe_path(project, relpath):
     target = (root / relpath).resolve()
     if target != root and root not in target.parents:
         return None
-    if target.exists():
+    seen = storage.presence(target)
+    if seen is storage.Presence.UNREADABLE:
+        return None
+    if seen is storage.Presence.PRESENT:
         return "EXISTS"
     # A path is resolved against the project root only. A miss answers
     # "MISSING" only when the path is anchored there: its first directory
@@ -603,14 +606,18 @@ def _probe_branch(project, name):
     git = hostgit.refs_dir(project)
     if git is None:
         return None
-    if (git / "refs" / "heads" / name).is_file():
+    loose = storage.presence(git / "refs" / "heads" / name)
+    if loose is storage.Presence.PRESENT:
         return "EXISTS"
     packed = git / "packed-refs"
-    if packed.is_file():
+    seen = storage.presence(packed)
+    if seen is storage.Presence.PRESENT:
         needle = f" refs/heads/{name}"
         for line in packed.read_text(encoding="utf-8", errors="replace").splitlines():
             if line.endswith(needle):
                 return "EXISTS"
+    if storage.Presence.UNREADABLE in (loose, seen):
+        return None
     return "MISSING"
 
 

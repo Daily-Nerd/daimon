@@ -48,8 +48,8 @@ from types import MappingProxyType
 from typing import Mapping, NamedTuple
 
 from . import (buckets, clock, config, display, identity, ids, jsonl, marks,
-               normalize, policy, redact, refutations, scope, storage, store,
-               surfaces)
+               normalize, policy, redact, refutations, scope, store,
+               surfaces, storage)
 # One channel doctrine for every ledger: authority is a property of the WRITE
 # PATH, never a caller's claim about itself. `authority.py` owns the tier a
 # channel carries, so a future channel tier ("ui", "signed") stays consistent
@@ -971,7 +971,7 @@ def events(project_dir=None, *, rows=None) -> list[dict]:
     (the snapshot's single read), filtered exactly as a fresh read is."""
     if rows is None:
         path = _path(project_dir)
-        if path is None or not path.exists():
+        if path is None or not storage.may_exist(path):
             return []
         rows = jsonl.read(path).rows
     out = []
@@ -3536,7 +3536,7 @@ def _bucket_slugs() -> list[str]:
     still be discoverable. One `exists()` stat per subdir, so a project with
     checkpoints but no requests ledger costs almost nothing."""
     return [child.name for child in store.bucket_dirs().buckets
-            if (child / "requests.jsonl").exists()]
+            if storage.may_exist(child / "requests.jsonl")]
 
 
 def _skipped_notes(skipped: int, degraded: int = 0) -> tuple:

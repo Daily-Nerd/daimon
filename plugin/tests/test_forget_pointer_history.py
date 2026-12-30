@@ -15,6 +15,8 @@ contract, and being an append-only or historical file is not an exemption.
 """
 import json
 
+import os
+
 import pytest
 
 from daimon_briefing import cli, store
@@ -245,8 +247,9 @@ def test_unreadable_directory_yields_no_surfaces(tmp_checkpoint_dir, monkeypatch
     def boom(*_a, **_k):
         raise OSError("permission denied")
 
-    monkeypatch.setattr(store.Path, "iterdir", boom)
-    assert store._plaintext_surfaces(tmp_checkpoint_dir) == []
+    monkeypatch.setattr(os, "listdir", boom)
+    assert store._plaintext_surfaces(tmp_checkpoint_dir) == (
+        [], [tmp_checkpoint_dir], {})
 
 
 def test_unreadable_flat_file_is_not_claimed_by_this_project(tmp_checkpoint_dir):
@@ -263,17 +266,21 @@ def test_unreadable_flat_file_is_not_claimed_by_this_project(tmp_checkpoint_dir)
     assert opaque.read_text(encoding="utf-8") == "{ broken"
 
 
-def test_a_subdirectory_we_cannot_list_is_skipped(tmp_checkpoint_dir, monkeypatch):
+def test_a_subdirectory_we_cannot_list_is_skipped_and_said(
+        tmp_checkpoint_dir, monkeypatch):
     _write("S1", CANARY, KEEPER)
-    real = store.Path.iterdir
+    real = os.listdir
 
-    def selective(self):
-        if self.name == "locked-bucket":
+    def selective(path):
+        if str(path).endswith("locked-bucket"):
             raise OSError("permission denied")
-        return real(self)
+        return real(path)
 
-    (tmp_checkpoint_dir / "locked-bucket").mkdir()
-    monkeypatch.setattr(store.Path, "iterdir", selective)
+    locked = tmp_checkpoint_dir / "locked-bucket"
+    locked.mkdir()
+    monkeypatch.setattr(os, "listdir", selective)
 
-    surfaces = store._plaintext_surfaces(tmp_checkpoint_dir)
+    surfaces, _unjudged, nested = store._plaintext_surfaces(tmp_checkpoint_dir)
+    assert surfaces
     assert all("locked-bucket" not in str(p) for p in surfaces)
+    assert nested == {"locked-bucket": (locked,)}

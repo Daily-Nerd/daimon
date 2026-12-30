@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import (config, display, jsonl, provenance, serialize_log_window,
-               session_transcript, store, transcript)
+               session_transcript, store, transcript, storage)
 
 
 def _append_serialize_log(line: str) -> None:
@@ -827,7 +827,7 @@ def admission_notes(slug: str, *, text: str | None = None,
         return ()
     held = [f for f in _outstanding_failures(
                 refused, t, has_checkpoint, config.hung_after_seconds(),
-                lambda p: bool(p) and Path(p).exists(),
+                storage.may_exist,
                 checkpoint_covers=checkpoint_covers,
                 admission_state=_memoized_admission_state())
             if f["class"] == "admission-refused"
@@ -859,7 +859,7 @@ def admission_waiting(slug: str, *, text: str | None = None,
     return sum(
         1 for f in _outstanding_failures(
             refused, t, has_checkpoint, config.hung_after_seconds(),
-            lambda p: bool(p) and Path(p).exists(),
+            storage.may_exist,
             checkpoint_covers=checkpoint_covers,
             admission_state=_memoized_admission_state())
         if f["class"] == "healable" and _slug_of(f["project"]) == slug)
@@ -941,7 +941,7 @@ def _scan_failures(text: str, now: float, force: bool = False,
         _session_ledger(text, now), now,
         has_checkpoint=lambda sid: has_checkpoint(sid, rollout_keys),
         ceiling=config.hung_after_seconds(),
-        transcript_exists=lambda p: bool(p) and Path(p).exists(),
+        transcript_exists=storage.may_exist,
         force=force,
         # #342: module-level heartbeat_age resolves via the global, not the
         # classifier's same-named parameter. D6: a stamp counts under its

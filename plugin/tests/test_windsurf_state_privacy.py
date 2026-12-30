@@ -236,8 +236,8 @@ def test_purge_reports_count_and_never_raises(tmp_checkpoint_dir):
 def test_purge_survives_an_unreadable_state_dir(tmp_checkpoint_dir,
                                                 monkeypatch):
     _seed_state()
-    monkeypatch.setattr(type(_state_dir()), "glob",
-                        lambda self, pat: (_ for _ in ()).throw(OSError("nope")))
+    monkeypatch.setattr(os, "listdir",
+                        lambda *_a: (_ for _ in ()).throw(OSError("nope")))
     purged, err = store.purge_windsurf_state()
     assert purged == 0 and err is not None
 
@@ -302,10 +302,10 @@ def test_a_directory_matching_the_glob_is_never_unlinked(tmp_checkpoint_dir):
 
 def test_state_it_cannot_classify_is_skipped_and_the_rest_still_purges(
         tmp_checkpoint_dir):
-    """A transcripts/ the process can list but not stat (no +x) makes
-    is_file() RAISE rather than answer. Skip that entry and keep going: a
-    store that is partly unreachable is no reason to leave the reachable
-    half of the plaintext sitting on disk."""
+    """A transcripts/ the process can list but not stat (no +x) cannot be
+    judged. Keep going: a store that is partly unreachable is no reason to
+    leave the reachable half of the plaintext on disk. The purge still says
+    it could not look."""
     path, dump, _stamp = _seed_state()
     assert CANARY in path.read_text(encoding="utf-8")
     tdir = _state_dir() / "transcripts"
@@ -314,7 +314,7 @@ def test_state_it_cannot_classify_is_skipped_and_the_rest_still_purges(
         purged, err = store.purge_windsurf_state()
     finally:
         tdir.chmod(0o700)
-    assert (purged, err) == (1, None)
+    assert purged == 1 and err is not None
     assert not dump.exists(), "the reachable half must still be purged"
     assert path.exists(), "unlink is never attempted on an unclassified path"
 
@@ -329,7 +329,7 @@ def test_a_state_root_that_cannot_be_resolved_deletes_nothing(
     monkeypatch.setattr(
         type(_state_dir()), "resolve",
         lambda self, **kw: (_ for _ in ()).throw(OSError("nope")))
-    assert store._windsurf_text_files() == []
+    assert store._windsurf_text_files() == ([], True)
     assert store.purge_windsurf_state()[0] == 0
     assert path.exists() and dump.exists()
 
@@ -405,8 +405,8 @@ def test_reap_survives_an_unreadable_state_dir(tmp_checkpoint_dir,
     over many surfaces, so a state dir that raises mid-walk costs this one
     reaper and never the rest of the run."""
     path, _dump, _stamp = _seed_state(age_days=30)
-    monkeypatch.setattr(type(_state_dir()), "glob",
-                        lambda self, pat: (_ for _ in ()).throw(OSError("nope")))
+    monkeypatch.setattr(os, "listdir",
+                        lambda *_a: (_ for _ in ()).throw(OSError("nope")))
     assert store.reap_windsurf_state() == []
     assert path.exists(), "a walk that failed must not be read as reaped"
 
@@ -449,10 +449,11 @@ def test_audit_skips_state_that_vanished_mid_walk(tmp_checkpoint_dir,
     die over it."""
     _seed_state()
     _write_checkpoint()
-    real = store._windsurf_text_files()
+    real, _blind = store._windsurf_text_files()
     assert real, "fixture seeded no windsurf state"
     ghost = _state_dir() / "transcripts" / "already-reaped.md"
-    monkeypatch.setattr(store, "_windsurf_text_files", lambda: [ghost] + real)
+    monkeypatch.setattr(store, "_windsurf_text_files",
+                        lambda: ([ghost] + real, False))
     result = privacy.audit_project(project_dir=PROJECT)
     assert result["windsurf"]["entries"] == len(real), \
         "a file that was never stat-able cannot be counted"

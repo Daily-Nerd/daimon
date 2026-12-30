@@ -24,7 +24,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, NamedTuple
 
-from . import config, shell_classify
+from . import config, shell_classify, storage
 
 # ---- #1458: who wrote a message, decided once, here ----
 #
@@ -1788,7 +1788,7 @@ def from_file(path) -> list[dict]:
     Plain text with no markers -> a single user message carrying the whole blob.
     """
     p = Path(path)
-    if not p.exists():
+    if storage.presence(p) is storage.Presence.ABSENT:
         raise FileNotFoundError(p)
     text = p.read_text(encoding="utf-8")
 
@@ -1892,7 +1892,7 @@ def _claude_coverage(text: str, messages: list[dict]) -> dict:
 def from_file_detailed(path) -> dict:
     """Read messages and same-snapshot coverage metadata for capture."""
     p = Path(path)
-    if not p.exists():
+    if storage.presence(p) is storage.Presence.ABSENT:
         raise FileNotFoundError(p)
     text = p.read_text(encoding="utf-8")
     messages, account = _read_snapshot(p, text)
