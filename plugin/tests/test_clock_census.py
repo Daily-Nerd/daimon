@@ -105,7 +105,7 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
         "heartbeat), not a row stamp",
     ("daimon_briefing/store/chunk_cache.py", "write_entry", "uuid.uuid4"):
         "temp file name for an atomic write",
-    ("daimon_briefing/serializer.py", "verify_quotes", "datetime.now"):
+    ("daimon_briefing/serialize/grounding.py", "verify_quotes", "datetime.now"):
         "fallback stamp when the caller threads no `now` (scar 0016: a now- "
         "consumer takes the clock)",
     ("daimon_briefing/store/__init__.py", "_reap_stale_tmps", "time.time"):

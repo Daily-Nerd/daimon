@@ -17,6 +17,7 @@ from typing import Any
 
 from . import (config, display, provenance, redact, schema,
                serializer, store, transcript, view)
+from .serialize import grounding
 from .serialize import scoring, tool_context
 
 
@@ -61,7 +62,7 @@ def _messages(path: Path) -> list[dict] | None:
 
 def _rendered_digest(messages: list[dict]) -> str:
     rendered = serializer._render_transcript(
-        serializer.extraction_messages(messages))
+        grounding.extraction_messages(messages))
     return hashlib.sha256(rendered.encode("utf-8")).hexdigest()
 
 
@@ -83,11 +84,11 @@ def _bytes_axis(receipt, resolution, messages) -> str:
 
 
 def _safe_texts_by_id(messages: list[dict]) -> dict[str, str]:
-    raw = serializer.message_texts_by_id(messages)
-    daimon_ids = serializer.daimon_output_ids(messages)
+    raw = grounding.message_texts_by_id(messages)
+    daimon_ids = grounding.daimon_output_ids(messages)
     return {
         message_id: "" if message_id in daimon_ids
-        else serializer.strip_injected(text)
+        else grounding.strip_injected(text)
         for message_id, text in raw.items()
     }
 
@@ -102,10 +103,10 @@ def _support_axis(item, receipt, resolution, messages) -> str:
     if message_ids and all(message_id in texts_by_id for message_id in message_ids):
         scoped = "\n\n".join(texts_by_id[message_id]
                               for message_id in message_ids)
-        if serializer.quote_matches(quote, scoped):
+        if grounding.quote_matches(quote, scoped):
             return "message-id-match"
-    haystack = serializer.stripped_transcript(messages)
-    if serializer.quote_matches(quote, haystack):
+    haystack = grounding.stripped_transcript(messages)
+    if grounding.quote_matches(quote, haystack):
         return "transcript-scan-match"
     return "not-reproduced"
 

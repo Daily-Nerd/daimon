@@ -18,6 +18,7 @@ every matched fragment — never merely because the flat scan happened to cross
 a boundary it did not need to cross.
 """
 from daimon_briefing import provenance, serializer
+from daimon_briefing.serialize import grounding
 from daimon_briefing.serialize import field_table
 
 _HASH = "a" * 64
@@ -47,7 +48,7 @@ def _checkpoint(item):
 
 def _verify(item, messages):
     cp = _checkpoint(item)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, serializer._render_transcript(messages), messages,
         source_ref=_source(), transcript_hash=_HASH)
     return item
@@ -157,7 +158,7 @@ def test_legacy_two_arg_call_records_no_stitching():
     item = {"text": "claim", "trust": "verbatim",
             "quote": "the durable sentence we agreed on"}
     cp = _checkpoint(item)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, "user: the durable sentence we agreed on",
         source_ref=_source(), transcript_hash=_HASH)
 
@@ -286,11 +287,11 @@ def test_stitching_flags_are_none_when_attribution_is_impossible():
     per_message = [("user", "the alpha premise stands firm")]
     role_joins = {"user": "the alpha premise stands firm"}
     # No usable fragment survives (below _MIN_FRAGMENT after normalization).
-    assert serializer._stitching_flags(
-        serializer._quote_fragments("short"), per_message, role_joins) is None
+    assert grounding._stitching_flags(
+        grounding._quote_fragments("short"), per_message, role_joins) is None
     # No candidate carries any text (all blanked/stripped).
-    assert serializer._stitching_flags(
-        serializer._quote_fragments("a proper long fragment"),
+    assert grounding._stitching_flags(
+        grounding._quote_fragments("a proper long fragment"),
         [("user", ""), ("assistant", "")], {"user": "", "assistant": ""}) is None
 
 
@@ -443,7 +444,7 @@ def test_a_receipt_with_no_stitching_member_never_demotes():
     item = {"text": "claim", "trust": "verbatim",
             "quote": "the durable sentence we agreed on"}
     cp = _checkpoint(item)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, "user: the durable sentence we agreed on",
         source_ref=_source(), transcript_hash=_HASH)
 
@@ -489,14 +490,14 @@ def test_a_stitched_demotion_is_not_a_quote_rejection():
     item = {"text": "claim", "trust": "verbatim", "id": "q-abc123",
             "quote": "alpha premise stands ... omega conclusion follows"}
     cp = _checkpoint(item)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, serializer._render_transcript(messages), messages,
         source_ref=_source(), transcript_hash=_HASH)
 
     assert item["trust"] == "inferred"
     assert item["quote_verified"] is True
     assert item["last_verified"]
-    assert serializer.verification_rejections(cp) == []
+    assert grounding.verification_rejections(cp) == []
 
 
 def test_the_demotion_does_not_move_the_quote_miss_downgrade_count():
@@ -511,7 +512,7 @@ def test_the_demotion_does_not_move_the_quote_miss_downgrade_count():
     item = {"text": "claim", "trust": "verbatim",
             "quote": "alpha premise stands ... omega conclusion follows"}
     cp = _checkpoint(item)
-    assert serializer.verify_quotes(
+    assert grounding.verify_quotes(
         cp, serializer._render_transcript(messages), messages,
         source_ref=_source(), transcript_hash=_HASH) == 0
     assert item["trust"] == "inferred"
@@ -530,7 +531,7 @@ def test_the_demotion_survives_a_receipt_that_could_not_be_built():
     item = {"text": "claim", "trust": "verbatim",
             "quote": "alpha premise stands ... omega conclusion follows"}
     cp = _checkpoint(item)
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, serializer._render_transcript(messages), messages,
         source_ref={"version": 1, "host": "nope"}, transcript_hash=_HASH)
 
@@ -552,7 +553,7 @@ def test_the_demotion_logs_the_content_hash_and_never_the_text(caplog):
     ]
     item = {"text": "a secret-bearing claim", "trust": "verbatim",
             "quote": "alpha premise stands ... omega conclusion follows"}
-    with caplog.at_level(logging.INFO, logger="daimon_briefing.serializer"):
+    with caplog.at_level(logging.INFO, logger="daimon_briefing.serialize.grounding"):
         _verify(item, messages)
 
     text = caplog.text

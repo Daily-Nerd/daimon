@@ -8,6 +8,7 @@ import pytest
 
 from daimon_briefing import (cli, marks, normalize, provenance, serializer,
                              store, transcript)
+from daimon_briefing.serialize import grounding
 from tests.conftest import FIXTURES, make_messages
 from daimon_briefing.surfaces import Writer
 
@@ -18,33 +19,33 @@ pytestmark = pytest.mark.usefixtures("attended")
 
 def test_exact_substring_matches():
     hay = "user: we decided to adopt the D-007 prompt for the serializer"
-    assert serializer.quote_matches("adopt the D-007 prompt for the serializer", hay)
+    assert grounding.quote_matches("adopt the D-007 prompt for the serializer", hay)
 
 
 def test_whitespace_fold_matches():
     hay = "assistant: the   chunk\n\tthreshold  is 1200 lines exactly"
-    assert serializer.quote_matches("the chunk threshold is 1200 lines exactly", hay)
+    assert grounding.quote_matches("the chunk threshold is 1200 lines exactly", hay)
 
 
 def test_markdown_bold_only_difference_matches():
     # Quote is plain; transcript keeps raw markdown emphasis.
     hay = "assistant: we will **freeze the verbatim pin** on reconsolidation"
-    assert serializer.quote_matches("freeze the verbatim pin on reconsolidation", hay)
+    assert grounding.quote_matches("freeze the verbatim pin on reconsolidation", hay)
 
 
 def test_markdown_backtick_only_difference_matches():
     hay = "assistant: call `serialize_strict` with the injected chat seam"
-    assert serializer.quote_matches("call serialize_strict with the injected chat seam", hay)
+    assert grounding.quote_matches("call serialize_strict with the injected chat seam", hay)
 
 
 def test_markdown_list_marker_only_difference_matches():
     hay = "assistant: the plan:\n- rotate the pointer before writing latest"
-    assert serializer.quote_matches("rotate the pointer before writing latest", hay)
+    assert grounding.quote_matches("rotate the pointer before writing latest", hay)
 
 
 def test_casefold_matches():
     hay = "user: We Adopt The D-007 Prompt For The Serializer Now"
-    assert serializer.quote_matches("we adopt the d-007 prompt for the serializer now", hay)
+    assert grounding.quote_matches("we adopt the d-007 prompt for the serializer now", hay)
 
 
 def test_redacted_placeholder_stripped_from_fragment():
@@ -52,7 +53,7 @@ def test_redacted_placeholder_stripped_from_fragment():
     # at write), but the raw transcript still has the real secret. Stripping the
     # placeholder from the quote lets the surviving boundary text still match.
     hay = "assistant: please set the staging token sk_live_abc123def now"
-    assert serializer.quote_matches("set the staging token [redacted:api-key]", hay)
+    assert grounding.quote_matches("set the staging token [redacted:api-key]", hay)
 
 
 def test_redacted_placeholder_mid_quote_still_matches():
@@ -62,34 +63,34 @@ def test_redacted_placeholder_mid_quote_still_matches():
     # marker as a fragment boundary — the same way ellipsis is treated — is what
     # the docstring always promised.
     hay = "assistant: please set the staging token sk_live_abc123def for prod now"
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "set the staging token [redacted:api-key] for prod", hay)
 
 
 def test_redacted_placeholder_at_quote_start_still_matches():
     hay = "assistant: the value sk_live_abc123def was rotated yesterday"
-    assert serializer.quote_matches("[redacted:api-key] was rotated yesterday", hay)
+    assert grounding.quote_matches("[redacted:api-key] was rotated yesterday", hay)
 
 
 def test_redacted_fragments_must_appear_in_order():
     # A redaction boundary must not weaken the precision guard: the surviving
     # fragments still have to appear in the source IN ORDER.
     hay = "assistant: please set the staging token sk_live_abc123def for prod now"
-    assert not serializer.quote_matches(
+    assert not grounding.quote_matches(
         "for prod now [redacted:api-key] set the staging token", hay)
 
 
 def test_marker_only_quote_is_unverifiable():
     # Nothing survives the split -> no usable fragment -> conservative False.
     # A quote that is ENTIRELY a redacted secret carries no evidence at all.
-    assert not serializer.quote_matches(
+    assert not grounding.quote_matches(
         "[redacted:api-key]", "assistant: sk_live_abc123def is the token")
 
 
 def test_multiple_redactions_in_one_quote_match():
     hay = ("assistant: use api_key=sk_live_abc123def and "
            "password=hunter2secret for the staging box")
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "use api_key=[redacted:api-key] and password=[redacted:api-key] "
         "for the staging box", hay)
 
@@ -97,7 +98,7 @@ def test_multiple_redactions_in_one_quote_match():
 def test_ellipsis_split_in_order_passes():
     hay = ("assistant: first we rotate the pointer chain, then much later "
            "we write the new latest atomically")
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "first we rotate the pointer chain...write the new latest atomically", hay
     )
 
@@ -106,7 +107,7 @@ def test_ellipsis_split_out_of_order_fails():
     hay = ("assistant: first we rotate the pointer chain, then much later "
            "we write the new latest atomically")
     # fragments present but in the WRONG order -> must fail.
-    assert not serializer.quote_matches(
+    assert not grounding.quote_matches(
         "write the new latest atomically...first we rotate the pointer chain", hay
     )
 
@@ -114,7 +115,7 @@ def test_ellipsis_split_out_of_order_fails():
 def test_short_fragments_dropped_unverifiable_is_false():
     hay = "assistant: yes ok sure fine good done now"
     # every ellipsis fragment normalizes below 8 chars -> unverifiable -> false
-    assert not serializer.quote_matches("yes...ok...sure", hay)
+    assert not grounding.quote_matches("yes...ok...sure", hay)
 
 
 @pytest.mark.parametrize("paraphrase", [
@@ -126,12 +127,12 @@ def test_paraphrase_set_fails_precision_guard(paraphrase):
     # Source text the paraphrases are ABOUT, but never quote verbatim.
     hay = ("assistant: we adopted the D-007 prompt. verbatim pins are frozen at "
            "capture. pointer rotation retains prev checkpoints for the well.")
-    assert not serializer.quote_matches(paraphrase, hay)
+    assert not grounding.quote_matches(paraphrase, hay)
 
 
 def test_empty_or_nonstring_quote_is_false():
-    assert not serializer.quote_matches("", "some haystack text here")
-    assert not serializer.quote_matches(None, "some haystack text here")
+    assert not grounding.quote_matches("", "some haystack text here")
+    assert not grounding.quote_matches(None, "some haystack text here")
 
 
 # ---- Unicode punctuation folding + inline list markers (#208) ----
@@ -140,31 +141,31 @@ def test_curly_apostrophe_in_transcript_matches_straight_in_quote():
     # Real downgrade shape: transcript renders a curly apostrophe (U+2019),
     # the model quotes the ASCII one — otherwise byte-faithful.
     hay = "assistant: we don’t rotate the pointer before the write lands"
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "we don't rotate the pointer before the write lands", hay)
 
 
 def test_straight_apostrophe_in_transcript_matches_curly_in_quote():
     hay = "assistant: we don't rotate the pointer before the write lands"
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "we don’t rotate the pointer before the write lands", hay)
 
 
 def test_curly_double_quotes_fold_to_straight():
     hay = "user: call it “the pointer chain” in the docs"
-    assert serializer.quote_matches('call it "the pointer chain" in the docs', hay)
+    assert grounding.quote_matches('call it "the pointer chain" in the docs', hay)
 
 
 def test_en_and_em_dash_fold_to_hyphen():
     hay = ("assistant: retry windows are 3–5 seconds — "
            "measured on the gateway")
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "retry windows are 3-5 seconds - measured on the gateway", hay)
 
 
 def test_nonbreaking_space_folds_to_space():
     hay = "assistant: bump the limit to 1200 lines for chunking"
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "bump the limit to 1200 lines for chunking", hay)
 
 
@@ -173,7 +174,7 @@ def test_unicode_ellipsis_still_splits_before_folding():
     # must not eat it before quote_matches sees it.
     hay = ("assistant: first we rotate the pointer chain, then much later "
            "we write the new latest atomically")
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "first we rotate the pointer chain…write the new latest atomically",
         hay)
 
@@ -184,33 +185,33 @@ def test_inline_list_marker_in_quote_matches_line_anchored_haystack():
     # mid-string — stripping must be symmetric across both placements.
     hay = ("assistant: PR up: **https://github.com/x/y/pull/11**\n"
            "- Branch `feat/thing`")
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "PR up: **https://github.com/x/y/pull/11** - Branch `feat/thing`", hay)
 
 
 def test_inline_numbered_markers_match_numbered_list():
     hay = "assistant: plan:\n1. rotate the pointer chain\n2. write the new latest"
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "1. rotate the pointer chain 2. write the new latest", hay)
 
 
 def test_hyphenated_words_survive_marker_stripping():
     hay = "assistant: we must re-verify the foo-bar pointer chain now"
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "we must re-verify the foo-bar pointer chain now", hay)
     # The hyphen is load-bearing: a de-hyphenated haystack must NOT match.
-    assert not serializer.quote_matches(
+    assert not grounding.quote_matches(
         "we must re-verify the foo-bar pointer chain now",
         "assistant: we must re verify the foo bar pointer chain now")
 
 
 def test_decimals_survive_marker_stripping():
     hay = "assistant: the sampling constant stays at 3.14 for this run"
-    assert serializer.quote_matches(
+    assert grounding.quote_matches(
         "the sampling constant stays at 3.14 for this run", hay)
     # `3. ` is a marker-shaped token only when space-delimited; the intact
     # decimal in the quote must NOT match a haystack where it is broken up.
-    assert not serializer.quote_matches(
+    assert not grounding.quote_matches(
         "the sampling constant stays at 3.14 for this run",
         "assistant: the sampling constant stays at 3. 14 for this run")
 
@@ -237,7 +238,7 @@ def _cp_with(items_by_kind):
 def test_verify_quotes_stamps_true_on_hit():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "verbatim", "quote": "adopt the D-007 prompt"}]})
-    n = serializer.verify_quotes(cp, "assistant: adopt the D-007 prompt today")
+    n = grounding.verify_quotes(cp, "assistant: adopt the D-007 prompt today")
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
     assert item["trust"] == "verbatim"
@@ -248,8 +249,8 @@ def test_verify_quotes_downgrades_on_miss(caplog):
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "a fabricated decision line", "trust": "verbatim",
          "quote": "this exact sentence is nowhere in the transcript at all"}]})
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serializer"):
-        n = serializer.verify_quotes(cp, "assistant: something entirely unrelated")
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.grounding"):
+        n = grounding.verify_quotes(cp, "assistant: something entirely unrelated")
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 1
     assert item["trust"] == "inferred"
@@ -270,8 +271,8 @@ def test_verify_quotes_downgrade_log_never_carries_the_secret(caplog):
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": f"rotate key {secret} next", "trust": "verbatim",
          "quote": "this exact sentence is nowhere in the transcript at all"}]})
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serializer"):
-        serializer.verify_quotes(cp, "assistant: something entirely unrelated")
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.grounding"):
+        grounding.verify_quotes(cp, "assistant: something entirely unrelated")
     msgs = [r.getMessage() for r in caplog.records]
     assert not any(secret in m for m in msgs)
     assert not any("rotate key" in m for m in msgs)
@@ -282,7 +283,7 @@ def test_verify_quotes_downgrade_log_never_carries_the_secret(caplog):
 def test_verify_quotes_leaves_inferred_items_unstamped():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "inferred", "quote": ""}]})
-    serializer.verify_quotes(cp, "assistant: anything")
+    grounding.verify_quotes(cp, "assistant: anything")
     assert "quote_verified" not in cp["working_context"]["recent_decisions"][0]
 
 
@@ -291,7 +292,7 @@ def test_verify_quotes_leaves_inferred_items_unstamped():
 def test_verify_quotes_stamps_last_verified_iso_on_hit():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "verbatim", "quote": "adopt the D-007 prompt"}]})
-    serializer.verify_quotes(cp, "assistant: adopt the D-007 prompt today")
+    grounding.verify_quotes(cp, "assistant: adopt the D-007 prompt today")
     item = cp["working_context"]["recent_decisions"][0]
     assert item["quote_verified"] is True
     # Parseable by the same ISO-8601 UTC stamp store.py's `created`/`ts` use.
@@ -304,7 +305,7 @@ def test_verify_quotes_does_not_stamp_last_verified_on_miss():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "a fabricated decision line", "trust": "verbatim",
          "quote": "this exact sentence is nowhere in the transcript at all"}]})
-    serializer.verify_quotes(cp, "assistant: something entirely unrelated")
+    grounding.verify_quotes(cp, "assistant: something entirely unrelated")
     item = cp["working_context"]["recent_decisions"][0]
     assert item["quote_verified"] is False
     assert "last_verified" not in item
@@ -313,7 +314,7 @@ def test_verify_quotes_does_not_stamp_last_verified_on_miss():
 def test_verify_quotes_does_not_stamp_last_verified_for_inferred_items():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "inferred", "quote": ""}]})
-    serializer.verify_quotes(cp, "assistant: anything")
+    grounding.verify_quotes(cp, "assistant: anything")
     assert "last_verified" not in cp["working_context"]["recent_decisions"][0]
 
 
@@ -329,7 +330,7 @@ def test_verify_quotes_id_scoped_hit_keeps_binding_and_stamps():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "verbatim", "quote": "adopt the D-007 prompt",
          "source_message_ids": ["u-1"]}]})
-    n = serializer.verify_quotes(
+    n = grounding.verify_quotes(
         cp, serializer._render_transcript(_ID_MSGS), _ID_MSGS)
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
@@ -345,8 +346,8 @@ def test_verify_quotes_wrong_binding_falls_back_and_drops_ids(caplog):
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "verbatim", "quote": "adopt the D-007 prompt",
          "source_message_ids": ["a-2"]}]})
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serializer"):
-        n = serializer.verify_quotes(
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.grounding"):
+        n = grounding.verify_quotes(
             cp, serializer._render_transcript(_ID_MSGS), _ID_MSGS)
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
@@ -361,7 +362,7 @@ def test_verify_quotes_miss_downgrades_and_drops_ids():
         {"text": "d", "trust": "verbatim",
          "quote": "this exact sentence is nowhere in the transcript at all",
          "source_message_ids": ["u-1"]}]})
-    n = serializer.verify_quotes(
+    n = grounding.verify_quotes(
         cp, serializer._render_transcript(_ID_MSGS), _ID_MSGS)
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 1
@@ -377,7 +378,7 @@ def test_verify_quotes_unresolvable_id_falls_back_and_keeps_ids():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "verbatim", "quote": "adopt the D-007 prompt",
          "source_message_ids": ["ghost-9"]}]})
-    n = serializer.verify_quotes(
+    n = grounding.verify_quotes(
         cp, serializer._render_transcript(_ID_MSGS), _ID_MSGS)
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
@@ -405,7 +406,7 @@ def test_verify_quotes_signal_only_binding_is_not_a_quote_scope():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "verbatim", "quote": "adopt the D-007 prompt",
          "source_message_ids": ["t-3"]}]})
-    n = serializer.verify_quotes(
+    n = grounding.verify_quotes(
         cp, serializer._render_transcript(_SIG_MSGS), _SIG_MSGS)
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
@@ -419,8 +420,8 @@ def test_verify_quotes_scoped_miss_keeps_signal_ids_drops_quote_ids(caplog):
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "verbatim", "quote": "adopt the D-007 prompt",
          "source_message_ids": ["a-2", "t-3"]}]})
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serializer"):
-        n = serializer.verify_quotes(
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.grounding"):
+        n = grounding.verify_quotes(
             cp, serializer._render_transcript(_SIG_MSGS), _SIG_MSGS)
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
@@ -432,7 +433,7 @@ def test_verify_quotes_scoped_hit_keeps_quote_and_signal_ids():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "verbatim", "quote": "adopt the D-007 prompt",
          "source_message_ids": ["u-1", "t-3"]}]})
-    n = serializer.verify_quotes(
+    n = grounding.verify_quotes(
         cp, serializer._render_transcript(_SIG_MSGS), _SIG_MSGS)
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
@@ -447,7 +448,7 @@ def test_verify_quotes_full_miss_still_drops_everything():
         {"text": "d", "trust": "verbatim",
          "quote": "this exact sentence is nowhere in the transcript at all",
          "source_message_ids": ["u-1", "t-3"]}]})
-    n = serializer.verify_quotes(
+    n = grounding.verify_quotes(
         cp, serializer._render_transcript(_SIG_MSGS), _SIG_MSGS)
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 1
@@ -461,7 +462,7 @@ def test_verify_quotes_two_arg_call_ignores_bindings():
     cp = _cp_with({("working_context", "recent_decisions"): [
         {"text": "d", "trust": "verbatim", "quote": "adopt the D-007 prompt",
          "source_message_ids": ["u-1"]}]})
-    n = serializer.verify_quotes(cp, "assistant: adopt the D-007 prompt today")
+    n = grounding.verify_quotes(cp, "assistant: adopt the D-007 prompt today")
     item = cp["working_context"]["recent_decisions"][0]
     assert n == 0
     assert item["quote_verified"] is True
@@ -1481,14 +1482,14 @@ def _only_decision(cp):
 # strip_injected: the shared strip, unit-level
 
 def test_strip_injected_removes_a_system_reminder_span():
-    out = serializer.strip_injected(f"genuine before\n{_REMINDER}\ngenuine after")
+    out = grounding.strip_injected(f"genuine before\n{_REMINDER}\ngenuine after")
     assert _ECHOED not in out
     assert "genuine before" in out
     assert "genuine after" in out
 
 
 def test_strip_injected_removes_a_recall_line_but_keeps_its_neighbours():
-    out = serializer.strip_injected(
+    out = grounding.strip_injected(
         f"my own words here\n{_RECALL}\nand more of mine")
     assert _ECHOED not in out
     assert "my own words here" in out
@@ -1496,7 +1497,7 @@ def test_strip_injected_removes_a_recall_line_but_keeps_its_neighbours():
 
 
 def test_strip_injected_truncates_from_an_unwrapped_briefing_prefix():
-    out = serializer.strip_injected(f"please review the plan\n{_BRIEF}")
+    out = grounding.strip_injected(f"please review the plan\n{_BRIEF}")
     assert _ECHOED not in out
     assert "please review the plan" in out
 
@@ -1504,7 +1505,7 @@ def test_strip_injected_truncates_from_an_unwrapped_briefing_prefix():
 def test_strip_injected_truncates_from_the_bare_briefing_header():
     # A host that swallows the DAIMON BRIEFING line still emits the render's
     # own header, so the header alone must be enough to fire the strip.
-    out = serializer.strip_injected(
+    out = grounding.strip_injected(
         f"ok\nWhile you were away — here's where we left off.\n- {_ECHOED}")
     assert _ECHOED not in out
     assert "ok" in out
@@ -1517,7 +1518,7 @@ _LEGACY_GREETING = "While you were away \u2014 here's where we left off."
 
 @pytest.mark.parametrize("greeting", [marks.GREETING, _LEGACY_GREETING])
 def test_strip_injected_truncates_from_either_greeting(greeting):
-    out = serializer.strip_injected(f"ok\n{greeting}\n- {_ECHOED}")
+    out = grounding.strip_injected(f"ok\n{greeting}\n- {_ECHOED}")
     assert _ECHOED not in out
     assert "ok" in out
 
@@ -1529,7 +1530,7 @@ def test_the_legacy_greeting_is_not_the_current_one():
 
 def test_strip_injected_leaves_ordinary_text_byte_identical():
     text = "we decided to adopt the D-007 prompt\n- and to ship it on Friday"
-    assert serializer.strip_injected(text) == text
+    assert grounding.strip_injected(text) == text
 
 
 def test_a_contentless_row_does_not_break_verification():
@@ -1541,7 +1542,7 @@ def test_a_contentless_row_does_not_break_verification():
     msgs.append({"role": "assistant", "content": None, "id": "a-2"})
     cp = _decision(text="a real decision",
                    quote="adopt the D-007 prompt for the serializer")
-    n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    n = grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert n == 0
     assert item["trust"] == "verbatim"
@@ -1553,7 +1554,7 @@ def test_a_contentless_row_does_not_break_verification():
 def test_quote_only_in_a_recall_line_downgrades_to_inferred():
     msgs = _msgs(("user", f"{_RECALL}\nwhat did we settle on?", "u-1"))
     cp = _decision()
-    n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    n = grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert n == 1
     assert item["trust"] == "inferred"
@@ -1564,7 +1565,7 @@ def test_quote_only_in_a_recall_line_downgrades_to_inferred():
 def test_quote_only_in_a_system_reminder_brief_downgrades_to_inferred():
     msgs = _msgs(("user", f"{_REMINDER}\ncarry on please", "u-1"))
     cp = _decision()
-    n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    n = grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert n == 1
     assert item["trust"] == "inferred"
@@ -1577,7 +1578,7 @@ def test_quote_only_in_an_unwrapped_briefing_block_downgrades_to_inferred():
     msgs = _msgs(("user", _BRIEF, "u-1"),
                  ("user", "so where were we?", "u-2"))
     cp = _decision()
-    n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    n = grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert n == 1
     assert item["quote_verified"] is False
@@ -1588,7 +1589,7 @@ def test_genuine_text_adjacent_to_an_injected_line_still_verifies():
     genuine = "let us cut the release once the write guard lands"
     msgs = _msgs(("user", f"{_RECALL}\n{genuine}", "u-1"))
     cp = _decision(text="cut the release", quote=genuine)
-    n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    n = grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert n == 0
     assert item["trust"] == "verbatim"
@@ -1602,7 +1603,7 @@ def test_echo_quote_bound_to_the_injected_turn_loses_its_binding():
     msgs = _msgs(("user", f"{_RECALL}\nplease continue", "u-1"),
                  ("assistant", "on it", "a-2"))
     cp = _decision(source_message_ids=["u-1"])
-    serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert item["quote_verified"] is False
     assert item["quote_echo_only"] is True
@@ -1612,7 +1613,7 @@ def test_echo_quote_bound_to_the_injected_turn_loses_its_binding():
 def test_quote_absent_entirely_is_not_flagged_echo_only():
     msgs = _msgs(("user", "nothing related here at all", "u-1"))
     cp = _decision(quote="this sentence is nowhere in the source transcript")
-    serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert item["quote_verified"] is False
     assert "quote_echo_only" not in item
@@ -1637,7 +1638,7 @@ def test_quote_only_in_daimon_tool_output_downgrades_as_echo():
     msgs.append(_daimon_tool_row(f"[me] [verbatim] [decision] {_ECHOED} "
                                  "(S-old, 3d ago)", "t-2"))
     cp = _decision()
-    n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    n = grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert n == 1
     assert item["trust"] == "inferred"
@@ -1654,7 +1655,7 @@ def test_quote_in_ordinary_tool_output_still_verifies():
     msgs.append({"role": "tool", "content": genuine, "id": "t-2",
                  "tool_result": True})
     cp = _decision(text="auth suite is red", quote=genuine)
-    n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    n = grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert n == 0
     assert item["trust"] == "verbatim"
@@ -1671,7 +1672,7 @@ def test_daimon_tool_row_does_not_shift_marker_numbering():
     msgs.append({"role": "user", "authored_by": "person", "content": genuine, "id": "u-3"})
     cp = _decision(text="cut the release", quote=genuine,
                    source_message_ids=["u-3"])
-    n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    n = grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert n == 0
     assert item["quote_verified"] is True
@@ -1682,7 +1683,7 @@ def test_daimon_tool_quote_bound_to_the_tool_row_loses_its_binding():
     msgs = _msgs(("user", "carry on", "u-1"))
     msgs.append(_daimon_tool_row(f"[me] [verbatim] [decision] {_ECHOED}", "t-2"))
     cp = _decision(source_message_ids=["t-2"])
-    serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert item["quote_verified"] is False
     assert item["quote_echo_only"] is True
@@ -1714,7 +1715,7 @@ def test_a_corroboration_badge_quoted_out_of_a_brief_is_echo_only():
     msgs = _msgs(("user", f"DAIMON BRIEFING (checkpoint: S0)\n{rendered}", "u-1"),
                  ("user", "so where were we?", "u-2"))
     cp = _decision(quote=line.strip())
-    n = serializer.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
+    n = grounding.verify_quotes(cp, serializer._render_transcript(msgs), msgs)
     item = _only_decision(cp)
     assert n == 1
     assert item["trust"] == "inferred"
@@ -1724,7 +1725,7 @@ def test_a_corroboration_badge_quoted_out_of_a_brief_is_echo_only():
 
 def test_echo_flag_is_code_owned_and_model_values_are_stripped():
     cp = _decision(quote="adopt the D-007 prompt", quote_echo_only=True)
-    serializer.verify_quotes(cp, "assistant: adopt the D-007 prompt today")
+    grounding.verify_quotes(cp, "assistant: adopt the D-007 prompt today")
     item = _only_decision(cp)
     assert item["quote_verified"] is True
     assert "quote_echo_only" not in item
@@ -1732,7 +1733,7 @@ def test_echo_flag_is_code_owned_and_model_values_are_stripped():
 
 def test_legacy_two_arg_call_still_strips_a_reminder_span():
     cp = _decision()
-    n = serializer.verify_quotes(cp, f"user: {_REMINDER}")
+    n = grounding.verify_quotes(cp, f"user: {_REMINDER}")
     assert n == 1
     assert _only_decision(cp)["quote_echo_only"] is True
 
@@ -1790,7 +1791,7 @@ def test_verify_agent_evidence_hit_returns_role_of_the_carrying_message():
         {"role": "user", "authored_by": "person", "content": "can you check PR #6?"},
         {"role": "assistant", "content": "the user merged PR #6 from the GitHub UI"},
     ]
-    found, role = serializer.verify_agent_evidence(
+    found, role = grounding.verify_agent_evidence(
         "the user merged PR #6 from the GitHub UI", msgs)
     assert found is True
     assert role == "assistant"
@@ -1798,7 +1799,7 @@ def test_verify_agent_evidence_hit_returns_role_of_the_carrying_message():
 
 def test_verify_agent_evidence_miss_returns_false_and_unknown():
     msgs = [{"role": "user", "authored_by": "person", "content": "totally unrelated content"}]
-    found, role = serializer.verify_agent_evidence(
+    found, role = grounding.verify_agent_evidence(
         "this exact sentence is nowhere in the transcript at all", msgs)
     assert found is False
     assert role == "unknown"
@@ -1808,7 +1809,7 @@ def test_verify_agent_evidence_reuses_tier_f_normalization():
     # Same hyphen/space fold quote_matches already proves (#208) — the
     # evidence quote meets the identical bar, not a second weaker matcher.
     msgs = [{"role": "user", "authored_by": "person", "content": "retry windows are 3–5 seconds — measured on the gateway"}]
-    found, role = serializer.verify_agent_evidence(
+    found, role = grounding.verify_agent_evidence(
         "retry windows are 3-5 seconds - measured on the gateway", msgs)
     assert found is True
     assert role == "user"
@@ -1816,9 +1817,9 @@ def test_verify_agent_evidence_reuses_tier_f_normalization():
 
 def test_verify_agent_evidence_blank_or_nonstring_is_false():
     msgs = [{"role": "user", "authored_by": "person", "content": "some real content here"}]
-    assert serializer.verify_agent_evidence("", msgs) == (False, "unknown")
-    assert serializer.verify_agent_evidence("   ", msgs) == (False, "unknown")
-    assert serializer.verify_agent_evidence(None, msgs) == (False, "unknown")
+    assert grounding.verify_agent_evidence("", msgs) == (False, "unknown")
+    assert grounding.verify_agent_evidence("   ", msgs) == (False, "unknown")
+    assert grounding.verify_agent_evidence(None, msgs) == (False, "unknown")
 
 
 def test_verify_agent_evidence_role_unknown_when_message_role_missing():
@@ -1826,7 +1827,7 @@ def test_verify_agent_evidence_role_unknown_when_message_role_missing():
     # honestly as "unknown" rather than guessed (#480 design: labeling, not
     # gating — see the design doc's self-quotation section).
     msgs = [{"content": "the deploy succeeded and tests are green"}]
-    found, role = serializer.verify_agent_evidence(
+    found, role = grounding.verify_agent_evidence(
         "the deploy succeeded and tests are green", msgs)
     assert found is True
     assert role == "unknown"
@@ -1836,7 +1837,7 @@ def test_verify_agent_evidence_strips_daimon_own_injected_output():
     # #440: a quote that only appears inside daimon's OWN injected recall/
     # briefing span is an echo, not a witness — must not verify.
     msgs = [{"role": "user", "authored_by": "person", "content": f"{_RECALL}\nwhat did we settle on?"}]
-    found, role = serializer.verify_agent_evidence(_ECHOED, msgs)
+    found, role = grounding.verify_agent_evidence(_ECHOED, msgs)
     assert found is False
     assert role == "unknown"
 
@@ -1848,8 +1849,8 @@ def test_verify_agent_evidence_skips_non_dict_messages_in_role_scan():
     # on the non-dict row first (serialize_strict's contract), so the loop's
     # own guard exists precisely for the precomputed-haystack path.
     good = {"role": "user", "authored_by": "person", "content": "we froze the pin"}
-    haystack = serializer.stripped_transcript([good])
-    found, role = serializer.verify_agent_evidence(
+    haystack = grounding.stripped_transcript([good])
+    found, role = grounding.verify_agent_evidence(
         "we froze the pin", ["not a dict", good], haystack=haystack)
     assert found is True
     assert role == "user"
@@ -1860,7 +1861,7 @@ def test_verify_agent_evidence_haystack_hit_without_single_message_is_unknown():
     # the caller-provided haystack, but no single message's own text carries
     # it — found stays True (the bytes ARE in the transcript), role is the
     # honest "unknown" rather than a guessed attribution.
-    found, role = serializer.verify_agent_evidence(
+    found, role = grounding.verify_agent_evidence(
         "the whole quote lives only in the joined haystack",
         [{"role": "user", "authored_by": "person", "content": "alpha half"}],
         haystack="the whole quote lives only in the joined haystack")
@@ -1870,8 +1871,24 @@ def test_verify_agent_evidence_haystack_hit_without_single_message_is_unknown():
 
 def test_verify_agent_evidence_accepts_a_precomputed_haystack():
     msgs = [{"role": "assistant", "content": "we shipped the manual approval step"}]
-    haystack = serializer.stripped_transcript(msgs)
-    found, role = serializer.verify_agent_evidence(
+    haystack = grounding.stripped_transcript(msgs)
+    found, role = grounding.verify_agent_evidence(
         "we shipped the manual approval step", msgs, haystack=haystack)
     assert found is True
     assert role == "assistant"
+
+
+def test_a_multipart_message_renders_as_its_text_parts():
+    messages = [{"role": "user", "content": [
+        {"type": "text", "text": "the gate holds"}, "not a part",
+        {"type": "text", "text": "until noon"}]}]
+    rendered = serializer._render_transcript(messages)
+    assert "the gate holds until noon" in rendered
+    assert "not a part" not in rendered
+
+
+def test_a_row_that_is_no_message_has_no_id_and_no_speaker():
+    rows = ["garbage", {"role": "user", "content": "hi", "id": "m1",
+                        "said_by": "ana"}]
+    assert grounding.message_speakers_by_id(rows) == {"m1": "ana"}
+    assert grounding._message_said_by("garbage") is None

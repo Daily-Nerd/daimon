@@ -79,7 +79,7 @@ def test_a_call_inside_one_assistant_turn_does_not_create_a_second_turn(tmp_path
 
 
 def test_split_user_turn_counts_one_speaker_line_and_keeps_both_attributions(tmp_path, monkeypatch):
-    from daimon_briefing import serializer
+    from daimon_briefing.serialize import grounding
 
     path = tmp_path / "split-user.jsonl"
     path.write_text(json.dumps({"type": "user", "uuid": "u", "message": {"content": [
@@ -92,4 +92,4 @@ def test_split_user_turn_counts_one_speaker_line_and_keeps_both_attributions(tmp
     first, result, continuation = messages
     assert first["said_by"] == continuation["said_by"] == "Alice (42)"
     assert "said_by" not in result
-    assert serializer.speaker_line_count(messages) == 1
+    assert grounding.speaker_line_count(messages) == 1

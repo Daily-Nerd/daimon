@@ -1056,9 +1056,10 @@ def _purge_fixed_log(name: str) -> tuple:
 
 # #616: the two line shapes pre-fix serializers wrote into serialize.log with
 # the item's OWN text as payload. Anchored on the logging router's record
-# prefix (`<iso> WARNING daimon_briefing.serializer: `, cli's
-# _attach_serialize_log_handler) so a ledger result line — raw, untimestamped
-# — can never match. Current writers log `(content hash <key>)` with no `: `
+# prefix (`<iso> WARNING <logger>: `, cli's _attach_serialize_log_handler;
+# the logger was `daimon_briefing.serializer` then and is
+# `daimon_briefing.serialize.grounding` now, so any name matches) so a ledger
+# result line — raw, untimestamped — can never match. Current writers log `(content hash <key>)` with no `: `
 # payload separator after these heads, so clean lines never match either.
 _LEGACY_DOWNGRADE_RE = re.compile(
     r"^(?P<head>\S+ WARNING \S+: "

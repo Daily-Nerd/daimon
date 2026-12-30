@@ -6,6 +6,7 @@ import pytest
 from pathlib import Path
 
 from daimon_briefing import provenance, serializer, store
+from daimon_briefing.serialize import grounding
 from daimon_briefing.surfaces import Writer
 
 
@@ -185,7 +186,7 @@ def test_verify_quotes_stamps_receipt_and_compatibility_mirrors():
     cp = _checkpoint("S-new", item, "2026-08-05T10:00:00Z")
     messages = [{"role": "user", "authored_by": "person", "content": "the durable sentence", "id": "u-1"}]
 
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, "user: the durable sentence", messages,
         source_ref=_source("S-new"), transcript_hash=_HASH)
 
@@ -201,7 +202,7 @@ def test_verify_quotes_miss_keeps_complete_negative_receipt():
     item = {"text": "decision", "trust": "verbatim", "quote": "not present"}
     cp = _checkpoint("S-new", item, "2026-08-05T10:00:00Z")
 
-    serializer.verify_quotes(
+    grounding.verify_quotes(
         cp, "user: different text", source_ref=_source("S-new"),
         transcript_hash=_HASH)
 

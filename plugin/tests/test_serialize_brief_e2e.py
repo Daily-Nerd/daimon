@@ -2,7 +2,7 @@
 
 Builds a checkpoint populating EVERY item-bearing field schema.ITEM_FIELDS
 declares, runs it through the real post-extraction pipeline
-(serializer.sanitize_importance -> store.write_checkpoint -> store.read_latest
+(grounding.sanitize_importance -> store.write_checkpoint -> store.read_latest
 -> briefing.render), and asserts each item comes out whole: first_seen stamped,
 importance sanitized, id present (list items), text + trust tag in the brief.
 
@@ -12,7 +12,8 @@ test instead of shipping the drift silently."""
 
 import re
 
-from daimon_briefing import briefing, schema, serializer, store
+from daimon_briefing import briefing, schema, store
+from daimon_briefing.serialize import grounding
 from daimon_briefing.surfaces import Writer
 
 _CREATED = "2026-07-08T00:00:00Z"
@@ -49,11 +50,11 @@ def test_descriptor_covers_known_drift_field():
 
 def test_every_schema_field_survives_serialize_to_brief(tmp_checkpoint_dir):
     cp = _full_checkpoint()
-    assert serializer.validate(cp), "fixture must pass the serializer gate"
+    assert grounding.validate(cp), "fixture must pass the serializer gate"
 
     # The real pipeline order: sanitize (serialize step), then the store write
     # (redaction, id stamping, first_seen stamping), then read + render.
-    serializer.sanitize_importance(cp)
+    grounding.sanitize_importance(cp)
     store.write_checkpoint("S-e2e", cp, project_dir=_PROJECT, writer=Writer.HUMAN)
 
     stored = store.read_latest_body(project_dir=_PROJECT,

@@ -8,6 +8,7 @@ import json
 import pytest
 
 from daimon_briefing import serializer
+from daimon_briefing.serialize import grounding
 from daimon_briefing.serialize import field_table
 from daimon_briefing.serialize import llm
 from daimon_briefing.store import chunk_cache
@@ -108,7 +109,7 @@ def test_1b_flat_chunk_that_stays_flat_is_dropped_not_fatal(monkeypatch, caplog)
                   else good())
     with caplog.at_level("WARNING", logger="daimon_briefing.serializer"):
         ckpt = serializer.serialize_strict("S1", ms, chat=chat)
-    assert serializer.validation_reason(ckpt) is None
+    assert grounding.validation_reason(ckpt) is None
     merge_requests =[c for c in chat.calls if "partial checkpoints" in c[0]["content"].lower()
                       or "merge" in c[0]["content"].lower()[:300]]
     assert merge_requests, "the surviving partials still reach the merge"
@@ -137,7 +138,7 @@ def test_one_flat_perspective_pass_is_dropped_the_rest_merge(monkeypatch, caplog
     with caplog.at_level("WARNING", logger="daimon_briefing.serializer"):
         ckpt = serializer.serialize_strict("S1", make_messages(20), chat=chat,
                                            escalate=True)
-    assert serializer.validation_reason(ckpt) is None
+    assert grounding.validation_reason(ckpt) is None
     assert any("perspective artifacts-and-identifiers" in r.getMessage()
                and "dropped" in r.getMessage() for r in caplog.records)
 
@@ -238,5 +239,5 @@ def test_chunk_partial_missing_epistemic_snapshot_merges_end_to_end(monkeypatch)
 
     chat = Script(fn)
     ckpt = serializer.serialize_strict("S1", ms, chat=chat)
-    assert serializer.validation_reason(ckpt) is None
+    assert grounding.validation_reason(ckpt) is None
     assert len(chat.calls) == n_chunks + 1    # no re-ask, one merge

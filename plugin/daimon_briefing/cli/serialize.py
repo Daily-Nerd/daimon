@@ -33,6 +33,7 @@ from .. import (
     storage,
     transcript,
 )
+from ..serialize import grounding
 from ..serialize import heal
 from ..serialize import capture, harvest
 from ..serialize import llm
@@ -427,7 +428,7 @@ def _cmd_write_checkpoint(args) -> int:
     """Write a checkpoint supplied as JSON on stdin (the #23 introspection path).
 
     The live session emits its own cognitive state per the schema and pipes it
-    here; we validate (reusing serializer.validate — the same bar the hook's
+    here; we validate (reusing grounding.validate — the same bar the hook's
     reconstruction must clear), stamp `source`, and route through the normal
     store (project + global + per-session, with rotation). Provisional by design:
     a later SessionEnd reconstruction supersedes it and rotation keeps this as a
@@ -475,7 +476,7 @@ def _cmd_write_checkpoint(args) -> int:
     if not isinstance(checkpoint, dict) or not str(checkpoint.get("session_id", "")).strip():
         print("error: checkpoint must be a JSON object with a non-empty session_id", file=sys.stderr)
         return 1
-    if not serializer.validate(checkpoint):
+    if not grounding.validate(checkpoint):
         print(
             "error: checkpoint failed schema validation — need session_id, "
             "working_context (active_topic + open_questions/recent_decisions lists) "
@@ -492,11 +493,11 @@ def _cmd_write_checkpoint(args) -> int:
     # #358, same discipline one level down: with no transcript here, no
     # model-claimed source_message_ids binding is validatable — drop them all
     # (empty id map = nothing the code can vouch for).
-    serializer.sanitize_source_ids(checkpoint, {})
+    grounding.sanitize_source_ids(checkpoint, {})
     # #359: `grounded` is a code-derived attestation; with no transcript
     # there are no signals, so a model-claimed verdict is stripped (empty
     # signal set = strip-only, no downgrade).
-    serializer.ground_outcomes(checkpoint, set())
+    grounding.ground_outcomes(checkpoint, set())
     # #511, the last field of the same discipline: with no transcript,
     # verify_quotes never runs here — a model-claimed `verbatim` is a
     # byte-check this path cannot perform, and carry's #22 freeze would

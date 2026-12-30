@@ -6,7 +6,7 @@ import run_multicycle as rm
 
 def _fake_chat_factory():
     """Deterministic stand-in for the serializer LLM: always returns the seed
-    checkpoint body as JSON (valid per serializer.validate), so the pipeline
+    checkpoint body as JSON (valid per grounding.validate), so the pipeline
     round-trips without a gateway."""
     body = seed.make_seed()
 

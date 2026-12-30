@@ -23,6 +23,7 @@ from daimon_briefing import (
     store,
     transcript,
 )
+from daimon_briefing.serialize import grounding
 from daimon_briefing.serialize import capture, importer
 from daimon_briefing.serialize import llm
 from daimon_briefing.surfaces import Writer
@@ -203,7 +204,7 @@ def test_the_call_estimate_is_the_pipelines_own_count_over_two_merge_levels(
     p = _transcript(tmp_path / "t", "S-long", _STAMPS[0], n=20)
     messages = transcript.from_file(p)
     planned = serializer.planned_calls(messages)
-    rendered = serializer._render_transcript(serializer.extraction_messages(messages))
+    rendered = serializer._render_transcript(grounding.extraction_messages(messages))
     n_chunks = len(serializer.chunk_transcript(rendered, 3, 0))
     assert len(list(serializer.merge_call_groups(n_chunks, 3))) >= 2
     assert cli.main(_argv([p], "--plan")) == 0

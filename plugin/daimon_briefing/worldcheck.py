@@ -1072,7 +1072,7 @@ def check(checkpoint, project_dir, *, skip_reasons=None, probe=None) -> dict:
             ref = item.get("id")
             if cls == RECEIPT_VALIDITY and isinstance(ref, str) and ref:
                 # An id-less item yields no row: a ledger entry nobody can
-                # trace back is noise (serializer.verification_rejections).
+                # trace back is noise (grounding.verification_rejections).
                 ledger.append((ref, _LEDGER_CHECK, _LEDGER_REASONS[value]))
         ref = item.get("id")
         if (cls in _WORLD_LEDGER_CLASSES and outcome != "skipped"

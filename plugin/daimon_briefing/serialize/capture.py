@@ -35,6 +35,7 @@ from pathlib import Path
 from .. import (amendments, authority, config, identity, normalize,
                 provenance, requests, schema, serializer, session_transcript,
                 store, transcript)
+from . import grounding
 from ..surfaces import Writer
 from . import carry
 
@@ -191,7 +192,7 @@ def run(session_id: str, messages, *, project, chat, deadline,
     # — a rejection folded on item_ref would resolve the item and hide exactly
     # what it describes. Fail-open: an advisory counter never costs a capture.
     try:
-        for row in serializer.verification_rejections(checkpoint):
+        for row in grounding.verification_rejections(checkpoint):
             store.append_verification(row["item_ref"], row["check"],
                                       row["reason"], project_dir=project)
     except identity.LOUD:
@@ -472,10 +473,10 @@ def _verify_agent_resolutions(project, messages) -> int:
     pending = _pending_agent_candidates(events)
     if not pending:
         return 0
-    haystack = serializer.stripped_transcript(messages) if messages else ""
+    haystack = grounding.stripped_transcript(messages) if messages else ""
     confirmed = 0
     for ref, evidence in pending.items():
-        found, role = serializer.verify_agent_evidence(
+        found, role = grounding.verify_agent_evidence(
             evidence, messages, haystack=haystack)
         if not found:
             continue
@@ -513,10 +514,10 @@ def _verify_agent_amendments(project, messages) -> int:
     }
     if not pending:
         return 0
-    haystack = serializer.stripped_transcript(messages) if messages else ""
+    haystack = grounding.stripped_transcript(messages) if messages else ""
     confirmed = 0
     for a_id, evidence in sorted(pending.items()):
-        found, role = serializer.verify_agent_evidence(
+        found, role = grounding.verify_agent_evidence(
             evidence, messages, haystack=haystack)
         if not found:
             continue
@@ -590,10 +591,10 @@ def _verify_agent_request_done(project, messages) -> int:
             pending[(rid, event_id)] = evidence
     if not pending:
         return 0
-    haystack = serializer.stripped_transcript(messages) if messages else ""
+    haystack = grounding.stripped_transcript(messages) if messages else ""
     confirmed = 0
     for (rid, event_id), evidence in sorted(pending.items()):
-        found, role = serializer.verify_agent_evidence(
+        found, role = grounding.verify_agent_evidence(
             evidence, messages, haystack=haystack)
         if not found:
             continue
