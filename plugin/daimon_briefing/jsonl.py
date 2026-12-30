@@ -461,7 +461,10 @@ def append_lines(path: Path, lines: Iterable[str], *,
     means.
 
     `lock=False` skips the `.pointer.lock` sidecar, for a directory that is
-    not a bucket: `logs/` declares no lock-file surface.
+    not a bucket: `logs/` declares no lock-file surface. Without the lock the
+    tail can be another appender's row, partly written; it is healed as torn,
+    and since that row completes first the file gains one blank line, which
+    every reader drops.
 
     `precondition` is called under the ledger lock, after the posture said
     the write may go ahead and before a byte is written. It raises to refuse
