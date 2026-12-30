@@ -30,7 +30,7 @@ TESTS_DIR = Path(__file__).parent
 # Targets the scanner cannot resolve (dynamic expressions, names that do not
 # exist yet and are set with raising=False, aliases bound by assignment).
 # Pinned so silent growth is visible: bump it only on purpose.
-PINNED_SKIPPED = 24
+PINNED_SKIPPED = 22
 
 # The one deliberate exemption: "module.name" -> reason.
 EXEMPT = {
