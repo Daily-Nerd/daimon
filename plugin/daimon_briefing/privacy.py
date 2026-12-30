@@ -21,7 +21,8 @@ import time
 from pathlib import Path
 
 from . import (amendments, config, jsonl, normalize, refutations, relations,
-               requests, ledger_repair, schema, scope, store, surfaces, trust)
+               requests, ledger_repair, schema, scope, storage, store, surfaces,
+               trust)
 
 # Plaintext-bearing item fields — the same CLASS policy.redact_checkpoint
 # enumerates (its links[].target and active_topic coverage lives in _hashes
@@ -101,35 +102,29 @@ def _checkpoint_candidates() -> tuple[list[Path], list[tuple[Path, str | None]]]
     negative-knowledge ledger, not as item surfaces."""
     known: list[Path] = []
     unknown: list[tuple[Path, str | None]] = []
-    d = config.checkpoint_dir()
-    try:
-        entries = list(d.iterdir())
-    except OSError:
-        return [], []
+    top = storage.listing(config.checkpoint_dir())
     # Every plaintext ledger the registry declares is scanned by its own
     # block in audit_project, so it is a known name here, not an unknown file.
     plaintext_ledgers = surfaces.bucket_ledger_names(plaintext=True)
-    for entry in entries:
-        try:
-            if entry.is_file():
-                if entry.suffix == ".json":
-                    known.append(entry)
-                elif not _is_plaintext_free(entry):
-                    unknown.append((entry, None))
-            elif entry.is_dir() and entry.name not in scope.CURRENT_INTERNAL_DIRS:
-                for p in entry.iterdir():
-                    if not p.is_file():
-                        unknown.append((p, entry.name))
-                    elif p.suffix == ".json":
-                        known.append(p)
-                    elif p.name not in plaintext_ledgers \
-                            and not surfaces.is_quarantine_sidecar(p.name) \
-                            and not _is_plaintext_free(p):
-                        unknown.append((p, entry.name))
-        except OSError:
-            # Could not even list it — tag None, the conservative side: an
-            # entry whose bucket is unknown belongs to nobody in particular.
+    unknown.extend((p, None) for p in top.unjudged)
+    for entry in top.files:
+        if entry.suffix == ".json":
+            known.append(entry)
+        elif not _is_plaintext_free(entry):
             unknown.append((entry, None))
+    for entry in top.dirs:
+        if entry.name in scope.CURRENT_INTERNAL_DIRS:
+            continue
+        got = storage.listing(entry)
+        unknown.extend((p, entry.name)
+                       for p in (*got.unjudged, *got.dirs, *got.others))
+        for p in got.files:
+            if p.suffix == ".json":
+                known.append(p)
+            elif p.name not in plaintext_ledgers \
+                    and not surfaces.is_quarantine_sidecar(p.name) \
+                    and not _is_plaintext_free(p):
+                unknown.append((p, entry.name))
     return known, unknown
 
 
@@ -209,12 +204,10 @@ def _scan_recall_db(db_path: Path, slug: str, keys: set[str],
     both true and the only way to guarantee no sidecar appears. The LIVE index
     keeps `mode=ro` — it is not dead, and a stale snapshot of it would lie."""
     from . import recall  # local import: only _fingerprint (pure read) is used
-    try:
-        if not db_path.exists():
-            return [], [], True  # absent index holds nothing — vacuously clean
-    except OSError:
-        # exists() RAISES on an unreadable parent (EACCES is not in pathlib's
-        # ignored set): cannot even stat it, so it cannot be proven clean.
+    seen = storage.presence(db_path)
+    if seen is storage.Presence.ABSENT:
+        return [], [], True  # absent index holds nothing — vacuously clean
+    if seen is storage.Presence.UNREADABLE:
         return [], [], None
     query = "?immutable=1" if immutable else "?mode=ro"
     try:
@@ -334,6 +327,7 @@ def audit_project(project_dir=None) -> dict:
             result["unscannable"].append(str(cache))
             continue
         result["findings"].extend(res + info)
+    result["unscannable"].extend(str(d) for d in recall.unlisted_dirs())
     for stray in recall.index_strays():
         res, info, readable = _scan_recall_db(stray, slug, keys,
                                               immutable=True)
@@ -595,14 +589,16 @@ def audit_project(project_dir=None) -> dict:
     # oldest age — the reaper runs only on WRITES, so never assert bounded.
     cache_dir = config.checkpoint_dir() / scope.CHUNK_CACHE
     entries, oldest = 0, None
-    try:
-        for p in cache_dir.iterdir():
-            if p.is_file():
-                entries += 1
-                age = (time.time() - p.stat().st_mtime) / 86400
-                oldest = age if oldest is None else max(oldest, age)
-    except OSError:
-        pass
+    cached = storage.listing(cache_dir)
+    if cached.unjudged:
+        result["unscannable"].append(str(cache_dir))
+    for p in cached.files:
+        try:
+            age = (time.time() - p.stat().st_mtime) / 86400
+        except OSError:
+            continue
+        entries += 1
+        oldest = age if oldest is None else max(oldest, age)
     result["cache"] = {"entries": entries, "oldest_days": oldest}
     # Windsurf adapter state (#607): daimon-authored conversation text. Same
     # honesty as the chunk cache and for the same reason — the value lives
@@ -612,9 +608,11 @@ def audit_project(project_dir=None) -> dict:
     # exit code stays untouched, and forget purges it wholesale.
     ws_entries, ws_oldest = 0, None
     try:
-        ws_files = store._windsurf_text_files()
+        ws_files, blind = store._windsurf_text_files()
     except OSError:
-        ws_files = []          # a walk that raises degrades, never aborts
+        ws_files, blind = [], True  # a walk that raises degrades, never aborts
+    if blind:
+        result["unscannable"].append(str(config.windsurf_state_dir()))
     for path in ws_files:
         try:
             age = (time.time() - path.stat().st_mtime) / 86400

@@ -41,7 +41,7 @@ from datetime import datetime, timezone
 from typing import Callable, Mapping, NamedTuple
 
 from . import (clock, config, jsonl, ledger_repair, normalize, peer_messages,
-               store, surfaces)
+               store, surfaces, storage)
 from .jsonl import Health
 from .peer_messages import Custody, Hold, Reject
 from .surfaces import WritePosture, Writer
@@ -341,8 +341,11 @@ class _Applied(NamedTuple):
 def _apply(forgets: Callable[[str], bool], *, dry_run: bool = False
            ) -> _Applied:
     path = ledger_path()
-    if not path.exists():
+    seen = storage.presence(path)
+    if seen is storage.Presence.ABSENT:
         return _Applied("absent")
+    if seen is storage.Presence.UNREADABLE:
+        return _Applied("unreadable", jsonl.read(path))
     with jsonl.dir_lock(path.parent) as held:
         if not held:
             return _Applied("busy")

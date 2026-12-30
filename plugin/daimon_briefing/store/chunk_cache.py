@@ -17,7 +17,7 @@ import json
 import time
 import uuid
 
-from .. import config, scope
+from .. import config, scope, storage
 
 
 def _chunk_cache_dir():
@@ -71,13 +71,12 @@ def purge_chunk_cache():
     deletion of belief state is the primary contract; a failed purge is
     reported, not fatal."""
     d = _chunk_cache_dir()
-    if not d.is_dir():
-        return 0, None  # nothing cached — vacuously purged
-    purged, error = 0, None
-    try:
-        targets = sorted(set(d.glob("*.json")) | set(d.glob(".*.tmp")))
-    except OSError as e:
-        return 0, str(e)
+    got = storage.listing(d)
+    purged, error = 0, f"cannot look inside {d}" if got.unjudged else None
+    targets = sorted(
+        p for p in (*got.files, *got.dirs, *got.others)
+        if p.name.endswith(".json")
+        or (p.name.startswith(".") and p.name.endswith(".tmp")))
     for entry in targets:
         try:
             entry.unlink()

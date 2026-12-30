@@ -627,6 +627,25 @@ def test_unreadable_index_location_is_unscannable(tmp_path):
     assert readable is None
 
 
+def test_unreadable_index_is_unscannable_when_exists_answers_false(
+        tmp_path, monkeypatch):
+    """From Python 3.14 `Path.exists()` answers False for a path it may not
+    stat, so the verdict cannot rest on it."""
+    from pathlib import Path
+
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    (locked / "recall.db").write_bytes(b"x")
+    monkeypatch.setattr(Path, "exists", lambda self, **kw: False)
+    locked.chmod(0o000)
+    try:
+        _res, _info, readable = privacy._scan_recall_db(
+            locked / "recall.db", "slug", set())
+    finally:
+        locked.chmod(0o755)
+    assert readable is None
+
+
 def test_walks_that_raise_degrade_instead_of_crashing(
         tmp_checkpoint_dir, monkeypatch):
     """The orphan glob and the team rglob are best-effort. A filesystem that

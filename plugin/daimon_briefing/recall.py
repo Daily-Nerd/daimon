@@ -65,7 +65,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import (buckets, config, daimon_home, display, index_locate, jsonl,
-               schema, store, surfaces, view)
+                schema, storage, store, surfaces, view)
 from .serialize import scoring
 # The term functions moved to `terms` so `view` can sit under both `carry` and
 # `recall`. The three public names stay importable from here for one release.
@@ -593,6 +593,13 @@ def _snapshot_scopes() -> list[tuple[Path, str]]:
         scopes.append((daimon_home.root(), "recall.db.*"))
         scopes.append((daimon_home.sub("recall"), "*.db.*"))
     return scopes
+
+
+def unlisted_dirs() -> list[Path]:
+    """The index directories nobody could look inside: a copy in one of them
+    is neither found nor ruled out."""
+    return [d for d in dict.fromkeys(d for d, _ in _snapshot_scopes())
+            if storage.listing(d).unjudged]
 
 
 def _cache_roots() -> tuple[Path, Path]:
