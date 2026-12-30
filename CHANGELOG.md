@@ -5,6 +5,18 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.100.0](https://github.com/Daily-Nerd/daimon/compare/v0.99.0...v0.100.0) (2026-12-30)
+
+
+### Features
+
+* **status:** show the handsal machine status per organization ([52de7fa](https://github.com/Daily-Nerd/daimon/commit/52de7fad667386b2a0a7426b09944f4c023c450b), [bf5f856](https://github.com/Daily-Nerd/daimon/commit/bf5f856af55f1c4ee210b64ee2cfd1ef8ac923f0))
+
+
+### Code Refactoring
+
+* **serialize:** move the llm client into serialize/llm.py ([ae1ce65](https://github.com/Daily-Nerd/daimon/commit/ae1ce65c006a2c741fc217b8f064d3739dd30538))
+
 ## [0.99.0](https://github.com/Daily-Nerd/daimon/compare/v0.98.0...v0.99.0) (2026-12-30)
 
 
