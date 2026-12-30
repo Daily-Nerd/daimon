@@ -370,12 +370,12 @@ from dataclasses import dataclass
 from .briefing import (RenderedBriefing, briefing_text, preview_briefing,
                        render_briefing)
 from .display import withheld_json, withheld_marker
-from .heal import HealPlan, HealReport, HealSkip, HealTarget
+from .serialize.heal import HealPlan, HealReport, HealSkip, HealTarget
 from .handoff import MAX_BYTES as HANDOFF_MAX_BYTES
 from .handoff import MAX_CHARS as HANDOFF_MAX_CHARS
 from .handoff import HandoffNotRecorded, HandoffTooLong, HandoffUnprintable
 from .handoff import write as write_handoff
-from .heal_host import heal_all, heal_plan
+from .serialize.heal_host import heal_all, heal_plan
 from .loops import (LoopBlockerRefused, LoopCapReached, LoopClosed,
                     LoopNotRecorded, LoopParentRefused, LoopTextRefused)
 from .loops import block_write as block_loop
@@ -387,8 +387,9 @@ from .checks_read import read as ruling_checks
 from .hostgit import declare as declare_project
 from .inspector import human_lines as why_lines
 from .inspector import inspect_item as why
-from .serialize_liveness import (LIVE_STATES, SERIALIZE_STATES, SerializeRow,
-                                 Serializes, serialize_rows, serializes)
+from .serialize.serialize_liveness import (LIVE_STATES, SERIALIZE_STATES,
+                                           SerializeRow, Serializes,
+                                           serialize_rows, serializes)
 from .marks import FORMAT_VERSION as BRIEFING_FORMAT
 from . import marks as _marks
 from .ids import EVENT_ID_PATTERN

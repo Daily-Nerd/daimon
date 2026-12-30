@@ -14,7 +14,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from daimon_briefing import ledger, serialize_liveness as liveness
+from daimon_briefing import ledger
+from daimon_briefing.serialize import serialize_liveness as liveness
 
 CEILING = 1800
 ROLLOUT = "rollout-2026-10-12T10-11-12-abc"

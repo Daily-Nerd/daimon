@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import cli, heal, ledger
+from daimon_briefing import cli, ledger
+from daimon_briefing.serialize import heal
 from daimon_briefing.serialize import llm
 
 pytestmark = pytest.mark.usefixtures("attended")

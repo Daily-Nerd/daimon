@@ -13,7 +13,8 @@ import time
 
 import pytest
 
-from daimon_briefing import cli, heal, ledger, serialize_liveness
+from daimon_briefing import cli, ledger
+from daimon_briefing.serialize import heal, serialize_liveness
 from daimon_briefing.cli import serialize as cli_serialize
 
 SID = "044bfde5-4bba-4e63-924d-de621d07b5f1"

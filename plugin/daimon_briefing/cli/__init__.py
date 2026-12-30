@@ -76,8 +76,8 @@ from ..ledger import (
 )
 # #1179: the heal plan core the `heal --all` runner re-plans through after each
 # step; reached as `_cli._heal_plan_all` so a test can fake each step.
-from ..heal import plan_all as _heal_plan_all  # noqa: F401 — the seam the runner calls
-from ..heal import _heal_plan  # noqa: F401 — the single heal's seam
+from ..serialize.heal import plan_all as _heal_plan_all  # noqa: F401 — the seam the runner calls
+from ..serialize.heal import _heal_plan  # noqa: F401 — the single heal's seam
 
 # Module-level seam so tests can inject a fake LLM client.
 _chat = llm.chat

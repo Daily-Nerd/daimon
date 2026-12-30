@@ -4,7 +4,8 @@ with a fresh heartbeat is `repairing`; status shows it and heal says so."""
 
 import time
 
-from daimon_briefing import heal, ledger, render
+from daimon_briefing import ledger, render
+from daimon_briefing.serialize import heal
 
 
 def _stamp(now, ago):

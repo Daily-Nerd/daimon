@@ -15,7 +15,7 @@ import daimon_briefing
 PKG = Path(daimon_briefing.__file__).parent
 MODULES = ("privacy.py", "store/__init__.py", "store/chunk_cache.py",
            "transport_ledger.py", "ledger.py", "ledger_repair.py",
-           "serialize_liveness.py", "cli/serialize.py", "checks.py",
+           "serialize/serialize_liveness.py", "cli/serialize.py", "checks.py",
            "receipts.py", "worldcheck.py", "view.py", "requests.py",
            "recall.py", "bucket_tools.py", "buckets.py")
 BARE = {"exists", "is_file", "is_dir", "is_symlink", "glob", "rglob",

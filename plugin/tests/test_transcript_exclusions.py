@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import heal, transcript
+from daimon_briefing import transcript
+from daimon_briefing.serialize import heal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MIXED = FIXTURES / "claude_attachment_rows.jsonl"

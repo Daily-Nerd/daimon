@@ -4,10 +4,11 @@
 import ast
 from pathlib import Path
 
-from daimon_briefing import (api, briefing, checks_read, config, display, handoff, heal, heal_host, hostgit, inspector,
+from daimon_briefing import (api, briefing, checks_read, config, display, handoff, hostgit, inspector,
                              host_mode, ids, loops, loops_read, marks,
-                             pending, peer_messages, peer_reports, recall_telemetry, requests, serialize_liveness, store, surfaces,
+                             pending, peer_messages, peer_reports, recall_telemetry, requests, store, surfaces,
                              transcript, view)
+from daimon_briefing.serialize import heal, heal_host, serialize_liveness
 
 REEXPORTS = ("credential_fd_names", "lookup", "match", "why", "why_lines", "read_meta", "withheld_marker",
              "withheld_json", "queue", "listing", "inbox_listing", "inbox",

@@ -16,8 +16,9 @@ import time
 
 import pytest
 
-from daimon_briefing import (cli, configure, ledger, render, serialize_liveness,
+from daimon_briefing import (cli, configure, ledger, render,
                              serializer)
+from daimon_briefing.serialize import serialize_liveness
 from daimon_briefing.serialize import llm
 from daimon_briefing.hosts import hooks
 from daimon_briefing.cli import configure_cmd

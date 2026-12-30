@@ -14,7 +14,8 @@ import tempfile
 
 import pytest
 
-from daimon_briefing import heal, jsonl
+from daimon_briefing import jsonl
+from daimon_briefing.serialize import heal
 from tests._lockhooks import FakeMsvcrt, windows_lock
 
 

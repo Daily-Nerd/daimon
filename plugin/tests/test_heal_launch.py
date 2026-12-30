@@ -10,7 +10,8 @@ import os
 import subprocess
 import sys
 
-from daimon_briefing import config, heal
+from daimon_briefing import config
+from daimon_briefing.serialize import heal
 
 
 def test_child_env_forwards_a_checkpoint_dir_override(tmp_path):

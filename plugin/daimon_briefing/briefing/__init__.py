@@ -964,7 +964,7 @@ def pending_serialize_note(project, now=None) -> str | None:
     explicit `--slug`), so the liveness read adds no scope of its own and
     never resolves the process's working directory (a sealed host's checkout
     diagnostic stays unqueried on a named-bucket read)."""
-    from .. import serialize_liveness
+    from ..serialize import serialize_liveness
     rows = serialize_liveness.serializes(project, now=now).rows
     if any(r.state in serialize_liveness.LIVE_STATES for r in rows):
         return display.pending_serialize_note()

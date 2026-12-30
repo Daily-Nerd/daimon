@@ -14,7 +14,8 @@ import time
 from pathlib import Path
 
 
-from daimon_briefing import heal, jsonl, ledger, serialize_log_window, store
+from daimon_briefing import jsonl, ledger, serialize_log_window, store
+from daimon_briefing.serialize import heal
 
 NOW = time.time()
 STAMP = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - 120))

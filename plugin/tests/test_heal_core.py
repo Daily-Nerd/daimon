@@ -11,7 +11,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from daimon_briefing import heal, jsonl, ledger
+from daimon_briefing import jsonl, ledger
+from daimon_briefing.serialize import heal
 
 NOW = 1_800_000_000.0
 

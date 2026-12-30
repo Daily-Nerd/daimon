@@ -11,7 +11,7 @@ promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/testing.py
   - path: plugin/daimon_briefing/config.py
-  - path: plugin/daimon_briefing/heal.py
+  - path: plugin/daimon_briefing/serialize/heal.py
 evidence:
   - note: #1179 PR 5, design D21 (marker under the current checkpoint dir)
 expires:

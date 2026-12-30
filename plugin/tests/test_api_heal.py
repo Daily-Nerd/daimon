@@ -16,8 +16,9 @@ from datetime import datetime, timezone
 
 import pytest
 
-from daimon_briefing import (api, cli, config, heal, ledger,
+from daimon_briefing import (api, cli, config, ledger,
                              serialize_log_window)
+from daimon_briefing.serialize import heal
 
 pytestmark = pytest.mark.usefixtures("attended")
 

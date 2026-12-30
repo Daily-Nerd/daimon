@@ -20,7 +20,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import NamedTuple
 
-from . import config, jsonl, ledger
+from .. import config, jsonl, ledger
 
 LOCK_NAME = ".heal.lock"
 

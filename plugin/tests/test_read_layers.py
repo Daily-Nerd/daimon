@@ -53,7 +53,7 @@ LAYER: dict[str, str] = {
     "buckets": "ledger",  # bucket migration and its receipt ledger (migrations.jsonl)
     "bucket_tools": "ledger",  # bucket doctor and stamp: surveys roots, writes the identity record
     "checks": "ledger",  # folds logs/checks.jsonl, the firing log of armed checks
-    "heal": "ledger",  # plans serialize repairs from the capture ledger and holds the heal lock
+    "serialize.heal": "ledger",  # plans serialize repairs from the capture ledger and holds the heal lock
     "jsonl": "ledger",  # the JSONL substrate: append, read health, rewrite
     "verdicts": "ledger",  # the pin, row_effects and typed errors every human decision shares
     "ledger": "ledger",  # owns logs/serialize.log, the capture ledger heal parses
@@ -85,9 +85,9 @@ LAYER: dict[str, str] = {
     "mcp.server": "entry",  # MCP stdio server
     "mcp.tools": "read",  # MCP tool handlers: render briefings, recall and status
     "pending": "read",  # the proposals-awaiting-a-human queue
-    "heal_host": "read",  # the host heal verbs: plans over heal.plan_all, launches through heal.launch, folds outcomes through serialize_liveness (api.heal_plan, api.heal_all)
+    "serialize.heal_host": "read",  # the host heal verbs: plans over heal.plan_all, launches through heal.launch, folds outcomes through serialize_liveness (api.heal_plan, api.heal_all)
     "serialize_log_window": "write",  # the one definition of the part of serialize.log that is read; stdlib only, mirrored into the hooks
-    "serialize_liveness": "read",  # read-only liveness rows over serialize.log, heartbeats and checkpoints (api.serializes)
+    "serialize.serialize_liveness": "read",  # read-only liveness rows over serialize.log, heartbeats and checkpoints (api.serializes)
     "recipient_hint": "read",  # advisory note for `request open`: a quiet recipient with an active sibling bucket; tenant rule via view.buckets
     "receipts": "read",  # verifies and reports provenance receipts of checkpoints
     "refutation_guard": "read",  # `refute guard` and `refute search`: match a query over the refutation rows a reader may see
@@ -733,7 +733,8 @@ _STRATUM_GROUPS = {
         peer_messages checks_host checks_runtime verdicts""".split()),
     "pipeline": set("""serializer configure serialize serialize.llm serialize.capture
         serialize.carry serialize.scoring serialize.field_table
-        serialize.tool_context serialize.harvest serialize.importer heal heal_host serialize_liveness machine_status
+        serialize.tool_context serialize.harvest serialize.importer serialize.heal serialize.heal_host
+        serialize.serialize_liveness machine_status
         forget privacy ledger_repair ledger_census""".split()),
     "view": {"view"},
     "briefing": set("""recall recipient_hint refutation_guard peer_reports
@@ -831,7 +832,8 @@ TOP_LEVEL_CYCLE_MODULES: set[str] = set()
 # `config.tenant_scoped`, so it sits between two members. No new lazy edge.
 # 49 since the pipeline parts became one family, `serialize` (#1587). No edge was
 # cut: the count fell because members now share a family.
-LAZY_CYCLE_FAMILIES = 49
+# 47 since heal, heal_host and serialize_liveness joined it, again grouping only.
+LAZY_CYCLE_FAMILIES = 47
 # 48 since the rulings read left `briefing`: `briefing.rulings.ruling_lines`
 # keeps its own lazy `from .. import view` (the mask over refutation rows), so
 # the one briefing -> view lazy edge is now two nodes with the same target. No
