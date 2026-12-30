@@ -43,17 +43,17 @@ Check son el estado por intención de los checks de los rulings; una intención
 
 {/* generated:host-matrix:all (daimon_briefing._docgen) */}
 
-| Host | Hooks | Registro MCP | Forma-herramienta del puntero de recall | Briefing | Skill (global) | Skill (proyecto) | Fin de sesión | Importación | Check: enforce | Check: warn | Check: record-only |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Claude Code | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | no verificado | no verificado |
-| Codex | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | no verificado | no verificado |
-| Kimi Code | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | no soportado | no soportado | no soportado |
-| Antigravity | soportado | soportado | no soportado | soportado | soportado | soportado | soportado | soportado | no soportado | no soportado | no soportado |
-| Gemini CLI | soportado | soportado | no soportado | soportado | soportado | soportado | soportado | no soportado | no soportado | no soportado | no soportado |
-| Cursor | no soportado | no soportado | no soportado | no soportado | soportado | soportado | no soportado | no soportado | no soportado | no soportado | no soportado |
-| Windsurf (Cascade) | soportado | soportado | no soportado | no soportado | soportado | no verificado | soportado | soportado | no verificado | no verificado | no verificado |
-| Hermes | soportado | no soportado | no soportado | soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado |
-| Check relay | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | soportado | soportado | soportado |
+| Host | Hooks | Registro MCP | Forma-herramienta del puntero de recall | Briefing | Estado de la máquina | Skill (global) | Skill (proyecto) | Fin de sesión | Importación | Check: enforce | Check: warn | Check: record-only |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Code | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | no verificado | no verificado |
+| Codex | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | no verificado | no verificado |
+| Kimi Code | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | soportado | no soportado | no soportado | no soportado |
+| Antigravity | soportado | soportado | no soportado | soportado | soportado | soportado | soportado | soportado | soportado | no soportado | no soportado | no soportado |
+| Gemini CLI | soportado | soportado | no soportado | soportado | soportado | soportado | soportado | soportado | no soportado | no soportado | no soportado | no soportado |
+| Cursor | no soportado | no soportado | no soportado | no soportado | no soportado | soportado | soportado | no soportado | no soportado | no soportado | no soportado | no soportado |
+| Windsurf (Cascade) | soportado | soportado | no soportado | no soportado | soportado | soportado | no verificado | soportado | soportado | no verificado | no verificado | no verificado |
+| Hermes | soportado | no soportado | no soportado | soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado |
+| Check relay | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | no soportado | soportado | soportado | soportado |
 
 {/* end generated:host-matrix:all */}
 

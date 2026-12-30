@@ -35,6 +35,17 @@ _redirect_home_for_run()
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+# #1414: `status` reads the handsal checker at one administrator path, with no
+# setting to move it, and a developer machine may have one installed. No test
+# may run it or read its organizations. Set once at import, not per test: a
+# module-scoped fixture runs `status` before any function fixture, and
+# `monkeypatch.undo()` in a test would give the real path back.
+from daimon_briefing import machine_status  # noqa: E402 - after HOME moves
+
+machine_status.CHECKER_PATH = os.path.join(
+    os.sep, "nonexistent", "daimon-tests", "handsal-check")
+
+
 @pytest.fixture(autouse=True)
 def _isolate_daimon_home(tmp_path, monkeypatch):
     """Total isolation: no test may read or write the developer's real ~/.daimon.

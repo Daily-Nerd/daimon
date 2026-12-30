@@ -658,3 +658,25 @@ def test_a_timeout_and_a_failed_start_are_failures_of_their_own():
 
 def test_machine_status_wrapper_is_gone():
     assert not hasattr(authority, "machine_status")
+
+
+@pytest.mark.parametrize("answer,command,status,reason", [
+    ({"keys": None}, "local-keys", "broken", "no_reason"),
+    ({"error": 7}, "local-keys", "broken", "no_reason"),
+    ({"error": "ok"}, "local-keys", "broken", "ok"),
+    ({"keys": None, "reason": "key_unavailable"}, "local-keys", "not_set_up",
+     "key_unavailable"),
+    ({"keys": None, "reason": "key_unavailable"}, "enrolled", "broken",
+     "key_unavailable"),
+    ({"keys": None, "reason": "a_newer_code"}, "local-keys", "broken",
+     "a_newer_code"),
+])
+def test_a_refused_status_answer_is_never_enrolled(answer, command, status,
+                                                   reason):
+    state = authority.refusal_state(answer, command)
+    assert (state.status.value, state.reason) == (status, reason)
+
+
+def test_a_refusal_of_an_unknown_command_is_an_error():
+    with pytest.raises(KeyError):
+        authority.refusal_state({"error": "pin_missing"}, "no-such-command")

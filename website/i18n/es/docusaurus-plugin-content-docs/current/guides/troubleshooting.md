@@ -57,6 +57,35 @@ daimon ledger repair events
 
 `ledger repair` reúne las filas partidas en varias líneas y mueve cada línea que no puede parsear a `<name>.quarantined-lines` junto al ledger. Un rechazo solo se pierde cuando su transcript ya no está.
 
+## Las líneas `handsal:` en status
+
+En macOS, cuando [handsal](https://github.com/Daily-Nerd/handsal) está instalado, `daimon status` dice si esta máquina está enrolada, con una línea por cada organización fijada aquí:
+
+```text
+handsal: org 1a2b3c4d enrolled
+handsal: org 5e6f7a8b not set up (local_key_unknown)
+```
+
+La línea es información. Nunca prueba que una persona haya aprobado algo.
+
+Una máquina sin handsal no imprime nada. `daimon status --json` y la herramienta MCP `daimon_status` siempre llevan una lista `machine`, nunca vacía, de `{org, status, reason}`:
+
+| `status` | significado |
+| --- | --- |
+| `enrolled` | handsal dice que la llave de esta máquina está enrolada en la organización |
+| `not_set_up` | aquí todavía no hay nada configurado: sin verificador, sin pin, sin llave, o la organización no agregó esta llave |
+| `stale` | la vista local de la organización está desactualizada |
+| `broken` | la verificación falló o encontró daño; `reason` dice cuál |
+| `withheld` | `DAIMON_TENANT_SCOPED` está activo, así que nada se ejecutó y no se nombra ninguna organización |
+
+`org` es el id de la organización, 64 caracteres hexadecimales, o `null` cuando la fila habla de la máquina entera. `reason` es un código de handsal, o uno de daimon: `tenant_scope`, `unsupported_platform`, `binary_missing`, `start_failed`, `timeout`, `nonzero_exit`, `unparseable_output`, `not_an_object`, `no_reason`, `malformed_answer`, `unreadable_reason`, `internal_error`. Pueden aparecer códigos nuevos en cualquier versión, así que muestra `reason` como texto y decide solo con `status`.
+
+- `broken (unsupported_command)`: el handsal instalado es anterior a v0.8.0. Actualízalo.
+- `broken (timeout)`: status espera a handsal como máximo 5 segundos en total.
+- Un solo pin dañado hace que handsal rechace la lista entera, así que no se muestra ninguna organización hasta arreglarlo.
+
+daimon solo ejecuta el verificador en `/Library/Application Support/handsal/bin/handsal-check`. No se guarda nada. Windows y Linux no se leen.
+
 ## Una línea `legacy:` en status
 
 Existe un bucket escrito antes de la 0.42.0 para este proyecto. `daimon bucket migrate` lo mueve: mirá [Actualizar daimon](./upgrade.md#actualizar-a-través-de-la-0420).

@@ -813,7 +813,7 @@ def test_cli_status_json_shape(
                          "rescue_posture",
                          "forget_hits", "requests", "handoff", "checks",
                          "identity", "ledgers", "lost", "serialize_log_cut",
-                         "peers", "serializer", "store"}
+                         "peers", "serializer", "store", "machine"}
     # D1: counts of what other people sent, zero and clean on a fresh store.
     assert data["peers"] == {"taken": 0, "held": 0, "note": None}
     # #694 PR 3: the requests summary — {open_sent, awaiting_you}, always

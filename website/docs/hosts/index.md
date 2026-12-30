@@ -43,17 +43,17 @@ in a weaker mode than the ruling asks for.
 
 {/* generated:host-matrix:all (daimon_briefing._docgen) */}
 
-| Host | Hooks | MCP registration | Recall hint tool form | Briefing | Skill (global) | Skill (project) | Session end | Import | Check: enforce | Check: warn | Check: record-only |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Claude Code | supported | supported | supported | supported | supported | supported | supported | supported | supported | unverified | unverified |
-| Codex | supported | supported | supported | supported | supported | supported | supported | supported | supported | unverified | unverified |
-| Kimi Code | supported | supported | supported | supported | supported | supported | supported | supported | unsupported | unsupported | unsupported |
-| Antigravity | supported | supported | unsupported | supported | supported | supported | supported | supported | unsupported | unsupported | unsupported |
-| Gemini CLI | supported | supported | unsupported | supported | supported | supported | supported | unsupported | unsupported | unsupported | unsupported |
-| Cursor | unsupported | unsupported | unsupported | unsupported | supported | supported | unsupported | unsupported | unsupported | unsupported | unsupported |
-| Windsurf (Cascade) | supported | supported | unsupported | unsupported | supported | unverified | supported | supported | unverified | unverified | unverified |
-| Hermes | supported | unsupported | unsupported | supported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported |
-| Check relay | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | supported | supported | supported |
+| Host | Hooks | MCP registration | Recall hint tool form | Briefing | Machine status | Skill (global) | Skill (project) | Session end | Import | Check: enforce | Check: warn | Check: record-only |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Code | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unverified | unverified |
+| Codex | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unverified | unverified |
+| Kimi Code | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported | unsupported | unsupported |
+| Antigravity | supported | supported | unsupported | supported | supported | supported | supported | supported | supported | unsupported | unsupported | unsupported |
+| Gemini CLI | supported | supported | unsupported | supported | supported | supported | supported | supported | unsupported | unsupported | unsupported | unsupported |
+| Cursor | unsupported | unsupported | unsupported | unsupported | unsupported | supported | supported | unsupported | unsupported | unsupported | unsupported | unsupported |
+| Windsurf (Cascade) | supported | supported | unsupported | unsupported | supported | supported | unverified | supported | supported | unverified | unverified | unverified |
+| Hermes | supported | unsupported | unsupported | supported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported |
+| Check relay | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | unsupported | supported | supported | supported |
 
 {/* end generated:host-matrix:all */}
 

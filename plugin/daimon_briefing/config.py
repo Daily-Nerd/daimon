@@ -94,6 +94,27 @@ def active_settings() -> Mapping[str, str] | None:
     return _SETTINGS_OVERRIDE.get()
 
 
+# #1414: set only by `testing.sandbox`. It can only hide the handsal checker,
+# never point at another one, and no environment variable or setting reaches it.
+_CHECKER_HIDDEN: ContextVar[bool] = ContextVar(
+    "daimon_checker_hidden", default=False)
+
+
+@contextmanager
+def checker_hidden_override() -> Iterator[None]:
+    """Read this machine as one without a handsal checker, in the calling
+    context only."""
+    token = _CHECKER_HIDDEN.set(True)
+    try:
+        yield
+    finally:
+        _CHECKER_HIDDEN.reset(token)
+
+
+def checker_hidden() -> bool:
+    return _CHECKER_HIDDEN.get()
+
+
 def _get(name: str) -> str | None:
     """One variable: process env wins; env file is the fallback. Under a
     `settings_override` the mapping answers instead (see there)."""

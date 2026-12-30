@@ -57,6 +57,35 @@ daimon ledger repair events
 
 `ledger repair` rejoins rows split across lines and moves every line it cannot parse into `<name>.quarantined-lines` next to the ledger. A refusal is lost only when its transcript is gone.
 
+## The `handsal:` lines in status
+
+On macOS, when [handsal](https://github.com/Daily-Nerd/handsal) is installed, `daimon status` says whether this machine is enrolled, one line per organization pinned here:
+
+```text
+handsal: org 1a2b3c4d enrolled
+handsal: org 5e6f7a8b not set up (local_key_unknown)
+```
+
+The line is information. It never proves that a person approved anything.
+
+A machine without handsal prints nothing. `daimon status --json` and the `daimon_status` MCP tool always carry a `machine` list, never empty, of `{org, status, reason}`:
+
+| `status` | meaning |
+| --- | --- |
+| `enrolled` | handsal says this machine's key is enrolled in the organization |
+| `not_set_up` | nothing is set up here yet: no checker, no pin, no key, or the organization has not added this key |
+| `stale` | the local view of the organization is out of date |
+| `broken` | the check failed or found damage; `reason` says which |
+| `withheld` | `DAIMON_TENANT_SCOPED` is set, so nothing ran and no organization is named |
+
+`org` is the organization's id, 64 hex characters, or `null` when the row is about the whole machine. `reason` is a handsal code, or one of daimon's: `tenant_scope`, `unsupported_platform`, `binary_missing`, `start_failed`, `timeout`, `nonzero_exit`, `unparseable_output`, `not_an_object`, `no_reason`, `malformed_answer`, `unreadable_reason`, `internal_error`. New codes can appear in any release, so show `reason` as text and decide only on `status`.
+
+- `broken (unsupported_command)`: the installed handsal is older than v0.8.0. Update it.
+- `broken (timeout)`: status waits at most 5 seconds in total for handsal.
+- One damaged pin makes handsal refuse the whole list, so no organization is shown until it is fixed.
+
+daimon runs only the checker at `/Library/Application Support/handsal/bin/handsal-check`. Nothing is stored. Windows and Linux are not read.
+
 ## A `legacy:` line in status
 
 A bucket written before 0.42.0 exists for this project. `daimon bucket migrate` moves it: see [Upgrade daimon](./upgrade.md#upgrading-across-0420).

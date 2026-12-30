@@ -378,6 +378,7 @@ _STATE_TOKENS = {
 _COLUMN_HEADS = {
     "en": {"hooks": "Hooks", "mcp": "MCP registration",
            "recall_hint": "Recall hint tool form", "brief": "Briefing",
+           "machine_status": "Machine status",
            "skills.global": "Skill (global)",
            "skills.project": "Skill (project)", "session_end": "Session end",
            "import": "Import", "checks.enforce": "Check: enforce",
@@ -385,7 +386,8 @@ _COLUMN_HEADS = {
            "checks.record-only": "Check: record-only"},
     "es": {"hooks": "Hooks", "mcp": "Registro MCP",
            "recall_hint": "Forma-herramienta del puntero de recall",
-           "brief": "Briefing", "skills.global": "Skill (global)",
+           "brief": "Briefing", "machine_status": "Estado de la máquina",
+           "skills.global": "Skill (global)",
            "skills.project": "Skill (proyecto)",
            "session_end": "Fin de sesión", "import": "Importación",
            "checks.enforce": "Check: enforce", "checks.warn": "Check: warn",
