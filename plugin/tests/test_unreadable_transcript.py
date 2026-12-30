@@ -17,8 +17,9 @@ import time
 
 import pytest
 
-from daimon_briefing import (cli, heal_host, ledger, serializer,
+from daimon_briefing import (cli, ledger, serializer,
                              store, transcript)
+from daimon_briefing.serialize import heal_host
 from daimon_briefing.serialize import capture, importer
 from daimon_briefing.hosts import hooks
 from tests.conftest import FIXTURES, make_messages

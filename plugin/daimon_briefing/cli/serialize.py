@@ -20,7 +20,6 @@ import daimon_briefing.cli as _cli
 
 from .. import (
     config,
-    heal,
     identity,
     jsonl,
     ledger,
@@ -34,6 +33,7 @@ from .. import (
     storage,
     transcript,
 )
+from ..serialize import heal
 from ..serialize import capture, harvest
 from ..serialize import llm
 from ..ledger import _append_serialize_log, _append_transcript_notes

@@ -66,7 +66,6 @@ from ..ledger import (
     _append_serialize_log,  # noqa: F401 — re-exported for compat
     _compute_outstanding,  # noqa: F401 — re-exported for compat
     _format_age,  # noqa: F401 — re-exported for compat
-    _heal_plan,  # noqa: F401 — re-exported for compat
     _outstanding_failures,  # noqa: F401 — re-exported for compat
     _parse_serialize_log,  # noqa: F401 — re-exported for compat
     _parse_stamp,  # noqa: F401 — re-exported for compat
@@ -77,7 +76,8 @@ from ..ledger import (
 )
 # #1179: the heal plan core the `heal --all` runner re-plans through after each
 # step; reached as `_cli._heal_plan_all` so a test can fake each step.
-from ..heal import plan_all as _heal_plan_all  # noqa: F401 — the seam the runner calls
+from ..serialize.heal import plan_all as _heal_plan_all  # noqa: F401 — the seam the runner calls
+from ..serialize.heal import _heal_plan  # noqa: F401 — the single heal's seam
 
 # Module-level seam so tests can inject a fake LLM client.
 _chat = llm.chat

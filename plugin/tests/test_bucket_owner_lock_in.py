@@ -21,9 +21,10 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (amendments, cli, config, heal, hostgit, identity,
+from daimon_briefing import (amendments, cli, config, hostgit, identity,
                              ledger, ledger_repair, refutations, relations,
                              requests, store, trust, view)
+from daimon_briefing.serialize import heal
 from daimon_briefing.surfaces import Writer
 
 B = "-rebound-bucket-B"

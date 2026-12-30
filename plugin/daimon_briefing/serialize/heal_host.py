@@ -14,7 +14,8 @@ on `daimon_briefing.api`.
 import sys
 import time
 
-from . import config, display, heal, serialize_liveness, store
+from . import heal, serialize_liveness
+from .. import config, display, store
 from .heal import HealPlan, HealReport
 
 

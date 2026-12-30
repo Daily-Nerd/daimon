@@ -1249,7 +1249,7 @@ def test_render_heal_force_target_real(capsys):
 
 
 def _heal_plan_all(n=2, skipped=()):
-    from daimon_briefing import heal
+    from daimon_briefing.serialize import heal
     targets = tuple(
         heal.HealTarget(f"S-{i}", "slug", f"/t/{i}.jsonl", "error", 60 * i, False,
                         "/p", "x", f"{i}m")
@@ -1279,7 +1279,8 @@ def test_render_heal_all_one_target_is_singular(capsys):
 
 
 def test_render_heal_all_lists_skips_and_the_nothing_headline(capsys):
-    from daimon_briefing import heal, render
+    from daimon_briefing import render
+    from daimon_briefing.serialize import heal
     skip = heal.HealSkip("H1", "hung", "spawned, no result (hung/killed)", "40m")
     render.render_heal_all(_heal_plan_all(0, [skip]), dry_run=False)
     out = capsys.readouterr().out

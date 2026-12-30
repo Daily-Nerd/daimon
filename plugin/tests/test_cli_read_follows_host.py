@@ -263,7 +263,7 @@ def test_hook_backends_are_never_refused_without_a_terminal(
 
 
 def test_no_hook_shim_or_backend_asks_for_a_foreign_scope():
-    hooks = list((PKG / "_hooks").glob("*.py")) + [PKG / "heal_host.py"]
+    hooks = list((PKG / "_hooks").glob("*.py")) + [PKG / "serialize" / "heal_host.py"]
     assert hooks
     for path in hooks:
         src = path.read_text(encoding="utf-8")

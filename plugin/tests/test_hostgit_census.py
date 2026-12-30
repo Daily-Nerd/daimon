@@ -74,7 +74,7 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
         "taskkill fallback that ends a timed-out check's process tree",
     ("daimon_briefing/configure.py", "status", "shutil.which"):
         "reports whether the `claude` CLI is on PATH",
-    ("daimon_briefing/heal.py", "launch", "subprocess.Popen"):
+    ("daimon_briefing/serialize/heal.py", "launch", "subprocess.Popen"):
         "starts the detached `daimon heal` child",
     ("daimon_briefing/hosts/host_detect.py", "detect", "shutil.which"):
         "detects which host CLIs are installed (a table of host binaries)",

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import transcript
+from daimon_briefing.serialize import heal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MIXED = FIXTURES / "claude_attachment_rows.jsonl"
@@ -359,7 +360,7 @@ def test_note_lines_change_nothing_status_heal_or_stats_read(
                 ledger._parse_serialize_log(log, now),
                 ledger._stats_capture(when),
                 ledger._compute_outstanding(text, now),
-                ledger._heal_plan(text, now))
+                heal._heal_plan(text, now))
 
     plain = fold(base)
     with_notes = fold(base[:1] + notes[:2] + base[1:2] + notes[2:] + base[2:])

@@ -6,7 +6,7 @@ Extracted verbatim from cli.py (#147) — this is the single subsystem behind
 _append_retry_log), the line-format regexes, the last-of-each-kind tail view
 (_parse_serialize_log), the per-session fold (_session_ledger), the lost-session
 classifier (_outstanding_failures / _compute_outstanding), and the heal decision
-(_heal_plan). Every regex here is a load-bearing contract with the lines the
+(heal._heal_plan). Every regex here is a load-bearing contract with the lines the
 hooks and _run_serialize write; change them together or not at all.
 
 The stats fold over the same log lives here too (#162, second pure-move
@@ -970,49 +970,6 @@ _HEAL_SKIP_REASON = {
     "import": ("an import attempt; heal never retries one. Re-run "
                "'daimon import' to resume, done sessions are skipped for free"),
 }
-
-
-def _heal_plan(text, now, force=False) -> dict:
-    """Decide what `heal` will repair and why. Pure — `now` injected. Reuses the
-    SAME _compute_outstanding source as status, through `heal.plan_all`, so
-    status, the single heal and `heal --all` agree on what is healable.
-    target = the newest `healable` (already gauntlet-vetted); every other outstanding
-    failure lands in `skipped` with a reason; `note` is the headline when there is no
-    target. `force` (#15) is forwarded to _compute_outstanding — the classifier does
-    the actual retry-exhausted-to-healable promotion, so this layer needs no
-    special-casing beyond passing the flag through."""
-    from . import heal  # function-level: heal imports this module
-    plan = heal.plan_all(text, now, force=force)
-    target = None
-    first = None
-    if plan.targets:
-        t = plan.targets[0]  # newest-first
-        first = t.session_id
-        target = {"sid": t.session_id, "transcript": t.transcript,
-                  "project": t.project, "age_str": t.age_str, "line": t.line}
-
-    queued = {t.session_id: t for t in plan.targets[1:]}
-    refused = {s.session_id: s for s in plan.skipped}
-    skipped = []
-    for sid in plan.order:  # the classifier's order, as before
-        if sid == first:
-            continue
-        if sid in queued:
-            skipped.append({"sid": sid, "age_str": queued[sid].age_str,
-                            "reason": heal._NEWER_TOOK_THE_RUN})
-        else:
-            skipped.append({"sid": sid, "age_str": refused[sid].age_str,
-                            "reason": refused[sid].detail})
-
-    if target is not None:
-        note = ""
-    elif not plan.order:
-        note = ("nothing to heal — no serialize activity logged"
-                if not text.strip() else "nothing to heal — no outstanding failures")
-    else:
-        n = len(skipped)
-        note = f"nothing to heal — {n} failure{'s' if n != 1 else ''} can't be auto-repaired:"
-    return {"target": target, "skipped": skipped, "note": note}
 
 
 # ---- #342: per-session liveness heartbeat ----

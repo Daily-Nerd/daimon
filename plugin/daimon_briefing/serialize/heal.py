@@ -4,7 +4,7 @@ One notion of "healable" for `status`, the single `daimon heal` and the serial
 `daimon heal --all` runner: `plan_all` classifies serialize.log with the same
 `ledger._compute_outstanding` and answers every healable target in scope,
 newest first, plus the failures it cannot repair, each with a stable code.
-`ledger._heal_plan` keeps its dict and is written over this plan.
+`_heal_plan`, the single heal's dict, is written over this plan.
 
 This module is pure planning, one lock and the launcher (#1179 PR 4, D8). It
 never runs a serialize itself: the loop that does lives in `cli/serialize.py`,
@@ -20,7 +20,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import NamedTuple
 
-from . import config, jsonl, ledger
+from .. import config, jsonl, ledger
 
 LOCK_NAME = ".heal.lock"
 
@@ -154,6 +154,48 @@ def plan_all(text: str, now: float, *, force: bool = False,
         HealSkip(f["sid"], f["class"], _skip_detail(f), f["age_str"])
         for f in kept if f["class"] != "healable")
     return HealPlan(targets, skipped, (), tuple(f["sid"] for f in kept))
+
+
+def _heal_plan(text, now, force=False) -> dict:
+    """Decide what `heal` will repair and why. Pure — `now` injected. Reuses the
+    SAME _compute_outstanding source as status, through `plan_all`, so
+    status, the single heal and `heal --all` agree on what is healable.
+    target = the newest `healable` (already gauntlet-vetted); every other outstanding
+    failure lands in `skipped` with a reason; `note` is the headline when there is no
+    target. `force` (#15) is forwarded to _compute_outstanding — the classifier does
+    the actual retry-exhausted-to-healable promotion, so this layer needs no
+    special-casing beyond passing the flag through."""
+    plan = plan_all(text, now, force=force)
+    target = None
+    first = None
+    if plan.targets:
+        t = plan.targets[0]  # newest-first
+        first = t.session_id
+        target = {"sid": t.session_id, "transcript": t.transcript,
+                  "project": t.project, "age_str": t.age_str, "line": t.line}
+
+    queued = {t.session_id: t for t in plan.targets[1:]}
+    refused = {s.session_id: s for s in plan.skipped}
+    skipped = []
+    for sid in plan.order:  # the classifier's order, as before
+        if sid == first:
+            continue
+        if sid in queued:
+            skipped.append({"sid": sid, "age_str": queued[sid].age_str,
+                            "reason": _NEWER_TOOK_THE_RUN})
+        else:
+            skipped.append({"sid": sid, "age_str": refused[sid].age_str,
+                            "reason": refused[sid].detail})
+
+    if target is not None:
+        note = ""
+    elif not plan.order:
+        note = ("nothing to heal — no serialize activity logged"
+                if not text.strip() else "nothing to heal — no outstanding failures")
+    else:
+        n = len(skipped)
+        note = f"nothing to heal — {n} failure{'s' if n != 1 else ''} can't be auto-repaired:"
+    return {"target": target, "skipped": skipped, "note": note}
 
 
 @contextmanager

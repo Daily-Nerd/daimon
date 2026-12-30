@@ -9,7 +9,7 @@ authors: ["claude-code"]
 promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
-  - path: plugin/daimon_briefing/heal.py
+  - path: plugin/daimon_briefing/serialize/heal.py
   - pattern: "_compute_outstanding\(text, now"
 evidence:
   - note: tests/test_cli.py test_heal_plan_* replace ledger._compute_outstanding with fakes of the exact signature (text, now, force=False); #1179 PR 3 (feat/heal-all)
