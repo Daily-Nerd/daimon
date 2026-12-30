@@ -5,25 +5,41 @@ replaced path constant, with the platform constant replaced. Nothing here runs
 an installed checker (the autouse fixture in conftest.py)."""
 
 import ast
+import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import time
 from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (authority, cli, config, machine_status, render,
-                             testing)
+from daimon_briefing import (authority, cli, config, machine_status, multihash,
+                             render, testing)
 from daimon_briefing.cli import status as status_cmd
+from daimon_briefing.multihash import wrap
 from daimon_briefing.mcp import server as mcp_server
 
 pytestmark = pytest.mark.skipif(
     os.name == "nt", reason="by design: the fake checker is a POSIX script and "
     "the checker is only ever read on macOS")
 
-ORG_A, ORG_B, ORG_C = "a" * 64, "b" * 64, "c" * 64
+
+
+def _org(name):
+    """An organization id in the form handsal writes: a hash string."""
+    return wrap(hashlib.sha256(str(name).encode()).digest())
+
+
+ORG_A, ORG_B, ORG_C = _org("a"), _org("b"), _org("c")
+
+
+def _short(org):
+    """handsal's `hash12`: the 12 characters after `uEi`, in groups of four."""
+    return f"{org[3:7]} {org[7:11]} {org[11:15]}"
+
 KID = "k-device"
 
 
@@ -139,6 +155,20 @@ def test_cli_json_and_the_mcp_tool_carry_the_same_machine_field(
     assert list(cli_payload)[-1] == "machine"
 
 
+def test_an_organization_id_handsal_wrote_is_read(fake, monkeypatch,
+                                                  tmp_path, capsys):
+    text = (Path(__file__).parent / "handsal_contract_data"
+            / "acts.json").read_text(encoding="utf-8")
+    (org,) = set(re.findall(r'"org": "([^"]+)"', text))
+    assert multihash.is_hashstr(org)
+    fake.answer(org)
+    assert _rows() == [(org, "enrolled", "ok")]
+    monkeypatch.setattr(render, "supports_rich", lambda: False)
+    cli.main(["status", "--project", _project(tmp_path)])
+    assert (f"handsal: org {org[3:7]} {org[7:11]} {org[11:15]} enrolled"
+            in capsys.readouterr().out)
+
+
 # ---- C2, C8: the statuses ----------------------------------------------------
 
 @pytest.mark.parametrize("flag,reason,status", [
@@ -209,7 +239,7 @@ def test_a_tenant_scoped_home_shows_no_org_and_runs_nothing(
     cli.main(["status", "--project", _project(tmp_path)])
     human = capsys.readouterr().out
     for text in (out, json.dumps(mcp), human):
-        assert ORG_A not in text and ORG_A[:8] not in text
+        assert ORG_A not in text and _short(ORG_A) not in text
     assert spawns == [] and fake.calls() == []
 
 
@@ -318,9 +348,9 @@ def test_a_refusal_shows_its_own_code(fake, answer, status, reason):
     _keys(ORG_A, extra=1),
     _keys(ORG_A, ORG_A),
     _keys(ORG_A + "\n"),
-    _keys("\x1b[31m" + "a" * 59),
-    _keys("A" * 64),
-    _keys("a" * 63),
+    _keys("\x1b[31m" + ORG_A[5:]),
+    _keys("a" * 64),
+    _keys(ORG_A[:-1]),
     '{"keys":["x"],"reason":"ok"}',
     '{"keys":[{"org":"' + ORG_A + '"}],"reason":"ok"}',
     '{"keys":[{"org":"' + ORG_A + '","device_kid":7}],"reason":"ok"}',
@@ -329,7 +359,7 @@ def test_a_refusal_shows_its_own_code(fake, answer, status, reason):
     '{"keys":[{"org":"' + ORG_A + '","device_kid":"' + "k" * 129
     + '"}],"reason":"ok"}',
 ], ids=["empty", "null", "object", "no keys", "extra key", "duplicate org",
-        "trailing newline", "escape", "upper hex", "short org", "not an object",
+        "trailing newline", "escape", "hex org", "short org", "not an object",
         "no kid", "kid not text", "org not text", "empty kid", "long kid"])
 def test_an_ok_answer_of_the_wrong_shape_is_malformed(fake, answer):
     fake.install(_say(answer))
@@ -472,7 +502,7 @@ def test_an_org_cut_by_the_deadline_gets_its_row_and_others_keep_theirs(
 
 
 def test_an_org_not_started_by_the_deadline_starts_nothing(fake, monkeypatch):
-    orgs = [f"{i:064x}" for i in range(6)]
+    orgs = [_org(i) for i in range(6)]
     fake.install(_say(_keys(*orgs)), {o: "/bin/sleep 30" for o in orgs})
     monkeypatch.setattr(machine_status, "DEADLINE_S", 3.0)
     assert _rows() == [(o, "broken", "timeout") for o in orgs]
@@ -487,7 +517,7 @@ def test_at_most_four_orgs_run_at_once_and_rows_keep_the_answers_order(
     body = (f": > {q}/run.$$; /bin/ls {q} | /usr/bin/grep -c '^run\\.' "
             f">> {q}/peaks; /bin/sleep 0.3; /bin/rm {q}/run.$$; "
             + _say(_enrolled(True, "ok")))
-    orgs = [f"{i:064x}" for i in (9, 2, 7, 1, 8, 3, 6, 4)]
+    orgs = [_org(i) for i in (9, 2, 7, 1, 8, 3, 6, 4)]
     fake.install(_say(_keys(*orgs)), {o: body for o in orgs})
     assert [r[0] for r in _rows()] == orgs
     peaks = [int(x) for x in (d / "peaks").read_text().split()]
@@ -605,10 +635,10 @@ def test_the_human_render_prints_one_line_per_row(tmp_path, capsys,
                   _row("not_set_up", "local_key_unknown", ORG_B),
                   _row("stale", "stale_view", ORG_C)],
                  tmp_path, capsys, monkeypatch, rich=rich)
-    assert "handsal: org aaaaaaaa enrolled" in out
-    assert "handsal: org bbbbbbbb not set up (local_key_unknown)" in out
-    assert "handsal: org cccccccc stale (stale_view)" in out
-    assert ORG_A not in out
+    assert f"handsal: org {_short(ORG_A)} enrolled" in out
+    assert f"handsal: org {_short(ORG_B)} not set up (local_key_unknown)" in out
+    assert f"handsal: org {_short(ORG_C)} stale (stale_view)" in out
+    assert ORG_A not in out and "uEi" not in out
 
 
 def test_an_old_checker_is_told_to_update(tmp_path, capsys, monkeypatch):
@@ -621,7 +651,7 @@ def test_status_prints_the_row_it_read(fake, tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(render, "supports_rich", lambda: False)
     fake.answer(ORG_A)
     cli.main(["status", "--project", _project(tmp_path)])
-    assert "handsal: org aaaaaaaa enrolled" in capsys.readouterr().out
+    assert f"handsal: org {_short(ORG_A)} enrolled" in capsys.readouterr().out
 
 
 # ---- invariants ----------------------------------------------------------------

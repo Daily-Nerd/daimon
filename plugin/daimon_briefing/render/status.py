@@ -453,6 +453,13 @@ _MACHINE_QUIET = frozenset({"binary_missing", "unsupported_platform",
 _MACHINE_WORDS = {"not_set_up": "not set up"}
 
 
+def _short_org(org: str) -> str:
+    """handsal's `hash12`, so a person can compare the line with a handsal
+    prompt: the 12 characters after `uEi`, which every hash string starts
+    with, in three groups of four."""
+    return f"{org[3:7]} {org[7:11]} {org[11:15]}"
+
+
 def _machine_lines(data: dict) -> list:
     """One line per handsal row of this machine; nothing when it has no
     handsal to speak of."""
@@ -461,7 +468,7 @@ def _machine_lines(data: dict) -> list:
         org, status, reason = row["org"], row["status"], row["reason"]
         if status in ("not_set_up", "withheld") and reason in _MACHINE_QUIET:
             continue
-        who = f"org {org[:8]} " if org else ""
+        who = f"org {_short_org(org)} " if org else ""
         word = _MACHINE_WORDS.get(status, status)
         why = "" if status == "enrolled" else f" ({reason})"
         fix = (", update handsal"

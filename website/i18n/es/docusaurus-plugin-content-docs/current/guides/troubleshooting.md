@@ -62,8 +62,8 @@ daimon ledger repair events
 En macOS, cuando [handsal](https://github.com/Daily-Nerd/handsal) está instalado, `daimon status` dice si esta máquina está enrolada, con una línea por cada organización fijada aquí:
 
 ```text
-handsal: org 1a2b3c4d enrolled
-handsal: org 5e6f7a8b not set up (local_key_unknown)
+handsal: org CTZv bxN0 ITdu enrolled
+handsal: org BNLT tRnr nGfL not set up (local_key_unknown)
 ```
 
 La línea es información. Nunca prueba que una persona haya aprobado algo.
@@ -78,7 +78,7 @@ Una máquina sin handsal no imprime nada. `daimon status --json` y la herramient
 | `broken` | la verificación falló o encontró daño; `reason` dice cuál |
 | `withheld` | `DAIMON_TENANT_SCOPED` está activo, así que nada se ejecutó y no se nombra ninguna organización |
 
-`org` es el id de la organización, 64 caracteres hexadecimales, o `null` cuando la fila habla de la máquina entera. `reason` es un código de handsal, o uno de daimon: `tenant_scope`, `unsupported_platform`, `binary_missing`, `start_failed`, `timeout`, `nonzero_exit`, `unparseable_output`, `not_an_object`, `no_reason`, `malformed_answer`, `unreadable_reason`, `internal_error`. Pueden aparecer códigos nuevos en cualquier versión, así que muestra `reason` como texto y decide solo con `status`.
+`org` es el id de la organización tal como lo escribe handsal (47 caracteres que empiezan con `uEi`), o `null` cuando la fila habla de la máquina entera. La línea impresa usa la misma forma corta que un aviso de handsal: los 12 caracteres que siguen a `uEi`, en grupos de cuatro. `reason` es un código de handsal, o uno de daimon: `tenant_scope`, `unsupported_platform`, `binary_missing`, `start_failed`, `timeout`, `nonzero_exit`, `unparseable_output`, `not_an_object`, `no_reason`, `malformed_answer`, `unreadable_reason`, `internal_error`. Pueden aparecer códigos nuevos en cualquier versión, así que muestra `reason` como texto y decide solo con `status`.
 
 - `broken (unsupported_command)`: el handsal instalado es anterior a v0.8.0. Actualízalo.
 - `broken (timeout)`: status espera a handsal como máximo 5 segundos en total.

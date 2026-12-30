@@ -62,8 +62,8 @@ daimon ledger repair events
 On macOS, when [handsal](https://github.com/Daily-Nerd/handsal) is installed, `daimon status` says whether this machine is enrolled, one line per organization pinned here:
 
 ```text
-handsal: org 1a2b3c4d enrolled
-handsal: org 5e6f7a8b not set up (local_key_unknown)
+handsal: org CTZv bxN0 ITdu enrolled
+handsal: org BNLT tRnr nGfL not set up (local_key_unknown)
 ```
 
 The line is information. It never proves that a person approved anything.
@@ -78,7 +78,7 @@ A machine without handsal prints nothing. `daimon status --json` and the `daimon
 | `broken` | the check failed or found damage; `reason` says which |
 | `withheld` | `DAIMON_TENANT_SCOPED` is set, so nothing ran and no organization is named |
 
-`org` is the organization's id, 64 hex characters, or `null` when the row is about the whole machine. `reason` is a handsal code, or one of daimon's: `tenant_scope`, `unsupported_platform`, `binary_missing`, `start_failed`, `timeout`, `nonzero_exit`, `unparseable_output`, `not_an_object`, `no_reason`, `malformed_answer`, `unreadable_reason`, `internal_error`. New codes can appear in any release, so show `reason` as text and decide only on `status`.
+`org` is the organization's id as handsal writes it (47 characters starting `uEi`), or `null` when the row is about the whole machine. The printed line shows the same short form as a handsal prompt: the 12 characters after `uEi`, in groups of four. `reason` is a handsal code, or one of daimon's: `tenant_scope`, `unsupported_platform`, `binary_missing`, `start_failed`, `timeout`, `nonzero_exit`, `unparseable_output`, `not_an_object`, `no_reason`, `malformed_answer`, `unreadable_reason`, `internal_error`. New codes can appear in any release, so show `reason` as text and decide only on `status`.
 
 - `broken (unsupported_command)`: the installed handsal is older than v0.8.0. Update it.
 - `broken (timeout)`: status waits at most 5 seconds in total for handsal.
