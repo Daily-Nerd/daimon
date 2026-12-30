@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
-from . import config, identity, jsonl, scope, store, surfaces
+from . import config, identity, jsonl, scope, storage, store, surfaces
 from .surfaces import WritePosture
 
 
@@ -831,6 +831,8 @@ def migrate(project_dir, *, dry_run: bool = False, by: str = "cli") -> dict:
     resolved = config.resolve_project_dir(project_dir, allow_slug=False)
     legacy_dir = root / legacy
     target_dir = root / target
+    if storage.presence(legacy_dir) is storage.Presence.UNREADABLE:
+        raise MigrationError(f"cannot look at the bucket {legacy}")
     if not legacy_dir.is_dir():
         return _absent(legacy, target, dry_run=dry_run, by=by)
     # The two slug rules cannot see a rebind or a twin. Ask the resolver which
@@ -921,6 +923,9 @@ def merge(from_slug: str, into_slug: str, *, apply: bool = False,
     if from_slug == into_slug:
         raise MigrationError("a bucket cannot be merged into itself")
     root = config.checkpoint_dir()
+    for name in (from_slug, into_slug):
+        if storage.presence(root / name) is storage.Presence.UNREADABLE:
+            raise MigrationError(f"cannot look at the bucket {name}")
     if not (root / from_slug).is_dir():
         return _absent(from_slug, into_slug, dry_run=not apply, by=by)
     if not (root / into_slug).is_dir():
@@ -937,7 +942,7 @@ def merge(from_slug: str, into_slug: str, *, apply: bool = False,
             f"{from_slug} has no recorded root, so daimon cannot tell whether "
             f"its project still exists and a session there could still be "
             f"writing to it. Check, then pass --force to fold it.")
-    if (recorded and not force and os.path.isdir(recorded)
+    if (recorded and not force and storage.may_be_dir(recorded)
             and not identity.worktree_binds_to(recorded, into_slug)):
         raise MigrationError(
             f"the root recorded for {from_slug} still exists on disk "
@@ -1125,7 +1130,7 @@ def _merge_locked(legacy: str, target: str, legacy_dir: Path,
     unreadable: list[str] = []
     for name in surfaces.mergeable_files():
         source = legacy_dir / name
-        if not source.is_file():
+        if storage.presence(source) is storage.Presence.ABSENT:
             continue
         pending, readable = _read_lines(source)
         if not readable:

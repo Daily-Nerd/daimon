@@ -10,9 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (checks, config, ledger_repair, normalize,
-                             privacy, receipts, recall, requests, storage,
-                             store, transport_ledger, view, worldcheck)
+from daimon_briefing import (checks, cli, config, ledger_repair, normalize,
+                             privacy, receipts, recall, refutations,
+                             requests, storage, store, surfaces,
+                             transport_ledger, view, worldcheck)
 from daimon_briefing.store import chunk_cache
 from daimon_briefing.surfaces import Writer
 
@@ -268,3 +269,110 @@ def test_the_index_fingerprint_sees_past_a_locked_bucket(tmp_checkpoint_dir):
         with (last / "events.jsonl").open("a") as handle:
             handle.write(json.dumps({"item_ref": "d-000002"}) + "\n")
         assert recall._fingerprint() != before
+
+
+# ---- paths that name nothing -------------------------------------------------
+
+def test_a_path_that_names_nothing_is_absent():
+    assert storage.presence("a\0b") is storage.Presence.ABSENT
+    assert not storage.may_exist("a\0b")
+
+
+@pytest.mark.parametrize("winerror, expected", [
+    (123, storage.Presence.ABSENT),        # no file can have this name
+    (21, storage.Presence.UNREADABLE),     # the drive is not ready
+    (1921, storage.Presence.UNREADABLE),   # a link loop, like ELOOP
+])
+def test_the_windows_errors_are_told_apart(monkeypatch, winerror, expected):
+    def stat(path):
+        error = OSError(22, "windows")
+        error.winerror = winerror
+        raise error
+
+    with monkeypatch.context() as patched:
+        patched.setattr(storage.os, "stat", stat)
+        seen = storage.presence("whatever")
+    assert seen is expected
+
+
+# ---- the real verbs ----------------------------------------------------------
+
+def _locked_ledger(tmp_path, bucket, ledger):
+    """`ledger` of the bucket as a link into a folder the test then locks, so
+    that one ledger cannot be looked at and the rest of the bucket can."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    row = {field: VALUE for field in surfaces.scalar_prose_fields(ledger)}
+    (elsewhere / ledger).write_text(json.dumps(row) + "\n", encoding="utf-8")
+    (bucket / ledger).symlink_to(elsewhere / ledger)
+    return elsewhere
+
+
+@pytest.fixture
+def forgettable(tmp_checkpoint_dir, monkeypatch):
+    monkeypatch.setenv("DAIMON_MODEL_CROSS_PROJECT", "1")
+    store.write_checkpoint("S1", {
+        "session_id": "S1",
+        "working_context": {"recent_decisions": [{"text": VALUE}]},
+    }, project_dir=PROJECT, writer=Writer.HUMAN)
+    return tmp_checkpoint_dir / store.bucket_of(PROJECT)
+
+
+@pytest.mark.parametrize("ledger", ["amendments.jsonl", "requests.jsonl",
+                                    "refutations.jsonl"])
+def test_forget_reports_a_ledger_it_cannot_look_at(tmp_path, capsys,
+                                                   forgettable, ledger):
+    elsewhere = _locked_ledger(tmp_path, forgettable, ledger)
+    with _mode(elsewhere, NO_ACCESS):
+        code = cli.main(["forget", VALUE, "--project", PROJECT])
+    out = capsys.readouterr().out
+    assert code == 4, out
+    assert f"unreached: {ledger}" in out
+
+
+def test_forget_does_nothing_while_the_trust_ledger_cannot_be_looked_at(
+        tmp_path, capsys, forgettable):
+    elsewhere = _locked_ledger(tmp_path, forgettable, "trust.jsonl")
+    with _mode(elsewhere, NO_ACCESS):
+        code = cli.main(["forget", VALUE, "--project", PROJECT])
+    assert code == 1
+    assert "the trust ledger cannot be read" in capsys.readouterr().out
+    assert VALUE in (config.checkpoint_dir() / "S1.json").read_text(encoding="utf-8")
+
+
+def test_an_unreadable_tombstone_file_grants_nothing(tmp_path,
+                                                     tmp_checkpoint_dir):
+    store.ensure_bucket(PROJECT)
+    path = refutations._tombstone_path(PROJECT)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / path.name).write_text(json.dumps({
+        "sender": "a", "to": "b", "kind": "info", "verb": "open",
+        "by": "agent", "ruling_id": "r", "policy_sha256": "s",
+        "active_from": 1, "active_until": 2}) + "\n", encoding="utf-8")
+    path.symlink_to(elsewhere / path.name)
+    assert len(refutations.request_policy_history(project_dir=PROJECT)) == 1
+    with _mode(elsewhere, NO_ACCESS):
+        assert refutations.request_policy_history(
+            project_dir=PROJECT) == frozenset()
+
+
+def test_heal_tries_a_transcript_it_cannot_read_once_and_says_why(
+        tmp_path, capsys, attended):
+    folder = tmp_path / "locked"
+    folder.mkdir()
+    path = folder / "S-1.jsonl"
+    path.write_text("{}\n")
+    log = config.log_dir() / "serialize.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(
+        "2026-08-01T00:00:00Z session-end: spawned serialize for S-1 "
+        f"(reason: exit, project: /p/A) (transcript: {path})\n"
+        f"error: boom (transcript: {path}) after 3s\n", encoding="utf-8")
+    with _mode(folder, NO_ACCESS):
+        codes = [cli.main(["heal", "--all"]) for _ in range(3)]
+    text = log.read_text(encoding="utf-8")
+    assert codes == [1, 0, 0]
+    assert "transcript cannot be read (PermissionError)" in text
+    assert "not found" not in text
+    assert text.count("retry serialize for S-1") == 1

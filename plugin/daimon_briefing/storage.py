@@ -58,6 +58,15 @@ def may_exist(path) -> bool:
     return bool(path) and presence(path) is not Presence.ABSENT
 
 
+def may_be_dir(path) -> bool:
+    """For a guard that protects a folder that is still there: a directory, or
+    something nobody may look at, which may be one."""
+    seen = presence(path)
+    if seen is Presence.UNREADABLE:
+        return True
+    return seen is Presence.PRESENT and os.path.isdir(path)
+
+
 class Listing(NamedTuple):
     """What a directory holds, by name order. No entry is dropped: what is
     neither a file nor a directory (a dangling link, a socket) is in `others`,
