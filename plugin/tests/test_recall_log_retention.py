@@ -247,11 +247,33 @@ def test_threads_racing_a_trim_always_leave_a_parseable_log(log, low_floor):
         t.start()
     for t in threads:
         t.join()
-    out = _lines(log)
+    # Read as every reader does: an unlocked append may leave a blank line.
+    read = jsonl.read(log)
+    assert read.health is jsonl.Health.OK
+    out = jsonl.split_rows(log.read_text(encoding="utf-8"))
     assert all(json.loads(line) for line in out)
     assert not any("-old-" in line for line in out)
     assert 1 <= sum("o-new" in line for line in out) <= 24
     assert not list(log.parent.glob("*.tmp"))
+
+
+def test_an_append_that_saw_a_half_written_row_leaves_only_a_blank_line(
+        log, monkeypatch):
+    """The log is appended without a lock. On Linux an appender can look at
+    the tail while another process's row is partly written, take it for torn
+    and start its own bytes with a newline. The other row is whole by then, so
+    the result is one blank line, which is not a row and not damage."""
+    log.write_text(_row(1, "a") + "\n", encoding="utf-8")
+    monkeypatch.setattr(jsonl, "_unterminated", lambda path: True)
+    _rec()
+    text = log.read_text(encoding="utf-8")
+    assert text.count("\n\n") == 1
+    read = jsonl.read(log)
+    assert read.health is jsonl.Health.OK
+    assert (read.torn, read.split, read.garbage) == (0, 0, 0)
+    assert [row["item_id"] for row in read.rows] == [
+        json.loads(line)["item_id"] for line in text.split("\n") if line]
+    assert len(read.rows) == 2
 
 
 # C8
