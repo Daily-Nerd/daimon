@@ -5,6 +5,20 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.100.1](https://github.com/Daily-Nerd/daimon/compare/v0.100.0...v0.100.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **bucket:** treat a root that cannot be looked at as possibly alive ([5919c78](https://github.com/Daily-Nerd/daimon/commit/5919c7859b36891bcbbec1699c83b0dac97c232f))
+* **health:** say cannot look where a locked path read as gone ([e09549c](https://github.com/Daily-Nerd/daimon/commit/e09549c7717ec4545e620c4bd59795b27e7bf493))
+* **privacy:** report a forget or audit that could not look as incomplete ([4cf791c](https://github.com/Daily-Nerd/daimon/commit/4cf791cd80a8ba8a39718b7201a19ff3c135f828))
+
+
+### Code Refactoring
+
+* **serialize:** move the pipeline parts into serialize/ ([3e1789c](https://github.com/Daily-Nerd/daimon/commit/3e1789cff8c753f419975ba90edabd885cd397f0))
+
 ## [0.100.0](https://github.com/Daily-Nerd/daimon/compare/v0.99.0...v0.100.0) (2026-12-30)
 
 
