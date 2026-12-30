@@ -24,7 +24,6 @@ from .. import (
     identity as bucket_identity,  # `identity` is the status payload's own name
     ledger,
     ledger_census,
-    llm,
     machine_status,
     peer_reports,
     recall,
@@ -40,6 +39,7 @@ from .. import (
     view,
     worldcheck,
 )
+from ..serialize import llm
 from ..effects import Effects
 from ..invite import invite
 from ..ledger import (

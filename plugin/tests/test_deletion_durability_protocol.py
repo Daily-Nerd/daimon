@@ -57,13 +57,13 @@ from daimon_briefing import (
     cli,
     daimon_home,
     config,
-    llm,
     normalize,
     receipts,
     recall,
     serializer,
     store,
 )
+from daimon_briefing.serialize import llm
 from daimon_briefing.store import chunk_cache
 from daimon_briefing.surfaces import Writer
 

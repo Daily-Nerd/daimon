@@ -3,7 +3,8 @@ child is the plan the child runs (fixtures and fake programs come from
 test_host_preset)."""
 import pytest
 
-from daimon_briefing import api, llm
+from daimon_briefing import api
+from daimon_briefing.serialize import llm
 from tests import test_host_preset as base
 
 LLM_VARS, MSG = base.LLM_VARS, base.MSG

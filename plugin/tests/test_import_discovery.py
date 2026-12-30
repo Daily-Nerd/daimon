@@ -290,7 +290,7 @@ def test_the_live_session_counts_against_the_window(
 def test_a_resume_after_a_failure_keeps_the_window_and_skips_the_done_one(
     tmp_path, home, fake_chat_factory, capsys, monkeypatch
 ):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     chat = fake_chat_factory([_valid_json(), llm.ChatError("quota"), _valid_json(), _valid_json()])
     monkeypatch.setattr(cli, "_chat", chat)

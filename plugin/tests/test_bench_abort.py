@@ -20,7 +20,7 @@ import json
 
 import pytest
 
-from daimon_briefing import llm
+from daimon_briefing.serialize import llm
 
 from tests.bench import run as bench_run
 

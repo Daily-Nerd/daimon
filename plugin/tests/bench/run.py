@@ -31,7 +31,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from daimon_briefing import config, llm
+from daimon_briefing import config
+from daimon_briefing.serialize import llm
 
 from tests.bench import adapter, cache as cache_mod
 from tests.bench import dataset, metrics

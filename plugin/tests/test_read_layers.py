@@ -129,7 +129,8 @@ LAYER: dict[str, str] = {
     "hosts.antigravity_hooks": "write",  # edits Antigravity hook and MCP configs
     "hosts.kimi_hooks": "write",  # edits Kimi hook config
     "host_mode": "read",  # validates what a host declared for a command preset: stdlib only, reads files, never writes (api.host_preset)
-    "llm": "write",  # LLM client for extraction
+    "serialize": "write",  # the pipeline subpackage; its __init__ holds a docstring only
+    "serialize.llm": "write",  # LLM client for extraction
     "machine_status": "write",  # runs the handsal checker for status; writes nothing, reads no bucket
     "multihash": "write",  # the vitni outputs_hash encoding, shared by receipts (mint) and the view (read)
     "normalize": "write",  # canonical content keys used by write gates and the view
@@ -731,7 +732,7 @@ _STRATUM_GROUPS = {
         amendments checks ledger recall_telemetry transport_ledger bucket_tools
         peer_messages checks_host checks_runtime verdicts""".split()),
     "pipeline": set("""serializer configure capture carry scoring field_table
-        llm tool_context harvest importer heal heal_host serialize_liveness machine_status
+        serialize serialize.llm tool_context harvest importer heal heal_host serialize_liveness machine_status
         forget privacy ledger_repair ledger_census""".split()),
     "view": {"view"},
     "briefing": set("""recall recipient_hint refutation_guard peer_reports
@@ -1282,7 +1283,7 @@ def _step_modules():
             for surface in surfaces.SURFACES for step in surface.steps}
 
 
-PIPELINE_MODULES = {"llm", "configure", "field_table", "serializer", "cli"}
+PIPELINE_MODULES = {"serialize.llm", "configure", "field_table", "serializer", "cli"}
 
 
 def test_no_forget_step_names_the_serializer():

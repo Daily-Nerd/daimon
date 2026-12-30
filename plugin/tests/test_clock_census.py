@@ -83,7 +83,7 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
     ("daimon_briefing/ledger_repair.py", "_now", "datetime.now"):
         "ts of a quarantined-lines sidecar envelope written by repair, not "
         "a folded ledger row",
-    ("daimon_briefing/llm.py", "_log_backend_stderr", "datetime.now"):
+    ("daimon_briefing/serialize/llm.py", "_log_backend_stderr", "datetime.now"):
         "second-resolution ts on a diagnostic or stats log line, no order "
         "or event_id, never folded",
     ("daimon_briefing/privacy.py", "audit_project", "time.time"):

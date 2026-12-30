@@ -17,7 +17,7 @@ PKG = Path(daimon_briefing.__file__).parent
 MODULES = ["view.py", "api.py"]
 
 WRITER_MODULES = {"capture", "serializer", "harvest", "ledger_repair",
-                  "buckets", "receipts", "configure", "llm",
+                  "buckets", "receipts", "configure", "serialize",
                   "skill_install", "codex_hooks", "kimi_hooks", "ledger",
                   "heal", "heal_host"}
 # The one named exception (D23, #1179): `api.heal_all` is the contract's first
@@ -69,6 +69,10 @@ def test_only_api_may_import_the_heal_launcher():
            "from .heal_host import heal_all\n")
     assert _forbidden_imports("view.py", ast.parse(src)) == {"heal", "heal_host"}
     assert _forbidden_imports("api.py", ast.parse(src)) == set()
+    # a writer reached through the pipeline subpackage is the same writer
+    for src in ("from .serialize import llm\n", "from . import serialize\n",
+                "from .serialize.llm import chat\n"):
+        assert _forbidden_imports("view.py", ast.parse(src)), src
     # the allowance is for the launchers alone: every other writer stays forbidden
     other = ast.parse("from . import heal, capture\n")
     assert _forbidden_imports("api.py", other) == {"capture"}

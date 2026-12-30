@@ -9,7 +9,8 @@ import os
 
 import pytest
 
-from daimon_briefing import api, config, credential_fd, llm
+from daimon_briefing import api, config, credential_fd
+from daimon_briefing.serialize import llm
 from daimon_briefing.credential_fd import COMMAND_CHANNELS, InheritedCredential
 
 

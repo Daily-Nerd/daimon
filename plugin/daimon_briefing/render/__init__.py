@@ -11,7 +11,8 @@ import re
 import sys
 from contextlib import contextmanager
 
-from .. import (briefing, config, display, llm, marks)
+from .. import (briefing, config, display, marks)
+from ..serialize import llm
 from . import stats as _stats_impl
 from . import status as _status_impl
 from .verbs import (

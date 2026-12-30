@@ -7,7 +7,7 @@ confidence: 0.85
 created: 2026-08-10
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/llm.py
+  - path: plugin/daimon_briefing/serialize/llm.py
   - path: plugin/daimon_briefing/serializer.py
   - pattern: "--system-prompt"
   - pattern: "_CLAUDE_PRESET"

@@ -111,7 +111,7 @@ def _claude_help_probe_stub(monkeypatch):
     """#1261: the claude-cli preset reads `claude --help` once per executable.
     No test may exec a real claude for it: the probe seam answers with a help
     listing that carries the flag, and the per-process cache starts empty."""
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     llm._claude_flag_cache.clear()
     monkeypatch.setattr(llm, "_claude_help_text",
                         lambda exe: "  --no-session-persistence  Disable\n")
@@ -130,7 +130,7 @@ def _reset_llm_module_state():
     `_save_chunk_cache` refuses writes: the file-pair run
     `pytest tests/test_llm.py tests/test_serializer.py` failed 7 tests
     while the full suite happened to dodge the ordering (#461)."""
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     # #1255: a write outside a scope raises, so a test that calls llm.chat(),
     # _chat_command() or _note_call_usage() directly needs one open. A test
     # that wants none sets llm._CURRENT_CALL_STATE to None itself.

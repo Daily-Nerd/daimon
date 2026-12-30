@@ -36,6 +36,8 @@ does not alias a module-level `config` the consumer owns), counts a
 dispatch: the walk cannot name the attribute, so it marks the module and the
 comparison lets pinned rows on that module stand. Docstring and comment
 mentions are not uses. Private names (a leading underscore) are never pinned.
+The walk cannot see an import inside a code string (one the consumer runs in a
+subprocess), so such a row is kept by hand and listed in `CODE_STRING_PINS`.
 """
 
 import ast
@@ -156,7 +158,11 @@ PINS = (
     # recall: a different store (recall_db) from the ledgers api reads.
     Pin("recall", "search", TOLERATED, "recall search in the office"),
     Pin("recall", "RecallError", TOLERATED, "recall search failure in the office"),
+    # configure: reached only from a code string, see CODE_STRING_PINS.
+    Pin("configure", "status", TOLERATED, "host boot check of the memory writer, imported inside a code string"),
 )
+
+CODE_STRING_PINS = {("configure", "status")}
 
 
 def _pin_id(pin: Pin) -> str:
@@ -325,7 +331,8 @@ def test_census_matches_the_consumer_tree() -> None:
     found, dynamic = _census(Path(os.environ["DAIMON_CONSUMER_SRC"]))
     pinned = {(p.module, p.attr) for p in PINS}
     unpinned = sorted(found - pinned)
-    gone = sorted(key for key in pinned - found if key[0] not in dynamic)
+    gone = sorted(key for key in pinned - found - CODE_STRING_PINS
+                  if key[0] not in dynamic)
     dispatched = sorted(key for key in pinned - found if key[0] in dynamic)
     assert not unpinned and not gone, (
         f"consumer uses but PINS lacks: {unpinned}; "
@@ -351,7 +358,7 @@ def test_census_matches_the_consumer_tree() -> None:
 
 STABLE_MODULES = (
     "amendments", "api", "briefing", "bucket_tools", "channels", "checks",
-    "checks_host", "checks_runtime", "cli", "config", "forget", "hostgit",
+    "checks_host", "checks_runtime", "cli", "config", "configure", "forget", "hostgit",
     "identity", "ids", "ledger", "marks", "normalize", "peer_messages",
     "peer_reports", "pending", "recall", "recall_telemetry", "refutations",
     "requests", "serializer", "store", "surfaces", "testing", "transcript",

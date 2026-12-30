@@ -704,13 +704,13 @@ SURFACES: tuple[Surface, ...] = (
             False, "exempt-no-plaintext", "none", audit_exempt=True),
     # -- backend diagnostics: stderr AND stdout of the LLM CLI child, which
     #    can echo prompt fragments — transcript text (#141). Secret-redacted
-    #    and byte-bounded at the write seam (llm._log_backend_stderr), but
+    #    and byte-bounded at the write seam (serialize.llm._log_backend_stderr), but
     #    item text is not a secret shape, so the honest declaration is the
     #    crash sink's (#616, same class #605 closed): plaintext, purged
     #    wholesale at forget — a value inside prose diagnostics cannot be
     #    located when the tombstone is a hash. BEFORE the *.log glob so the
     #    specific contract wins. --
-    Surface("logs/backend-stderr.log", "llm._log_backend_stderr",
+    Surface("logs/backend-stderr.log", "serialize.llm._log_backend_stderr",
             True, "wholesale-purge", "forget",
             steps=(Step("store.purge_backend_stderr_log", "wholesale",
                    "backend stderr log", "machine", "bare",

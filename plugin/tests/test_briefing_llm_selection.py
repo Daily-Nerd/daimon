@@ -5,7 +5,8 @@ import json
 
 import pytest
 
-from daimon_briefing import briefing, llm
+from daimon_briefing import briefing
+from daimon_briefing.serialize import llm
 
 from .conftest import fenced_parts
 from .test_briefing_select import _fixture_checkpoint

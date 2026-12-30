@@ -22,7 +22,7 @@ def test_runner_parser_accepts_documented_flags():
 
 @pytest.mark.skipif(_SKIP, reason="set DAIMON_LLM_API_KEY and RUN_BENCH_SMOKE=1")
 def test_real_backend_serialize_and_recall(tmp_path):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     question = {
         "question_id": "smoke_1",

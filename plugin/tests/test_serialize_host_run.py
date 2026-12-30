@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import cli, heal, ledger, llm, store
+from daimon_briefing import cli, heal, ledger, store
+from daimon_briefing.serialize import llm
 from tests.conftest import FIXTURES  # noqa: F401  (conftest import keeps isolation)
 
 pytestmark = pytest.mark.usefixtures("attended")

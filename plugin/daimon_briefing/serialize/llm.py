@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-from . import config, host_mode, redact
+from .. import config, host_mode, redact
 
 log = logging.getLogger(__name__)
 
