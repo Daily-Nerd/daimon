@@ -424,7 +424,11 @@ def repair(project_dir, ledger: str, *, dry_run: bool = False,
     if bucket is None:
         return Report(ledger, "error", error="no project to address",
                       dry_run=dry_run)
-    if not bucket.is_dir():
+    seen = storage.presence(bucket)
+    if seen is storage.Presence.UNREADABLE:
+        return Report(ledger, "error", error="cannot look at the bucket",
+                      dry_run=dry_run)
+    if seen is storage.Presence.ABSENT:
         return Report(ledger, dry_run=dry_run)   # no bucket, no ledger
     if dry_run:
         try:

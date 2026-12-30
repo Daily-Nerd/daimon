@@ -31,6 +31,7 @@ from .. import (
     serialize_log_window,
     serializer,
     store,
+    storage,
     transcript,
 )
 from ..serialize import capture, harvest
@@ -221,6 +222,13 @@ def _run_serialize(transcript_path: Path, project: str | None,
         _print_error(msg)
         _append_serialize_log(msg)
         return 2
+    except OSError as exc:
+        msg = _error_line(
+            f"transcript cannot be read ({type(exc).__name__}): {path}",
+            path, session)
+        _print_error(msg)
+        _append_serialize_log(msg)
+        return 1
 
     # Pre-flight missing credentials so the error names them before any LLM work
     # (a conflated message cost a live debugging round-trip — see PR #12 fallout).
@@ -631,7 +639,7 @@ def _heal_dismiss(args) -> int:
     print(f"dismissed {sid}: heal will not retry it, even if its transcript "
           "still exists")
     transcript = entry["transcript"]
-    if transcript and Path(transcript).exists():
+    if storage.may_exist(transcript):
         print(f"to capture it instead, run: daimon serialize {transcript}")
     return 0
 
@@ -657,7 +665,7 @@ def _heal_target(sid, transcript, project, line) -> int | None:
     The serialize's exit code, or None when the transcript vanished since the
     plan (nothing ran)."""
     transcript_path = Path(transcript)
-    if not transcript_path.exists():
+    if not storage.may_exist(transcript_path):
         render.render_heal_abort([f"heal aborted: transcript for {sid} vanished"])
         return None
     # A hung target has no result line (#34 made spawn-with-transcript hung

@@ -29,7 +29,7 @@ from types import MappingProxyType
 from typing import Any, Iterator, Literal, Mapping, NamedTuple, NoReturn
 
 from . import (amendments, config, display, index_locate, jsonl,
-               multihash, normalize, provenance, refutations)
+                multihash, normalize, provenance, refutations, storage)
 from .serialize import carry
 from . import relations as relation_ledger
 from . import requests, schema, scope, store, surfaces, trust
@@ -328,7 +328,10 @@ def _is_bucket(name: str) -> bool:
     `store.bucket_dirs` and `store.list_buckets` apply."""
     if scope.parse_bucket(name) is None:
         return False
-    return (config.checkpoint_dir() / name).is_dir()
+    path = config.checkpoint_dir() / name
+    # What cannot be looked at may be the bucket: the reads of it say so.
+    return (storage.presence(path) is storage.Presence.UNREADABLE
+            or path.is_dir())
 
 
 def buckets(own: str | None, *, own_only: bool = False) -> tuple[str, ...]:
@@ -1733,7 +1736,8 @@ def _session_state(session_id, slug) -> str:
     if not (isinstance(session_id, str) and session_id
             and session_id == store._safe_name(session_id)):
         return "missing"
-    if not (config.checkpoint_dir() / f"{session_id}.json").is_file():
+    path = config.checkpoint_dir() / f"{session_id}.json"
+    if not storage.may_exist(path):
         return "missing"
     raw = store.read_checkpoint(session_id)
     if not isinstance(raw, dict):

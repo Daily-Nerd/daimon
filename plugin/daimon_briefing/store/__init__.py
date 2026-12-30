@@ -1939,8 +1939,6 @@ def read_checkpoint(session_id: str) -> dict | None:
         path = _contained_path(config.checkpoint_dir(), session_id)
     except ValueError:
         return None
-    if not path.exists():
-        return None
     # Torn/corrupt file is treated as absent, matching the module's tolerant
     # readers (_pointer_regresses, _file_recency, sibling_buckets) (#139).
     try:
@@ -2035,8 +2033,6 @@ def _read_pointer_object(path) -> dict | None:
     """The pointer's payload iff it is a JSON object. Absent, torn (#139) and
     valid-but-non-object (#817) all read as None: "yields nothing" is ONE
     state with three faces, and the contract table asserts them identical."""
-    if not path.exists():
-        return None
     try:
         got = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):

@@ -8,10 +8,9 @@ it reuses (`_session_ledger`, `_outstanding_failures`) stay in `ledger`.
 """
 
 import time
-from pathlib import Path
 from typing import NamedTuple
 
-from . import config, display, serialize_log_window, store
+from . import config, display, serialize_log_window, store, storage
 from .ledger import (_memoized_admission_state,
                      _outstanding_failures, _project_bound, _session_key, _session_ledger,
                      _slug_of, _checkpoint_stamp, heartbeat_index)
@@ -96,7 +95,7 @@ def serialize_rows_core(text, now, *, slug=None, sessions=None, since=None,
     run of a resumed session must not read as this run's result. The injected
     readers default to the live ones; with all of them given this is pure."""
     ceiling = config.hung_after_seconds() if ceiling is None else ceiling
-    transcript_exists = transcript_exists or (lambda p: bool(p) and Path(p).exists())
+    transcript_exists = transcript_exists or storage.may_exist
     admission_state = admission_state or _memoized_admission_state()
     checkpoint_of = checkpoint_of or _checkpoint_stamp
     heartbeats = heartbeats or {}

@@ -27,7 +27,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import config, jsonl, multihash
+from . import config, jsonl, multihash, storage
 
 log = logging.getLogger(__name__)  # child of `daimon_briefing` → serialize.log
 
@@ -417,7 +417,10 @@ def verify_receipt(session_id: str) -> tuple[int, list[str]]:
 
 def _verify_receipt(session_id: str) -> tuple[int, list[str]]:
     cp_file = _checkpoint_file(session_id)
-    if not cp_file.exists():
+    seen = storage.presence(cp_file)
+    if seen is storage.Presence.UNREADABLE:
+        return 2, [f"unable to verify: cannot look at the checkpoint of session {session_id}"]
+    if seen is storage.Presence.ABSENT:
         return 2, [f"no checkpoint on disk for session {session_id}"]
     try:
         checkpoint = json.loads(cp_file.read_text(encoding="utf-8"))

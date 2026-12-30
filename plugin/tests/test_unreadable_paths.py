@@ -4,13 +4,15 @@ Real modes, restored in a `finally`. From Python 3.14 `Path.exists`,
 `is_file` and `is_dir` answer False for such a path, and `glob` and the
 `os.path` twins always did.
 """
+import json
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (config, ledger_repair, normalize, privacy,
-                             storage, store, transport_ledger)
+from daimon_briefing import (checks, config, ledger_repair, normalize,
+                             privacy, receipts, recall, requests, storage,
+                             store, transport_ledger, view, worldcheck)
 from daimon_briefing.store import chunk_cache
 from daimon_briefing.surfaces import Writer
 
@@ -181,3 +183,88 @@ def test_an_audit_of_all_projects_that_could_not_list_cannot_prove(bucket, mode)
         results = privacy.audit_all()
     assert privacy.exit_code(results) == 3, results
 
+
+
+# ---- readers -----------------------------------------------------------------
+
+def test_a_locked_repo_file_is_not_called_missing(tmp_path):
+    (tmp_path / "src" / "locked").mkdir(parents=True)
+    (tmp_path / "src" / "locked" / "a.py").write_text("x")
+    assert worldcheck._probe_path(tmp_path, "src/locked/a.py") == "EXISTS"
+    with _mode(tmp_path / "src" / "locked", NO_ACCESS):
+        assert worldcheck._probe_path(tmp_path, "src/locked/a.py") is None
+    assert worldcheck._probe_path(tmp_path, "src/gone.py") == "MISSING"
+
+
+def test_a_branch_in_locked_refs_is_not_called_missing(tmp_path):
+    heads = tmp_path / ".git" / "refs" / "heads" / "topic"
+    heads.mkdir(parents=True)
+    (heads / "x").write_text("0" * 40)
+    (tmp_path / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    assert worldcheck._probe_branch(tmp_path, "topic/x") == "EXISTS"
+    with _mode(heads, NO_ACCESS):
+        assert worldcheck._probe_branch(tmp_path, "topic/x") is None
+    assert worldcheck._probe_branch(tmp_path, "topic/gone") == "MISSING"
+
+
+def test_a_firing_log_behind_a_locked_dir_is_unreadable_not_absent(
+        tmp_checkpoint_dir):
+    path = Path(checks.log_path())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    assert checks._firing_summary(PROJECT).log_state == "absent"
+    path.write_text("")
+    with _mode(path.parent, NO_ACCESS):
+        assert checks._firing_summary(PROJECT).log_state == "unreadable"
+
+
+def test_repairing_a_locked_bucket_is_an_error_not_no_ledger(bucket):
+    with _mode(bucket.parent, NO_ACCESS):
+        got = ledger_repair.repair(project_dir=PROJECT, ledger="events.jsonl")
+    assert got.outcome == "error", got
+
+
+def test_verifying_a_receipt_it_cannot_reach_does_not_say_no_checkpoint(bucket):
+    with _mode(bucket.parent, NO_ACCESS):
+        code, lines = receipts._verify_receipt("S1")
+    assert code == 2 and lines[0].startswith("unable to verify"), lines
+    assert receipts._verify_receipt("S9")[1][0].startswith("no checkpoint")
+
+
+def test_a_session_file_it_cannot_reach_is_not_missing(bucket):
+    slug = bucket.name
+    with _mode(bucket.parent, NO_ACCESS):
+        assert view._session_state("S1", slug) == "torn"
+        assert view.bucket_exists(slug, slug)
+    assert view._session_state("S9", slug) == "missing"
+    assert not view.bucket_exists("-p-nowhere", None)
+
+
+def test_a_locked_bucket_is_still_a_sender_to_read(bucket):
+    (bucket / "requests.jsonl").write_text("")
+    with _mode(bucket, NO_ACCESS):
+        assert bucket.name in requests._bucket_slugs()
+
+
+def test_a_transcript_it_cannot_reach_is_not_gone(tmp_path):
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    (locked / "t.jsonl").write_text("{}")
+    with _mode(locked, NO_ACCESS):
+        assert storage.may_exist(locked / "t.jsonl")
+    assert not storage.may_exist(tmp_path / "gone.jsonl")
+    assert not storage.may_exist("")
+
+
+def test_the_index_fingerprint_sees_past_a_locked_bucket(tmp_checkpoint_dir):
+    for project in ("/p/aaa", "/p/zzz"):
+        store.append_events(
+            [{"item_ref": "d-000001", "status": "resolved", "kind": "x",
+              "source": "test"}], project_dir=project, writer=store.Writer.HUMAN)
+    # whichever the walk meets first is the one locked
+    mine = {store.bucket_of("/p/aaa"), store.bucket_of("/p/zzz")}
+    first, last = [p for p in config.checkpoint_dir().iterdir() if p.name in mine]
+    with _mode(first, NO_ACCESS):
+        before = recall._fingerprint()
+        with (last / "events.jsonl").open("a") as handle:
+            handle.write(json.dumps({"item_ref": "d-000002"}) + "\n")
+        assert recall._fingerprint() != before

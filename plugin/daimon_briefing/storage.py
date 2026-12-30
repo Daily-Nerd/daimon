@@ -52,6 +52,12 @@ def presence(path) -> Presence:
     return Presence.PRESENT
 
 
+def may_exist(path) -> bool:
+    """For a caller whose False means "it is gone": only ABSENT, or no path at
+    all, answers False."""
+    return bool(path) and presence(path) is not Presence.ABSENT
+
+
 class Listing(NamedTuple):
     """What a directory holds, by name order. No entry is dropped: what is
     neither a file nor a directory (a dangling link, a socket) is in `others`,
