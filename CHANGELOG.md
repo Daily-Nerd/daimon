@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
-* **status:** show the handsal machine status per organization ([52de7fa](https://github.com/Daily-Nerd/daimon/commit/52de7fad667386b2a0a7426b09944f4c023c450b))
+* **status:** show the handsal machine status per organization ([52de7fa](https://github.com/Daily-Nerd/daimon/commit/52de7fad667386b2a0a7426b09944f4c023c450b), [bf5f856](https://github.com/Daily-Nerd/daimon/commit/bf5f856af55f1c4ee210b64ee2cfd1ef8ac923f0))
 
 
 ### Code Refactoring
