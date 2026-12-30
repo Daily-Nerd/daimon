@@ -253,6 +253,15 @@ Refusal codes: `not-a-dir`, `outside-ceiling`, `no-git-below-ceiling`,
 `worktree-config`, `alternates`, `config-unreadable`, `config-key:<section>.<name>` (a
 config key outside the allowlist, subsection dropped), `checkout-changed`, `init-failed`.
 
+The `commondir` code covers a `.git/commondir`, which can point git elsewhere.
+One content passes: a regular file (not a symlink) holding exactly `.` or `.`
+and a newline, which names the gitdir itself. A host that runs untrusted code in
+a sandbox can put that file there and mount it read-only, so nothing in the
+sandbox can redirect the repository. `run`, `run_bytes` and `read_object` check
+the gate again after git finished and give no output if it no longer passes. A
+file written and removed again while git runs is not detected; the read-only
+mount is what prevents that.
+
 A refusal is `hostgit.Refused(reason, config)`. `reason` is the code above and is
 all that equality compares. `config` is the offending key as
 `ConfigKey(section, name, subsection)` when the code is a `config-key:` one, else
