@@ -137,7 +137,7 @@ def test_full_quotes_changes_what_a_budget_keeps():
 
 def test_llm_render_sizes_with_full_quotes_and_falls_back_deterministic(
         monkeypatch):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BRIEFING", "1")
     seen = []
     real = briefing.select

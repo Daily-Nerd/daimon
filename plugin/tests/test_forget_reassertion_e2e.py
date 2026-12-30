@@ -16,7 +16,8 @@ the recall SQLite rows, and the team dual-write copy.
 import sqlite3
 from datetime import datetime, timezone
 
-from daimon_briefing import briefing, carry, cli, config, normalize, recall, store
+from daimon_briefing import briefing, cli, config, normalize, recall, store
+from daimon_briefing.serialize import carry
 from daimon_briefing.surfaces import Writer
 
 # Fixed clock threaded into every now-consumer (scar 0016): the checkpoints

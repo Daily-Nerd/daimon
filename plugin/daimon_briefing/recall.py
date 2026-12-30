@@ -65,7 +65,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import (buckets, config, daimon_home, display, index_locate, jsonl,
-               schema, scoring, store, surfaces, view)
+               schema, store, surfaces, view)
+from .serialize import scoring
 # The term functions moved to `terms` so `view` can sit under both `carry` and
 # `recall`. The three public names stay importable from here for one release.
 from .terms import (  # noqa: F401

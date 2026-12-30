@@ -17,8 +17,9 @@ unrelated pair changes nothing.
 import json
 import time
 
-from daimon_briefing import (buckets, capture, config, privacy, store,
+from daimon_briefing import (buckets, config, privacy, store,
                              view, worldcheck)
+from daimon_briefing.serialize import capture
 from daimon_briefing.cli import stats
 from daimon_briefing.store import Admit
 

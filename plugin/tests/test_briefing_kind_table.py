@@ -2,7 +2,8 @@
 `schema.ITEM_FIELDS` (#1132 PR 4); their values are exactly what the
 hand-kept literals held."""
 
-from daimon_briefing import briefing, schema, scoring
+from daimon_briefing import briefing, schema
+from daimon_briefing.serialize import scoring
 
 NOW = 1_800_000_000.0
 

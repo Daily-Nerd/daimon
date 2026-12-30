@@ -78,14 +78,16 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
         "starts the detached `daimon heal` child",
     ("daimon_briefing/hosts/host_detect.py", "detect", "shutil.which"):
         "detects which host CLIs are installed (a table of host binaries)",
-    ("daimon_briefing/llm.py", "_exe_of", "shutil.which"):
+    ("daimon_briefing/serialize/llm.py", "_exe_of", "shutil.which"):
         "resolves the preset executable the no-session probe is keyed by",
-    ("daimon_briefing/llm.py", "_missing_binary", "shutil.which"):
+    ("daimon_briefing/serialize/llm.py", "_missing_binary", "shutil.which"):
         "checks the configured LLM command exists",
-    ("daimon_briefing/llm.py", "_resolve_command", "shutil.which"):
+    ("daimon_briefing/serialize/llm.py", "_resolve_command", "shutil.which"):
         "resolves the LLM CLI executable",
-    ("daimon_briefing/llm.py", "_run_command", "subprocess.run"):
+    ("daimon_briefing/serialize/llm.py", "_run_command", "subprocess.run"):
         "the one LLM CLI subprocess boundary",
+    ("daimon_briefing/machine_status.py", "_run", "subprocess.Popen"):
+        "runs the handsal checker at its one administrator path, for status",
     ("daimon_briefing/receipts.py", "_derive_pubkey_x", "subprocess.run"):
         "runs `openssl` to derive an Ed25519 public key",
     ("daimon_briefing/receipts.py", "_resolve_cli", "shutil.which"):

@@ -22,7 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import field_table, schema, serializer
+from daimon_briefing import schema, serializer
+from daimon_briefing.serialize import field_table
 
 _REPO = Path(__file__).resolve().parents[2]
 _ARTIFACT = _REPO / "docs" / "checkpoint-schema.json"
@@ -579,10 +580,10 @@ def test_render_document_is_deterministic_json():
 
 def test_published_artifact_matches_the_table():
     """docs/checkpoint-schema.json is generated, never hand-edited: a table
-    change without `python -m daimon_briefing.field_table` fails here."""
+    change without `python -m daimon_briefing.serialize.field_table` fails here."""
     assert _ARTIFACT.is_file(), (
         "docs/checkpoint-schema.json is missing — regenerate it with "
-        "`uv run python -m daimon_briefing.field_table` from plugin/")
+        "`uv run python -m daimon_briefing.serialize.field_table` from plugin/")
     expected = field_table.render_document(serializer.PROMPT_VERSION)
     assert _ARTIFACT.read_text(encoding="utf-8") == expected
 

@@ -7,7 +7,7 @@ confidence: 0.9
 created: 2026-08-29
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/capture.py
+  - path: plugin/daimon_briefing/serialize/capture.py
   - path: plugin/daimon_briefing/cli/lifecycle.py
   - path: plugin/daimon_briefing/cli/amend.py
   - path: plugin/daimon_briefing/mcp/tools.py

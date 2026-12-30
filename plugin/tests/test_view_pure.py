@@ -17,7 +17,7 @@ PKG = Path(daimon_briefing.__file__).parent
 MODULES = ["view.py", "api.py"]
 
 WRITER_MODULES = {"capture", "serializer", "harvest", "ledger_repair",
-                  "buckets", "receipts", "configure", "llm",
+                  "buckets", "receipts", "configure", "serialize",
                   "skill_install", "codex_hooks", "kimi_hooks", "ledger",
                   "heal", "heal_host"}
 # The one named exception (D23, #1179): `api.heal_all` is the contract's first
@@ -36,6 +36,12 @@ WRITER_CALLS = {"write_checkpoint", "append_event", "append_verification",
                 "_atomic_write", "makedirs", "touch"}
 
 
+# The parts of the pipeline package a reader may use: `carry` holds the item
+# matching the view shares with the write side. Every other part, including one
+# added later, counts as the writer package.
+SERIALIZE_READ_PARTS = {"carry"}
+
+
 def _tree(name):
     return ast.parse((PKG / name).read_text(encoding="utf-8"))
 
@@ -44,7 +50,11 @@ def _imported_modules(tree):
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             if node.level == 1 and node.module:
-                yield node.module.split(".")[0]
+                head, *rest = node.module.split(".")
+                if head == "serialize" and (set(rest[:1]) or {
+                        a.name for a in node.names}) <= SERIALIZE_READ_PARTS:
+                    continue
+                yield head
             elif node.level == 1:
                 for alias in node.names:
                     yield alias.name
@@ -69,6 +79,18 @@ def test_only_api_may_import_the_heal_launcher():
            "from .heal_host import heal_all\n")
     assert _forbidden_imports("view.py", ast.parse(src)) == {"heal", "heal_host"}
     assert _forbidden_imports("api.py", ast.parse(src)) == set()
+    # a writer reached through the pipeline subpackage is the same writer
+    for src in ("from .serialize import llm\n", "from . import serialize\n",
+                "from .serialize.llm import chat\n",
+                "from .serialize import capture\n",
+                "from .serialize.harvest import run\n"):
+        assert _forbidden_imports("view.py", ast.parse(src)), src
+    for src in ("from .serialize import carry\n",
+                "from .serialize.carry import twin_groups\n"):
+        assert not _forbidden_imports("view.py", ast.parse(src)), src
+    # a read-safe part does not carry a writer in beside it
+    src = "from .serialize import carry, capture\n"
+    assert _forbidden_imports("view.py", ast.parse(src)) == {"serialize"}
     # the allowance is for the launchers alone: every other writer stays forbidden
     other = ast.parse("from . import heal, capture\n")
     assert _forbidden_imports("api.py", other) == {"capture"}

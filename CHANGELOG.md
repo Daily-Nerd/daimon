@@ -5,6 +5,43 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.100.0](https://github.com/Daily-Nerd/daimon/compare/v0.99.0...v0.100.0) (2026-12-30)
+
+
+### Features
+
+* **status:** show the handsal machine status per organization ([52de7fa](https://github.com/Daily-Nerd/daimon/commit/52de7fad667386b2a0a7426b09944f4c023c450b), [bf5f856](https://github.com/Daily-Nerd/daimon/commit/bf5f856af55f1c4ee210b64ee2cfd1ef8ac923f0))
+
+
+### Code Refactoring
+
+* **serialize:** move the llm client into serialize/llm.py ([ae1ce65](https://github.com/Daily-Nerd/daimon/commit/ae1ce65c006a2c741fc217b8f064d3739dd30538))
+
+## [0.99.0](https://github.com/Daily-Nerd/daimon/compare/v0.98.0...v0.99.0) (2026-12-30)
+
+
+### Features
+
+* **api:** count ruling check firings past the firing log cap ([4ae0960](https://github.com/Daily-Nerd/daimon/commit/4ae0960d374562317494106915d7643849a45baf))
+* **api:** recall_by_session says how recall served each session ([51e7f53](https://github.com/Daily-Nerd/daimon/commit/51e7f533a93171806ce14a8bfd80f788092081ee))
+* **authority:** read the handsal v0.8.0 reason codes ([b68c4bf](https://github.com/Daily-Nerd/daimon/commit/b68c4bf441ea2e282a6a184099f35c0c5015fa93))
+
+
+### Bug Fixes
+
+* **hostgit:** accept a commondir that names its own gitdir ([a270045](https://github.com/Daily-Nerd/daimon/commit/a2700455fe1c8d692bd9dd8db5d6d8218ebf09a0))
+
+
+### Documentation
+
+* **api:** say how a host calls host_preset ([87f9c1b](https://github.com/Daily-Nerd/daimon/commit/87f9c1bc5fbe9b79e396e8cb8109692af7456ad2))
+* **hosts:** say that the Gemini hooks need a source checkout ([1a510f5](https://github.com/Daily-Nerd/daimon/commit/1a510f513ab9c6381b2a5866de9f4d078cf37945))
+
+
+### Code Refactoring
+
+* **briefing:** move the panels into briefing/panels.py ([9437e10](https://github.com/Daily-Nerd/daimon/commit/9437e10f9f878eae5eac08062ba0739f45f5f4b7))
+
 ## [0.98.0](https://github.com/Daily-Nerd/daimon/compare/v0.97.0...v0.98.0) (2026-12-29)
 
 

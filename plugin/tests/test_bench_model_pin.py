@@ -23,7 +23,7 @@ import json
 
 import pytest
 
-from daimon_briefing import llm
+from daimon_briefing.serialize import llm
 
 from tests.bench import adapter, cache as cache_mod, metrics
 

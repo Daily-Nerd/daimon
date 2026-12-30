@@ -35,8 +35,9 @@ import json
 import os
 from datetime import datetime, timezone
 
-from daimon_briefing import (briefing, carry, cli, config, normalize, policy,
+from daimon_briefing import (briefing, cli, config, normalize, policy,
                              recall, store)
+from daimon_briefing.serialize import carry
 from tests.conftest import FakeChat
 from daimon_briefing.surfaces import Writer
 

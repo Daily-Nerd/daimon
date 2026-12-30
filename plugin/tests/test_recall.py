@@ -1531,7 +1531,7 @@ def test_link_shared_floor_stays_in_sync_with_carry():
     # recall._MIN_LINK_SHARED mirrors carry._MIN_SHARED (import would be
     # circular) — rebuild-side text resolution must not drift looser or
     # stricter than carry-time binding.
-    from daimon_briefing import carry
+    from daimon_briefing.serialize import carry
     assert recall._MIN_LINK_SHARED == carry._MIN_SHARED
 
 

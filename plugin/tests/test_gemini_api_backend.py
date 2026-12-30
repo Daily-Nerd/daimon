@@ -4,7 +4,8 @@ import json
 
 import pytest
 
-from daimon_briefing import cli, config, configure, llm
+from daimon_briefing import cli, config, configure
+from daimon_briefing.serialize import llm
 
 _LLM_VARS = (
     "DAIMON_LLM_BACKEND", "DAIMON_LLM_API_KEY", "LITELLM_API_KEY",

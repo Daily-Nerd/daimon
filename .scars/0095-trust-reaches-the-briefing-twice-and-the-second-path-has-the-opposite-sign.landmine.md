@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/briefing/__init__.py
-  - path: plugin/daimon_briefing/scoring.py
+  - path: plugin/daimon_briefing/serialize/scoring.py
 evidence:
   - note: #976 replay — 320 of 6600 briefing comparisons differ between a gated and an ungated arm; one of them has zero lid-biting flips and is caused entirely by the stage-1 verbatim truncation exemption
 expires:

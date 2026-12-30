@@ -7,7 +7,7 @@ confidence: 0.9
 created: 2026-06-12
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/llm.py
+  - path: plugin/daimon_briefing/serialize/llm.py
   - path: research/experiments/track-a/rerun.py
   - pattern: "DAIMON_LLM_NO_CACHE"
 evidence:

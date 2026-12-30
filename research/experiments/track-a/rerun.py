@@ -72,7 +72,7 @@ sys.path.insert(0, str(HERE.parents[2] / "plugin"))    # daimon_briefing
 
 import probe_d007 as probe  # noqa: E402
 from daimon_briefing import config as plugin_config  # noqa: E402
-from daimon_briefing import llm as plugin_llm  # noqa: E402
+from daimon_briefing.serialize import llm as plugin_llm  # noqa: E402
 from daimon_briefing import serializer  # noqa: E402
 
 sys.stdout.reconfigure(line_buffering=True)  # progress must stream when piped (multi-hour runs)
@@ -98,7 +98,7 @@ AGGREGATE_CMD = "uv run scoring/score.py 'runs/*/session-*.rerun.score.json'"
 # tuple-shaped llm_mod back down to the str shape. One client, both seams.
 
 class PluginGatewayLLM:
-    """probe_d007-compatible adapter over plugin/daimon_briefing/llm.chat."""
+    """probe_d007-compatible adapter over plugin/daimon_briefing/serialize/llm.chat."""
 
     @staticmethod
     def chat(messages, **kwargs):
@@ -114,7 +114,7 @@ class GatewayLLM:
     Allows routing generation and judge calls to different models while
     duck-typing identically to PluginGatewayLLM for .chat/.extract_json.
     plugin_llm.chat already honors an explicit model= override
-    (daimon_briefing/llm.py: mdl = model or config.llm_model()).
+    (daimon_briefing/serialize/llm.py: mdl = model or config.llm_model()).
     """
 
     def __init__(self, model=None):

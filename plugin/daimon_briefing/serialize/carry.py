@@ -12,7 +12,8 @@ import copy
 import re
 from collections import Counter
 
-from . import provenance, schema, scoring, store, terms
+from . import scoring
+from .. import provenance, schema, store, terms
 
 # An item id already looks like this (store._stamp_item_ids: kind-initial +
 # >=6 hex chars, optional -N collision suffix) — never treat it as free text

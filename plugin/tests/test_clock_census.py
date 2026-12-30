@@ -27,10 +27,10 @@ BASES = {"time": {"time_ns", "time"},
 # Display and age arithmetic, file mtimes, cooldowns, backups and the
 # retention cutoff are about the real machine, never about a ledger row.
 ALLOWLIST: dict[tuple[str, str, str], str] = {
-    ("daimon_briefing/capture.py", "session_end_stamp", "time.time"):
+    ("daimon_briefing/serialize/capture.py", "session_end_stamp", "time.time"):
         "real-machine age or mtime arithmetic (cooldown, reap, retention, "
         "heartbeat), not a row stamp (falls back to the transcript mtime)",
-    ("daimon_briefing/capture.py", "_carry_prev", "time.time"):
+    ("daimon_briefing/serialize/capture.py", "_carry_prev", "time.time"):
         "real-machine age or mtime arithmetic (cooldown, reap, retention, "
         "heartbeat), not a row stamp (carry age of items against the "
         "checkpoint's own created stamp)",
@@ -83,7 +83,7 @@ ALLOWLIST: dict[tuple[str, str, str], str] = {
     ("daimon_briefing/ledger_repair.py", "_now", "datetime.now"):
         "ts of a quarantined-lines sidecar envelope written by repair, not "
         "a folded ledger row",
-    ("daimon_briefing/llm.py", "_log_backend_stderr", "datetime.now"):
+    ("daimon_briefing/serialize/llm.py", "_log_backend_stderr", "datetime.now"):
         "second-resolution ts on a diagnostic or stats log line, no order "
         "or event_id, never folded",
     ("daimon_briefing/privacy.py", "audit_project", "time.time"):

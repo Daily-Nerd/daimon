@@ -12,7 +12,8 @@ import subprocess
 
 import pytest
 
-from daimon_briefing import configure, llm, render, serializer
+from daimon_briefing import configure, render, serializer
+from daimon_briefing.serialize import llm
 
 
 def _good():

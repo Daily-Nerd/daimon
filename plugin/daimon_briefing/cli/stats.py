@@ -12,10 +12,8 @@ import daimon_briefing.cli as _cli
 
 from .. import (
     authority,
-    capture,
     config,
     jsonl,
-    llm,
     recall_telemetry,
     refutations,
     render,
@@ -25,6 +23,8 @@ from .. import (
     store,
     worldcheck,
 )
+from ..serialize import capture
+from ..serialize import llm
 from ..ledger import (
     _CAPTURE_WINDOW_DAYS,
     AUTO_BRIEF_HOSTS,

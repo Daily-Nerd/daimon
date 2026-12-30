@@ -22,7 +22,8 @@ import json
 
 import pytest
 
-from daimon_briefing import capture, cli, store
+from daimon_briefing import cli, store
+from daimon_briefing.serialize import capture
 from tests.conftest import make_messages
 from daimon_briefing.surfaces import Writer
 

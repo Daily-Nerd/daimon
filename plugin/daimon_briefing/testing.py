@@ -31,6 +31,9 @@ process env directly (`checks_host`), so a test process with it set gets a
 kill-switched check host. A `heal_all` launched inside the sandbox starts a real
 child confined to the sandbox store, but its LLM backend is whatever the
 sandbox `settings` name: set a stub backend there before running a real target.
+Inside the sandbox `daimon status` runs no handsal checker: its `machine` row
+reads `not_set_up` / `binary_missing` on every platform (`withheld` when
+`settings` set DAIMON_TENANT_SCOPED).
 """
 
 import ast
@@ -144,6 +147,7 @@ def sandbox(root, *, settings: Mapping[str, str] | None = None,
         stack.enter_context(config.settings_override(mapping))
         stack.enter_context(config.checkpoint_dir_override(sb.checkpoint_dir))
         stack.enter_context(config.log_dir_override(sb.log_dir))
+        stack.enter_context(config.checker_hidden_override())
         if clock is not None:
             stack.enter_context(deterministic(clock))
         stack.callback(_clear_caches)

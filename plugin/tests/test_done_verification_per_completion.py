@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import capture, requests, store
+from daimon_briefing import requests, store
+from daimon_briefing.serialize import capture
 from daimon_briefing.surfaces import Writer
 
 from . import _one_completion_ledger as golden_ledger

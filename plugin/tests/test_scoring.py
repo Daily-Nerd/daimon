@@ -5,7 +5,7 @@ import time as _time
 
 import pytest
 
-from daimon_briefing import scoring
+from daimon_briefing.serialize import scoring
 
 _NOW = 1_800_000_000.0  # fixed epoch; all ages derived from here
 

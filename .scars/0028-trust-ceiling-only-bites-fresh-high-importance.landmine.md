@@ -7,7 +7,7 @@ confidence: 0.9
 created: 2026-07-29
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/scoring.py
+  - path: plugin/daimon_briefing/serialize/scoring.py
   - pattern: "trust_ceiling|TRUST_CEILING"
 evidence:
   - pr: 408

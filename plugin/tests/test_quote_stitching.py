@@ -17,7 +17,8 @@ Necessity semantics (pinned here): a flag is True only when NO single message
 every matched fragment — never merely because the flat scan happened to cross
 a boundary it did not need to cross.
 """
-from daimon_briefing import field_table, provenance, serializer
+from daimon_briefing import provenance, serializer
+from daimon_briefing.serialize import field_table
 
 _HASH = "a" * 64
 

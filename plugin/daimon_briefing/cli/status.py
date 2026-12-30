@@ -24,7 +24,7 @@ from .. import (
     identity as bucket_identity,  # `identity` is the status payload's own name
     ledger,
     ledger_census,
-    llm,
+    machine_status,
     peer_reports,
     recall,
     receipts,
@@ -39,6 +39,7 @@ from .. import (
     view,
     worldcheck,
 )
+from ..serialize import llm
 from ..effects import Effects
 from ..invite import invite
 from ..ledger import (
@@ -595,6 +596,19 @@ def _status_ledgers(slug, outstanding=()) -> dict | None:
 def _status_world(project_arg=None) -> dict:
     """Every status fact, computed once — the single source for the plain
     render, `status --json`, and the MCP status tool (#261)."""
+    # #1414: the checker runs while the rest is computed. The join is in a
+    # `finally`, so no checker process outlives the call.
+    machine = machine_status.start()
+    try:
+        world = _status_facts(project_arg)
+    finally:
+        rows = machine.join()
+    world["machine"] = [row._asdict() for row in rows]
+    return world
+
+
+def _status_facts(project_arg=None) -> dict:
+    """The status facts read from this machine's own files."""
     project = _cli._resolve_project(project_arg, refusal_ok=True)
     # #963: the value BEFORE resolution — resolution is exactly what collapses
     # the difference the pre-0.42.0 bucket rule turns on, so the legacy facts
@@ -836,6 +850,9 @@ def status_payload(project_arg=None) -> tuple:
         "serializer": w["serializer"],
         # #1560: can the store be written, from a probe that leaves no file.
         "store": w["store"],
+        # #1414: the handsal enrollment of this machine, one row per pinned
+        # organization, never empty, appended at the tail like the rest.
+        "machine": w["machine"],
     }
     return payload, w["rc"]
 
@@ -870,6 +887,7 @@ def _cmd_status(args, fx) -> int:
         "ledgers": w["ledgers"],
         "lost": w["lost"], "serialize_log_cut": w["serialize_log_cut"],
         "peers": w["peers"], "store": w["store"],
+        "machine": w["machine"],
     })
     # SEALED git posture: one line per checkout hostgit refused (empty, and so
     # silent, in every other run).

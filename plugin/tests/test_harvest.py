@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from daimon_briefing import harvest
+from daimon_briefing.serialize import harvest
 
 
 def test_detect_flags_avoidance_in_assistant_only():

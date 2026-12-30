@@ -2,7 +2,8 @@
 read, never stored; and the `blocked_by` link row that feeds it."""
 import pytest
 
-from daimon_briefing import api, capture, cli, clock, jsonl, loops, requests, store
+from daimon_briefing import api, cli, clock, jsonl, loops, requests, store
+from daimon_briefing.serialize import capture
 from daimon_briefing.surfaces import Writer
 
 pytestmark = pytest.mark.usefixtures("attended")

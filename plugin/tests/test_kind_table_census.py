@@ -142,7 +142,7 @@ def test_no_module_re_declares_the_item_kind_table():
 
 
 def test_every_scoring_type_a_field_names_is_a_type_rule():
-    from daimon_briefing import scoring
+    from daimon_briefing.serialize import scoring
     missing = [f.key for f in schema.ITEM_FIELDS
                if f.scoring_type is not None
                and f.scoring_type not in scoring.TYPE_RULES]
@@ -177,7 +177,7 @@ def test_the_derived_aliases_of_the_schema_tables_are_gone():
         "daimon_briefing.store": ["_ITEM_LISTS"],
         "daimon_briefing.policy": ["_ITEM_LISTS"],
         "daimon_briefing.recall": ["_KIND_SOURCES", "_KIND_TO_TYPE"],
-        "daimon_briefing.carry": ["_CARRIED_KINDS"],
+        "daimon_briefing.serialize.carry": ["_CARRIED_KINDS"],
     }
     left = [f"{mod}.{name}" for mod, names in gone.items()
             for name in names if hasattr(importlib.import_module(mod), name)]

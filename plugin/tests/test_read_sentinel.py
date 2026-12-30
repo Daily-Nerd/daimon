@@ -1333,7 +1333,8 @@ NEW_WORDING = f"{sw.TOKENS['belief']} the retry budget stays six attempts per re
 
 @pytest.fixture
 def restated(tmp_path, monkeypatch):
-    from daimon_briefing import carry, config, normalize, trust
+    from daimon_briefing import config, normalize, trust
+    from daimon_briefing.serialize import carry
     from daimon_briefing.surfaces import Writer
     proj = tmp_path / "proj"
     proj.mkdir()

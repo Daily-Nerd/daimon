@@ -11,7 +11,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from . import config, llm
+from . import config
+from .serialize import llm
 
 
 def resolved_backend() -> str:

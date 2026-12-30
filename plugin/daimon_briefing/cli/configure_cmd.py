@@ -12,7 +12,8 @@ import time
 
 import daimon_briefing.cli as _cli
 
-from .. import config, configure, llm, render
+from .. import config, configure, render
+from ..serialize import llm
 
 
 # ---- configure: detect/report the resolved backend + fill gaps in ~/.daimon/env ----

@@ -6,7 +6,8 @@ import re
 
 import pytest
 
-from daimon_briefing import api, capture, cli, jsonl, loops, requests, store
+from daimon_briefing import api, cli, jsonl, loops, requests, store
+from daimon_briefing.serialize import capture
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/loop-parent"

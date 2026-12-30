@@ -31,13 +31,13 @@ component_management:
         - plugin/daimon_briefing/serializer.py
         - plugin/daimon_briefing/transcript.py
         - plugin/daimon_briefing/shell_classify.py
-        - plugin/daimon_briefing/llm.py
-        - plugin/daimon_briefing/harvest.py
+        - plugin/daimon_briefing/serialize/llm.py
+        - plugin/daimon_briefing/serialize/harvest.py
     - component_id: memory-core
       name: memory-core
       paths:
-        - plugin/daimon_briefing/carry.py
-        - plugin/daimon_briefing/scoring.py
+        - plugin/daimon_briefing/serialize/carry.py
+        - plugin/daimon_briefing/serialize/scoring.py
         - plugin/daimon_briefing/recall.py
         - plugin/daimon_briefing/schema.py
         - plugin/daimon_briefing/anchor.py

@@ -35,6 +35,17 @@ _redirect_home_for_run()
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+# #1414: `status` reads the handsal checker at one administrator path, with no
+# setting to move it, and a developer machine may have one installed. No test
+# may run it or read its organizations. Set once at import, not per test: a
+# module-scoped fixture runs `status` before any function fixture, and
+# `monkeypatch.undo()` in a test would give the real path back.
+from daimon_briefing import machine_status  # noqa: E402 - after HOME moves
+
+machine_status.CHECKER_PATH = os.path.join(
+    os.sep, "nonexistent", "daimon-tests", "handsal-check")
+
+
 @pytest.fixture(autouse=True)
 def _isolate_daimon_home(tmp_path, monkeypatch):
     """Total isolation: no test may read or write the developer's real ~/.daimon.
@@ -100,7 +111,7 @@ def _claude_help_probe_stub(monkeypatch):
     """#1261: the claude-cli preset reads `claude --help` once per executable.
     No test may exec a real claude for it: the probe seam answers with a help
     listing that carries the flag, and the per-process cache starts empty."""
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     llm._claude_flag_cache.clear()
     monkeypatch.setattr(llm, "_claude_help_text",
                         lambda exe: "  --no-session-persistence  Disable\n")
@@ -119,7 +130,7 @@ def _reset_llm_module_state():
     `_save_chunk_cache` refuses writes: the file-pair run
     `pytest tests/test_llm.py tests/test_serializer.py` failed 7 tests
     while the full suite happened to dodge the ordering (#461)."""
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     # #1255: a write outside a scope raises, so a test that calls llm.chat(),
     # _chat_command() or _note_call_usage() directly needs one open. A test
     # that wants none sets llm._CURRENT_CALL_STATE to None itself.
