@@ -342,6 +342,28 @@ def _lifecycle_event(latest) -> dict | None:
             "source": latest.source, "event_id": latest.event_id}
 
 
+def _with_host_versions(source):
+    """The published `source`, with the host versions its session's capture
+    recorded. A copy: the receipt keeps the descriptor as stored. A source
+    whose capture recorded none keeps no key."""
+    if not provenance.valid_source_ref(source):
+        return source
+    versions = view.host_versions(source["session_id"])
+    if versions is None:
+        return source
+    return {**source, schema.HOST_VERSIONS: versions}
+
+
+def _source_line(source: dict) -> str:
+    line = (f"Source: {source.get('host', 'unknown')} session "
+            f"{source.get('session_id', 'unknown')}")
+    versions = source.get(schema.HOST_VERSIONS)
+    if versions is None:
+        return line
+    word = "versions" if len(versions) > 1 else "version"
+    return f"{line} (host {word} {', '.join(versions) or 'unknown'})"
+
+
 def _corroboration(item: dict, entry) -> dict:
     # #983 change 3: `why` must show the SAME effective count the briefing
     # badge does: an item whose first writer was a provisional never
@@ -527,7 +549,7 @@ def inspect_item(project_dir, item_id: str, *, include_source: bool = False,
         "ranking": scoring.explain(
             item, schema.KIND_TO_TYPE.get(kind, "recent_decision"), now),
         "receipt": receipt if bound else None,
-        "source": source,
+        "source": _with_host_versions(source),
         "lifecycle_event": _lifecycle_event(lineage.latest),
     }
     if index_only:
@@ -605,9 +627,7 @@ def _short_lines(result: dict, item: dict, axes: dict) -> list[str]:
                      "run: daimon status")
     source = result.get("source")
     if isinstance(source, dict):
-        lines.append(
-            f"Source: {source.get('host', 'unknown')} session "
-            f"{source.get('session_id', 'unknown')}")
+        lines.append(_source_line(source))
     excerpt = result.get("source_excerpt")
     if isinstance(excerpt, dict) and excerpt.get("state") == "withheld":
         lines.append("Source excerpt: withheld, " + _SOURCE_REFUSAL_WORDS.get(
@@ -682,9 +702,7 @@ def human_lines(result: dict) -> list[str]:
                 f"Preceding tool results: unavailable ({temporal.get('reason', 'unknown')})")
     source = result.get("source")
     if isinstance(source, dict):
-        lines.append(
-            f"Source: {source.get('host', 'unknown')} session "
-            f"{source.get('session_id', 'unknown')}")
+        lines.append(_source_line(source))
     excerpt = result.get("source_excerpt")
     if isinstance(excerpt, dict) and excerpt.get("state") == "withheld":
         lines.append("Source excerpt: withheld, " + _SOURCE_REFUSAL_WORDS.get(

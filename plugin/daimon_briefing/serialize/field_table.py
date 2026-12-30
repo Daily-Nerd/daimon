@@ -369,6 +369,18 @@ ENVELOPE_RULES: tuple[FieldRule, ...] = (
                   "author?: string (non-empty)")),
         "Capture source descriptor (#594, provenance.capture_source_ref)."),
     FieldRule(
+        "envelope", schema.HOST_VERSIONS, "array", True, False, "code",
+        "strip",
+        _c(stripped_at_serialize=True,
+           element=("string (^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$)",)),
+        "The host release(s) that wrote the captured session's transcript "
+        "rows, every distinct value in order of first appearance, read by "
+        "the loader from each adapter's own version key (Claude Code "
+        "`version`, Codex `payload.cli_version`). Never inferred. Empty when "
+        "the transcript was read and named none; absent on a capture with no "
+        "transcript file, on the introspection path and on a checkpoint "
+        "older than the field."),
+    FieldRule(
         "envelope", "project_slug", "string", True, False, "code", "strip",
         _c(stripped_at_serialize=True),
         "Project attribution, stamped only when the project is known "

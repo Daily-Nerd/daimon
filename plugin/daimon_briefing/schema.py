@@ -43,6 +43,19 @@ from typing import Any, NamedTuple
 CAPTURE_DOOR = "capture_door"
 CAPTURE_DOOR_IMPORT = "import"
 
+# The host release(s) that wrote the captured session's rows: code-owned,
+# collected by the transcript loader and stamped by `capture.run`. `[]` is a
+# transcript that was read and named no version; an absent key is a capture
+# with no transcript, or one older than the field.
+HOST_VERSIONS = "host_versions"
+_HOST_VERSION_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}")
+
+
+def valid_host_version(value: object) -> bool:
+    """The one shape a recorded host version may have, on write and on read."""
+    return (isinstance(value, str)
+            and _HOST_VERSION_RE.fullmatch(value) is not None)
+
 # #1255: what one serialize run knows about itself, stamped by
 # `serialize_strict` on the checkpoint it returns and read from the result,
 # never from a side channel. Absent on a checkpoint older than the stamps

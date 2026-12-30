@@ -2458,6 +2458,9 @@ def _merge_partials(chat, session_id: str, partials: list, deadline,
 _CODE_OWNED_KEYS = (
     "format_version", "created", "author",
     "transcript_hash", "source_ref", "project_slug", "git_branch", "receipts",
+    # Which host releases wrote the session is read off the transcript by the
+    # loader; a model naming the key would be guessing.
+    schema.HOST_VERSIONS,
     # #514: the extractor dates its own run at serialize time; a model never
     # gets to claim one (and the introspection path stays absent = unknown).
     "extraction_version",

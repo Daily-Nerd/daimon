@@ -132,6 +132,28 @@ epistémico:
 - `1`: el item no se encontró en ese proyecto;
 - `2`: argumentos inválidos o forma de ID de item inválida.
 
+## Versión del host
+
+Una versión nueva de un host puede cambiar lo que significa una etiqueta de su
+transcript. La línea `Source` dice qué versión o versiones escribieron la
+sesión de la que salió un item:
+
+```text
+Source: claude-code session 7c1e0f (host version 2.1.0)
+Source: codex session rollout-2026 (host versions 0.180.0, 0.179.0)
+Source: kimi session 4a9d22 (host version unknown)
+```
+
+Los valores salen de las filas del transcript: `version` en Claude Code y
+`cli_version` en Codex. `unknown` significa que el transcript se leyó y no
+nombraba ninguna versión, que hoy es el caso de todos los demás hosts. No se
+deduce nada del programa instalado ni de la fecha. La línea no lleva sufijo en
+una sesión capturada sin archivo de transcript o antes de que esto se
+registrara.
+
+En la salida `--json` la misma lista es `source.host_versions`, y la clave
+falta cuando la línea no tiene sufijo.
+
 ## Divulgación de la fuente
 
 La salida por defecto es solo metadatos y no imprime ningún extracto crudo del

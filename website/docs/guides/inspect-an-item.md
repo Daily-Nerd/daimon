@@ -128,6 +128,26 @@ Exit codes describe command execution, not epistemic state:
 - `1`: the item was not found in that project;
 - `2`: invalid arguments or item-ID shape.
 
+## Host version
+
+A host release can change what a label in its transcript means. The `Source`
+line says which release or releases wrote the session an item came from:
+
+```text
+Source: claude-code session 7c1e0f (host version 2.1.0)
+Source: codex session rollout-2026 (host versions 0.180.0, 0.179.0)
+Source: kimi session 4a9d22 (host version unknown)
+```
+
+The values come from the transcript rows: `version` in Claude Code and
+`cli_version` in Codex. `unknown` means the transcript was read and named no
+version, which is the case for every other host today. Nothing is inferred from
+the installed program or the date. The line carries no suffix for a session
+captured without a transcript file or before this was recorded.
+
+In `--json` output the same list is `source.host_versions`, and the key is
+missing when the line has no suffix.
+
 ## Source disclosure
 
 Default output is metadata-only and prints no raw transcript excerpt. Add
