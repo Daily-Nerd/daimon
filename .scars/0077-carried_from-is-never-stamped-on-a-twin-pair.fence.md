@@ -9,7 +9,7 @@ authors: ["claude-code"]
 promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
-  - path: plugin/daimon_briefing/carry.py
+  - path: plugin/daimon_briefing/serialize/carry.py
   - pattern: "carried_from"
 evidence:
   - note: #983 investigation: designing a read-time exclusion for already-written corroboration ledger rows (project the item's origin_session forward from the OBSERVER's own checkpoint) required a field linking the observer's stored item back to the checkpoint it was merged from. carried_from looked like that field. Reading carry.py's merge() top to bottom: the plain-carry branch (an item with no native twin) does `kept.setdefault(\"carried_from\", prev_sid)` before appending to `carried`. The twin branch (a native item that MATCHES a prev item — the exact shape a corroboration observation fires on) `continue`s out earlier, after inheriting only origin_session/origin_author onto the twin — never carried_from. So the one case this field would have been useful for (auditing which prev checkpoint a corroborating item came from) is exactly the case it is never stamped in.

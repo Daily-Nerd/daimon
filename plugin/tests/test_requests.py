@@ -2628,7 +2628,7 @@ def test_is_stale_never_applies_to_a_pending_claim(project):
 
 
 def test_session_end_verifies_agent_request_done_quote(project):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     q_id = _open(project)
     requests.done(q_id, channel="cli-agent",
                  evidence="the follow-up issue is filed", project_dir=project)
@@ -2641,7 +2641,7 @@ def test_session_end_verifies_agent_request_done_quote(project):
 
 
 def test_session_end_leaves_unfound_done_quote_as_claimed(project):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     q_id = _open(project)
     requests.done(q_id, channel="cli-agent", evidence="something never said",
                  project_dir=project)
@@ -2652,7 +2652,7 @@ def test_session_end_leaves_unfound_done_quote_as_claimed(project):
 
 
 def test_session_end_pass_skips_human_done(project):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     q_id = _open(project)
     requests.done(q_id, channel="cli-tty", evidence="the deploy target moved",
                  project_dir=project)
@@ -2669,7 +2669,7 @@ def test_session_end_verifies_a_foreign_asks_done_row_in_this_bucket(project):
     answering a FOREIGN ask is an orphan in its OWN per-bucket fold — the
     pass reads raw events, not `records()`, so it still finds and verifies
     it. The sender's join is what makes the flag meaningful."""
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     foreign = _foreign_ask(project, "verify")
     requests.done(foreign, channel="cli-agent", evidence="the fix shipped",
                  project_dir=project)
@@ -2682,7 +2682,7 @@ def test_session_end_verifies_a_foreign_asks_done_row_in_this_bucket(project):
 
 
 def test_session_end_pass_is_idempotent(project):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     q_id = _open(project)
     requests.done(q_id, channel="cli-agent", evidence="shipped it",
                  project_dir=project)
@@ -2694,7 +2694,7 @@ def test_session_end_pass_is_idempotent(project):
 
 
 def test_session_end_pass_survives_a_failing_verify(project, monkeypatch):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     q_id = _open(project)
     requests.done(q_id, channel="cli-agent", evidence="shipped it",
                  project_dir=project)
@@ -2707,7 +2707,7 @@ def test_session_end_pass_survives_a_failing_verify(project, monkeypatch):
 def test_capture_run_survives_a_broken_request_done_pass(
         project, sample_checkpoint, fake_chat_factory, monkeypatch):
     from tests.conftest import make_messages
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
 
     def boom(proj, messages):
         raise RuntimeError("pass broke")
@@ -2731,7 +2731,7 @@ def test_capture_run_wires_the_request_done_pass(
     """Belt for the hand-wiring itself (#694 PR 3's named checklist item):
     capture.run must actually CALL the pass, not just tolerate its absence."""
     from tests.conftest import make_messages
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
 
     calls = []
 

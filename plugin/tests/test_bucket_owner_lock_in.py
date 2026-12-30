@@ -326,7 +326,7 @@ def _boom(*a, **k):
 
 
 def _capture_run(tmp_path, monkeypatch):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     from tests.conftest import make_messages
 
     monkeypatch.setattr(
@@ -345,7 +345,7 @@ def _capture_run(tmp_path, monkeypatch):
                                   "_verify_agent_request_done"])
 def test_each_capture_verification_pass_re_raises_a_mismatch(
         name, tmp_path, tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
 
     run = _capture_run(tmp_path, monkeypatch)
     monkeypatch.setattr(capture, name, _boom)
@@ -355,7 +355,7 @@ def test_each_capture_verification_pass_re_raises_a_mismatch(
 
 def test_the_capture_rejection_ledger_re_raises_a_mismatch(
         tmp_path, tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
 
     run = _capture_run(tmp_path, monkeypatch)
     monkeypatch.setattr(capture.serializer, "verification_rejections",
@@ -368,7 +368,7 @@ def test_the_capture_rejection_ledger_re_raises_a_mismatch(
 
 def test_carry_forward_re_raises_a_mismatch(tmp_path, tmp_checkpoint_dir,
                                             monkeypatch):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
 
     project = str(tmp_path)
     store.write_checkpoint("S-prev", _checkpoint("S-prev"),

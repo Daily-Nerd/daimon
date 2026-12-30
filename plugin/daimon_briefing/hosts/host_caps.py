@@ -223,7 +223,7 @@ def _import(host: str) -> Cell:
     `provenance.NO_ROOT_REASONS`); a row there is never special-cased here."""
     if host == "host-relay":
         return _lacks(_RELAY)
-    from .. import importer
+    from ..serialize import importer
     for row in importer.CAPABILITIES:
         if row.host == host:
             if row.mode == "unsupported":

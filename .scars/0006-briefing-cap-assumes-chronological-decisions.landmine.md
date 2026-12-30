@@ -9,7 +9,7 @@ authors: ["claude-code", "Kibukx"]
 anchors:
   - path: plugin/daimon_briefing/briefing/__init__.py
   - path: plugin/daimon_briefing/serializer.py
-  - path: plugin/daimon_briefing/carry.py
+  - path: plugin/daimon_briefing/serialize/carry.py
 evidence:
   - issue: 77
   - issue: 1034

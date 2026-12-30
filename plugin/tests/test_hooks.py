@@ -1201,7 +1201,8 @@ def _beat_path(tmp_log_dir, sid):
 
 def test_on_session_end_stamps_during_capture_and_clears_on_success(
         tmp_checkpoint_dir, tmp_log_dir, fake_chat_factory, monkeypatch):
-    from daimon_briefing import capture, transcript
+    from daimon_briefing import transcript
+    from daimon_briefing.serialize import capture
 
     seen = {}
     real_run = capture.run
@@ -1256,7 +1257,8 @@ def test_on_session_end_failure_lines_land_while_the_stamp_exists(
 
 def test_on_session_end_refused_admission_line_lands_while_the_stamp_exists(
         tmp_checkpoint_dir, tmp_log_dir, monkeypatch):
-    from daimon_briefing import capture, jsonl, transcript
+    from daimon_briefing import jsonl, transcript
+    from daimon_briefing.serialize import capture
 
     def refuse(*a, **kw):
         raise jsonl.Refused("events.jsonl", "unreadable", "", "repair it",
@@ -1279,7 +1281,8 @@ def test_on_session_end_refused_admission_line_lands_while_the_stamp_exists(
 
 def test_on_session_end_stamps_the_project_slug_and_empty_without_a_root(
         tmp_checkpoint_dir, tmp_log_dir, fake_chat_factory, monkeypatch):
-    from daimon_briefing import capture, config, store, transcript
+    from daimon_briefing import config, store, transcript
+    from daimon_briefing.serialize import capture
 
     contents = []
     real_run = capture.run

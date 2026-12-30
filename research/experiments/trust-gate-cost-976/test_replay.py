@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "plugin"))
 
-from daimon_briefing import briefing, scoring  # noqa: E402
+from daimon_briefing import briefing  # noqa: E402
+from daimon_briefing.serialize import scoring
 
 from replay import (  # noqa: E402
     LID_KNEE,

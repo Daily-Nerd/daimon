@@ -25,8 +25,9 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import (amendments, capture, config, refutations, relations,
+from daimon_briefing import (amendments, config, refutations, relations,
                              requests, store, trust)
+from daimon_briefing.serialize import capture
 from daimon_briefing.cli import stats
 from daimon_briefing.surfaces import Writer
 

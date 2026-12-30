@@ -9,7 +9,7 @@ authors: ["claude-code"]
 promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
-  - path: plugin/daimon_briefing/capture.py
+  - path: plugin/daimon_briefing/serialize/capture.py
   - pattern: "_origin_on_disk"
 evidence:
   - pr: 983

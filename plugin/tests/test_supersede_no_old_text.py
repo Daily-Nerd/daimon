@@ -6,7 +6,8 @@ it also covers the sibling-id shape (#418)."""
 
 import json
 
-from daimon_briefing import capture, normalize, store
+from daimon_briefing import normalize, store
+from daimon_briefing.serialize import capture
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/supersede-no-old-text"

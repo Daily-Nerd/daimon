@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing.hosts import antigravity_hooks, host_detect, skill_install
-from daimon_briefing import cli, config, importer, ledger, provenance, store, transcript
+from daimon_briefing import cli, config, ledger, provenance, store, transcript
+from daimon_briefing.serialize import importer
 from daimon_briefing.surfaces import Writer
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

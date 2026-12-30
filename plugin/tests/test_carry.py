@@ -4,7 +4,8 @@ injected."""
 import copy
 import inspect
 
-from daimon_briefing import carry, provenance, scoring
+from daimon_briefing import provenance
+from daimon_briefing.serialize import carry, scoring
 
 NOW = 1_760_000_000.0  # arbitrary fixed epoch
 

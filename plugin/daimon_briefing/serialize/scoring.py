@@ -10,7 +10,7 @@ escalated one — escalation counters decay, it does not defeat freshness).
 Consumers: briefing.build section ordering now; recall ranking later (#125).
 """
 
-from . import store
+from .. import store
 
 # Per-type aging rules. decay_rate is linear per day (floored — see _type_decay);
 # auto_escalation marks the one type whose staleness means UNRESOLVED, not

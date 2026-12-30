@@ -22,7 +22,8 @@ import logging
 
 import pytest
 
-from daimon_briefing import carry, serializer
+from daimon_briefing import serializer
+from daimon_briefing.serialize import carry
 from tests.conftest import make_messages
 
 # A tool-result signal id present in the session — grounding cites it.

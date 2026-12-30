@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-from . import redact, transcript
+from .. import redact, transcript
 
 log = logging.getLogger("daimon_briefing")
 

@@ -8,7 +8,8 @@ retries).
 
 import errno
 
-from daimon_briefing import capture, jsonl, store
+from daimon_briefing import jsonl, store
+from daimon_briefing.serialize import capture
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/capture-emitters"

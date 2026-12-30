@@ -102,7 +102,8 @@ REPO = _HERE.parents[3]
 PLUGIN = REPO / "plugin"
 sys.path.insert(0, str(PLUGIN))
 
-from daimon_briefing import briefing, recall, schema, scoring, store  # noqa: E402
+from daimon_briefing import briefing, recall, schema, store  # noqa: E402
+from daimon_briefing.serialize import scoring
 from tests.bench import dataset  # noqa: E402
 
 

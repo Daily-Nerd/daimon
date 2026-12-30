@@ -23,7 +23,7 @@ ALLOWED = {
 FOLD_INPUTS = ("requests.py", "pending.py", "view.py", "store/__init__.py",
                "refutations.py", "trust.py", "amendments.py", "relations.py",
                "buckets.py", "forget.py", "recall.py",
-               "capture.py", "serializer.py", "ledger.py")
+               "serialize/capture.py", "serializer.py", "ledger.py")
 
 
 def _modules():
@@ -63,9 +63,10 @@ def test_no_request_fold_input_opens_a_path_under_the_peers_directory():
     received row to move a request, so none of the fold inputs may."""
     needles = (".peers", "peers-inbound", "inbound.jsonl", "machine_ledger_path",
                "transport_ledger", "peer_reports")
-    for rel, tree in _modules():
-        if rel not in FOLD_INPUTS:
-            continue
+    # a fold input that moved must fail here, not drop out of the loop
+    missing = [rel for rel in FOLD_INPUTS if not (PKG / rel).is_file()]
+    assert not missing, missing
+    for rel in FOLD_INPUTS:
         source = (PKG / rel).read_text(encoding="utf-8")
         for needle in needles:
             assert needle not in source, f"{rel} names {needle}"

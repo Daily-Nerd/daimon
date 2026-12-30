@@ -266,7 +266,7 @@ def test_capture_path_admits(tmp_checkpoint_dir, monkeypatch):
     # filter. Spy on the seam and assert the kwarg the store actually
     # RECEIVES — a source-text assertion here was once satisfied by a
     # comment, which left the primary admission path guarded by nothing.
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     seen = {}
 
     def _spy(session_id, checkpoint, project_dir=None, admit=False, **kw):

@@ -53,7 +53,6 @@ import pytest
 
 from daimon_briefing import (
     briefing,
-    carry,
     cli,
     daimon_home,
     config,
@@ -63,6 +62,7 @@ from daimon_briefing import (
     serializer,
     store,
 )
+from daimon_briefing.serialize import carry
 from daimon_briefing.serialize import llm
 from daimon_briefing.store import chunk_cache
 from daimon_briefing.surfaces import Writer

@@ -188,7 +188,7 @@ def test_both_doors_stamp_the_same_slug_and_leave_no_stamp(
     """#1179 D3: the heartbeat lease is part of the shared contract. During
     the pipeline each door's stamp carries the project slug, and once the door
     returns neither leaves a stamp behind."""
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
 
     monkeypatch.setenv("DAIMON_MIN_MESSAGES", "3")
     monkeypatch.setenv("DAIMON_PROJECT_DIR", PROJECT)

@@ -21,7 +21,8 @@ receipt re-checkable at all.
 import json
 import os
 
-from daimon_briefing import capture, provenance, schema, serializer
+from daimon_briefing import provenance, schema, serializer
+from daimon_briefing.serialize import capture
 
 PROJECT = "/p/clock-determinism"
 SESSION = "S-clock"

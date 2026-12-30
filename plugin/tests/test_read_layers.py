@@ -100,9 +100,9 @@ LAYER: dict[str, str] = {
     "api": "view",  # re-exports of the read side
     "effects": "view",  # effects record of a read
     "view": "view",  # the read view
-    "capture": "write",  # the serialize-time capture pipeline
-    "importer": "write",  # the import plan: selection and call count over the capture pipeline (#1236)
-    "carry": "write",  # merges unresolved items forward at write time
+    "serialize.capture": "write",  # the serialize-time capture pipeline
+    "serialize.importer": "write",  # the import plan: selection and call count over the capture pipeline (#1236)
+    "serialize.carry": "write",  # merges unresolved items forward at write time
     "channels": "write",  # authority of each write channel
     "storage": "write",  # why a write did not land: StorageUnwritable and the appenders' Outcome; stdlib only, reads no store
     "clock": "write",  # the one clock and id source every ledger stamp reads
@@ -117,12 +117,12 @@ LAYER: dict[str, str] = {
     "hostgit": "write",  # the one module that spawns git/gh or reads a project .git; stdlib only
     "identity": "write",  # claims a bucket for a location and returns the ref; asks store, reads no checkpoint
     "configure": "write",  # writes ~/.daimon/env
-    "field_table": "write",  # the checkpoint field contract and validator
+    "serialize.field_table": "write",  # the checkpoint field contract and validator
     "loops": "write",  # opening a loop mid-session: its limits, its checks and the one `opened` row (api.open_loop)
     "loops_read": "read",  # api.loops: derives each owed loop's state from the events rows and the checkpoint through the view; closed fields only, no raw read (#1501)
     "handoff": "write",  # the baton's size cap and the in-process agent-tier write (api.write_handoff)
     "forget": "write",  # runs every step of the forget registry in phase order
-    "harvest": "write",  # harvests host memory files into checkpoints
+    "serialize.harvest": "write",  # harvests host memory files into checkpoints
     "hosts.host_detect": "write",  # host and plugin detection for installers
     "hosts.host_mcp_caps": "write",  # host MCP capability table; a projection of host_caps (#1618)
     "hosts.host_caps": "write",  # the one capability table for every host; reads the registries, package only (#1618)
@@ -143,7 +143,7 @@ LAYER: dict[str, str] = {
     "shell_classify": "write",  # does a host command run daimon; pure text in, bool out, stdlib only (#1584)
     "scope": "write",  # the one bucket-name parser; a leaf, stdlib only
     "schema": "write",  # ITEM_FIELDS, the one table of item sections and kinds
-    "scoring": "write",  # effective weights used by capture and rendering
+    "serialize.scoring": "write",  # effective weights used by capture and rendering
     "serializer": "write",  # LLM extraction and checkpoint validation
     "hosts.skill_content": "write",  # skill text shipped to hosts
     "hosts.skill_install": "write",  # installs skills into a host
@@ -151,7 +151,7 @@ LAYER: dict[str, str] = {
     "store": "write",  # owns the checkpoint store; its read primitives are the readers the layers above must stop calling
     "store.chunk_cache": "write",  # where the pre-redaction chunk cache lives on disk: read, write and purge an entry; imports only config and scope (#1587 stage 4b)
     "testing": "write",  # supported test helpers for hosts (deterministic clock)
-    "tool_context": "write",  # tool-call context capture for extraction
+    "serialize.tool_context": "write",  # tool-call context capture for extraction
     "transcript": "write",  # host transcript loaders
     "cli": "entry",  # parser, dispatch and shared helpers
     "cli.__main__": "entry",  # python -m daimon_briefing.cli
@@ -731,8 +731,9 @@ _STRATUM_GROUPS = {
     "ledger": set("""effects provenance requests refutations relations trust
         amendments checks ledger recall_telemetry transport_ledger bucket_tools
         peer_messages checks_host checks_runtime verdicts""".split()),
-    "pipeline": set("""serializer configure capture carry scoring field_table
-        serialize serialize.llm tool_context harvest importer heal heal_host serialize_liveness machine_status
+    "pipeline": set("""serializer configure serialize serialize.llm serialize.capture
+        serialize.carry serialize.scoring serialize.field_table
+        serialize.tool_context serialize.harvest serialize.importer heal heal_host serialize_liveness machine_status
         forget privacy ledger_repair ledger_census""".split()),
     "view": {"view"},
     "briefing": set("""recall recipient_hint refutation_guard peer_reports
@@ -831,7 +832,9 @@ TOP_LEVEL_CYCLE_MODULES: set[str] = set()
 # The edge count still sees every new lazy import into the component.
 # 54 since `machine_status` (#1414): `cli.status` imports it and it reads
 # `config.tenant_scoped`, so it sits between two members. No new lazy edge.
-LAZY_CYCLE_FAMILIES = 54
+# 49 since the pipeline parts became one family, `serialize` (#1587). No edge was
+# cut: the count fell because members now share a family.
+LAZY_CYCLE_FAMILIES = 49
 # 48 since the rulings read left `briefing`: `briefing.rulings.ruling_lines`
 # keeps its own lazy `from .. import view` (the mask over refutation rows), so
 # the one briefing -> view lazy edge is now two nodes with the same target. No
@@ -1283,7 +1286,8 @@ def _step_modules():
             for surface in surfaces.SURFACES for step in surface.steps}
 
 
-PIPELINE_MODULES = {"serialize.llm", "configure", "field_table", "serializer", "cli"}
+PIPELINE_MODULES = {"serialize.llm", "configure", "serialize.field_table",
+                    "serializer", "cli"}
 
 
 def test_no_forget_step_names_the_serializer():

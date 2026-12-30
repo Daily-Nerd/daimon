@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/provenance.py
-  - path: plugin/daimon_briefing/importer.py
+  - path: plugin/daimon_briefing/serialize/importer.py
   - path: plugin/tests/test_provenance.py
   - pattern: "def transcripts\b"
 evidence:

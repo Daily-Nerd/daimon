@@ -10,7 +10,7 @@ promoted_by: Kibukx
 promoted_by_source: explicit
 anchors:
   - path: plugin/daimon_briefing/store/__init__.py
-  - path: plugin/daimon_briefing/capture.py
+  - path: plugin/daimon_briefing/serialize/capture.py
   - pattern: "_pointer_regresses\b"
   - pattern: "regresses_latest\b"
   - pattern: "_stamp_first_seen\b"

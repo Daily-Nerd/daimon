@@ -23,10 +23,11 @@ from typing import Any, NamedTuple
 # scoring, nor serializer imports briefing — no cycle, so this stays a normal
 # module-level import (contrast carry.py's own local-import notes, which
 # don't apply here).
-from .. import (anchor, capture, carry, config, display, fence, focus,
+from .. import (anchor, config, display, fence, focus,
                hostgit, identity, ledger,
                marks, pending, peer_reports, receipts, requests, schema,
-               scoring, store)
+               store)
+from ..serialize import capture, carry, scoring
 from ..serialize import llm
 # Imported as constants, not as the module.
 from ..amendments import CHANGES as _AMEND_CHANGES

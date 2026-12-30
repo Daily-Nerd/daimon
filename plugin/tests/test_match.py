@@ -170,7 +170,7 @@ def test_match_with_no_checkpoint_or_no_candidate_is_empty(tmp_checkpoint_dir):
 
 def test_hits_plus_withheld_plus_forgotten_is_the_raw_match_count(
         tmp_checkpoint_dir):
-    from daimon_briefing import carry
+    from daimon_briefing.serialize import carry
     queries = ["strangler pattern", "migration owns", "unrelated decision visible"]
     kinds = ["question", "decision"]
     texts = {"question": S_QUESTION, "decision": S_DECISION}

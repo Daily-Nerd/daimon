@@ -24,7 +24,7 @@ LEGACY = {"read_latest", "read_latest_reportable"}
 # for read_own_stream_latest, which takes no policy argument ON PURPOSE (#126:
 # nothing an env var can reach may change what the persist path carries).
 MANIFEST = {
-    ("capture.py", "_carry_prev", "read_latest_body",
+    ("serialize/capture.py", "_carry_prev", "read_latest_body",
      "store.Route.OWN", "store.Admit.ANY"),
     # #1236: the import plan asks, before any spend, the same prior
     # carry_forward will compare the written checkpoint against, on the same
@@ -32,11 +32,11 @@ MANIFEST = {
     # An opened loop is absorbed by the write that rotates the chain, so the
     # absorbing read takes the prior on carry_forward's own terms, and
     # `open_loop` asks the same prior to tell a live loop from a pending one.
-    ("capture.py", "_absorb_opened", "read_latest_body",
+    ("serialize/capture.py", "_absorb_opened", "read_latest_body",
      "store.Route.OWN", "store.Admit.ANY"),
     ("loops.py", "open_loop", "read_latest_body",
      "store.Route.OWN", "store.Admit.ANY"),
-    ("importer.py", "plan_import", "read_latest_body",
+    ("serialize/importer.py", "plan_import", "read_latest_body",
      "store.Route.OWN", "store.Admit.ANY"),
     ("cli/inject.py", "_cmd_recall_inject", "read_latest_body",
      "briefing.injection_read_route(project)", "store.Admit.ANY"),
@@ -72,7 +72,7 @@ WRAPPER_SITES = {
     ("store/__init__.py", "read_own_stream_latest", "read_latest_body"),
 }
 
-OWN_ONLY_MODULES = ["capture.py", "cli/lifecycle.py", "cli/amend.py", "mcp/tools.py",
+OWN_ONLY_MODULES = ["serialize/capture.py", "cli/lifecycle.py", "cli/amend.py", "mcp/tools.py",
                     "view.py"]
 
 

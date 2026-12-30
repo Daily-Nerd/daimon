@@ -28,8 +28,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Iterator, Literal, Mapping, NamedTuple, NoReturn
 
-from . import (amendments, carry, config, display, index_locate, jsonl,
+from . import (amendments, config, display, index_locate, jsonl,
                multihash, normalize, provenance, refutations)
+from .serialize import carry
 from . import relations as relation_ledger
 from . import requests, schema, scope, store, surfaces, trust
 from .jsonl import Health

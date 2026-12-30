@@ -7,7 +7,8 @@ import json
 
 import pytest
 
-from daimon_briefing import carry, config, normalize, store, trust, view
+from daimon_briefing import config, normalize, store, trust, view
+from daimon_briefing.serialize import carry
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/lineage"

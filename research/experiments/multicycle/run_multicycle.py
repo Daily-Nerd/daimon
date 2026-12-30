@@ -72,7 +72,8 @@ def run_arm(arm: str, cycles: int, chat, run_dir) -> list[dict]:
     os.environ["DAIMON_CHECKPOINT_DIR"] = str(arm_dir / "store")
     project_dir = f"/experiment/{arm}"
 
-    from daimon_briefing import carry, config as dconfig, serializer, store
+    from daimon_briefing import config as dconfig, serializer, store
+    from daimon_briefing.serialize import carry
 
     cp = seed.make_seed()
     rows = list(grade.grade_checkpoint(cp, 0, arm))

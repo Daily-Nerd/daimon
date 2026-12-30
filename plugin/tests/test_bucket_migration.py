@@ -433,7 +433,8 @@ def test_a_real_pointer_carries_its_session_id(linked, tmp_checkpoint_dir):
     pointer files to protect those sessions from GC, returning None (no
     protection at all) for a pointer that lacks it. So a pointer without one
     is not a legacy shape to tolerate, it is a broken write."""
-    from daimon_briefing import field_table, store as _store
+    from daimon_briefing import store as _store
+    from daimon_briefing.serialize import field_table
 
     rule = [r for r in field_table.ENVELOPE_RULES if r.name == "session_id"]
     assert rule and rule[0].owner == "code"

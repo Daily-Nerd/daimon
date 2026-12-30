@@ -10,8 +10,9 @@ import json
 
 import pytest
 
-from daimon_briefing import (carry, cli, config, normalize, render, schema,
+from daimon_briefing import (cli, config, normalize, render, schema,
                              store, trust, view)
+from daimon_briefing.serialize import carry
 from daimon_briefing.cli import history
 from daimon_briefing.surfaces import Writer
 

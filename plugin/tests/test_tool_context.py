@@ -1,6 +1,7 @@
 import json
 
-from daimon_briefing import provenance, serializer, tool_context, transcript
+from daimon_briefing import provenance, serializer, transcript
+from daimon_briefing.serialize import tool_context
 from tests.conftest import bare
 
 
