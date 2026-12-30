@@ -415,7 +415,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", help="result JSON path (default benchmark/results/...)")
     p.add_argument("--force-score", action="store_true",
                    help="write a scored report even when more than "
-                        f"{SERIALIZE_FAILURE_RATIO_MAX:.0%} of the sessions "
+                        f"{SERIALIZE_FAILURE_RATIO_MAX:.0%}% of the sessions "
                         "that reached the serializer failed (#344). The report carries "
                         "metrics.forced_score=true; without this flag such a "
                         f"run exits {EXIT_SERIALIZE_FAILURES} and writes nothing")

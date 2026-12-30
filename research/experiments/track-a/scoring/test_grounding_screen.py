@@ -43,7 +43,12 @@ def _load_fixture() -> list[dict]:
 
 
 def _transcript(session: str) -> str:
-    return (SESSIONS_DIR / f"{session}.txt").read_text()
+    # The session corpus is private and gitignored (../.gitignore): a fresh
+    # checkout has the claims but not the transcripts they screen against.
+    path = SESSIONS_DIR / f"{session}.txt"
+    if not path.is_file():
+        pytest.skip(f"private session corpus absent: sessions/{session}.txt")
+    return path.read_text()
 
 
 FIXTURE = _load_fixture()

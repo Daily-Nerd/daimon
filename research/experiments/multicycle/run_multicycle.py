@@ -74,10 +74,12 @@ def run_arm(arm: str, cycles: int, chat, run_dir) -> list[dict]:
 
     from daimon_briefing import config as dconfig, serializer, store
     from daimon_briefing.serialize import carry
+    from daimon_briefing.surfaces import Writer
 
     cp = seed.make_seed()
     rows = list(grade.grade_checkpoint(cp, 0, arm))
-    store.write_checkpoint(cp["session_id"], dict(cp), project_dir=project_dir)
+    store.write_checkpoint(cp["session_id"], dict(cp), project_dir=project_dir,
+                           writer=Writer.HUMAN)
 
     for k in range(1, cycles + 1):
         cache = arm_dir / f"cycle-{k:02d}.json"
@@ -104,7 +106,8 @@ def run_arm(arm: str, cycles: int, chat, run_dir) -> list[dict]:
                                   store._created_epoch(out["created"]),
                                   floor=dconfig.carry_floor(),
                                   cap=dconfig.carry_max())
-            store.write_checkpoint(sid, out, project_dir=project_dir)
+            store.write_checkpoint(sid, out, project_dir=project_dir,
+                                   writer=Writer.HUMAN)
             cache.write_text(json.dumps(out, ensure_ascii=False, indent=2),
                              encoding="utf-8")
             cp = out
