@@ -5,6 +5,20 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.101.0](https://github.com/Daily-Nerd/daimon/compare/v0.100.1...v0.101.0) (2026-12-30)
+
+
+### Features
+
+* record the host versions that wrote a session ([1e4758c](https://github.com/Daily-Nerd/daimon/commit/1e4758cfc826568cbfa6bafcf75749923a848ca3))
+
+
+### Code Refactoring
+
+* **heal:** plan the single heal where the plans live ([f598a56](https://github.com/Daily-Nerd/daimon/commit/f598a56e276b40ca0061cebdd34aad7c556fcbc8))
+* **serialize:** move heal and liveness into serialize/ ([2a8566f](https://github.com/Daily-Nerd/daimon/commit/2a8566f1c40102a820e5e0d2cd5423646b5bf9ee))
+* **serialize:** move quote verification and grounding into serialize/ ([468f52a](https://github.com/Daily-Nerd/daimon/commit/468f52ab01a09d1f414b4f205df9c92a191f4c28))
+
 ## [0.100.1](https://github.com/Daily-Nerd/daimon/compare/v0.100.0...v0.100.1) (2026-12-30)
 
 
