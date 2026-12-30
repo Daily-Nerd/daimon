@@ -9,7 +9,8 @@ import re
 
 import pytest
 
-from daimon_briefing import briefing, fence, llm, serializer
+from daimon_briefing import briefing, fence, serializer
+from daimon_briefing.serialize import llm
 from tests.conftest import make_messages
 from tests.test_partial_shape import Script, _chunked, good
 

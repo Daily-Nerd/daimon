@@ -8,7 +8,8 @@ from threading import Barrier, Thread
 
 import pytest
 
-from daimon_briefing import llm, schema, serializer
+from daimon_briefing import schema, serializer
+from daimon_briefing.serialize import llm
 from tests.conftest import FIXTURES, make_messages
 
 

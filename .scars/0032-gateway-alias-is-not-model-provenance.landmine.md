@@ -7,7 +7,7 @@ confidence: 0.9
 created: 2026-07-30
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/llm.py
+  - path: plugin/daimon_briefing/serialize/llm.py
   - path: plugin/daimon_briefing/serializer.py
 evidence:
   - note: 2026-07-30 live probe: a request naming claude-haiku-4-5-via-meridian was served by unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF (response.model field; local fallback lane). The operator's gateway defines silent fallback chains ending in a local model — resilience by design, active since 2026-06-25, so any alias-labeled call may have been served by a different model with no error.

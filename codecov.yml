@@ -31,7 +31,7 @@ component_management:
         - plugin/daimon_briefing/serializer.py
         - plugin/daimon_briefing/transcript.py
         - plugin/daimon_briefing/shell_classify.py
-        - plugin/daimon_briefing/llm.py
+        - plugin/daimon_briefing/serialize/llm.py
         - plugin/daimon_briefing/harvest.py
     - component_id: memory-core
       name: memory-core

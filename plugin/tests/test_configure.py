@@ -2,7 +2,8 @@ import os
 
 import pytest
 
-from daimon_briefing import configure, llm, render
+from daimon_briefing import configure, render
+from daimon_briefing.serialize import llm
 
 
 _LLM_VARS = (
@@ -353,7 +354,8 @@ def test_write_env_sorted_lines(tmp_path, monkeypatch):
 
 
 def test_configure_test_passes_with_working_backend(monkeypatch, capsys, tmp_path):
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "fake-cli")
     # #59: --test now requires extractable JSON, same bar as serialization.
@@ -365,7 +367,8 @@ def test_configure_test_passes_with_working_backend(monkeypatch, capsys, tmp_pat
 
 
 def test_configure_test_fails_loud_with_broken_backend(monkeypatch, capsys, tmp_path):
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "failing-cli")
     monkeypatch.setenv("DAIMON_LOG_DIR", str(tmp_path / "logs"))
@@ -384,7 +387,8 @@ def test_configure_test_fails_loud_with_broken_backend(monkeypatch, capsys, tmp_
 def test_configure_test_fails_when_backend_cannot_produce_json(monkeypatch, capsys):
     # Field case: an agent-harness CLI chats politely but never emits JSON —
     # transport-only smoke test said ok while every serialize failed.
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "chatty-agent")
     monkeypatch.setattr(llm, "_run_command",
@@ -396,7 +400,8 @@ def test_configure_test_fails_when_backend_cannot_produce_json(monkeypatch, caps
 
 
 def test_configure_test_passes_with_json_capable_backend(monkeypatch, capsys):
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "good-cli")
     monkeypatch.setattr(llm, "_run_command",
@@ -415,7 +420,8 @@ def test_configure_test_exercises_arg_mode_input(monkeypatch, capsys):
     # real serialize, so a resolved arg-mode input spec must be exercised
     # automatically — proven here by asserting the prompt actually landed in
     # argv, not just that the call succeeded.
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     seen = {}
     def fake_run(argv, stdin_text, timeout, env, cwd):
         seen["argv"] = argv
@@ -433,7 +439,8 @@ def test_configure_test_exercises_arg_mode_input(monkeypatch, capsys):
 
 
 def test_configure_test_exercises_file_mode_input(monkeypatch, capsys):
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     seen = {}
     def fake_run(argv, stdin_text, timeout, env, cwd):
         seen["argv"] = argv
@@ -455,7 +462,8 @@ def test_configure_test_catches_broken_input_spec(monkeypatch, capsys):
     # A command that panics without an argv prompt (the field-found Devin
     # bug) must surface as a FAILED --test, not a silent transport success —
     # this is the exact regression #58 exists to prevent.
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
 
     def fake_run(argv, stdin_text, timeout, env, cwd):
         if "--prompt-file" not in argv:

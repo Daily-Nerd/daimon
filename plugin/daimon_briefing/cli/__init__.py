@@ -33,7 +33,8 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path  # noqa: F401 — tests reach it as cli.Path
 
-from .. import amendments, anchor, briefing, buckets, capture, carry, config, configure, daimon_home, harvest, identity, inspector, jsonl, ledger, ledger_census, llm, normalize, privacy, provenance, recall, recall_telemetry, receipts, redact, refutations, render, requests, schema, serializer, storage, store, transcript, view, worldcheck  # noqa: F401 — several are re-exported for compat only (#708): `cli.<name>` is a stable seam
+from .. import amendments, anchor, briefing, buckets, capture, carry, config, configure, daimon_home, harvest, identity, inspector, jsonl, ledger, ledger_census, normalize, privacy, provenance, recall, recall_telemetry, receipts, redact, refutations, render, requests, schema, serializer, storage, store, transcript, view, worldcheck  # noqa: F401 — several are re-exported for compat only (#708): `cli.<name>` is a stable seam
+from ..serialize import llm
 # Aliased: `trust` below (from . import (..., trust)) already binds the
 # `cli.trust` VERB submodule at this scope — this is the LIBRARY ledger
 # module (daimon_briefing.trust). cli/brief.py reads it directly now; the

@@ -127,7 +127,7 @@ def main(argv=None) -> int:
         def base_chat(messages, **kwargs):
             return json.dumps(seed.make_seed())
     else:
-        from daimon_briefing import llm
+        from daimon_briefing.serialize import llm
         base_chat = llm.chat
     chat = CountingChat(base_chat, budget=args.budget)
 

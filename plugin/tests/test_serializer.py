@@ -722,7 +722,7 @@ def test_call_and_parse_retries_empty_output_error_once(fake_chat_factory, caplo
     # unparseable HTTP response, not an immediate LLMCallError.
     import logging
 
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     chat = fake_chat_factory([llm.EmptyOutputError("command backend returned empty "
                                                      "output (stderr: /tmp/x.log)"),
@@ -743,7 +743,7 @@ def test_call_and_parse_retries_empty_output_error_once(fake_chat_factory, caplo
 
 
 def test_call_and_parse_empty_output_error_every_attempt_raises_llm_call_error(fake_chat_factory):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     err = llm.EmptyOutputError("command backend returned empty output (stderr: "
                                "/tmp/x.log)")
@@ -757,7 +757,7 @@ def test_call_and_parse_empty_output_error_every_attempt_raises_llm_call_error(f
 def test_call_and_parse_plain_chat_error_still_fails_immediately(fake_chat_factory):
     # Regression guard: non-empty-output ChatErrors (transport failures) are
     # chat()'s own retry domain — _call_and_parse must NOT retry them.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     chat = fake_chat_factory(llm.ChatError("command backend exited 1 (stderr: /tmp/x.log)"))
     with pytest.raises(serializer.LLMCallError):
@@ -770,7 +770,7 @@ def test_call_and_parse_empty_output_error_skipped_when_deadline_exhausted():
     # second call even though EmptyOutputError is otherwise retryable.
     import time
 
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     calls = []
 
@@ -797,7 +797,7 @@ def test_call_and_parse_rescues_unparseable_output_via_the_fallback(
     # chat() returns a string, so its own rescue never fires. Once both parse
     # attempts are spent, the configured fallback is the only thing left that
     # could still produce a checkpoint.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     chat = fake_chat_factory(["not json at all", "still not json"])
     rescues = []
@@ -817,7 +817,7 @@ def test_call_and_parse_still_raises_when_no_rescue_is_configured(
         fake_chat_factory, monkeypatch):
     # Regression guard: an install with no fallback must keep today's named
     # failure, not a new one about the rescue.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     chat = fake_chat_factory(["nope", "nope"])
 
@@ -833,7 +833,7 @@ def test_call_and_parse_raises_original_error_when_the_rescue_is_also_unparseabl
         fake_chat_factory, monkeypatch):
     # The rescue is one hop. A fallback that also returns prose does not earn
     # another attempt, and the operator sees the original named failure.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     chat = fake_chat_factory(["nope", "nope"])
     rescues = []
@@ -853,7 +853,7 @@ def test_call_and_parse_rescues_output_that_parses_to_a_non_object(
     # A response can be valid JSON and still be the wrong shape — a bare array
     # parses fine and is not a checkpoint. Same rescue as unparseable prose:
     # the primary produced something well formed and unusable.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     chat = fake_chat_factory(["[1, 2, 3]", "[4, 5, 6]"])
     rescues = []
@@ -871,7 +871,7 @@ def test_call_and_parse_rescues_output_that_parses_to_a_non_object(
 
 def test_call_and_parse_non_object_without_a_rescue_keeps_its_named_error(
         fake_chat_factory, monkeypatch):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     chat = fake_chat_factory(["[1, 2, 3]", "[4, 5, 6]"])
 
@@ -890,7 +890,7 @@ def test_call_and_parse_skips_the_rescue_when_the_deadline_is_gone(
     # retry already applies.
     import time
 
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     rescues = []
     monkeypatch.setattr(llm, "rescue_unparseable",
@@ -2136,7 +2136,7 @@ def test_chunk_transcript_prefix_chunks_byte_stable_under_growth():
 def test_failed_merge_persists_chunks_and_reheal_reuses_them(
         fake_chat_factory, monkeypatch, tmp_checkpoint_dir):
     # #314 guarantee, survived migration: a merge death must not re-buy chunks.
-    from daimon_briefing import llm as _llm
+    from daimon_briefing.serialize import llm as _llm
     messages, n = _force_two_chunks(monkeypatch)
     responses = [_valid_checkpoint_json(f"c{i}") for i in range(n)]
     responses.append(_llm.ChatError("gateway died at merge"))
@@ -2171,7 +2171,7 @@ def test_chunk_cache_survives_success_and_transfers_across_sessions(
 
 def test_grown_transcript_pays_only_tail_chunks(
         fake_chat_factory, monkeypatch, tmp_checkpoint_dir):
-    from daimon_briefing import llm as _llm  # noqa: F401 (parity with siblings)
+    from daimon_briefing.serialize import llm as _llm  # noqa: F401 (parity with siblings)
     messages, n = _force_two_chunks(monkeypatch)
     chat1 = fake_chat_factory(
         [_valid_checkpoint_json(f"c{i}") for i in range(n)]
@@ -2195,7 +2195,7 @@ def test_fallback_poisoned_run_skips_cache_writes(
         fake_chat_factory, monkeypatch, tmp_checkpoint_dir):
     # #343 lesson product-side: once the weaker fallback backend fired, this
     # run's outputs must not be cached under the primary backend's key.
-    from daimon_briefing import llm as _llm
+    from daimon_briefing.serialize import llm as _llm
     monkeypatch.setattr(_llm, "fallback_used", lambda: True)
     messages, n = _force_two_chunks(monkeypatch)
     chat = fake_chat_factory(
@@ -2240,7 +2240,7 @@ def test_llm_no_cache_skips_reads_but_still_writes(
 
 def test_corrupt_chunk_cache_entry_recomputed(
         fake_chat_factory, monkeypatch, tmp_checkpoint_dir):
-    from daimon_briefing import llm as _llm
+    from daimon_briefing.serialize import llm as _llm
     messages, n = _force_two_chunks(monkeypatch)
     chat1 = fake_chat_factory(
         [_valid_checkpoint_json(f"c{i}") for i in range(n)]
@@ -2261,7 +2261,7 @@ def test_chunk_cache_reap_removes_aged_entries(
     import os as _os
     import time as _t
     from daimon_briefing import config as _config
-    from daimon_briefing import llm as _llm
+    from daimon_briefing.serialize import llm as _llm
     cdir = tmp_checkpoint_dir / ".chunk-cache"
     cdir.mkdir(parents=True)
     old = cdir / "deadbeef00.json"
@@ -2282,7 +2282,7 @@ def test_chunk_cache_reap_survives_unremovable_entry(
     import os as _os
     import time as _t
     from daimon_briefing import config as _config
-    from daimon_briefing import llm as _llm
+    from daimon_briefing.serialize import llm as _llm
     cdir = tmp_checkpoint_dir / ".chunk-cache"
     (cdir / "stuck.json").mkdir(parents=True)
     aged = _t.time() - _config.chunk_cache_days() * 24 * 3600 - 3600
@@ -2333,7 +2333,7 @@ def _chunk_entry(tmp_checkpoint_dir, key):
 def test_save_chunk_cache_records_the_single_served_producer(tmp_checkpoint_dir):
     # #465: the entry carries the model that ACTUALLY served (the #458 wire
     # receipt), never the configured alias (scar 0032).
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     llm.note_served("provider/real-model")
     serializer._save_chunk_cache("k1", {"working_context": {"a": 1}})
     assert _chunk_entry(tmp_checkpoint_dir, "k1") == {
@@ -2346,7 +2346,7 @@ def test_save_chunk_cache_refuses_a_mixed_producer_run(tmp_checkpoint_dir):
     # Two distinct receipts in one process: no chunk is attributable to a
     # single producer, so nothing from this run may be cached — the write
     # gate is THE poison gate (scar 0015).
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     llm.note_served("a-model")
     llm.note_served("z-model")
     serializer._save_chunk_cache("k1", {"working_context": {"a": 1}})
@@ -2363,7 +2363,7 @@ def test_save_chunk_cache_records_honest_absence_without_receipts(
 def test_save_chunk_cache_still_refuses_after_a_fallback_fired(
         monkeypatch, tmp_checkpoint_dir):
     # #28/#343 gate untouched by the #465 envelope work.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setattr(llm, "fallback_used", lambda: True)
     serializer._save_chunk_cache("k1", {"working_context": {"a": 1}})
     assert not (tmp_checkpoint_dir / ".chunk-cache").exists()
@@ -2386,7 +2386,7 @@ def test_load_chunk_cache_rejects_a_legacy_receiptless_entry(
 
 def test_load_chunk_cache_returns_the_partial_when_producer_matches(
         tmp_checkpoint_dir):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     llm.note_served("provider/real-model")
     serializer._save_chunk_cache("k1", {"working_context": {"a": 1}})
     assert serializer._load_chunk_cache("k1") == {"working_context": {"a": 1}}
@@ -2396,7 +2396,8 @@ def test_load_chunk_cache_rejects_a_different_producer(
         monkeypatch, tmp_checkpoint_dir):
     # The #465 hole itself: an entry written when the gateway silently served
     # a substitute must not be replayed into a run served by another model.
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     llm.note_served("substitute-model")
     serializer._save_chunk_cache("k1", {"working_context": {"a": 1}})
     llm.reset_served_models()
@@ -2410,7 +2411,8 @@ def test_load_chunk_cache_rejects_a_different_producer(
 def test_load_chunk_cache_rejects_a_receiptless_entry_in_a_receipted_run(
         monkeypatch, tmp_checkpoint_dir):
     # A run that HAS receipts must not replay unattributable content.
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     serializer._save_chunk_cache("k1", {"working_context": {"a": 1}})
     llm.note_served("provider/real-model")
     noted = []
@@ -2421,7 +2423,8 @@ def test_load_chunk_cache_rejects_a_receiptless_entry_in_a_receipted_run(
 
 def test_load_chunk_cache_rejects_everything_once_the_run_is_mixed(
         monkeypatch, tmp_checkpoint_dir):
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     llm.note_served("provider/real-model")
     serializer._save_chunk_cache("k1", {"working_context": {"a": 1}})
     llm.note_served("substitute-model")
@@ -2437,7 +2440,7 @@ def test_load_chunk_cache_adopts_the_recorded_producer_when_run_has_none(
     # of "a model whose output is in this checkpoint", so it joins the run's
     # receipts — a later live substitution then trips both the read
     # verification above and the existing mixed-run stamp/WARNING (#458).
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     llm.note_served("provider/real-model")
     serializer._save_chunk_cache("k1", {"working_context": {"a": 1}})
     llm.reset_served_models()
@@ -2470,7 +2473,8 @@ def test_load_chunk_cache_rejects_a_non_string_recorded_producer(
 def test_chunk_cache_verification_counters_never_break_a_serialize(
         monkeypatch, tmp_checkpoint_dir):
     # Telemetry only: a broken usage log must cost nothing but the counter.
-    from daimon_briefing import cli, llm
+    from daimon_briefing import cli
+    from daimon_briefing.serialize import llm
     llm.note_served("substitute-model")
     serializer._save_chunk_cache("k1", {"working_context": {"a": 1}})
     llm.reset_served_models()
@@ -3431,7 +3435,7 @@ def test_chunked_serialize_touches_heartbeat_per_chunk(fake_chat_factory,
 
 
 def _serve(monkeypatch, names):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setattr(llm, "served_models", lambda: list(names))
 
 
@@ -3472,7 +3476,7 @@ def test_serialize_served_collector_raising_leaves_key_absent(
     # Fail-open contract: the stamp runs right before store/write, so a
     # broken collector must never fail an otherwise-successful serialize —
     # and must leave honest absence, not a partial stamp (#458).
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     monkeypatch.setenv("DAIMON_LLM_API_KEY", "sk-test")
     monkeypatch.setenv("DAIMON_LLM_MODEL", "gateway-alias")
@@ -3543,7 +3547,7 @@ def test_serialize_command_backend_leaves_served_absent(fake_chat_factory, monke
     # The command backend records no served-model info (llm.py exposes none
     # for it — honest absence). Real accessor, not a monkeypatch: proves the
     # end-to-end default is "no receipt, no key".
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     llm.reset_served_models()
     monkeypatch.delenv("DAIMON_LLM_API_KEY", raising=False)
     monkeypatch.delenv("DAIMON_LLM_MODEL", raising=False)
@@ -3581,7 +3585,7 @@ def _cost(**kv):
 
 
 def test_serialize_stamps_capture_cost_from_the_collector(fake_chat_factory, monkeypatch):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_API_KEY", "sk-test")
     cost = _cost(prompt_tokens=30, completion_tokens=3, total_tokens=33,
                  backend="litellm", model="provider/served")
@@ -3595,7 +3599,7 @@ def test_serialize_stamps_capture_cost_from_the_collector(fake_chat_factory, mon
 def test_serialize_discards_a_model_authored_capture_cost(fake_chat_factory, monkeypatch):
     # A model naming the key is a self-issued bill. Stripped like
     # extraction_version (#514), then stamped from the collector.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_API_KEY", "sk-test")
     monkeypatch.setattr(llm, "capture_cost", lambda: _cost(backend="litellm"))
     spoofed = json.loads(_valid_checkpoint_json("S1"))
@@ -3610,7 +3614,7 @@ def test_serialize_discards_a_model_authored_capture_cost(fake_chat_factory, mon
 def test_serialize_capture_cost_collector_raising_leaves_key_absent(
         fake_chat_factory, monkeypatch):
     # Fail-open, and independent of the other provenance stamps.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_API_KEY", "sk-test")
     monkeypatch.setattr(llm, "capture_cost",
                         lambda: (_ for _ in ()).throw(RuntimeError("boom")))
@@ -3636,7 +3640,7 @@ def test_two_captures_in_one_process_each_bill_only_their_own_calls(
     # one serialize: its stamp carries that run's calls and nothing earlier.
     # Real llm.chat over the command path with a patched subprocess, and a
     # stale record planted first, so no test-side reset is doing the work.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setenv("DAIMON_LLM_COMMAND", "mycli -p")
@@ -3665,7 +3669,7 @@ def test_two_captures_in_one_process_each_bill_only_their_own_calls(
 
 @pytest.mark.parametrize("escalate", [False, True])
 def test_concurrent_chunked_captures_keep_collectors_isolated(monkeypatch, escalate):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     monkeypatch.setenv("DAIMON_CHUNK_LINES", "6")
     monkeypatch.setenv("DAIMON_CHUNK_OVERLAP", "1")
@@ -3737,7 +3741,7 @@ def test_concurrent_chunked_captures_keep_collectors_isolated(monkeypatch, escal
 
 
 def test_failed_capture_state_is_not_inherited_by_next_capture():
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     def failing_chat(_messages, **_kwargs):
         llm._note_call_usage(

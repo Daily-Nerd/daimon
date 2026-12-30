@@ -191,7 +191,7 @@ def test_policy_module_is_pure():
     banned_stdlib = {"os", "io", "pathlib", "shutil", "subprocess", "socket",
                      "tempfile", "sqlite3", "json", "logging"}
     # sibling modules that do I/O or read env — policy must not reach them
-    banned_siblings = {"config", "store", "llm", "receipts",
+    banned_siblings = {"config", "store", "llm", "serialize", "receipts",
                        "transcript", "recall", "ledger", "cli", "hooks"}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

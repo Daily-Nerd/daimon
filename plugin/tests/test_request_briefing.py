@@ -226,7 +226,7 @@ def test_panel_rides_the_llm_opt_in_render_path(tmp_checkpoint_dir,
     # OUTSIDE the LLM's narrated text on the opt-in path — never re-narrated,
     # never trusted to a generative pass. Mirrors test_briefing.py's
     # _llm_briefing_env + faithful-quote idiom for the rulings equivalent.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     sender = _seed_sender()
     _ask(sender)
     monkeypatch.setenv("DAIMON_LLM_BRIEFING", "1")

@@ -140,7 +140,7 @@ def test_cli_serialize_no_api_key_names_the_cause(
     # litellm-bound transports (a dev machine's `claude` on PATH would
     # otherwise legitimately pass). No rescue backend either (#383): with
     # one resolving, preflight correctly proceeds to the fallback instead.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     for var in ("DAIMON_LLM_API_KEY", "LITELLM_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
@@ -1574,13 +1574,13 @@ def _clear_llm_env(monkeypatch):
 
 def _every_program_on_path(monkeypatch):
     """Any command name resolves (#1502: readiness checks the binary exists)."""
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     monkeypatch.setattr(llm.shutil, "which", lambda name: f"/usr/bin/{name}")
 
 
 def _set_claude(monkeypatch, present):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     monkeypatch.setattr(
         llm.shutil, "which",
@@ -7026,7 +7026,7 @@ def test_serialize_result_line_marks_llm_fallback(
     # #28 S6 (F2): a gateway outage silently swapped in the weaker command
     # backend and stamped plain success. The result line — which status shows
     # verbatim — must carry the downgrade.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
 
     def chat_with_fallback(*a, **k):
         llm.note_fallback_used()  # simulate llm.chat falling back mid-serialize
@@ -7182,10 +7182,10 @@ def test_stats_capture_counts_fallback_attempts(tmp_log_dir):
     # in the field. The chat() entry warning line is the attempt marker.
     from daimon_briefing import ledger
     _write_log(tmp_log_dir, [
-        "2026-07-16T01:00:00Z WARNING daimon_briefing.llm: "
+        "2026-07-16T01:00:00Z WARNING daimon_briefing.serialize.llm: "
         "llm.fallback backend=command (litellm failed)",
         "error: LLM deadline exhausted before command backend",
-        "2026-07-17T01:00:00Z WARNING daimon_briefing.llm: "
+        "2026-07-17T01:00:00Z WARNING daimon_briefing.serialize.llm: "
         "llm.fallback backend=command (litellm failed)",
         "wrote checkpoint: /c/A.json (took 9s) [fallback backend]",
     ])
@@ -7314,7 +7314,7 @@ def test_status_warns_when_gateway_has_no_rescue_backend(tmp_checkpoint_dir,
     # #341 item 4: a box whose primary is a remote gateway and where no
     # command backend resolves has ZERO rescue coverage — status must say so
     # instead of leaving it to a post-mortem.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_API_KEY", "k")
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
@@ -7326,7 +7326,7 @@ def test_status_warns_when_gateway_has_no_rescue_backend(tmp_checkpoint_dir,
 
 def test_status_no_rescue_warning_when_command_resolves(tmp_checkpoint_dir,
                                                         monkeypatch, capsys):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_API_KEY", "k")
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
@@ -7359,7 +7359,8 @@ def test_cli_status_rescue_gap_matches_posture_across_all_rows(
         expected_posture):
     # Design test 7: rescue_gap must stay JSON-back-compatible across every
     # posture row — it is exactly `posture == "gap"`, never anything else.
-    from daimon_briefing import config, llm
+    from daimon_briefing import config
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", backend)
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", fallback)
     monkeypatch.setattr(config, "llm_api_key", lambda: api_key)
@@ -7377,7 +7378,7 @@ def test_status_none_warning_silent_when_no_window_errors(
     # #349/#477 shape: an operator who pinned `command` deliberately must not
     # see a permanent warning about a permanent property of their own
     # choice. No in-window errors -> no line at all (#84 rule).
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setattr(llm, "_resolve_command", lambda: ("claude -p", "text", "stdin"))
     # Anchor the state FIRST. Asserting only the absence of a string passes
@@ -7394,7 +7395,7 @@ def test_status_none_warning_silent_when_no_window_errors(
 
 def test_status_none_warning_fires_when_window_has_errors(
         tmp_checkpoint_dir, tmp_log_dir, monkeypatch, capsys):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setattr(llm, "_resolve_command", lambda: ("claude -p", "text", "stdin"))
     now = datetime.now(timezone.utc)
@@ -7416,7 +7417,8 @@ def test_status_covered_disabled_no_backend_stay_silent(
         tmp_checkpoint_dir, tmp_log_dir, monkeypatch, capsys):
     # covered / disabled / no-backend never warn, even with in-window errors
     # (#84: "no line, no false alarms" — these are not rescue-gap states).
-    from daimon_briefing import config, llm
+    from daimon_briefing import config
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
     monkeypatch.setattr(config, "llm_api_key", lambda: "k")
@@ -7441,7 +7443,8 @@ def test_status_covered_disabled_no_backend_stay_silent(
 
 def test_stats_plain_fallback_line_suffix_covered(
         tmp_checkpoint_dir, tmp_log_dir, sample_checkpoint, capsys, monkeypatch):
-    from daimon_briefing import config, llm, store
+    from daimon_briefing import config, store
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_PLAIN", "1")
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
@@ -7456,7 +7459,8 @@ def test_stats_plain_fallback_line_suffix_covered(
 
 def test_stats_rich_fallback_line_suffix_covered(
         tmp_checkpoint_dir, tmp_log_dir, sample_checkpoint, capsys, monkeypatch):
-    from daimon_briefing import config, llm, store
+    from daimon_briefing import config, store
+    from daimon_briefing.serialize import llm
     monkeypatch.setattr("daimon_briefing.render.supports_rich", lambda: True)
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
@@ -7471,7 +7475,8 @@ def test_stats_rich_fallback_line_suffix_covered(
 
 def test_stats_plain_fallback_line_suffix_none(
         tmp_checkpoint_dir, tmp_log_dir, sample_checkpoint, capsys, monkeypatch):
-    from daimon_briefing import llm, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_PLAIN", "1")
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setattr(llm, "_resolve_command", lambda: ("claude -p", "text", "stdin"))
@@ -7484,7 +7489,8 @@ def test_stats_plain_fallback_line_suffix_none(
 
 def test_stats_rich_fallback_line_suffix_none(
         tmp_checkpoint_dir, tmp_log_dir, sample_checkpoint, capsys, monkeypatch):
-    from daimon_briefing import llm, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import llm
     monkeypatch.setattr("daimon_briefing.render.supports_rich", lambda: True)
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setattr(llm, "_resolve_command", lambda: ("claude -p", "text", "stdin"))
@@ -7504,7 +7510,8 @@ def test_stats_plain_fallback_line_historical_disclaimer_when_posture_none(
     # and then switched to `command` shows historical attempts under a
     # current no-rescue posture. Do not infer which config produced them —
     # render both facts and let them disagree visibly.
-    from daimon_briefing import llm, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_PLAIN", "1")
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "command")
     monkeypatch.setattr(llm, "_resolve_command", lambda: ("claude -p", "text", "stdin"))
@@ -7512,7 +7519,7 @@ def test_stats_plain_fallback_line_historical_disclaimer_when_posture_none(
     now = datetime.now(timezone.utc)
     lines = []
     for i in range(30):
-        lines.append(f"{_iso(now - timedelta(days=1))} WARNING daimon_briefing.llm: "
+        lines.append(f"{_iso(now - timedelta(days=1))} WARNING daimon_briefing.serialize.llm: "
                      "llm.fallback backend=command (litellm failed)")
         if i < 6:
             lines.append(f"wrote checkpoint: /c/{i}.json (took 9s) [fallback backend]")
@@ -7653,7 +7660,7 @@ def test_stats_capture_window_counts_fallback(tmp_log_dir):
     from daimon_briefing import ledger
     now = datetime(2026, 7, 28, 12, 0, tzinfo=timezone.utc)
     _write_log(tmp_log_dir, [
-        f"{_iso(now - timedelta(days=1))} WARNING daimon_briefing.llm: "
+        f"{_iso(now - timedelta(days=1))} WARNING daimon_briefing.serialize.llm: "
         "llm.fallback backend=command (litellm failed)",
         "wrote checkpoint: /c/A.json (took 9s) [fallback backend]",
     ])
@@ -7727,7 +7734,7 @@ def test_stats_plain_shows_the_margin_when_the_gate_stays_silent(
         f"{_iso(now - timedelta(days=1))} session-end: spawned serialize for A "
         "(project: /p/A)",
         "wrote checkpoint: /c/A.json (took 10s)",
-        f"{_iso(now - timedelta(days=1))} WARNING daimon_briefing.llm: "
+        f"{_iso(now - timedelta(days=1))} WARNING daimon_briefing.serialize.llm: "
         "llm.fallback backend=command (litellm failed)",
         "wrote checkpoint: /c/B.json (took 9s) [fallback backend]",
     ])
@@ -7886,7 +7893,7 @@ def test_serialize_preflight_errors_carry_transcript_suffix(
     # Backend pinned litellm — pre-flight is backend-aware since #52. No
     # rescue backend on the box (#383): with one resolving, preflight would
     # correctly pass instead of erroring.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.delenv("DAIMON_LLM_API_KEY", raising=False)
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setattr(cli.config, "llm_api_key", lambda: None)
@@ -7927,7 +7934,7 @@ def test_preflight_passes_for_claude_cli_backend_without_key(monkeypatch):
 
 def test_preflight_passes_for_auto_when_command_resolves(monkeypatch):
     # The advertised zero-config path: auto backend, claude on PATH, no key.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     _clear_llm_env_52(monkeypatch)
     _every_program_on_path(monkeypatch)  # the binary is declared, not the host's
     monkeypatch.setattr(llm, "_resolve_command", lambda: ("claude -p", "text"))
@@ -7935,7 +7942,7 @@ def test_preflight_passes_for_auto_when_command_resolves(monkeypatch):
 
 
 def test_preflight_names_missing_key_when_litellm_bound(monkeypatch):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     _clear_llm_env_52(monkeypatch)
     monkeypatch.setattr(llm, "_resolve_command", lambda: None)  # nothing on PATH
     err = cli._preflight_error(Path("/t/x.md"))
@@ -7946,7 +7953,7 @@ def test_preflight_names_missing_key_when_litellm_bound(monkeypatch):
 def test_preflight_names_missing_model_when_key_present(monkeypatch):
     # No rescue backend on the box (#383): with one resolving, preflight
     # would correctly pass instead of naming the missing model.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     _clear_llm_env_52(monkeypatch)
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_API_KEY", "sk-x")
@@ -10433,7 +10440,8 @@ def test_forget_purges_chunk_cache(tmp_checkpoint_dir, capsys, monkeypatch):
     """#422: the serializer chunk cache holds PRE-redaction extraction output
     keyed by chunk TEXT — a forgotten value cannot be located selectively, so
     forget purges the cache WHOLESALE and reports the count honestly."""
-    from daimon_briefing import llm, serializer, store
+    from daimon_briefing import serializer, store
+    from daimon_briefing.serialize import llm
     from daimon_briefing.store import chunk_cache
     monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     cp = _write_cp_with_ids(store)
@@ -10681,7 +10689,7 @@ def test_configure_init_ignores_non_numeric_timeout(monkeypatch, tmp_path, capsy
 
 
 def test_configure_init_probe_accept_runs_backend_test(monkeypatch, tmp_path, capsys):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     _wizard_env(monkeypatch, tmp_path, tty=True)
     calls = []
     monkeypatch.setattr(llm, "chat",
@@ -10722,7 +10730,7 @@ def test_configure_init_noninteractive_without_flags_guides(monkeypatch,
 
 
 def test_preflight_passes_litellm_no_key_when_rescue_resolves(monkeypatch):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     _clear_llm_env_52(monkeypatch)
     _every_program_on_path(monkeypatch)  # the binary is declared, not the host's
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
@@ -10733,7 +10741,7 @@ def test_preflight_passes_litellm_no_key_when_rescue_resolves(monkeypatch):
 
 
 def test_preflight_passes_litellm_no_model_when_rescue_resolves(monkeypatch):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     _clear_llm_env_52(monkeypatch)
     _every_program_on_path(monkeypatch)  # the binary is declared, not the host's
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
@@ -10746,7 +10754,7 @@ def test_preflight_passes_litellm_no_model_when_rescue_resolves(monkeypatch):
 
 def test_preflight_still_fails_litellm_no_key_when_fallback_disabled(monkeypatch):
     # User opted out of the rescue: the helpful early error stays.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     _clear_llm_env_52(monkeypatch)
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", "0")
@@ -10759,7 +10767,7 @@ def test_preflight_still_fails_litellm_no_key_when_fallback_disabled(monkeypatch
 def test_preflight_still_fails_litellm_no_key_when_nothing_resolves(monkeypatch):
     # No rescue backend on the box: the early named error is strictly better
     # than an LLM-call failure minutes later.
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     _clear_llm_env_52(monkeypatch)
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_FALLBACK", "1")
@@ -11457,7 +11465,7 @@ def test_cli_handoff_refusal_names_where_the_content_belongs(
 
 def test_preflight_passes_when_the_litellm_backend_has_key_and_model(
         monkeypatch, tmp_path):
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setenv("DAIMON_LLM_BACKEND", "litellm")
     monkeypatch.setenv("DAIMON_LLM_API_KEY", "k")
     monkeypatch.setenv("DAIMON_LLM_MODEL", "m")

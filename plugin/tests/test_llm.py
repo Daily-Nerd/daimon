@@ -12,7 +12,8 @@ import urllib.request
 
 import pytest
 
-from daimon_briefing import config, credential_fd, llm
+from daimon_briefing import config, credential_fd
+from daimon_briefing.serialize import llm
 
 
 @pytest.fixture
@@ -92,7 +93,7 @@ def test_chat_logs_token_usage_when_present(llm_env, monkeypatch, caplog):
         )
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    with caplog.at_level(logging.INFO, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.INFO, logger="daimon_briefing.serialize.llm"):
         assert llm.chat([{"role": "user", "content": "hi"}]) == "ok"
     assert any("total_tokens=42" in r.getMessage() for r in caplog.records), \
         "chat() should log token usage at INFO when the response includes a usage block"
@@ -286,7 +287,7 @@ def test_chat_5xx_retries_log_warnings_without_body(llm_env, monkeypatch, caplog
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     monkeypatch.setattr(time, "sleep", lambda s: None)  # skip the real backoff
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.llm"):
         assert llm.chat([{"role": "user", "content": "hi"}], retries=3) == "ok"
 
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
@@ -1490,7 +1491,7 @@ def test_chat_sse_logs_usage_from_final_frame(llm_env, monkeypatch, caplog):
         ])
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    with caplog.at_level(logging.INFO, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.INFO, logger="daimon_briefing.serialize.llm"):
         assert llm.chat([{"role": "user", "content": "hi"}]) == "ok"
     assert any("total_tokens=42" in r.getMessage() for r in caplog.records)
 
@@ -1595,7 +1596,7 @@ def test_chat_fallback_log_names_deadline_expiry(monkeypatch, caplog):
     monkeypatch.setattr(llm, "_missing_binary", lambda c: None)  # #747: binary "exists"
     monkeypatch.setattr(llm, "_chat_command", lambda m, deadline, resolved=None: "FALLBACK")
     llm.reset_fallback()
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.llm"):
         llm.chat([{"role": "user", "content": "x"}])
     msgs = [r.getMessage() for r in caplog.records if "llm.fallback" in r.getMessage()]
     assert msgs and "deadline" in msgs[0]
@@ -1614,7 +1615,7 @@ def test_chat_fallback_log_still_names_backend_failure(monkeypatch, caplog):
     monkeypatch.setattr(llm, "_missing_binary", lambda c: None)  # #747: binary "exists"
     monkeypatch.setattr(llm, "_chat_command", lambda m, deadline, resolved=None: "FALLBACK")
     llm.reset_fallback()
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.llm"):
         llm.chat([{"role": "user", "content": "x"}])
     msgs = [r.getMessage() for r in caplog.records if "llm.fallback" in r.getMessage()]
     assert msgs and "litellm failed" in msgs[0]
@@ -1647,7 +1648,7 @@ def test_usage_log_names_present_provider_fields(llm_env, monkeypatch, caplog):
         })
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    with caplog.at_level(logging.INFO, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.INFO, logger="daimon_briefing.serialize.llm"):
         llm.chat([{"role": "user", "content": "hi"}])
     msgs = [r.getMessage() for r in caplog.records if "LLM usage" in r.getMessage()]
     assert msgs, "usage log line missing"
@@ -1665,7 +1666,7 @@ def test_usage_log_says_none_when_provider_fields_absent(llm_env, monkeypatch, c
         })
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    with caplog.at_level(logging.INFO, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.INFO, logger="daimon_briefing.serialize.llm"):
         llm.chat([{"role": "user", "content": "hi"}])
     msgs = [r.getMessage() for r in caplog.records if "LLM usage" in r.getMessage()]
     assert msgs and "provider_fields=none" in msgs[0]
@@ -1680,7 +1681,7 @@ def test_usage_log_partial_provider_fields(llm_env, monkeypatch, caplog):
         })
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    with caplog.at_level(logging.INFO, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.INFO, logger="daimon_briefing.serialize.llm"):
         llm.chat([{"role": "user", "content": "hi"}])
     msgs = [r.getMessage() for r in caplog.records if "LLM usage" in r.getMessage()]
     assert msgs and "provider_fields=cache_read" in msgs[0]
@@ -1830,7 +1831,7 @@ def test_chat_command_primary_fallback_log_keeps_the_ledger_literal(monkeypatch,
     monkeypatch.setattr(llm, "_chat_command",
                         lambda m, deadline, resolved=None: (
                             "OK" if resolved else (_ for _ in ()).throw(llm.ChatError("x"))))
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.llm"):
         llm.chat([{"role": "user", "content": "x"}])
     assert any(r.getMessage().startswith("llm.fallback backend=command")
                for r in caplog.records)
@@ -1934,7 +1935,7 @@ def test_rescue_unparseable_routes_to_the_fallback(monkeypatch, caplog):
 
     monkeypatch.setattr(llm, "_chat_command", fake_command)
     llm.reset_fallback()
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.llm"):
         out = llm.rescue_unparseable([{"role": "user", "content": "x"}], None)
     assert out == "FALLBACK"
     assert seen["resolved"] == ("rescuecli", "text", "stdin")
@@ -2035,7 +2036,7 @@ def test_rescue_exec_failure_preserves_primary_diagnostic(monkeypatch, caplog):
     monkeypatch.setattr(llm.shutil, "which", lambda b: f"/usr/bin/{b}")
     monkeypatch.setattr(llm, "_chat_litellm", boom)
     monkeypatch.setattr(llm, "_run_command", missing)
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.llm"):
         with pytest.raises(llm.ChatError) as exc:
             llm.chat([{"role": "user", "content": "x"}])
     text = str(exc.value)
@@ -2076,7 +2077,7 @@ def test_rescue_not_attempted_when_fallback_binary_is_missing(monkeypatch, caplo
                         lambda *a, **k: (_ for _ in ()).throw(llm.ChatError(primary)))
     monkeypatch.setattr(llm.shutil, "which", lambda b: None)
     llm.reset_fallback()
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.llm"):
         with pytest.raises(llm.ChatError) as exc:
             llm.chat([{"role": "user", "content": "x"}])
     assert str(exc.value) == primary
@@ -2246,7 +2247,7 @@ def test_capture_cost_withholds_counts_when_one_call_reported_nothing(caplog):
     # A sum over 1 of 2 calls is a floor wearing a total's clothes.
     llm._note_call_usage("command", "m", _tokens(10, 1), 0.5)
     llm._note_call_usage("command", None, None, None)
-    with caplog.at_level(logging.WARNING, logger="daimon_briefing.llm"):
+    with caplog.at_level(logging.WARNING, logger="daimon_briefing.serialize.llm"):
         cost = llm.capture_cost()
     assert cost == {"prompt_tokens": None, "completion_tokens": None,
                     "total_tokens": None, "cost_usd": None,

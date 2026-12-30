@@ -4,7 +4,8 @@ import json
 
 import pytest
 
-from daimon_briefing import config, llm
+from daimon_briefing import config
+from daimon_briefing.serialize import llm
 from daimon_briefing.credential_fd import InheritedCredential
 
 

@@ -26,7 +26,6 @@ from .. import (
     identity,
     jsonl,
     ledger,
-    llm,
     recall,
     redact,
     render,
@@ -36,6 +35,7 @@ from .. import (
     store,
     transcript,
 )
+from ..serialize import llm
 from ..ledger import _append_serialize_log, _append_transcript_notes
 from . import _observe
 from ..surfaces import Writer

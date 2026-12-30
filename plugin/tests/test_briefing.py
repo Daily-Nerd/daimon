@@ -876,7 +876,7 @@ def test_llm_render_rejected_when_verbatim_quote_missing(sample_checkpoint, monk
     # silently dropped or reworded. A render that loses any verbatim quote is
     # rejected and the deterministic render takes over (#30).
     _llm_briefing_env(monkeypatch)
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     monkeypatch.setattr(llm, "chat",
                         lambda *a, **k: "a fluent briefing that quotes nothing")
     out = briefing.render(sample_checkpoint)
@@ -887,7 +887,7 @@ def test_llm_render_rejected_when_verbatim_quote_missing(sample_checkpoint, monk
 
 def test_llm_render_accepted_when_quotes_survive(sample_checkpoint, monkeypatch):
     _llm_briefing_env(monkeypatch)
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     faithful = (
         "While you were away: verify PR #6 first — "
         '"I\'ll merge it myself later from the GitHub UI". '
@@ -903,7 +903,7 @@ def test_llm_render_rejected_when_topic_quote_missing(sample_checkpoint, monkeyp
     # quote gate entirely — a dropped or reworded topic quote sailed through
     # while every list-section quote was checked (#161).
     _llm_briefing_env(monkeypatch)
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     sample_checkpoint["working_context"]["active_topic"] = {
         "text": "Wiring the on_session_end hook",
         "trust": "verbatim",
@@ -922,7 +922,7 @@ def test_llm_render_rejected_when_topic_quote_missing(sample_checkpoint, monkeyp
 
 def test_llm_render_accepted_when_topic_quote_survives(sample_checkpoint, monkeypatch):
     _llm_briefing_env(monkeypatch)
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     sample_checkpoint["working_context"]["active_topic"] = {
         "text": "Wiring the on_session_end hook",
         "trust": "verbatim",
@@ -941,7 +941,7 @@ def test_llm_render_accepted_when_topic_quote_survives(sample_checkpoint, monkey
 def test_llm_render_tolerates_rewrapped_whitespace(sample_checkpoint, monkeypatch):
     # LLMs re-wrap lines; a quote split across a newline is still intact.
     _llm_briefing_env(monkeypatch)
-    from daimon_briefing import llm
+    from daimon_briefing.serialize import llm
     rewrapped = (
         'Verify: "I\'ll merge it myself\nlater from the GitHub UI".\n'
         'Open: "do we chunk below 1200\nlines or single-pass?".\n'

@@ -4,7 +4,8 @@ the checkpoint's llm_model stamp."""
 
 import pytest
 
-from daimon_briefing import config, llm, serializer
+from daimon_briefing import config, serializer
+from daimon_briefing.serialize import llm
 
 from tests.conftest import make_messages
 

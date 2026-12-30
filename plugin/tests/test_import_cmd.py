@@ -20,12 +20,12 @@ from daimon_briefing import (
     cli,
     importer,
     ledger,
-    llm,
     provenance,
     serializer,
     store,
     transcript,
 )
+from daimon_briefing.serialize import llm
 from daimon_briefing.surfaces import Writer
 
 pytestmark = pytest.mark.usefixtures("attended")

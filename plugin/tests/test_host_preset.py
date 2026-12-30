@@ -14,7 +14,8 @@ import stat
 
 import pytest
 
-from daimon_briefing import configure, host_mode, llm, serializer
+from daimon_briefing import configure, host_mode, serializer
+from daimon_briefing.serialize import llm
 from daimon_briefing.cli import serialize as cli_serialize
 from tests.conftest import make_messages
 

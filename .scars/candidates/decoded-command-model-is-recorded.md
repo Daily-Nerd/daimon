@@ -7,7 +7,7 @@ confidence: 1.0
 created: 2026-12-16
 authors: ["codex"]
 anchors:
-  - path: plugin/daimon_briefing/llm.py
+  - path: plugin/daimon_briefing/serialize/llm.py
   - pattern: "_payload_model"
 evidence:
   - note: "PR 1577, command credential output regression tests"

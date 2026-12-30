@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from daimon_briefing import llm
+from daimon_briefing.serialize import llm
 
 HELP_ALL = ("  --no-session-persistence  x\n  --tools <tools...>  y\n"
             "  --setting-sources <sources>  z\n")

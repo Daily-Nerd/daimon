@@ -9,7 +9,8 @@ import time
 
 import pytest
 
-from daimon_briefing import briefing, llm, schema, serializer, store
+from daimon_briefing import briefing, schema, serializer, store
+from daimon_briefing.serialize import llm
 from daimon_briefing.surfaces import Writer
 from tests.conftest import make_messages
 from tests.test_partial_shape import Script, _chunked, flat, good

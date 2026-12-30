@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import llm
+from daimon_briefing.serialize import llm
 
 MSG = [{"role": "user", "content": "hi"}]
 HELP_ALL = ("  --no-session-persistence  x\n  --ephemeral  e\n"

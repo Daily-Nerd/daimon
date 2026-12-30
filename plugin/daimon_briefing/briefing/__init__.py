@@ -25,8 +25,9 @@ from typing import Any, NamedTuple
 # don't apply here).
 from .. import (anchor, capture, carry, config, display, fence, focus,
                hostgit, identity, ledger,
-               llm, marks, pending, peer_reports, receipts, requests, schema,
+               marks, pending, peer_reports, receipts, requests, schema,
                scoring, store)
+from ..serialize import llm
 # Imported as constants, not as the module.
 from ..amendments import CHANGES as _AMEND_CHANGES
 from ..amendments import RENDER_STATES as _AMEND_RENDER_STATES

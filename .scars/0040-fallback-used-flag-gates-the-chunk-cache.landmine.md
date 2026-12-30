@@ -7,7 +7,7 @@ confidence: 0.9
 created: 2026-08-04
 authors: ["claude-code", "Kibukx"]
 anchors:
-  - path: plugin/daimon_briefing/llm.py
+  - path: plugin/daimon_briefing/serialize/llm.py
   - path: plugin/daimon_briefing/serializer.py
   - pattern: "fallback_used"
 evidence:

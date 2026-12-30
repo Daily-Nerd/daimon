@@ -6,7 +6,8 @@ import subprocess
 
 import pytest
 
-from daimon_briefing import cli, configure, llm
+from daimon_briefing import cli, configure
+from daimon_briefing.serialize import llm
 from daimon_briefing.cli import serialize as cs
 
 _LLM_VARS = (
