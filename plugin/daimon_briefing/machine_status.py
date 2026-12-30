@@ -12,7 +12,8 @@ after it, finished or cut, so nothing the checker started stays behind.
 Nothing is stored.
 
 Contract (`status --json` and the MCP tool): a row is `{org, status, reason}`;
-`org` is 64 hex or null; `status` is one of enrolled, not_set_up, stale,
+`org` is the organization id as handsal wrote it (a hash string,
+`uEi...`, 47 characters) or null; `status` is one of enrolled, not_set_up, stale,
 broken, withheld; `reason` is text to show, never to decide on.
 """
 
@@ -28,7 +29,7 @@ from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NamedTuple
 
-from . import authority, checks_runtime, config
+from . import authority, checks_runtime, config, multihash
 from .authority import CheckerFailure, MachineStatus
 
 # The one administrator path (handsal SG-14). No file there: no handsal.
@@ -40,7 +41,6 @@ MAX_PARALLEL = 4
 MAX_ANSWER_BYTES = 64 * 1024
 
 _WITHHELD = "withheld"  # not a machine status: the home is shared
-_ORG = re.compile(r"[0-9a-f]{64}")
 # A handsal kid is a 43 character thumbprint. The bound keeps what daimon
 # writes to the checker far under the pipe buffer, so that write never blocks
 # past the deadline.
@@ -163,7 +163,7 @@ def _pairs(answer: Any) -> list[tuple[str, str]] | MachineRow:
         if not isinstance(entry, Mapping):
             return malformed
         org, kid = entry.get("org"), entry.get("device_kid")
-        if not isinstance(org, str) or _ORG.fullmatch(org) is None \
+        if not multihash.is_hashstr(org) \
                 or not isinstance(kid, str) or not 0 < len(kid) <= _MAX_KID \
                 or org in pairs:
             return malformed
