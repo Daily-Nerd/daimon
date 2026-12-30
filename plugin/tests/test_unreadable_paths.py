@@ -185,6 +185,34 @@ def test_an_audit_of_all_projects_that_could_not_list_cannot_prove(bucket, mode)
     assert privacy.exit_code(results) == 3, results
 
 
+def test_an_audit_whose_windsurf_walk_raises_cannot_prove(bucket, monkeypatch):
+    def boom():
+        raise OSError("walk failed")
+
+    monkeypatch.setattr(store, "_windsurf_text_files", boom)
+    result = privacy.audit_project(project_dir=PROJECT)
+    assert str(config.windsurf_state_dir()) in result["unscannable"]
+    assert privacy.exit_code([result]) == 3
+
+
+def test_an_audit_does_not_count_a_cached_file_gone_before_its_stat(
+        bucket, monkeypatch):
+    cache = _cache_dir(bucket)
+    real = storage.listing
+
+    def listing(directory):
+        got = real(directory)
+        if Path(directory) != cache:
+            return got
+        return got._replace(files=(*got.files, cache / "already-reaped.json"))
+
+    monkeypatch.setattr(storage, "listing", listing)
+    result = privacy.audit_project(project_dir=PROJECT)
+    on_disk = len([p for p in cache.iterdir() if p.is_file()])
+    assert result["cache"]["entries"] == on_disk
+    assert privacy.exit_code([result]) == 0, result["unscannable"]
+
+
 
 # ---- readers -----------------------------------------------------------------
 

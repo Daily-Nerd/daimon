@@ -385,6 +385,23 @@ def test_a_migrate_rename_waits_on_the_lock_and_refuses_without_it(
     assert (legacy / "events.jsonl").is_file()
 
 
+def test_a_migrate_does_not_call_a_bucket_it_cannot_look_at_absent(
+        tmp_checkpoint_dir, tmp_path):
+    from tests.test_bucket_migration import _populate_legacy
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "ln"
+    link.symlink_to(real)
+    legacy = _populate_legacy(link, [("S1", "2026-09-01T00:00:00Z")])
+    tmp_checkpoint_dir.chmod(0o000)
+    try:
+        with pytest.raises(buckets.MigrationError, match="cannot look"):
+            buckets.migrate(link)
+    finally:
+        tmp_checkpoint_dir.chmod(0o755)
+    assert legacy.is_dir()
+
+
 def test_a_migrate_rename_never_replaces_a_target_born_after_its_check(
         tmp_checkpoint_dir, monkeypatch, tmp_path):
     from tests.test_bucket_migration import _plant, _populate_legacy
