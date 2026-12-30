@@ -6,7 +6,8 @@ writers — `store.write_checkpoint` (which stamps ids via
 per the fix-963 lesson (hand-shaped fixtures hid three real data-loss holes
 there).
 """
-from daimon_briefing import carry, normalize, store, trust
+from daimon_briefing import normalize, store, trust
+from daimon_briefing.serialize import carry
 
 from ._prepared import shown, synthetic
 from daimon_briefing.surfaces import Writer

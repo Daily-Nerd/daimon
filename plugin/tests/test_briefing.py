@@ -245,7 +245,7 @@ def _merged_checkpoint():
     """A checkpoint whose decision list is 13 native then 8 carried, produced
     by the SHIPPING writer (carry.merge over two native checkpoints) so the
     fixture carries real `carried_from` stamps and carry's own tail append."""
-    from daimon_briefing import carry
+    from daimon_briefing.serialize import carry
 
     prev = _carry_cp("S-prev", 1, [
         {"text": t, "trust": "inferred", "importance": imp,
@@ -325,7 +325,7 @@ def test_budget_drops_carried_before_native_newest_stands_last(monkeypatch):
 
 def test_all_native_merge_still_renders_chronologically(monkeypatch):
     # The all-native case (nothing carried) keeps the chronological tail.
-    from daimon_briefing import carry
+    from daimon_briefing.serialize import carry
 
     monkeypatch.setenv("DAIMON_MAX_BRIEFING_DECISIONS", "10")
     prev = _carry_cp("S-prev", 1, [])

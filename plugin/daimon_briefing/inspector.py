@@ -15,8 +15,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import (config, display, provenance, redact, schema, scoring,
-               serializer, store, tool_context, transcript, view)
+from . import (config, display, provenance, redact, schema,
+               serializer, store, transcript, view)
+from .serialize import scoring, tool_context
 
 
 SCHEMA_VERSION = 1

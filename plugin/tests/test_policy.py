@@ -15,8 +15,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from daimon_briefing import (briefing, carry, cli, normalize, policy, recall,
+from daimon_briefing import (briefing, cli, normalize, policy, recall,
                              redact, store)
+from daimon_briefing.serialize import carry
 from tests.conftest import FIXTURES
 from daimon_briefing.surfaces import Writer
 
@@ -396,7 +397,8 @@ def test_origin_survives_two_carry_hops_while_carried_from_only_names_the_last(
     """A -> B -> C, with B re-discussing the claim in its own words (the twin
     path). `carried_from` on C's copy names B — one hop back — so it cannot
     answer "who first wrote this". `origin_session` still says A."""
-    from daimon_briefing import carry, config, store as _store
+    from daimon_briefing import config, store as _store
+    from daimon_briefing.serialize import carry
 
     monkeypatch.setenv("DAIMON_PROJECT_DIR", _A)
     monkeypatch.setenv("DAIMON_AUTHOR", "ada")

@@ -1,7 +1,8 @@
 """#1502 part B: look-alike VERIFY BEFORE TRUSTING items collapse to one."""
 import datetime as dt
 
-from daimon_briefing import api, briefing, capture, carry, store
+from daimon_briefing import api, briefing, store
+from daimon_briefing.serialize import capture, carry
 from daimon_briefing.surfaces import Writer
 
 NOW = 1_760_000_000.0

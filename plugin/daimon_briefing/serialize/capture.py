@@ -32,10 +32,11 @@ import logging
 import time
 from pathlib import Path
 
-from . import (amendments, authority, carry, config, identity, normalize,
-               provenance, requests, schema, serializer, session_transcript,
-               store, transcript)
-from .surfaces import Writer
+from .. import (amendments, authority, config, identity, normalize,
+                provenance, requests, schema, serializer, session_transcript,
+                store, transcript)
+from ..surfaces import Writer
+from . import carry
 
 log = logging.getLogger(__name__)
 

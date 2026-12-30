@@ -24,7 +24,8 @@ import json
 
 import pytest
 
-from daimon_briefing import field_table, provenance, serializer, transcript
+from daimon_briefing import provenance, serializer, transcript
+from daimon_briefing.serialize import field_table
 from tests.conftest import bare
 
 _HASH = "a" * 64

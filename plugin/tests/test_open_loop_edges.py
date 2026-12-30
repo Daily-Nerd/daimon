@@ -4,7 +4,8 @@ import json
 
 import pytest
 
-from daimon_briefing import api, capture, cli, identity, store, view
+from daimon_briefing import api, cli, identity, store, view
+from daimon_briefing.serialize import capture
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/open-loop-edges"

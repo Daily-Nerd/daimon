@@ -28,7 +28,7 @@ Deliberately import-free (the schema.py discipline, #146): serializer imports
 this module for the generated validator/normalizers, so this module sits below
 the whole chain and imports nothing from the package. `format_version` is
 therefore a PARAMETER of the document builders — the one caller-owned value —
-and the `python -m daimon_briefing.field_table` entry point resolves it from
+and the `python -m daimon_briefing.serialize.field_table` entry point resolves it from
 schema lazily (the checkpoint format stamp lives there), outside the import graph.
 
 Column semantics:
@@ -52,7 +52,7 @@ from typing import Any, NamedTuple
 
 # The one package import: `schema` is a stdlib-only leaf that imports nothing
 # back, so the table can name a code-owned key once instead of spelling it.
-from . import schema
+from .. import schema
 
 
 SCHEMA_DOCUMENT_VERSION = 1

@@ -8,7 +8,7 @@ created: 2026-06-30
 authors: ["claude-code", "Kibukx"]
 anchors:
   - path: plugin/daimon_briefing/transcript.py
-  - path: plugin/daimon_briefing/harvest.py
+  - path: plugin/daimon_briefing/serialize/harvest.py
 evidence:
   - pr: 81
   - issue: 76

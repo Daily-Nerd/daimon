@@ -3,7 +3,8 @@ else (#1132 PR 6a). Fixtures come from the real writer."""
 
 import json
 
-from daimon_briefing import config, field_table, store
+from daimon_briefing import config, store
+from daimon_briefing.serialize import field_table
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/read-meta"

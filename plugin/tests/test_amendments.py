@@ -255,7 +255,7 @@ def test_forget_item_id_removes_every_targeting_row(project):
 
 
 def test_session_end_verifies_agent_amendment_quote(project):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     a_id = _propose(project, evidence="the follow-up issue is filed")
     messages = [{"role": "user",
                  "content": "ok, the follow-up issue is filed now"}]
@@ -267,7 +267,7 @@ def test_session_end_verifies_agent_amendment_quote(project):
 
 
 def test_session_end_leaves_unfound_quote_as_candidate(project):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     a_id = _propose(project, evidence="something never said")
     confirmed = capture._verify_agent_amendments(
         project, [{"role": "user", "content": "entirely different words"}])
@@ -276,7 +276,7 @@ def test_session_end_leaves_unfound_quote_as_candidate(project):
 
 
 def test_session_end_pass_skips_human_proposals(project):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     a_id = _propose(project, channel="cli-tty",
                     evidence="the deploy target moved")
     confirmed = capture._verify_agent_amendments(
@@ -898,7 +898,7 @@ def test_cli_forget_fuzzy_query_rebinds_to_matched_value(project, capsys,
 
 
 def test_session_end_pass_survives_a_failing_verify(project, monkeypatch):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     _propose(project, evidence="the follow-up issue is filed")
     monkeypatch.setenv("DAIMON_DISABLE", "1")
     confirmed = capture._verify_agent_amendments(
@@ -909,7 +909,8 @@ def test_session_end_pass_survives_a_failing_verify(project, monkeypatch):
 def test_capture_run_survives_broken_amendment_pass(
         project, sample_checkpoint, fake_chat_factory, monkeypatch):
     from tests.conftest import make_messages
-    from daimon_briefing import capture, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import capture
 
     def boom(proj, messages):
         raise RuntimeError("pass broke")

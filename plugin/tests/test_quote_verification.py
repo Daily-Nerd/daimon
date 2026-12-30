@@ -582,7 +582,7 @@ def test_receipt_hash_preserved_through_write_and_redaction(tmp_checkpoint_dir):
 
 
 def test_receipt_hash_preserved_through_carry(tmp_checkpoint_dir):
-    from daimon_briefing import carry
+    from daimon_briefing.serialize import carry
     prev = {
         "session_id": "P", "created": "2026-07-07T09:00:00Z",
         "working_context": {
@@ -1742,7 +1742,7 @@ def test_legacy_two_arg_call_still_strips_a_reminder_span():
 def test_capture_writes_the_echo_only_reason_to_the_rejection_ledger(
     tmp_checkpoint_dir, fake_chat_factory
 ):
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     chat = fake_chat_factory(_script([
         {"text": "freeze the pin", "trust": "verbatim", "quote": _ECHOED}]))
     msgs = _msgs(("user", f"{_RECALL}\nwhat did we settle on?", "u-1"))

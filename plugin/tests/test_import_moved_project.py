@@ -13,7 +13,8 @@ project's. A transcript from any other folder is still refused.
 
 import pytest
 
-from daimon_briefing import bucket_tools, cli, importer, provenance, store
+from daimon_briefing import bucket_tools, cli, provenance, store
+from daimon_briefing.serialize import importer
 from tests.test_import_cmd import _STAMPS, _transcript
 
 

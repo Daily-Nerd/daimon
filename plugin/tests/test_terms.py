@@ -3,7 +3,8 @@
 import ast
 from pathlib import Path
 
-from daimon_briefing import carry, recall, terms
+from daimon_briefing import recall, terms
+from daimon_briefing.serialize import carry
 
 
 def test_terms_imports_nothing_from_daimon():

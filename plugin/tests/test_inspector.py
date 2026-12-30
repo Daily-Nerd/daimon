@@ -7,8 +7,9 @@ from pathlib import Path
 import pytest
 
 from daimon_briefing import (cli, config, inspector, provenance,
-                              recall, redact, schema, scoring, store,
+                              recall, redact, schema, store,
                               transcript)
+from daimon_briefing.serialize import scoring
 from daimon_briefing.surfaces import Writer
 
 pytestmark = pytest.mark.usefixtures("attended")

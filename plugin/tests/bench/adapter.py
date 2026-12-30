@@ -37,7 +37,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from daimon_briefing import carry, config, recall, serializer, store
+from daimon_briefing import config, recall, serializer, store
+from daimon_briefing.serialize import carry
 
 from tests.bench import cache as cache_mod
 from tests.bench import dataset, metrics

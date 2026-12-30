@@ -8,7 +8,8 @@ import subprocess
 import sys
 import textwrap
 
-from daimon_briefing import field_table, schema, serializer, store
+from daimon_briefing import schema, serializer, store
+from daimon_briefing.serialize import field_table
 from daimon_briefing.surfaces import Writer
 
 
@@ -35,7 +36,7 @@ def test_importing_the_store_does_not_import_the_serializer():
 
 
 def test_importing_the_field_table_does_not_import_the_serializer():
-    assert _loaded_after("daimon_briefing.field_table") is False
+    assert _loaded_after("daimon_briefing.serialize.field_table") is False
 
 
 def test_the_serializer_stamp_is_the_schema_stamp():

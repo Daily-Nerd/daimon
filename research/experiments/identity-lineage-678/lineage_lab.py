@@ -19,7 +19,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from daimon_briefing import carry, schema, store
+from daimon_briefing import schema, store
+from daimon_briefing.serialize import carry
 
 
 POINTER_NAMES = {"latest.json", "prev-1.json", "prev-2.json"}

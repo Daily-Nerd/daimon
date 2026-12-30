@@ -7,7 +7,8 @@ import json
 
 import pytest
 
-from daimon_briefing import field_table, serializer
+from daimon_briefing import serializer
+from daimon_briefing.serialize import field_table
 from daimon_briefing.serialize import llm
 from daimon_briefing.store import chunk_cache
 from tests.conftest import make_messages

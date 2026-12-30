@@ -16,7 +16,8 @@ import json
 
 import pytest
 
-from daimon_briefing import amendments, capture, cli, pending, store, transcript
+from daimon_briefing import amendments, cli, pending, store, transcript
+from daimon_briefing.serialize import capture
 from daimon_briefing.surfaces import Writer
 
 

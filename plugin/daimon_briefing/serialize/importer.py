@@ -49,9 +49,8 @@ import os
 from pathlib import Path
 from typing import NamedTuple
 
-from . import (
+from .. import (
     bucket_tools,
-    capture,
     config,
     ledger,
     provenance,
@@ -59,6 +58,7 @@ from . import (
     store,
     transcript,
 )
+from . import capture
 
 # A transcript written this recently may belong to a session still running:
 # its host has not fired SessionEnd yet, and importing it now would race the

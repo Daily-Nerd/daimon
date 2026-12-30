@@ -4044,7 +4044,7 @@ def test_compute_outstanding_spawn_then_skip_not_outstanding(tmp_checkpoint_dir)
 
 def _harvest_recorder(monkeypatch):
     """Replace harvest.run with a recorder; return the dict it fills on call."""
-    from daimon_briefing import harvest
+    from daimon_briefing.serialize import harvest
     seen = {}
 
     def _fake(messages, project_root, session_id):
@@ -4059,7 +4059,7 @@ def _no_harvest(monkeypatch):
     """Record harvest.run calls; the caller asserts the list stayed empty. A
     raising fake would be swallowed by the call site's best-effort except —
     recording keeps the not-called assertion honest."""
-    from daimon_briefing import harvest
+    from daimon_briefing.serialize import harvest
     calls = []
     monkeypatch.setattr(harvest, "run", lambda *a, **k: calls.append((a, k)) or 0)
     return calls
@@ -4133,7 +4133,7 @@ def test_harvest_exception_leaves_rc_and_result_line_intact(
 ):
     # ANY harvest failure is swallowed: rc stays 0 and the success result line is
     # printed AND logged byte-identically (the #27 contract must not shift).
-    from daimon_briefing import harvest
+    from daimon_briefing.serialize import harvest
     monkeypatch.setattr(cli, "_chat", fake_chat_factory(_valid_json()))
     monkeypatch.setenv("DAIMON_MIN_MESSAGES", "3")
     monkeypatch.setenv("DAIMON_SCAR_HARVEST", "1")
@@ -5641,7 +5641,8 @@ def test_serialize_carry_failure_still_writes_checkpoint(
 ):
     """A broken carry.merge must not lose the checkpoint (advisory feature —
     fail-open, same idiom as harvest.run's swallow just below)."""
-    from daimon_briefing import carry, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import carry
 
     project = "/p/carry-broken"
     _prev_with_open_question(project, "2026-06-25T08:00:00Z", "2026-06-28T00:00:00Z")
@@ -5718,7 +5719,8 @@ def test_stamp_before_bind_gives_fresh_native_a_real_new_id(tmp_checkpoint_dir):
     # which runs AFTER the carry block — so the serialize wiring must stamp
     # ids itself before binding, or every fresh decision binds with
     # new_id="" and gate (c) collapses all such pairs into one.
-    from daimon_briefing import carry, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import carry
 
     prev = {
         "session_id": "S-prev",
@@ -6323,7 +6325,8 @@ def test_a_live_question_sharing_a_resolved_ones_vocabulary_survives_the_brief(
     """#980 through the shipping path: write, resolve, carry_forward, write,
     brief. Two different questions sharing three salient terms: the closed
     one is withheld, the live one is printed, and nothing says withheld."""
-    from daimon_briefing import capture, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import capture
     P = "/repo/x"
     closed = "should the exporter batch rows before writing the archive"
     live = "should the exporter compress the archive before writing it to disk"
@@ -6349,7 +6352,8 @@ def test_status_suppressed_names_an_inherited_identity_with_the_live_wording(
     """#980: when a fresh item DOES inherit a closed identity (a rewording),
     the suppressed listing shows the fresh wording and says the identity was
     inherited, so a person can tell a real resolution from a match."""
-    from daimon_briefing import capture, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import capture
     P = "/repo/x"
     closed = "dead loop no longer relevant"
     reworded = "dead loop is no longer relevant now"
@@ -8119,7 +8123,8 @@ def test_stats_resolutions_empty_world_is_all_zeroes(tmp_checkpoint_dir, capsys)
 
 def test_stats_resolutions_counts_all_four_states(
         tmp_checkpoint_dir, tmp_log_dir, capsys, monkeypatch):
-    from daimon_briefing import capture, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import capture
     monkeypatch.setenv("DAIMON_PROJECT_DIR", "/repo/x")
     cp = {"working_context": {"open_questions": [
         {"text": "human resolves this one"},
@@ -8264,7 +8269,7 @@ def test_stats_resolutions_agent_since_counts_a_verified_stamp_too(
         tmp_checkpoint_dir, capsys, monkeypatch):
     # An agent claim can be pruned while its serializer verification stamp
     # survives; that stamp is equally proof the path existed.
-    from daimon_briefing import capture
+    from daimon_briefing.serialize import capture
     _write_events(tmp_checkpoint_dir, "/p/562c", [
         {"item_ref": "a", "kind": "resolution", "status": "resolved",
          "source": "cli", "ts": "2026-07-10T00:00:00Z"},
@@ -8391,7 +8396,8 @@ def test_stats_resolutions_pending_count_fails_open_on_fold_error(
     # The pending count re-reads the fold; a broken fold must cost only that
     # one number (stays 0), never the stats command — same fail-open stance
     # as the loops listing.
-    from daimon_briefing import capture, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import capture
     monkeypatch.setenv("DAIMON_PROJECT_DIR", "/p/A")
     store.append_event("o-a", "resolved", source="cli", project_dir="/p/A", writer=Writer.HUMAN)
     def boom(events):
@@ -9618,7 +9624,8 @@ def test_brief_agent_verified_item_shows_no_claim_annotation(
     # #480 slice 4, required property: a VERIFIED (withheld) item renders
     # nothing at all — no claim lines, and (since withhold drops it whole)
     # not even the item's own text.
-    from daimon_briefing import capture, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import capture
     store.write_checkpoint("S-mine", sample_checkpoint, project_dir="/repo/x", writer=Writer.HUMAN)
     written = store.read_latest_body(project_dir="/repo/x",
                                      route=store.Route.OWN_ELSE_GLOBAL,
@@ -11202,7 +11209,8 @@ def test_write_checkpoint_carry_failure_still_writes_checkpoint(
 ):
     """Carry is advisory here exactly as it is in capture: a raise must cost
     the carried items, never the checkpoint."""
-    from daimon_briefing import carry, store
+    from daimon_briefing import store
+    from daimon_briefing.serialize import carry
 
     project = "/p/intro-carry-broken"
     _prev_with_open_question(project, "2026-06-25T08:00:00Z", "2026-06-28T00:00:00Z")

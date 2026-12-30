@@ -14,7 +14,8 @@ import os
 
 import pytest
 
-from daimon_briefing import cli, importer, provenance, store
+from daimon_briefing import cli, provenance, store
+from daimon_briefing.serialize import importer
 from daimon_briefing.surfaces import Writer
 from tests.test_import_cmd import (
     OLD,

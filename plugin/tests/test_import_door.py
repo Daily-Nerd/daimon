@@ -13,7 +13,8 @@ import json
 
 import pytest
 
-from daimon_briefing import capture, cli, ledger
+from daimon_briefing import cli, ledger
+from daimon_briefing.serialize import capture
 from daimon_briefing.serialize import llm
 from tests.conftest import FIXTURES, make_messages
 

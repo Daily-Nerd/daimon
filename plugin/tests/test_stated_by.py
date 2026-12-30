@@ -14,7 +14,8 @@ The rule most easily got wrong: an ABSENT `stated_by` means unknown, never
 fix, and it would be reintroduced for every legacy row by a fix that guessed.
 """
 
-from daimon_briefing import cli, field_table, recall, store
+from daimon_briefing import cli, recall, store
+from daimon_briefing.serialize import field_table
 from daimon_briefing.surfaces import Writer
 import pytest
 

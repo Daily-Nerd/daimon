@@ -17,7 +17,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "plugin"))
 
-from daimon_briefing import carry, schema, store  # noqa: E402
+from daimon_briefing import schema, store  # noqa: E402
+from daimon_briefing.serialize import carry
 
 
 CUTOFF = "2026-08-05T02:06:37Z"

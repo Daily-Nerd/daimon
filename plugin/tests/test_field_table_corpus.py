@@ -27,7 +27,8 @@ from pathlib import Path
 
 import pytest
 
-from daimon_briefing import field_table, serializer
+from daimon_briefing import serializer
+from daimon_briefing.serialize import field_table
 from tests.test_field_table import (
     _reference_checkpoint_reason,
     _reference_sanitize,

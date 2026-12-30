@@ -35,7 +35,8 @@ from pathlib import Path
 
 import daimon_briefing.cli as _cli
 
-from .. import capture, config, importer, ledger, provenance, schema, store
+from .. import config, ledger, provenance, schema, store
+from ..serialize import capture, importer
 from .. import render
 from .serialize import _read_serialize_log
 

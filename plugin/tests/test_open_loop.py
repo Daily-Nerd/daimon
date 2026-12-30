@@ -4,8 +4,9 @@ import json
 
 import pytest
 
-from daimon_briefing import (api, authority, capture, cli, clock, jsonl,
+from daimon_briefing import (api, authority, cli, clock, jsonl,
                              loops, store)
+from daimon_briefing.serialize import capture
 from daimon_briefing.surfaces import Writer
 
 PROJECT = "/p/open-loop"
@@ -346,7 +347,7 @@ def test_a_broken_ledger_fails_the_write_exactly_as_the_gate_does(
 
 def test_a_defect_in_absorption_cannot_cost_the_checkpoint(
         tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import carry
+    from daimon_briefing.serialize import carry
     _write(["seed"], sid="S0")
     _open()
 
@@ -401,7 +402,7 @@ def test_an_owed_loop_survives_a_pile_of_loops_past_the_cap(
 
 def test_a_failed_merge_cannot_drop_an_owed_loop_for_good(
         tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import carry
+    from daimon_briefing.serialize import carry
     _write(["seed"], sid="S0")
     opened = _open()
     _write(["native one"], sid="S1", created=_days_from_now(1))
@@ -419,7 +420,7 @@ def test_a_failed_merge_cannot_drop_an_owed_loop_for_good(
 
 def test_a_failed_absorption_cannot_drop_an_owed_loop_for_good(
         tmp_checkpoint_dir, monkeypatch):
-    from daimon_briefing import carry
+    from daimon_briefing.serialize import carry
     _write(["seed"], sid="S0")
     opened = _open()
     real = carry.absorb

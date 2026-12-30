@@ -88,7 +88,7 @@ SEED_SITES = {
     ("buckets.py", "target_slug"): (
         "the migration's own target rule, kept pure; 4b guards `migrate` "
         "against the bound bucket"),
-    ("importer.py", "check_project"): (
+    ("serialize/importer.py", "check_project"): (
         "the host's transcript directory guess, a location fact"),
     ("cli/projects.py", "_cmd_slug"): "`daimon slug` prints the seed (#913)",
     ("bucket_tools.py", "stamp"): (

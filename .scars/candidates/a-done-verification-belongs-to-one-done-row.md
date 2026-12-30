@@ -7,7 +7,7 @@ confidence: 0.8
 created: 2026-12-12
 authors: ["claude-code"]
 anchors:
-  - path: plugin/daimon_briefing/capture.py
+  - path: plugin/daimon_briefing/serialize/capture.py
   - path: plugin/daimon_briefing/requests.py
 evidence:
   - note: "issue #1564; a second agent done after a verified one kept the old done_verified_at and was never byte-checked"

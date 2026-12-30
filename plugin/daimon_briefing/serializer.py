@@ -24,8 +24,9 @@ from datetime import datetime, timezone
 from functools import wraps
 from typing import Callable, Iterable, Iterator, ParamSpec, TypeVar
 
-from . import (config, configure, fence, field_table, ledger, marks, normalize,
-               provenance, schema, tool_context, transcript)
+from . import (config, configure, fence, ledger, marks, normalize,
+               provenance, schema, transcript)
+from .serialize import field_table, tool_context
 from .serialize import llm
 from .store import chunk_cache
 # Re-exported: `serializer.purge_chunk_cache` is the public name (#422); the
