@@ -979,7 +979,7 @@ def read_events(project_dir=None, *, read: jsonl.Read | None = None) -> Events:
         path = _path(project_dir)
         if path is None:
             return Events([], "")
-        read = jsonl.read(path)
+        read = jsonl.shared_read(path)
     return Events(_valid_events(read.rows), read.cannot_scan)
 
 

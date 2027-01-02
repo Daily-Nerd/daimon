@@ -973,7 +973,7 @@ def events(project_dir=None, *, rows=None) -> list[dict]:
         path = _path(project_dir)
         if path is None or not storage.may_exist(path):
             return []
-        rows = jsonl.read(path).rows
+        rows = jsonl.shared_read(path).rows
     out = []
     for index, row in enumerate(rows):
         if (not isinstance(row, dict)
@@ -3433,12 +3433,14 @@ def _without_suppression(rows: list[dict]) -> list[dict]:
     return [row for row in rows if row.get("event") != "suppressed"]
 
 
-def _foreign_requests(slug: str):
+def _foreign_requests(slug: str, *, shared: bool = False):
     """`(read, skip, degraded)` for another bucket's requests ledger, through
     the one foreign seam (`store.foreign_ledger`): the registry's foreign
     column leaves out a ledger that cannot be proven and reads around one
-    with only torn lines, saying so."""
-    got = store.foreign_ledger(slug, "requests.jsonl")
+    with only torn lines, saying so. `shared` reuses the parse of a ledger
+    that stands still (`jsonl.shared_read`)."""
+    got = (store._shared_foreign_ledger(slug, "requests.jsonl") if shared
+           else store.foreign_ledger(slug, "requests.jsonl"))
     return got.read, got.skip, got.degraded
 
 
@@ -3639,7 +3641,7 @@ def join(project_dir=None) -> Join:
         # a code, never read as "sent nothing". The registry's foreign column
         # decides (a torn ledger is read around, an unreadable one is left
         # out), so the verb and the panel cannot disagree.
-        foreign, skip, torn = _foreign_requests(slug)
+        foreign, skip, torn = _foreign_requests(slug, shared=True)
         if skip:
             skipped += 1
             continue

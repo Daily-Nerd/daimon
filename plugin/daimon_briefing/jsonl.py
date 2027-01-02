@@ -677,6 +677,79 @@ def read(path: Path, *, retries: int = 3, backoff: float = 0.05,
     return Read(health, rows, torn, split, garbage, detail, undecodable)
 
 
+# ---- the shared read ---------------------------------------------------------
+
+# absolute path -> (stat key, the clean `Read` of that file, and for each row
+# holding a list or an object, its index and those keys). Parsed rows and their
+# health only: never masked text, never a fold.
+_SHARED: dict[str, tuple[tuple, Read, tuple]] = {}
+_SHARED_LOCK = threading.Lock()
+
+
+def _stat_key(path: Path) -> tuple | None:
+    """What must stand still for a parse to be reused, or None when the file
+    cannot be vouched for without reading it."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    if _is_dataless(st):
+        return None
+    return (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+
+
+def _own_value(value):
+    if isinstance(value, dict):
+        return {k: _own_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_own_value(v) for v in value]
+    return value
+
+
+def _nested(rows: list) -> tuple:
+    found = []
+    for index, row in enumerate(rows):
+        keys = tuple(k for k, v in row.items() if isinstance(v, (dict, list)))
+        if keys:
+            found.append((index, keys))
+    return tuple(found)
+
+
+def _own_rows(rows: list, nested: tuple) -> list:
+    """Copies of kept rows that share no mutable value with them."""
+    out = list(map(dict, rows))
+    for index, keys in nested:
+        for key in keys:
+            out[index][key] = _own_value(out[index][key])
+    return out
+
+
+def shared_read(path: Path) -> Read:
+    """`read(path)`, parsed once while the file stands still. For the ledgers
+    one pass over many projects would parse again and again.
+
+    Only an OK read is kept, keyed on the file's stat taken BEFORE the read, so
+    a write landing during it is read again next time. Every other answer comes
+    straight from `read`, every time. The rows handed out are the caller's own:
+    changing them changes no later read."""
+    name = os.path.abspath(path)
+    key = _stat_key(path)
+    with _SHARED_LOCK:
+        hit = _SHARED.get(name)
+        if hit is not None and hit[0] != key:
+            del _SHARED[name]
+            hit = None
+    if hit is None:
+        got = read(path)
+        if key is None or got.health is not Health.OK:
+            return got
+        hit = (key, got, _nested(got.rows))
+        with _SHARED_LOCK:
+            _SHARED[name] = hit
+    _key, got, nested = hit
+    return got._replace(rows=_own_rows(got.rows, nested))
+
+
 class Reached(list):
     """What a forget deleter removed, and whether it REACHED its ledger (#1132
     PR 10b, D10.5). A `list` of the removed ids, so every `== [...]` assertion

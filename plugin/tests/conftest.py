@@ -90,6 +90,10 @@ def _isolate_daimon_home(tmp_path, monkeypatch):
     # the working directory, so a test that monkeypatches the git answer or
     # chdirs into a repo another test already looked up would read it stale.
     _config._git_user_name_in.cache_clear()
+    # and the shared parse of request and ruling ledgers, a process-wide table:
+    # a read count must not depend on what an earlier test parsed.
+    from daimon_briefing import jsonl as _jsonl
+    _jsonl._SHARED.clear()
     # hostgit holds no memo of its own, only a configured posture; a test that
     # configures one must not leak it into the next.
     from daimon_briefing import hostgit as _hostgit

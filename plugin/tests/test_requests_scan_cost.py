@@ -145,21 +145,19 @@ def test_combined_brief_cost_has_the_algorithmic_shape_we_pin(
 # from `requests.recipient_join` (see `pending._request_rows`) instead of
 # the per-bucket `requests.records`, so it pays the same fleet-scan
 # `_bucket_slugs` walks. On top of that, the append-order tiebreak
-# (`pending._order_key`) reads each ADDRESSED bucket's `events()` a second
-# time to seat the `seq` a foreign record has no local index for — one extra
-# read per addressed bucket, not per fleet bucket.
+# (`pending._order_key`) asks for each ADDRESSED bucket's `events()` again to
+# seat the `seq` a foreign record has no local index for.
 #
 #
-# Pinned by COUNTING ledger reads, not by the clock. The request lane pays the
-# fleet walk once per bucket (N_BUCKETS reads of requests.jsonl) plus the one
-# extra read per ADDRESSED bucket for the `seq`: N_BUCKETS + N_ADDRESSED. A
-# regression that re-read every bucket for `seq` would read 2 x N_BUCKETS. The
-# 150ms budget this used to assert tripped on loaded CI runners against bytes
-# that had not changed.
-_DECIDE_REQUEST_READS = N_BUCKETS + N_ADDRESSED
+# Pinned by COUNTING ledger parses, not by the clock. The fleet walk parses
+# each bucket's requests ledger once and the `seq` tiebreak reuses that read
+# (`jsonl.shared_read`): N_BUCKETS. A regression that re-read every bucket for
+# `seq` would read 2 x N_BUCKETS. The 150ms budget this used to assert tripped
+# on loaded CI runners against bytes that had not changed.
+_DECIDE_REQUEST_READS = N_BUCKETS
 
 
-def test_decide_queue_reads_each_request_ledger_once_plus_the_addressed_seq(
+def test_decide_queue_parses_each_request_ledger_once(
         tmp_checkpoint_dir, capsys, monkeypatch):
     _seed()
     reads = _count_ledger_reads(monkeypatch)
@@ -174,7 +172,7 @@ def test_decide_queue_reads_each_request_ledger_once_plus_the_addressed_seq(
               f"{elapsed_ms:.2f}ms (timing is not asserted)")
     assert reads["requests.jsonl"] == _DECIDE_REQUEST_READS, (
         f"pending.queue read requests.jsonl {reads['requests.jsonl']} times; "
-        f"one per bucket plus one per addressed bucket is "
+        f"one per bucket is "
         f"{_DECIDE_REQUEST_READS}")
     # nothing else grows faster than the fleet
     assert all(n <= 2 * N_BUCKETS + N_ADDRESSED for n in reads.values()), reads
