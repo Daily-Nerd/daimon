@@ -5,6 +5,14 @@ All notable changes to daimon are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.101.1](https://github.com/Daily-Nerd/daimon/compare/v0.101.0...v0.101.1) (2027-01-02)
+
+
+### Performance Improvements
+
+* **jsonl:** parse each request and ruling ledger once per pass ([fa1faa7](https://github.com/Daily-Nerd/daimon/commit/fa1faa7131e14e4cf74e0fdddf9f8d6778d97534))
+* **view:** mask only the asked items on a lookup ([41de99f](https://github.com/Daily-Nerd/daimon/commit/41de99fa913aa7520d8f747ed05a7c94e7191109))
+
 ## [0.101.0](https://github.com/Daily-Nerd/daimon/compare/v0.100.1...v0.101.0) (2026-12-30)
 
 
