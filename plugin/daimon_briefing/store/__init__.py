@@ -1165,9 +1165,21 @@ def foreign_ledger(slug: str, name: str) -> ForeignLedger:
     registry's foreign column decides, so the inbox, the decide counts and
     the listings cannot disagree about what a torn or unreadable foreign
     ledger means. Never raises."""
+    return _judged_foreign(name, jsonl.read(_foreign_path(slug, name)))
+
+
+def _shared_foreign_ledger(slug: str, name: str) -> ForeignLedger:
+    """`foreign_ledger` over `jsonl.shared_read`, for the request join."""
+    return _judged_foreign(name, jsonl.shared_read(_foreign_path(slug, name)))
+
+
+def _foreign_path(slug: str, name: str) -> Path:
     bucket = bucket_dir(slug)
     assert bucket is not None  # a caller names a bucket it enumerated
-    read = jsonl.read(bucket / name)
+    return bucket / name
+
+
+def _judged_foreign(name: str, read: "jsonl.Read") -> ForeignLedger:
     posture = surfaces.read_posture(surfaces.bucket_ledger(name),
                                     read.health.value, foreign=True)
     return ForeignLedger(

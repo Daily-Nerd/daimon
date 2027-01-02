@@ -1188,10 +1188,46 @@ def _projection(item) -> dict | None:
 MULTILINE_KEYS = ("quote", "scene", "text")
 
 
-def _filter(raw: dict, snap: Snapshot, live_only: bool):
+# False makes `lookup_many` filter whole checkpoints again: the oracle the
+# differential test compares the subset against. Nothing else sets it.
+_SUBSET_LOOKUPS = True
+
+
+def _asked(item, only: frozenset) -> bool:
+    """Is `item` one of the ids `only`? Both spellings `_holds` can match: the
+    stored id (what a `Withheld` carries) and the cleaned one (what a visible
+    copy carries once `line_tree` has run)."""
+    raw_id = _entry(item).get("id")
+    return bool((isinstance(raw_id, str) and display.one_line(raw_id) in only)
+                or (raw_id and str(raw_id) in only))
+
+
+def _subset_copy(raw: dict, only: frozenset) -> dict:
+    """A deep copy of `raw` that holds, under the item fields, only the items
+    `only` asks for. Everything else (the envelope) is there whole."""
+    out = dict(raw)
+    for fld, value in schema.iter_fields(raw):
+        if out[fld.section] is raw[fld.section]:
+            out[fld.section] = dict(raw[fld.section])
+        block = out[fld.section]
+        if fld.singleton:
+            if isinstance(value, dict) and not _asked(value, only):
+                del block[fld.key]
+        elif isinstance(value, list):
+            block[fld.key] = [i for i in value if _asked(i, only)]
+    return copy.deepcopy(out)
+
+
+def _filter(raw: dict, snap: Snapshot, live_only: bool, *,
+            only: frozenset | None = None):
     """A copy of one checkpoint with withheld items removed; returns
-    (copy, withheld, suppressed)."""
-    out = copy.deepcopy(raw)
+    (copy, withheld, suppressed). With `only`, the items of those ids are the
+    ones copied, judged and reported, each exactly as without it; the rest of
+    the checkpoint is kept and cleaned as ever."""
+    if only is not None and live_only:
+        # twin collapse and closed loops are judged over sibling items
+        raise ValueError("a subset of a checkpoint cannot be filtered live")
+    out = copy.deepcopy(raw) if only is None else _subset_copy(raw, only)
     withheld: list = []
     suppressed = 0
     for fld, value in schema.iter_fields(out):
@@ -1238,10 +1274,11 @@ def _filter(raw: dict, snap: Snapshot, live_only: bool):
 
 def _opened(raw, snap: Snapshot, live_only: bool,
             route: store.Route = store.Route.OWN,
-            fell_back: bool = False) -> Opened:
+            fell_back: bool = False,
+            only: frozenset | None = None) -> Opened:
     if not isinstance(raw, dict):
         return Opened(None, (), 0, snap, route, fell_back)
-    copy_, withheld, suppressed = _filter(raw, snap, live_only)
+    copy_, withheld, suppressed = _filter(raw, snap, live_only, only=only)
     door = raw.get(schema.CAPTURE_DOOR)
     return Opened(copy_, withheld, suppressed, snap, route, fell_back,
                   door if isinstance(door, str) else None)
@@ -1387,11 +1424,13 @@ def _pointer_order(path) -> int:
     return 0 if ref == "latest" else int(ref.split("-")[1])
 
 
-def pointers(project, *, snap: Snapshot | None = None) -> tuple[Pointer, ...]:
+def pointers(project, *, snap: Snapshot | None = None,
+             only: frozenset | None = None) -> tuple[Pointer, ...]:
     """The project's pointer window, `latest` then `prev-1`, `prev-2`, ..., each
     through the view with one shared snapshot (`snap`, or a fresh full one: a
     caller that already holds the snapshot of its read passes it). Torn
-    pointers are listed unreadable; a project with no bucket has none."""
+    pointers are listed unreadable; a project with no bucket has none. `only`
+    narrows each body to those item ids (see `_filter`)."""
     bucket = _bucket(project)
     if bucket is None:
         return ()
@@ -1411,7 +1450,8 @@ def pointers(project, *, snap: Snapshot | None = None) -> tuple[Pointer, ...]:
         meta = (store.Meta(*(raw.get(n) for n in store.Meta._fields))
                 if isinstance(raw, dict) else None)
         out.append(Pointer(path.name.removesuffix(".json"), meta is not None,
-                           meta, _opened(raw if meta else None, snap, False)))
+                           meta, _opened(raw if meta else None, snap, False,
+                                         only=only)))
     return tuple(out)
 
 
@@ -1467,11 +1507,13 @@ def sessions(project) -> Sessions:
 
 
 def open_sessions(project, session_ids, *, live: bool,
-                  snap: Snapshot | None = None) -> dict:
+                  snap: Snapshot | None = None,
+                  only: frozenset | None = None) -> dict:
     """`{session_id: Opened}` for the named session files that exist, parse and
     belong to the project, one snapshot for all (`snap`, or a fresh full one).
     An id that names nothing the caller may open (a torn file, another
-    project's, an escape from the store) is absent from the result."""
+    project's, an escape from the store) is absent from the result. `only`
+    narrows each body to those item ids (see `_filter`); not with `live`."""
     scope = read_scope(project)
     if not isinstance(scope, Own):
         return {}                       # Denied: no bucket, so no file is its
@@ -1483,7 +1525,7 @@ def open_sessions(project, session_ids, *, live: bool,
         raw = (store.read_checkpoint(sid)
                if sid and sid == store._safe_name(sid) else None)
         if isinstance(raw, dict) and raw.get("project_slug") in stamps:
-            out[sid] = _opened(raw, snap, live)
+            out[sid] = _opened(raw, snap, live, only=only)
     return out
 
 
@@ -1801,11 +1843,13 @@ def lookup_many(project, ids, *, snap: Snapshot | None = None,
         return {}
     slug = store.project_bucket(project)
     snap = snap if snap is not None else judge(slug).snap
+    want = frozenset(wanted)
+    # only the asked items are copied and judged out of each file opened here
+    only = want if _SUBSET_LOOKUPS else None
     window = (window if window is not None
-              else pointers(project, snap=snap))
+              else pointers(project, snap=snap, only=only))
     notes: tuple = ("pointer_unreadable",) if any(
         not p.readable for p in window) else ()
-    want = frozenset(wanted)
 
     # tier 1: the window. id -> [(epoch, order, session id, created, hold)]
     seen: dict[str, list] = {}
@@ -1875,7 +1919,8 @@ def lookup_many(project, ids, *, snap: Snapshot | None = None,
         sids = list(dict.fromkeys(
             r["session_id"] for i in todo for r in located[i]
             if r.get("session_id")))
-        opened = open_sessions(project, sids, live=False, snap=snap)
+        opened = open_sessions(project, sids, live=False, snap=snap,
+                               only=only)
     row_notes: dict[str, tuple] = {}
     for item_id in todo:
         rows = located[item_id]

@@ -36,7 +36,7 @@ LAYERS = ("ledger", "view", "index", "write", "read", "entry")
 STORE_PRIMITIVES = {"read_latest_body", "read_latest_result", "read_checkpoint",
                     "read_team", "items_for_project", "project_surfaces",
                     "read_own_stream_latest"}
-JSONL_PRIMITIVES = {"read", "read_rows"}
+JSONL_PRIMITIVES = {"read", "read_rows", "shared_read"}
 JSONL_WRITERS = {"append", "append_lines", "replace", "rewrite"}
 FILE_READ_CALLS = {"read_text", "read_bytes", "read"}
 
