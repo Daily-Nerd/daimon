@@ -8,15 +8,15 @@ now). `tests/test_handsal_contract.py` reads it.
 The acts are valid on handsal's CONFORMANCE checker build with the FIXTURE
 profile only. They prove nothing about a production install.
 
-They were made with handsal's own vector generator at tag `v0.8.0`, commit
-`0738b60b870ae04d0d1bc1084425359ec7d97bd2` (`authority.HANDSAL_PIN.commit`,
+They were made with handsal's own vector generator at tag `v0.8.1`, commit
+`329964153a050055f5419edb3bf8c450488873a2` (`authority.HANDSAL_PIN.commit`,
 also recorded in `acts.json`). The generator is repository code, not an
 interface handsal promises to keep, so a new pin means making the acts again.
 
 To reproduce them, from a clone of handsal (read only, nothing is checked out
 there), run:
 
-    H=$(mktemp -d) && git -C <handsal clone> archive 0738b60b870ae04d0d1bc1084425359ec7d97bd2 | tar -x -C "$H" && uv run --project "$H/conformance/vectors/_gen" --frozen python -I plugin/tests/handsal_contract_data/make_acts.py --handsal "$H" --commit 0738b60b870ae04d0d1bc1084425359ec7d97bd2
+    H=$(mktemp -d) && git -C <handsal clone> archive 329964153a050055f5419edb3bf8c450488873a2 | tar -x -C "$H" && uv run --project "$H/conformance/vectors/_gen" --frozen python -I plugin/tests/handsal_contract_data/make_acts.py --handsal "$H" --commit 329964153a050055f5419edb3bf8c450488873a2
 
 Add `--check` to compare with the committed file instead of writing it. The
 signing is deterministic, so a clean run changes nothing. Neither pytest nor CI

@@ -124,13 +124,13 @@ class HandsalPin(NamedTuple):
     registry_sha256: str
 
 
-# The one pin: the handsal commit (tag v0.8.0) the vendored files were copied
+# The one pin: the handsal commit (tag v0.8.1) the vendored files were copied
 # from and the sha256 of each (`conformance/reason-classes.json`, and
 # `spec/registry.json` for its constants). Bumping it means replacing the
 # files and the values together; `tests/test_authority_checker.py` fails otherwise and
 # compares the old table with the new one.
 HANDSAL_PIN = HandsalPin(
-    commit="0738b60b870ae04d0d1bc1084425359ec7d97bd2",
+    commit="329964153a050055f5419edb3bf8c450488873a2",
     table_sha256=(
         "dc72e0c9727cfb0dc59d610e3c906fddf88f71e014596c40ed054e13af296565"),
     registry_sha256="af6d696c028a6fe4d6b4ef166958fc0d4d43d586f97a76fd8c8fc816abf250a1",

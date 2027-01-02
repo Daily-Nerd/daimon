@@ -38,7 +38,7 @@ def test_the_packaged_table_hashes_to_the_pin():
     assert hashlib.sha256(data).hexdigest() == \
         authority.HANDSAL_PIN.table_sha256
     assert authority.HANDSAL_PIN.commit == \
-        "0738b60b870ae04d0d1bc1084425359ec7d97bd2"
+        "329964153a050055f5419edb3bf8c450488873a2"
 
 
 def test_the_packaged_registry_hashes_to_the_pin():

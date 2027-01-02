@@ -18,7 +18,7 @@
   }
  },
  "expect_method": "local:handsal.decision",
- "handsal_commit": "0738b60b870ae04d0d1bc1084425359ec7d97bd2",
+ "handsal_commit": "329964153a050055f5419edb3bf8c450488873a2",
  "profile": "fixture",
  "view": {
   "acts": [],
