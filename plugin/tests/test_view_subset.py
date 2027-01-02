@@ -338,3 +338,23 @@ def test_the_queue_copies_and_classifies_only_the_loops_it_asks_for(
     assert "the amended loop" in json.dumps(rows)
     assert classified and {i.get("id") for i in classified} == {LOOP}
     assert not [i for i in copied if str(i).startswith("r-bystander")]
+
+
+def test_without_only_every_item_of_the_body_is_there(tmp_checkpoint_dir):
+    """`pointers` and `open_sessions` hand out whole checkpoints unless a
+    caller names ids."""
+    decisions = [{"id": f"r-whole{n:07d}", "text": f"decision {n}"}
+                 for n in range(3)]
+    _write("S-1", "2026-08-01T00:00:00Z", decisions=decisions)
+    one = frozenset({"r-whole0000001"})
+    for whole, narrowed in (
+            (view.pointers(m.PROJECT)[0].opened,
+             view.pointers(m.PROJECT, only=one)[0].opened),
+            (view.open_sessions(m.PROJECT, ["S-1"], live=False)["S-1"],
+             view.open_sessions(m.PROJECT, ["S-1"], live=False,
+                                only=one)["S-1"])):
+        ids = [i.get("id") for _f, i in schema.iter_items(whole.checkpoint)]
+        assert [d["id"] for d in decisions] == [i for i in ids if i
+                                                and i.startswith("r-")]
+        assert [i["id"] for _f, i in schema.iter_items(narrowed.checkpoint)
+                ] == ["r-whole0000001"]
