@@ -2,12 +2,15 @@
 whole-checkpoint filter answers. `view._filter` is the one definition of
 masking; `view._SUBSET_LOOKUPS = False` is the oracle that runs it whole."""
 
+import copy
+import dataclasses
 import json
+import random
 
 import pytest
 
-from daimon_briefing import (amendments, api, config, pending, recall, store,
-                             trust, view)
+from daimon_briefing import (amendments, api, config, display, normalize,
+                             pending, recall, schema, store, trust, view)
 from daimon_briefing.surfaces import Writer
 from tests import _masking as m
 
@@ -189,3 +192,149 @@ def test_lookups_match_when_only_session_files_hold_the_ids(
     assert subset == whole and repr(subset) == repr(whole)
     assert "session" in {a.source for a in whole.values()
                          if isinstance(a, view.Found)}
+
+
+# ---- the property: the subset filter is the whole filter, restricted --------
+
+_IDS = ["r-aaaaaaaaaaaa", "o-bbbbbbbbbbbb", PADDED, "r-padded000001", CONTROL,
+        "r-control00001", "x\ny", "x y", 5, "5", 0, "", None]
+_TEXTS = [m.VISIBLE, m.FORGOTTEN, m.QUARANTINED, "two\nlines\x1b[2J", "", None]
+_ENVELOPE = ["session_id", "created", "author", "project_name", "git_branch",
+             "unknown_key"]
+
+
+def _random_item(rng, tag):
+    item = {"text": rng.choice(_TEXTS), "origin_session": tag,
+            "extra": [rng.choice(_TEXTS)]}
+    item_id = rng.choice(_IDS)
+    if item_id is not None:
+        item["id"] = item_id
+    if rng.random() < 0.3:
+        item["quote"] = rng.choice(_TEXTS)
+    return item
+
+
+def _random_doc(rng):
+    doc = {name: rng.choice(_TEXTS) for name in _ENVELOPE
+           if rng.random() < 0.7}
+    doc["nested_envelope"] = {"list": [rng.choice(_TEXTS), {"k": "a\nb"}]}
+    tag = 0
+    for field in schema.ITEM_FIELDS:
+        block = doc.setdefault(field.section, {"block_note": "a\nnote\x07"})
+        if rng.random() < 0.15:
+            block[field.key] = rng.choice(["torn\x1b", 7, None])
+            continue
+        if field.singleton:
+            tag += 1
+            block[field.key] = _random_item(rng, f"t{tag}")
+            continue
+        entries = []
+        for _ in range(rng.randrange(5)):
+            tag += 1
+            entries.append(_random_item(rng, f"t{tag}") if rng.random() < 0.9
+                           else rng.choice(_TEXTS[:3]))
+        block[field.key] = entries
+    return doc
+
+
+def _asked(item, only):
+    """An id matches a lookup as it is stored (a withheld copy names it so) or
+    as a reader's copy spells it (a visible copy is matched after cleaning)."""
+    if not isinstance(item, dict):
+        return False
+    raw = item.get("id")
+    return bool((isinstance(raw, str) and display.one_line(raw) in only)
+                or (raw and str(raw) in only))
+
+
+def _restrict(doc, whole, only):
+    """What the whole-checkpoint result says about the asked items of `doc`."""
+    copy_, withheld, _suppressed = whole
+    tags = {item["origin_session"]
+            for _field, item in schema.iter_items(doc) if _asked(item, only)}
+    expected = json.loads(json.dumps(copy_))
+    for field, value in schema.iter_fields(expected):
+        block = expected[field.section]
+        if field.singleton:
+            if isinstance(value, dict) and value["origin_session"] not in tags:
+                del block[field.key]
+        elif isinstance(value, list):
+            block[field.key] = [i for i in value if isinstance(i, dict)
+                                and i["origin_session"] in tags]
+    return expected, tuple(v for v in withheld
+                           if v.receipt
+                           and v.receipt["origin_session"] in tags)
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_the_subset_filter_is_the_whole_filter_restricted(closed):
+    key = normalize.content_key
+    snap = dataclasses.replace(
+        view.Snapshot.empty(), closed=closed,
+        forgotten=frozenset({key(m.FORGOTTEN)}),
+        forgotten_ids=frozenset({"o-bbbbbbbbbbbb", "5"}),
+        quarantined=frozenset({("decision", key(m.QUARANTINED)),
+                               ("question", key(m.QUARANTINED))}),
+        quarantine_ids={("decision", key(m.QUARANTINED)): "q-1"})
+    rng = random.Random(1676)
+    asked_any = withheld_any = 0
+    for _ in range(400):
+        doc = _random_doc(rng)
+        before = json.dumps(doc)
+        only = frozenset(str(i) for i in rng.sample(
+            [i for i in _IDS if i], rng.randrange(1, 6)))
+        got_copy, got_withheld, got_suppressed = view._filter(
+            doc, snap, False, only=only)
+        expected, expected_withheld = _restrict(
+            doc, view._filter(doc, snap, False), only)
+        assert json.dumps(got_copy) == json.dumps(expected), only
+        assert got_withheld == expected_withheld, only
+        assert got_suppressed == 0
+        assert json.dumps(doc) == before            # the input is not touched
+        asked_any += sum(1 for _f, i in schema.iter_items(got_copy))
+        withheld_any += len(got_withheld)
+    assert withheld_any and (asked_any or closed)
+
+
+def test_a_subset_cannot_be_asked_for_with_live_only():
+    """Twin collapse and closed loops are judged over siblings."""
+    with pytest.raises(ValueError):
+        view._filter({}, view.Snapshot.empty(), True, only=frozenset({"o-1"}))
+
+
+# ---- cost: nothing else is copied or classified ----------------------------
+
+
+def test_the_queue_copies_and_classifies_only_the_loops_it_asks_for(
+        tmp_checkpoint_dir, monkeypatch):
+    bystanders = [{"id": f"r-bystander{n:03d}", "text": f"bystander {n}"}
+                  for n in range(8)]
+    _write("S-1", "2026-08-01T00:00:00Z",
+           questions=[{"id": LOOP, "text": "the amended loop"}],
+           decisions=bystanders)
+    for n in (2, 3, 4):
+        _write(f"S-{n}", f"2026-08-0{n}T00:00:00Z", decisions=bystanders)
+    recall.rebuild()
+    aid = amendments.propose(item_id=LOOP, change="progressed",
+                             evidence="half done", channel="cli-agent",
+                             project_dir=m.PROJECT)
+    amendments.verify(aid, role="assistant", project_dir=m.PROJECT)
+
+    classified, copied = [], []
+    real_classify, real_deepcopy = view.classify, copy.deepcopy
+
+    def classify(field, item, snap):
+        classified.append(item)
+        return real_classify(field, item, snap)
+
+    def deepcopy(value, *args, **kwargs):
+        if isinstance(value, dict):
+            copied.append(value.get("id"))
+        return real_deepcopy(value, *args, **kwargs)
+
+    monkeypatch.setattr(view, "classify", classify)
+    monkeypatch.setattr(copy, "deepcopy", deepcopy)
+    rows = _amendment_rows()
+    assert "the amended loop" in json.dumps(rows)
+    assert classified and {i.get("id") for i in classified} == {LOOP}
+    assert not [i for i in copied if str(i).startswith("r-bystander")]
